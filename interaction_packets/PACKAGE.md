@@ -143,7 +143,7 @@ interaction_packets/
 1. Send or receive an interaction.
 2. Ask the AI assistant to extract an interaction packet.
 3. Review the proposed YAML and Markdown line.
-4. Choose or validate the disclosure level.
+4. Apply the Principal's disclosure policy; request a decision only for unresolved material cases.
 5. Commit the packet to Git.
 6. Optionally publish or share a readable summary.
 ```
@@ -163,7 +163,9 @@ Produce:
 Do not psychologize.
 Do not accuse.
 Distinguish facts, interpretations and unknowns.
-Suggest a disclosure level, but do not decide it alone.
+Identify the capacity in which each participant acts.
+Apply the effective Principal's disclosure policy; flag unresolved material cases.
+Distinguish classification from permission to publish or transmit.
 ```
 
 ## Standard statuses
