@@ -332,6 +332,32 @@ export function createCopMcpTasksPilot({
     return {...created,status:projectHistory(created.taskId,{events,created:first.payload}).status};
   }
 
+  // Host-internal counterpart for agent-commissioned work. Admission must
+  // be supplied by the trusted delegation host, never a public Task update.
+  async function createDelegatedCommissioned({args,admission}={}){
+    const assignment=admission?.assignment,work=admission?.access_context;
+    const responsible=assignment?.responsible_agent_ref;
+    const commissioner=assignment?.commissioned_by_agent_ref;
+    const parent=work?.parent_work_ref;
+    if(!prepareCreation||admission?.admitted!==true||
+       typeof responsible!=="string"||!/^agent:[A-Za-z0-9_.:/-]+$/.test(responsible)||
+       typeof commissioner!=="string"||commissioner===responsible||
+       assignment.commissioned_by_principal_ref!=null||
+       work?.schema!=="cogentia.work-commissioning/v1"||work.principal_ref!=="principal:jhn"||
+       !/^packet:pkt-mcp-[0-9a-f-]{36}$/.test(parent||"")||
+       work.assignment?.responsible_agent_ref!==responsible||
+       work.assignment?.commissioned_by_agent_ref!==commissioner||
+       work.assignment?.commissioned_by_principal_ref!=null||
+       work.funding?.parent_budget_ref!=="budget:"+parent.slice(7)||
+       work.delivery?.recipient_ref!==commissioner)
+      throw Error("agent_commissioned_work_required");
+    const created=await createForOwner({name:toolName,args,owner:"jhn:"+responsible,
+      admission,requireAdmission:true});
+    const events=store.listTopic(topic(created.taskId));
+    const first=events.find(e=>e.payload?.profile===profile&&e.payload.phase==="created");
+    return {...created,status:projectHistory(created.taskId,{events,created:first.payload}).status};
+  }
+
   const adapter = {
     durable: true,
     async shouldCreate({ name, auth }) {
@@ -583,6 +609,6 @@ export function createCopMcpTasksPilot({
     return project(taskId, auth);
   }
 
-  return { toolName, adapter, run, requireInput, createCommissioned,
+  return { toolName, adapter, run, requireInput, createCommissioned, createDelegatedCommissioned,
     acceptVerifiedExternalResult, requireInitialHostInput, acceptHostInput, auditPacket, recordReconciliationRequired, readCompletedDelivery };
 }

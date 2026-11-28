@@ -640,6 +640,42 @@ displacing the Principal's decision or the agent's responsibility.
 
 > La magie est dans l'expérience ; la traçabilité est dans l'atelier.
 
+### 2026-11-28 — Agent-commissioned child work, first executable admission
+
+`john-subwork-commissioning.js` composes existing COP primitives rather than
+introducing another workshop service. An authenticated John can commission
+a member already declared and available in his Twin, from an active funded
+parent packet at a work boundary. The child work must name an independently
+verified existing child mandate, exact normal routes included in the parent
+work and both applicable scopes, a bounded allocation and a deadline no
+later than the parent's review/expiry. The signed v1 delegation-depth limit
+is recovered from the verified root and current issuer lineage, not from
+mutable metadata on the latest amendment. The first implementation supports
+one agent-delegation level; the actual v8 lineage was checked read-only and
+retains the signed depth of one.
+
+The existing COP Task pilot has a host-only delegated creation path, with
+the actual child as responsible agent, John as commissioner and recipient,
+and the parent packet as destination. No owner session is fabricated. The
+existing parent-local reservation and child grant fund that work; no further
+root reservation or mandate is minted. Repeating the same order for the
+same parent and member is idempotent; changed content conflicts. Closing
+a parent allocation while a child reservation is outstanding is refused
+by the existing ledger. An interrupted creation/funding remains explicitly
+unfunded or requires reconciliation; it cannot execute on the root budget.
+
+Signed fixture tests create an actual child Packet and allocation, settle
+a simulated Step and reconcile the child and then the parent budget. They
+also refuse unknown members, missing or unverified child mandates, widened
+routes, excess budget, expired bounds, forged caller and revoked authority.
+This increment does not yet implement issuance of independently verifiable
+submandates, the separate child caller binding or its actual execution and
+return handler. The available supervised members Mercure and Vulcain are
+not thereby granted autonomous authority. No production commission endpoint
+is enabled; do not fund a real child until that execution/return path exists.
+The root signature check is production evidence; the subwork cycle is a
+fixture test, not a production Reality Test.
+
 ## 2026-11-26 — Retrieval by a second authenticated client (#342/#327)
 
 The initial requesting agent is historical commissioning evidence. A later
