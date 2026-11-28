@@ -32,17 +32,23 @@ const turnPolicy=p=>exactKeys(p,['kind','valid_until'])&&p.kind===TURN_POLICY&&
 // commissions byte-for-byte; do not invent a date for historical work.
 function validReviewedRequest(r){
  if(!r||typeof r!=='object')return false;
- const {temporal_window,...base}=r;
+ const {temporal_window,wake_act,...base}=r;
  if(Object.hasOwn(r,'temporal_window')){
    try{if(!normalizeTemporalWindow(temporal_window))return false}catch{return false}
    // The legacy single-act path cannot close unspent funding after an
    // elapsed review. Only opt in through the existing multi-turn lifecycle.
    if(!turnPolicy(r.turn_policy)||Date.parse(temporal_window.review_at)>Date.parse(r.turn_policy.valid_until))return false;
  }
+ if(Object.hasOwn(r,'wake_act')){
+   if(!r.temporal_window||!exactKeys(wake_act,['capability','arguments'])||
+      !routesOf(r).some(route=>route.capability===wake_act.capability&&normalizeWorkAct(route,wake_act.arguments)))
+     return false;
+ }
  return exactKeys(base,['work_ref','source_issue_id','purpose','first_act','completion'])||
    ((exactKeys(base,['work_ref','source_issue_id','purpose','route','completion','turn_policy'])||
      exactKeys(base,['work_ref','source_issue_id','purpose','routes','completion','turn_policy']))&&turnPolicy(r.turn_policy));
 }
+const WAKE_TURN_ID='scheduled-first-act';
 const turnId=v=>typeof v==='string'&&/^[A-Za-z0-9_.:-]{1,128}$/.test(v);
 const routesOf=r=>{
  if(r.routes)return r.routes;
@@ -306,6 +312,10 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
       ['completed','blocked'].includes(t.status)&&typeof t.summary==='string'&&t.summary.trim()&&t.summary.length<=2048&&
       Object.keys(act).length===0)return {turn:t};
    if(!exactKeys(t,['id','kind'])||t.kind!=='act')return null;
+   if(r.wake_act&&t.id===WAKE_TURN_ID){
+     const expected=r.routes?r.wake_act:r.wake_act.arguments;
+     if(hashPayload(act)!==hashPayload(expected))return null;
+   }
    if(r.routes){
      if(!exactKeys(act,['capability','arguments']))return null;
      const route=r.routes.find(x=>x.capability===act.capability&&normalizeWorkAct(x,act.arguments));
@@ -424,8 +434,29 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
    if(!done)return deny('work_turn_result_pending_or_reconciliation_required',{packet_ref,task});
    return turnResponse(task,done);
  }
- return Object.freeze({
+ const api={
    resolvePacketContext,
+   // A calendar projection contains no executable command or credential.
+   describeWake(){
+     if(!r.wake_act||!r.temporal_window||!context()||
+        temporal()==='temporal_review_required')return null;
+     return {packet_ref,not_before:r.temporal_window.not_before,review_at:r.temporal_window.review_at};
+   },
+   async wake({auth,invoke}={}){
+     if(!r.wake_act||!r.temporal_window||!verifiedWorkIdentity())
+       return deny('work_wake_not_commissioned');
+     const args={work_ref:r.work_ref,work_turn:{id:WAKE_TURN_ID,kind:'act'},
+       ...(r.routes?r.wake_act:r.wake_act.arguments)};
+     // Same signed mandate, claim, exact stored act and accounting as MCP.
+     const result=await api.run({args,auth,invoke,semanticSurface:!!r.routes});
+     const rows=packetStore.listTopic(topic);
+     const receipt=rows.find(e=>e.payload?.checkpoint?.turn?.id===WAKE_TURN_ID);
+     if(result.ok!==true||result.turn_receipt?.result?.ok!==true||!receipt)
+       return deny(result.error||'work_wake_receipt_unverified',{packet_ref});
+     return {ok:true,delivered:true,packet_ref,turn_id:WAKE_TURN_ID,
+       receipt_ref:receipt.event_id,duplicate:result.duplicate===true,work_complete:false,
+       grants_authority:false};
+   },
    async run({args,auth,invoke,semanticSurface=false}={}){
      if(!isResolvedCallerAuth(auth)||auth.actor!==i.responsible_agent_ref||
         auth.principal_ref!==i.principal_ref||auth.allowMutate!==true||
@@ -476,7 +507,8 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
      return {ok:done.status==='completed'&&done.result?.result?.ok===true,
        packet_ref,task:done,grants_authority:false};
    },
- });
+ };
+ return Object.freeze(api);
 }
 
 /** Resolve proposals by exact reviewed hash, and commissioned work by its
@@ -544,6 +576,11 @@ export function createCommissionedWorkDispatcher({packetStore,...options}={}){
  }
  return Object.freeze({
    resolvePacketContext(q){return forPacket(q?.packet_ref)?.resolvePacketContext(q)??null},
+   describeWake(packet_ref){return forPacket(packet_ref)?.describeWake()??null},
+   async wake({packet_ref,auth,invoke}={}){
+     const runner=forPacket(packet_ref);
+     return runner?runner.wake({auth,invoke}):deny('commissioned_work_missing_or_ambiguous');
+   },
    async run(input){
      const ref=input?.args?.work_ref,runner=forRef(ref);
      if(!runner)return deny('commissioned_work_missing_or_ambiguous');

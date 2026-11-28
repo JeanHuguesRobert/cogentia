@@ -220,13 +220,14 @@ test('multiple proposals share one catalog, and a replacement handler resolves c
 });
 
 
-async function withTurns(f,body,{temporal_window}={}){
+async function withTurns(f,body,{temporal_window,wake=false}={}){
  let clock=now;
  const plan=structuredClone(f.plan);
  const {command,timeout_ms,...route}=plan.request.first_act;
  delete plan.request.first_act;plan.request.route=route;
  plan.request.turn_policy={kind:'agent_selected_normal/v1',valid_until:'2026-11-27T12:30:00.000Z'};
  if(temporal_window)plan.request.temporal_window=temporal_window;
+ if(wake){const {capability,...args}=route;plan.request.wake_act={capability,arguments:{...args,command,timeout_ms}};}
  plan.intent.request_hash=hashPayload(plan.request);
  const options={...f,primaryStoreId:'sqlite:fixture-local',ownerInstanceRef:'instance:fixture-work',
    authenticatePrincipal:f.workflow.authenticate,handler:async()=>{throw Error('must_not_execute')},now:()=>clock};
@@ -243,7 +244,7 @@ async function withTurns(f,body,{temporal_window}={}){
  const call=(args)=>core.callTool('cogentia_host_process_run',{work_ref:a.packet_ref,...args},{auth:f.input.auth});
  const run=(id,command=act.command,overrides={})=>call({...act,command,work_turn:{id,kind:'act'},...overrides});
  const finish=(status='completed')=>call({work_turn:{id:'finish',kind:'finish',status,summary:'Observed results assessed against work goal'}});
- try{await body({a,plan,call,run,finish,setClock:t=>{clock=new Date(t)},local:()=>createEventSourcedExecutionBudgetLedger({store:f.packetStore,budget_id:a.budget_id,require_authority_grant:true}).snapshot()})}
+ try{await body({a,plan,call,run,finish,runner,router,setClock:t=>{clock=new Date(t)},local:()=>createEventSourcedExecutionBudgetLedger({store:f.packetStore,budget_id:a.budget_id,require_authority_grant:true}).snapshot()})}
  finally{await router.stop()}
 }
 test('commission one objective, choose subsequent Unix acts from observed results, then return unused budget once',async()=>{
@@ -480,4 +481,68 @@ test('unstarted scheduled work may be closed before due with zero Steps',async()
    assert.equal(f.ledger().snapshot().reserved.max_steps,0);
  },{temporal_window:{not_before:'2026-11-27T12:05:00.000Z',review_at:'2026-11-27T12:20:00.000Z'}})}
  finally{f.close()}
+});
+
+test('Operium wake projects one funded COP packet, dispatches exact reviewed act, and replays its receipt',async()=>{
+ const {projectCommissionedWake,createCommissionedWakeHandler}=await import('./commissioned-work-calendar.js');
+ const {openNodeMemoryDb}=await import('../../../operium/lib/node-agent/db.js');
+ const {scheduleCalendar}=await import('../../../operium/lib/calendar-capabilities.js');
+ const {runDueCalendarObligations}=await import('../../../operium/lib/node-agent/calendar-runner.js');
+ const {getCalendarObligation}=await import('../../../operium/lib/node-agent/calendar-store.js');
+ const {listCopEvents,COP_CALENDAR_KINDS}=await import('../../../operium/lib/node-agent/cop-events.js');
+ const {mkdtempSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const dir=mkdtempSync(join(tmpdir(),'commissioned-work-calendar-'));
+ const dbPath=join(dir,'ona.sqlite'),node_id='resource://fracta2';
+ let db=openNodeMemoryDb({dbPath,nodeId:node_id,hostname:'fracta2'}).db;
+ const f=fixture();
+ const temporal_window={not_before:'2026-11-27T12:05:00.000Z',review_at:'2026-11-27T12:20:00.000Z'};
+ try{await withTurns(f,async({a,runner,router,run,finish,setClock,local})=>{
+   const spec=projectCommissionedWake(runner,a.packet_ref,node_id);
+   assert.ok(!JSON.stringify(spec).includes('"command"'));
+   const scheduled=scheduleCalendar({db,nodeId:node_id,hostname:'fracta2',now:now.toISOString()},spec);
+   const id=scheduled.obligation.id;
+   assert.equal(scheduled.authorized,false);
+   assert.equal(scheduled.obligation.next_run_at,temporal_window.not_before);
+   db.close();db=openNodeMemoryDb({dbPath,nodeId:node_id,hostname:'fracta2'}).db;
+   let calls=0,auth=f.input.auth;
+   const handler=createCommissionedWakeHandler({dispatcher:runner,node_id,
+     authorizationForWork:async()=>auth,
+     invoke:async(act,context,caller)=>{
+       calls++;
+       return router.invoke(context.capability,act,{auth:caller,trustedCallerAuth:caller,
+         actor:caller.actor,principal:caller.principal_ref,mandate:caller.mandate_ref,
+         packet_ref:context.packet_ref,target:act.target,provider:act.provider});
+     }});
+   const obligation=getCalendarObligation(db,id);
+   assert.equal((await handler(obligation)).ok,false);
+   assert.equal((await runDueCalendarObligations(db,{now:now.toISOString(),runCustom:handler})).ran,0);
+   assert.equal(calls,0);
+   setClock(temporal_window.not_before);
+   auth=null;assert.equal((await handler(obligation)).error,'work_wake_authority_unavailable');
+   auth={...f.input.auth};assert.equal((await handler(obligation)).ok,false);
+   auth=f.input.auth;
+   assert.equal((await run('scheduled-first-act','pwd')).ok,false);
+   assert.equal(calls,0);
+   const tick=await runDueCalendarObligations(db,{now:temporal_window.not_before,runCustom:handler});
+   assert.equal(tick.ran,1);
+   const row=tick.results[0];
+   assert.equal(row.ok,true,JSON.stringify(row));
+   assert.equal(row.closed,true);
+   assert.equal(row.evidence.packet_ref,a.packet_ref);
+   assert.equal(row.evidence.work_complete,false);
+   assert.equal(calls,1);
+   assert.equal(local().settled.max_steps,1);
+   assert.equal(listCopEvents(db,{obligation_id:id,kind:COP_CALENDAR_KINDS.EVIDENCE}).length,1);
+   const receipt=f.packetStore.listTopic('packet:'+a.packet_ref).find(e=>e.event_id===row.evidence.receipt_ref);
+   assert.equal(receipt.payload.checkpoint.result.stdout.trim(),hostname());
+   const again=await handler(obligation);
+   assert.equal(again.duplicate,true);
+   assert.equal(again.receipt_ref,row.evidence.receipt_ref);
+   assert.equal(calls,1);
+   assert.equal((await runDueCalendarObligations(db,{now:'2026-11-27T12:06:00.000Z',runCustom:handler})).ran,0);
+   assert.equal((await finish()).ok,true);
+   assert.equal(f.ledger().snapshot().reserved.max_steps,0);
+ },{temporal_window,wake:true})}finally{db.close();f.close();rmSync(dir,{recursive:true,force:true})}
 });
