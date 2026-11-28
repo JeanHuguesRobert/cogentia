@@ -12,6 +12,7 @@
  */
 import {createHash} from 'node:crypto';
 import {projectContinuationPlacement} from './continuation-placement.js';
+import {projectEventWait} from './continuation-event-wait.js';
 import {COPScheduler} from '../../../inseme/packages/cop-kernel/src/scheduler.js';
 import {COPBus} from '../../../inseme/packages/cop-kernel/src/bus.js';
 import {EventStorePacketClaimCoordinator} from '../../../inseme/packages/cop-kernel/src/packetCoordination.js';
@@ -53,7 +54,19 @@ export async function pullReadyContinuations({store,continuations=[],handlers=[]
      !Number.isSafeInteger(max_steps)||max_steps<1||max_steps>20||
      (parentJoinExecutor!==null&&typeof parentJoinExecutor!=='function'))
     return {ok:false,status:'invalid_work_pull'};
-  const preview=projectContinuationPlacement({continuations,handlers,
+  const observedAt=new Date(now).toISOString();
+  const observations=[],ready=[];
+  for(const c of continuations){
+    if(!c||c.status!=='active'||!(c.id||c.continuation_id))continue;
+    const observation=projectEventWait(store,c,observedAt);
+    const {event_wait:_ignored,...input}=c;
+    if(observation.status==='unregistered')ready.push(input);
+    else{
+      observations.push({id:c.id||c.continuation_id,...observation});
+      if(observation.status==='eligible')ready.push({...input,event_wait:observation});
+    }
+  }
+  const preview=projectContinuationPlacement({continuations:ready,handlers,
     homeNode:node,now,temperatureStore:store});
   const findings=[],calls=[];
   const coordinator=new EventStorePacketClaimCoordinator({store});
@@ -74,10 +87,16 @@ export async function pullReadyContinuations({store,continuations=[],handlers=[]
             return {ok:false,status:'needs_reconciliation'};
           // At this point COPScheduler has acquired PacketClaim. The next
           // event is an intent written before any handler side effect.
+          const observed=projectEventWait(tx,cont,observedAt);
+          const unchanged=cont.event_wait
+            ? observed.status==='eligible'&&observed.event_ref===cont.event_wait.event_ref&&observed.cursor===cont.event_wait.cursor
+            : observed.status==='unregistered';
+          if(!unchanged)return {ok:false,status:'event_wait_changed_before_dispatch'};
           const receipt=tx.append(fact(topic,ids.intent,'dispatch_intent',{
             continuation_id:cont.continuationId,packet_ref:cont.packetRef,
             version:cont._version,handler_id:cont._handler_id,
-            authorization_ref:cont._admission.authorization_ref}));
+            authorization_ref:cont._admission.authorization_ref,
+            ...(cont.event_wait?{event_wait:cont.event_wait}:{})}));
           if(!receipt.ok)throw Error(receipt.error||'work_intent_commit_failed');
           return {ok:true,status:'intent_committed'};
         });
@@ -100,6 +119,7 @@ export async function pullReadyContinuations({store,continuations=[],handlers=[]
             continuation_id:cont.continuationId,packet_ref:cont.packetRef,
             version:cont._version,handler_id:cont._handler_id,
             handler_receipt_ref:result.receipt_ref,packet_status:packetStatus,
+            ...(cont.event_wait?{event_wait:cont.event_wait}:{}),
           },[ids.intent,result.receipt_ref]));
           if(!first.ok)throw Error('work_settlement_commit_failed');
           // Reuse the child-state profile recognized by COP's already-tested
@@ -127,7 +147,7 @@ export async function pullReadyContinuations({store,continuations=[],handlers=[]
     const handler=entry.handler_candidates.find(h=>h.node===node);
     if(!handler){findings.push({continuation_id:entry.continuation_id,
       status:'remote_handler_not_local'});continue;}
-    const original=continuations.find(c=>(c.id||c.continuation_id)===entry.continuation_id);
+    const original=ready.find(c=>(c.id||c.continuation_id)===entry.continuation_id);
     const topic='continuation:'+entry.continuation_id;
     const packetRef=entry.packet_ref;
     if(!hasRef(packetRef)){
@@ -179,7 +199,7 @@ export async function pullReadyContinuations({store,continuations=[],handlers=[]
   const parent=await reconcilePacketParentContinuations(store,{
     execute:parentJoinExecutor,max_parents:50,max_child_events:100});
   return {ok:parent.ok,protocol:CONTINUATION_PULL_PROFILE,node,
-    work_executed:calls.length,findings,
+    work_executed:calls.length,findings,event_waits:observations,
     preview:{candidates:preview.counts.runnable_candidates,blocked:preview.counts.blocked},
     parent_notifications:parent.notified,parent_resumptions:parent.resumed,
     needs_reconciliation:parent.needs_reconciliation||0};
