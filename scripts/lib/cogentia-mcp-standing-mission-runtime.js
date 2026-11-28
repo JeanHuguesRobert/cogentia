@@ -51,7 +51,7 @@ export function createMcpStandingMissionRuntime(env=process.env) {
     const missionAuthorityResolver=createCanonicalStandingMissionResolver({
       store,verifyIssuer,resolvePacketContext:work?.resolvePacketContext??null,
     });
-    return {enabled:true,extras:{missionAuthorityResolver,
+    return {enabled:true,work,extras:{missionAuthorityResolver,
       ...(work?{runCommissionedWork:work.run}:{})},
       close(){local?.close();store.close();}};
   }catch(e){local?.close();store.close();throw e;}

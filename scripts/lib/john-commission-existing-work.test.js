@@ -220,23 +220,24 @@ test('multiple proposals share one catalog, and a replacement handler resolves c
 });
 
 
-async function withTurns(f,body,{temporal_window,wake=false}={}){
+async function withTurns(f,body,{temporal_window,wake=false,realClock=false}={}){
  let clock=now;
+ const getClock=()=>realClock?new Date():clock;
  const plan=structuredClone(f.plan);
  const {command,timeout_ms,...route}=plan.request.first_act;
  delete plan.request.first_act;plan.request.route=route;
- plan.request.turn_policy={kind:'agent_selected_normal/v1',valid_until:'2026-11-27T12:30:00.000Z'};
+ plan.request.turn_policy={kind:'agent_selected_normal/v1',valid_until:realClock?new Date(Date.now()+60000).toISOString():'2026-11-27T12:30:00.000Z'};
  if(temporal_window)plan.request.temporal_window=temporal_window;
  if(wake){const {capability,...args}=route;plan.request.wake_act={capability,arguments:{...args,command,timeout_ms}};}
  plan.intent.request_hash=hashPayload(plan.request);
  const options={...f,primaryStoreId:'sqlite:fixture-local',ownerInstanceRef:'instance:fixture-work',
-   authenticatePrincipal:f.workflow.authenticate,handler:async()=>{throw Error('must_not_execute')},now:()=>clock};
+   authenticatePrincipal:f.workflow.authenticate,handler:async()=>{throw Error('must_not_execute')},now:getClock};
  const catalog=createExistingHostWorkCatalog({...options,plans:[plan]});
  const a=await catalog.commissionFromPrincipal({session:f.input.session,presented_plan_hash:hashPayload(plan)});
  assert.equal(a.ok,true,JSON.stringify(a));
  const runner=createCommissionedHostWorkDispatcher(options);
  const resolver=createCanonicalStandingMissionResolver({store:f.rootStore,verifyIssuer:f.verifyIssuer,
-   now:()=>clock,resolvePacketContext:runner.resolvePacketContext});
+   now:getClock,resolvePacketContext:runner.resolvePacketContext});
  const router=createHostCapabilityRouter({missionAuthorityResolver:resolver});
  const core=createMcpCore({}, {hostRouter:router,runCommissionedHostWork:runner.run});
  const {capability,...routeArgs}=plan.request.route;
@@ -517,7 +518,7 @@ test('Operium wake projects one funded COP packet, dispatches exact reviewed act
      }});
    const obligation=getCalendarObligation(db,id);
    assert.equal((await handler(obligation)).ok,false);
-   assert.equal((await runDueCalendarObligations(db,{now:now.toISOString(),runCustom:handler})).ran,0);
+   assert.equal((await runDueCalendarObligations(db,{now:now.toISOString(),runCommissionedWake:handler})).ran,0);
    assert.equal(calls,0);
    setClock(temporal_window.not_before);
    auth=null;assert.equal((await handler(obligation)).error,'work_wake_authority_unavailable');
@@ -525,7 +526,7 @@ test('Operium wake projects one funded COP packet, dispatches exact reviewed act
    auth=f.input.auth;
    assert.equal((await run('scheduled-first-act','pwd')).ok,false);
    assert.equal(calls,0);
-   const tick=await runDueCalendarObligations(db,{now:temporal_window.not_before,runCustom:handler});
+   const tick=await runDueCalendarObligations(db,{now:temporal_window.not_before,runCommissionedWake:handler});
    assert.equal(tick.ran,1);
    const row=tick.results[0];
    assert.equal(row.ok,true,JSON.stringify(row));
@@ -541,8 +542,63 @@ test('Operium wake projects one funded COP packet, dispatches exact reviewed act
    assert.equal(again.duplicate,true);
    assert.equal(again.receipt_ref,row.evidence.receipt_ref);
    assert.equal(calls,1);
-   assert.equal((await runDueCalendarObligations(db,{now:'2026-11-27T12:06:00.000Z',runCustom:handler})).ran,0);
+   assert.equal((await runDueCalendarObligations(db,{now:'2026-11-27T12:06:00.000Z',runCommissionedWake:handler})).ran,0);
    assert.equal((await finish()).ok,true);
    assert.equal(f.ledger().snapshot().reserved.max_steps,0);
  },{temporal_window,wake:true})}finally{db.close();f.close();rmSync(dir,{recursive:true,force:true})}
+});
+
+test('actual ONA scheduler uses host-owned wake binding at real due time',async()=>{
+ const {projectCommissionedWake,createCommissionedWakeHandler}=await import('./commissioned-work-calendar.js');
+ const {openNodeMemoryDb}=await import('../../../operium/lib/node-agent/db.js');
+ const {scheduleCalendar,tickCalendar}=await import('../../../operium/lib/calendar-capabilities.js');
+ const {createJobScheduler}=await import('../../../operium/lib/node-agent/job-scheduler.js');
+ const {getCalendarObligation}=await import('../../../operium/lib/node-agent/calendar-store.js');
+ const {mkdtempSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const dir=mkdtempSync(join(tmpdir(),'ona-real-clock-'));
+ const dbPath=join(dir,'ona.sqlite'),node_id='resource://fracta2';
+ let db=openNodeMemoryDb({dbPath,nodeId:node_id,hostname:'fracta2'}).db;
+ const f=fixture();
+ const temporal_window={not_before:new Date(Date.now()+1500).toISOString(),review_at:new Date(Date.now()+30000).toISOString()};
+ try{await withTurns(f,async({a,runner,router,run,finish,local})=>{
+   const spec=projectCommissionedWake(runner,a.packet_ref,node_id);
+   const scheduled=scheduleCalendar({db,nodeId:node_id,hostname:'fracta2'},spec);
+   const id=scheduled.obligation.id;
+   db.close();db=openNodeMemoryDb({dbPath,nodeId:node_id,hostname:'fracta2'}).db;
+   let calls=0,executedAt=0;
+   const handler=createCommissionedWakeHandler({dispatcher:runner,node_id,
+     authorizationForWork:async()=>f.input.auth,
+     invoke:async(act,context,caller)=>{
+       calls++;executedAt=Date.now();
+       return router.invoke(context.capability,act,{auth:caller,trustedCallerAuth:caller,
+         actor:caller.actor,principal:caller.principal_ref,mandate:caller.mandate_ref,
+         packet_ref:context.packet_ref,target:act.target,provider:act.provider});
+     }});
+   const config={nodeId:node_id,hostname:'fracta2',env:{}};
+   const unbound=createJobScheduler({db,config});
+   const bound=createJobScheduler({db,config,runCommissionedWake:handler});
+   assert.equal((await bound.tick({refresh:false})).calendar.ran,0);
+   await new Promise(resolve=>setTimeout(resolve,Math.max(0,Date.parse(temporal_window.not_before)-Date.now()+30)));
+   assert.equal((await tickCalendar({db,config})).ran,0);
+   assert.equal((await unbound.tick({refresh:false,runCommissionedWake:handler})).calendar.ran,0);
+   assert.equal(getCalendarObligation(db,id).run_count,0);
+   const result=await bound.tick({refresh:false});
+   assert.equal(result.calendar.ran,1);
+   assert.equal(result.calendar.results[0].closed,true,JSON.stringify(result));
+   assert.equal(calls,1);
+   assert.ok(executedAt>=Date.parse(temporal_window.not_before));
+   const receipt=result.calendar.results[0].evidence.receipt_ref;
+   assert.ok(f.packetStore.listTopic('packet:'+a.packet_ref).some(e=>e.event_id===receipt));
+   assert.equal((await bound.tick({refresh:false})).calendar.ran,0);
+   // The original MCP surface retrieves the stored turn, not another act.
+   const replay=await run('scheduled-first-act');
+   assert.equal(replay.duplicate,true);
+   assert.equal(replay.turn_receipt.result.stdout.trim(),hostname());
+   assert.equal(calls,1);
+   assert.equal(local().settled.max_steps,1);
+   assert.equal((await finish()).ok,true);
+   assert.equal(f.ledger().snapshot().reserved.max_steps,0);
+ },{temporal_window,wake:true,realClock:true})}finally{db.close();f.close();rmSync(dir,{recursive:true,force:true})}
 });
