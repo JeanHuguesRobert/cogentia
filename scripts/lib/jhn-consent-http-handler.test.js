@@ -29,3 +29,16 @@ test('POST refuses cross-origin, wrong token and invalid hash then stores only a
  assert.equal((await invoke('POST','OWNER')).status,409);
  assert.equal(store.replay().filter(x=>x.payload?.kind==='MandateDeclaration').length,1);
 });
+
+test('work observation is read-only, Principal-scoped, and list/detail share the reader',async()=>{
+ const calls=[];const view=()=>({schema:'cogentia.nasa.work/v1',sources:{work:'available'},items:[{packet_ref:'packet:pkt-mcp-'+user,timeline:[1],proofs:{},result:{}}]});
+ const h=createJhnConsentHttpHandler({workflow,origin,workObservation:args=>{calls.push(args);return view()}});
+ const path=origin+'/api/cop/principal-consent/work-observation';
+ const get=(suffix='',token='OWNER',method='GET')=>h(new Request(path+suffix,{method,headers:token?{authorization:'Bearer '+token,origin}:{}}));
+ assert.equal((await get('',null)).status,401);assert.equal((await get('','SMOKE')).status,403);
+ assert.equal((await get('','OWNER','POST')).status,405);assert.equal(calls.length,0);
+ const list=await (await get()).json();assert.equal(list.items[0].timeline,undefined);
+ assert.equal(calls[0].principal_ref,'principal:jhn');assert.equal(calls[0].packet_ref,null);
+ const detail=await (await get('-'+user)).json();assert.deepEqual(detail.items[0].timeline,[1]);
+ assert.equal(calls[1].packet_ref,'packet:pkt-mcp-'+user);
+});

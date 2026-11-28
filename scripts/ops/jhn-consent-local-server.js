@@ -12,6 +12,7 @@ import {realpathSync,statSync} from 'node:fs';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {CONSENT_LINK_TTL_MS} from '../lib/jhn-canonical-consent-workflow.js';
 import {createJhnCanonicalConsentWorkflow} from '../lib/jhn-canonical-consent-workflow.js';
+import {readNasaWork} from '../lib/nasa-work-projection.js';
 import {createJhnConsentHttpHandler} from '../lib/jhn-consent-http-handler.js';
 import {agentMailMandatePlan} from './jhn-agent-mail-consent-cli.js';
 import {johnContinuationMandatePlan} from '../lib/jhn-continuation-mandate-plan.js';
@@ -38,10 +39,10 @@ function makeOptions(env) {
 
 export function createLocalConsentServer({workflow,origin,enableDecision=false,exactAgentMailAmendmentPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
   exactChatgptTurnAmendmentPlan,requestExactChatgptTurnConsent,
-  exactStandingAmendmentPlan,workCommissioner=null}={}) {
+  exactStandingAmendmentPlan,workCommissioner=null,workObservation=null}={}) {
  const api=createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
     exactChatgptTurnAmendmentPlan,requestExactChatgptTurnConsent,
-    exactStandingAmendmentPlan,workCommissioner});
+    exactStandingAmendmentPlan,workCommissioner,workObservation});
  const expectedHost=new URL(origin).host;
  return createServer(async(req,res)=>{
    const response=(status,body)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(body));};
@@ -89,6 +90,7 @@ async function main(){
  const workflow=createJhnCanonicalConsentWorkflow({store,adminClient,authClient:adminClient});
  const work=createLocalWorkCommissionRuntime({store,workflow});
  const server=createLocalConsentServer({...opts,workflow,workCommissioner:work.commissioner,
+   workObservation:({packet_ref,principal_ref})=>readNasaWork({workPath:process.env.COGENTIA_JHN_WORK_COMMISSION_STORE,rootPath:opts.path,packet_ref,principal_ref,limit:12}),
    exactContinuationAmendmentPlan:()=>johnContinuationMandatePlan({store}),
    exactRepositoryAmendmentPlan:()=>johnRepositoryMandatePlan({store}),
    exactStandingAmendmentPlan:()=>johnStandingMandatePlan({store}),

@@ -28,7 +28,7 @@ function matchesExactMandatePlan(presented,expected) {
 export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,
   exactContinuationAmendmentPlan,requestExactContinuationConsent,
   exactRepositoryAmendmentPlan,exactChatgptTurnAmendmentPlan,
-  requestExactChatgptTurnConsent,exactStandingAmendmentPlan,workCommissioner=null}={}) {
+  requestExactChatgptTurnConsent,exactStandingAmendmentPlan,workCommissioner=null,workObservation=null}={}) {
   if(!workflow||typeof workflow.inspect!=='function'||typeof workflow.decide!=='function'||typeof workflow.authenticate!=='function')
     throw Error('canonical_consent_workflow_required');
   if(typeof origin!=='string'||!/^https:\/\/[^/]+$/.test(origin))
@@ -37,13 +37,16 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     if(request.method!=='GET'&&request.method!=='POST')return denied(405,'method_not_allowed');
     const url=new URL(request.url);
     if(url.origin!==origin)return denied(403,'wrong_origin');
+    // Reuse the existing authenticated Principal transport for read-only work observation.
+    const observation=/^\/api\/cop\/principal-consent\/work-observation(?:-([0-9a-f-]{36}))?$/.exec(url.pathname);
     const isWorkCommission=url.pathname==='/api/cop/principal-consent/work-commission';
     const isDirectStandingApply=url.pathname==='/api/cop/principal-consent/standing-apply';
     const isContinuationRequest=url.pathname==='/api/cop/principal-consent/continuation-request';
     const isRepositoryRequest=url.pathname==='/api/cop/principal-consent/repository-request';
     const isChatgptRequest=url.pathname==='/api/cop/principal-consent/chatgpt-turn-request';
     const match=/^\/api\/cop\/principal-consent\/([a-f0-9-]{36})$/.exec(url.pathname);
-    if(!isWorkCommission&&!isDirectStandingApply&&!isContinuationRequest&&!isRepositoryRequest&&!isChatgptRequest&&(!match||!ID.test(match[1])))return denied(404,'consent_route_not_found');
+    if(!observation&&!isWorkCommission&&!isDirectStandingApply&&!isContinuationRequest&&!isRepositoryRequest&&!isChatgptRequest&&(!match||!ID.test(match[1])))return denied(404,'consent_route_not_found');
+    if(observation&&(request.method!=='GET'||url.search))return denied(405,'method_not_allowed');
     if((isWorkCommission||isDirectStandingApply||isContinuationRequest||isRepositoryRequest||isChatgptRequest)&&request.method!=='POST')return denied(405,'method_not_allowed');
     if(request.method==='POST'&&request.headers.get('origin')!==origin)
       return denied(403,'cross_origin_decision_forbidden');
@@ -55,6 +58,18 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     catch{return denied(503,'principal_preflight_unavailable');}
     if(identity?.ok!==true||identity.authenticated!==true||identity.principal_ref!=='principal:jhn')
       return denied(403,'principal_session_not_verified');
+    if(observation){
+      if(typeof workObservation!=='function')return denied(503,'work_observation_unavailable');
+      try{
+        const packet_ref=observation[1]?'packet:pkt-mcp-'+observation[1]:null;
+        if(observation[1]&&!ID.test(observation[1]))return denied(404,'work_not_found');
+        const view=await workObservation({packet_ref,principal_ref:identity.principal_ref});
+        if(packet_ref&&view.sources?.work==='available'&&!view.items?.length)return denied(404,'work_not_found');
+        // List and detail share the same projection. Strip detailed histories from list.
+        if(!packet_ref)view.items=view.items.map(({timeline,proofs,result,...item})=>item);
+        return reply(200,view);
+      }catch{return denied(503,'work_observation_unavailable')}
+    }
     if(isWorkCommission){
       if(typeof workCommissioner?.commissionFromPrincipal!=='function')
         return denied(403,'work_commission_not_enabled');

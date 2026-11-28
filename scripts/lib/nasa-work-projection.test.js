@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {projectNasaWork} from './nasa-work-projection.js';
+const id='pkt-mcp-00000000-0000-5000-8000-000000000001',packet='packet:'+id;
+const budget='budget:'+id,bt='execution-budget:'+budget,pt='execution-budget:budget:root';
+const e=(topic,seq,event_type,payload)=>({topic:{id:topic,seq},event_type,event_id:'e'+seq,payload});
+const pilot='cogentia.mcp-tasks-cop-pilot/v1';
+const event=(seq,phase,extra={})=>e(packet,seq,'cop.event/v1',{profile:pilot,phase,...extra});
+const creation=event(1,'created',{createdAt:'2026-11-28T12:00:00Z',args:{request:{purpose:'Audit',work_ref:'https://github.com/a/b/issues/1',secret:'NEVER'}},access_context:{schema:'cogentia.work-commissioning/v1',principal_ref:'principal:jhn',delivery:{visibility:'restricted'},funding:{parent_budget_ref:'budget:root',allocation:{max_steps:3}}}});
+const assignment=e(packet,2,'cop.event/v1',{profile:'cop.packet-work-assignment/v1',phase:'assigned',revision:1,responsible_agent_ref:'agent:jhn',commissioned_by_principal_ref:'principal:jhn',commissioned_by_agent_ref:null});
+const completion=event(3,'completed',{result:{work_complete:true,postcondition_status:'agent_assessed',secret:'NEVER'}});
+const b=[
+ e(bt,1,'ExecutionBudgetGrant',{budget_id:budget,mandate_ref:'mandate:jhn:root',limits:{max_steps:3}}),
+ e(bt,2,'ExecutionBudgetReservation',{budget_id:budget,reservation:{reservation_id:'local',status:'reserved',demand:{max_steps:3}}}),
+ e(bt,3,'ExecutionBudgetSettlement',{budget_id:budget,reservation_id:'local',usage:{max_steps:2}}),
+ e(bt,4,'ExecutionBudgetSeal',{budget_id:budget,settled:{max_steps:2}})];
+const parent=[
+ e(pt,1,'ExecutionBudgetReservation',{reservation:{reservation_id:'parent',idempotency_key:'delegate:'+budget+':'+id,demand:{max_steps:3}}}),
+ e(pt,2,'ExecutionBudgetSettlement',{reservation_id:'parent',usage:{max_steps:2},evidence:{kind:'fractalog.local-budget-summary/v1',child_budget_id:budget,topic_seq:3,source_hash:'sha256:'+createHash('sha256').update(JSON.stringify(b)).digest('hex')}})];
+const store=(rows,{bad='',changed=''}={})=>({replay:()=>structuredClone(rows),
+ auditTopicCommitment(topic){const n=rows.filter(e=>e.topic.id===topic).length;return {ok:topic!==bad,events:n+(topic===changed?1:0),head:'sha256:test'};}});
+const make=(rows=[creation,assignment,completion,...b],root=parent,extra={})=>projectNasaWork({workStore:store(rows),rootStore:root?store(root):null,...extra});
+test('canonical assignment, reconciled budget and terminal result, no raw secret',()=>{
+ const v=make(),x=v.items[0];assert.equal(v.total,1);assert.equal(x.work_status,'completed');
+ assert.equal(x.responsible_agent_ref,'agent:jhn');assert.equal(x.commissioned_by_principal_ref,'principal:jhn');
+ assert.deepEqual(x.budget,{requested_steps:3,allocated_steps:3,consumed_steps:2,reserved_steps:0,returned_steps:1,status:'reconciled'});
+ assert.equal(x.proofs.packet.status,'verified');assert.ok(!JSON.stringify(v).includes('NEVER'));
+});
+test('terminal does not imply reconciled; partial source remains visible',()=>{
+ const v=make(undefined,null),x=v.items[0];assert.equal(v.sources.root,'unavailable');assert.equal(x.work_status,'completed');assert.equal(x.budget.returned_steps,null);assert.equal(x.budget.status,'funding_unverified');
+ const y=make(undefined,parent.slice(0,1)).items[0];assert.equal(y.budget.status,'settlement_unverified');
+});
+test('corrupt or concurrent topic does not assert verified responsibility',()=>{
+ for(const opts of [{bad:packet},{changed:packet}]){
+  const x=projectNasaWork({workStore:store([creation,assignment,completion,...b],opts),rootStore:store(parent)}).items[0];
+  assert.equal(x.work_status,'unknown');assert.equal(x.responsible_agent_ref,null);assert.equal(x.result.work_complete,null);
+ }
+});
+test('only commissioned work; principal and sealed filtering; stable detail reference',()=>{
+ assert.equal(make(undefined,parent,{principal_ref:'principal:other'}).total,0);
+ const sealed=structuredClone(creation);sealed.payload.access_context.delivery.visibility='sealed';
+ assert.equal(make([sealed,assignment,completion,...b],parent,{principal_ref:'principal:jhn'}).total,0);
+ assert.equal(make(undefined,parent,{packet_ref:packet}).items.length,1);
+ assert.equal(make(undefined,parent,{packet_ref:'packet:unknown'}).items.length,0);
+ assert.equal(make([event(1,'created'),assignment,completion,...b]).total,0);
+});
+test('unfunded creation and missing source are not invented active jobs',()=>{
+ const x=make([creation,assignment],[]).items[0];assert.equal(x.work_status,'created');assert.equal(x.budget.allocated_steps,null);
+ const v=projectNasaWork({workStore:null,rootStore:store(parent)});assert.equal(v.total,null);assert.equal(v.sources.work,'unavailable');
+});
+
+test('a completed transport is not necessarily a completed work',()=>{
+ const blocked=event(3,'completed',{result:{work_complete:false,packet_status:'blocked',postcondition_status:'agent_assessed'}});
+ const x=make([creation,assignment,blocked,...b]).items[0];assert.equal(x.phase,'completed');assert.equal(x.work_status,'blocked');assert.equal(x.budget.status,'reconciled');
+ const unassessed=event(3,'completed',{result:{work_complete:false,postcondition_status:'unassessed'}});
+ assert.equal(make([creation,assignment,unassessed,...b]).items[0].work_status,'unassessed');
+});
