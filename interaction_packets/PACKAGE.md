@@ -109,9 +109,15 @@ Legitimate exceptions include:
 - D3: public documented trace;
 - D4: full publication.
 
-The user decides the disclosure level.
+### Classify the interaction before selecting disclosure
 
-The AI assistant may suggest a level, but must not decide alone.
+Determine the subject and the capacity in which **each** participant acts (personal, professional, institutional, associative, political, or another represented role/mandate), using evidence rather than the communication channel or address type. A named recipient, email, personal mailbox or draft does not by itself imply a private interaction. An institutional mailbox does not make personal correspondence institutional.
+
+Apply the effective Principal's disclosure policy. For example, [JHR's radical-transparency policy](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/interaction_packets/archive_policy.md#qualification-de-linteraction-par-la-qualit%C3%A9-des-acteurs--d%C3%A9cision-du-28-novembre-2026) treats publicity as the default for institutional activities and requires concrete grounds for confidentiality. Other Principals may choose different policies.
+
+Distinguish interaction classification, disclosure level for each artifact or element, and authorization to publish or transmit. For mixed interactions separate public institutional material from genuinely private/protected elements; retain traceability without exposing the latter. Record the factual basis of the role assessment and any material reason for restricted disclosure; do not infer or invent role or mandate.
+
+The user decides the disclosure policy and level, including through an applicable standing mandate. The assistant applies that policy and proposes a level for unresolved cases; a proposal does not itself authorize disclosure.
 
 ## Minimal repository structure
 

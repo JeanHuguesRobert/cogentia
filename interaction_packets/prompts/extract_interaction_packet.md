@@ -36,6 +36,8 @@ Extract:
 - channel;
 - sender or initiator;
 - recipients or counterparties;
+- the capacity in which each actor acts (personal, professional, institutional, associative, political or other), represented entity/mandate when established, and factual basis or unknown;
+- interaction classification under the effective Principal's policy (institutional, personal, mixed or unknown), distinct from the disclosure level of its artifacts;
 - cc or observers if any;
 - subject or title;
 - thread or continuity context;
@@ -44,7 +46,7 @@ Extract:
 - expected continuation;
 - observed continuation;
 - probable status;
-- suggested disclosure level;
+- suggested disclosure level and concrete justification for any material restriction, including separable private/protected elements;
 - minimal public summary.
 
 Produce:
@@ -56,7 +58,8 @@ Constraints:
 - distinguish facts from interpretations;
 - avoid psychological speculation;
 - avoid automatic accusations;
-- preserve confidentiality according to the selected disclosure level;
+- apply the [Interaction Packets disclosure method](../PACKAGE.md#classify-the-interaction-before-selecting-disclosure) and the effective Principal's policy; do not infer privacy merely from a named recipient, channel, mailbox type or draft status;
+- distinguish classification, permitted disclosure and authority to send/publish; preserve genuinely private or protected elements according to the selected disclosure level;
 - mark unknown fields explicitly as `unknown` rather than inventing them.
 <!-- BEGIN_AUTO: backlinks -->
 ### Backlinks
