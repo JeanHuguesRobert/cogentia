@@ -12,6 +12,7 @@
  * admission/settlement and obtains a token only after an admitted effect.
  * This is a handler descriptor, NOT an authorization or scheduling service.
  */
+import {createCloudflareNativePoolGate} from './cloudflare-native-pool.mjs';
 import {storeEmbeddingsSafely} from './embedding-store-safety.js';
 
 export const CF_FREE_EMBEDDING_PROVIDER = 'cloudflare_workers_free';
@@ -27,10 +28,10 @@ const safeHash=h=>typeof h==='string'&&/^[a-zA-Z0-9:_-]{8,128}$/.test(h);
 const refuse=()=>({ok:false});
 
 export function createCloudflareFreeEmbeddingProvider({
-  vault,loadPublicChunks,persist,fetchImpl=fetch
+  vault,loadPublicChunks,persist,nativePoolForGrant,fetchImpl=fetch
 }={}) {
   if(typeof vault?.withSecret!=='function'||typeof loadPublicChunks!=='function'||
-     typeof persist!=='function'||typeof fetchImpl!=='function')
+     typeof persist!=='function'||typeof nativePoolForGrant!=='function'||typeof fetchImpl!=='function')
     throw new TypeError('cloudflare_trusted_provider_dependencies_required');
   const descriptor = {
     credential_ref:'jhn-vault:cloudflare_api_key',
@@ -44,12 +45,16 @@ export function createCloudflareFreeEmbeddingProvider({
          input.chunk_refs.length<1||input.chunk_refs.length>8||
          input.chunk_refs.some(ref=>!safeChunkId(ref?.chunk_id)||!safeHash(ref?.content_hash)))
         return refuse();
-      return runCloudflareEmbeddingBatch({
+      const pool=await nativePoolForGrant({grant,input});
+      if(!pool)return refuse();
+      const gate=createCloudflareNativePoolGate({...pool,attempt_ref:grant.effect_authorization_id,consumer:'embedding',fetchImpl});
+      return gate.result(await runCloudflareEmbeddingBatch({
         vault:{withSecret:(ref,callback)=>ref==='jhn-vault:cloudflare_api_key'
           ?callback(secret):vault.withSecret(ref,callback)},
-        loadPublicChunks,persist:rows=>persist(rows,{grant}),fetchImpl,
+        loadPublicChunks,persist:rows=>persist(rows,{grant}),
+        fetchImpl:gate.fetch,
         chunkRefs:input.chunk_refs,
-      });
+      }));
     },
   };
   return Object.freeze(descriptor);
@@ -113,7 +118,8 @@ export async function runCloudflareEmbeddingBatch({vault,loadPublicChunks,persis
             redirect:'error',signal:AbortSignal.timeout(25000),
             body:JSON.stringify({input:pending.map(c=>`title: none | text: ${c.text}`)}),
           });
-        } catch { return {ok:false,outcome:'uncertain'}; }
+        } catch (error) { return {ok:false,outcome:error?.code==='COP_NATIVE_POOL_EXHAUSTED'
+          ?'daily_quota_exhausted':error?.code==='COP_NATIVE_POOL_REFUSED'?'refused':'uncertain'}; }
         if(!response.ok) {
           const body=await response.json().catch(()=>null);
           const codes=Array.isArray(body?.errors)?body.errors.map(e=>e?.code):[];

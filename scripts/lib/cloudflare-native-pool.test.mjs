@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
+import {recordExecutionBudgetGrant,createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
+import {nativeBudgetDimension} from '../../../inseme/packages/cop-core/src/native-budget-dimension.js';
+import {runCloudflareFreeChat} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
+import {runCloudflareEmbeddingBatch,CF_EMBEDDING_MODEL} from './cloudflare-governed-embedding-provider.js';
+import {createCloudflareNativePoolGate,cloudflarePoolScope} from './cloudflare-native-pool.mjs';
+const account='a'.repeat(32),vault={withSecret:async(ref,fn)=>fn(ref.endsWith('api_key')?'fixture-token':account)};
+const request={messages:[{role:'user',content:'Synthetic public input'}],tools:[{type:'function',function:{name:'observe',description:'Synthetic observation',parameters:{type:'object'}}}],tool_choice:'auto',max_tokens:256};
+const ref={chunk_id:1,content_hash:'fixture_hash'};
+test('embedding and judgment reserve and settle the same durable pool; unknown remains reserved',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'cf-native-350-'));const file=join(dir,'fixture.sqlite');
+ let store=createSqliteCopEventStore(file),posts=0,saved=0,mode='success';
+ const start=Math.floor(Date.now()/86400000)*86400000;
+ const d=nativeBudgetDimension({scope:cloudflarePoolScope(account),resource:'neurons',unit:'neurons',scale:4,start,end:start+86400000});
+ try{
+   recordExecutionBudgetGrant(store,{budget_id:'fixture-pool',mandate_ref:'mandate:fixture',principal_ref:'principal:fixture',limits:{[d]:100000}});
+   const ledger=()=>createEventSourcedExecutionBudgetLedger({store,budget_id:'fixture-pool',require_authority_grant:true});
+   const transport=async(url,opts)=>{
+     if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
+     // The durable unknown-usage event must already exist when POST starts.
+     const latest=store.listTopic('execution-budget:fixture-pool').at(-1);
+     assert.equal(latest.event_type,'ExecutionBudgetUsageUnknown');
+     const reserve=store.listTopic('execution-budget:fixture-pool').find(e=>
+       'cop:event:'+e.event_id===latest.payload.evidence_ref);
+     assert.equal(reserve.event_type,'ExecutionBudgetReservation');
+     posts++;
+     if(mode==='uncertain')throw Error('fixture timeout');
+     if(url.includes('/ai/run/'))return Response.json({success:true,result:{model:CF_EMBEDDING_MODEL,data:[{index:0,embedding:Array(768).fill(.2)}],usage:{neurons:1.25}}});
+     return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'call',type:'function',function:{name:'observe',arguments:'{}'}}]}}],usage:{neurons:4.8078,prompt_tokens:166,completion_tokens:107,total_tokens:273}});
+   };
+   const gate=(attempt_ref,demand,consumer='judgment')=>createCloudflareNativePoolGate({store,ledger:ledger(),dimension:d,demand,attempt_ref,packet_ref:'fixture-work',consumer,verifyAdmission:async()=>true,fetchImpl:transport});
+   const chat=async g=>g.result(await runCloudflareFreeChat({vault,request,fetchImpl:g.fetch}));
+   const embed=async(g,cached=false)=>g.result(await runCloudflareEmbeddingBatch({vault,fetchImpl:g.fetch,chunkRefs:[ref],loadPublicChunks:async()=>[{id:1,content_hash:ref.content_hash,searchable_public:1,text:'public fixture',existing_valid_embedding:cached}],persist:async rows=>{saved++;return {ok:true,stored:rows.length,stale:0}}}));
+   assert.equal((await embed(gate('embed',20000,'embedding'))).ok,true);
+   assert.equal((await chat(gate('chat',50000))).ok,true);
+   assert.equal(posts,2);assert.equal(saved,1);
+   assert.equal(ledger().snapshot().settled[d],60578);
+   assert.equal((await embed(gate('cache',100000,'embedding'),true)).ok,true);assert.equal(posts,2);
+   assert.equal((await chat(gate('denied',50000))).ok,false);assert.equal(posts,2);
+   mode='uncertain';const pending=gate('uncertain',30000);
+   assert.equal((await chat(pending)).ok,false);assert.equal(posts,3);
+   assert.equal(pending.accounting().code,'native_usage_unknown');
+   store.close();store=createSqliteCopEventStore(file);
+   assert.equal(ledger().snapshot().reserved[d],30000);
+   assert.equal(ledger().snapshot().settled[d],60578);
+   assert.equal((await chat(gate('uncertain',30000))).ok,false);assert.equal(posts,3);
+   assert.equal((await chat(gate('too-much',10000))).ok,false);assert.equal(posts,3);
+   assert.equal(store.auditCommitments().ok,true);
+ }finally{store.close();rmSync(dir,{recursive:true,force:true})}
+});
+
+test('unmeasured successful embedding cannot persist and pool admission cannot be bypassed',async()=>{
+ const store=createSqliteCopEventStore(':memory:');
+ let posts=0,saved=0;
+ try{
+   const start=Math.floor(Date.now()/86400000)*86400000;
+   const d=nativeBudgetDimension({scope:cloudflarePoolScope(account),resource:'neurons',
+     unit:'neurons',scale:4,start,end:start+86400000});
+   recordExecutionBudgetGrant(store,{budget_id:'fixture-pool',mandate_ref:'mandate:fixture',
+     principal_ref:'principal:fixture',limits:{[d]:100000}});
+   const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:'fixture-pool',require_authority_grant:true});
+   const transport=async(url,opts)=>{
+     if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?
+       {status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
+     posts++;
+     assert.equal(store.listTopic('execution-budget:fixture-pool').at(-1).event_type,'ExecutionBudgetUsageUnknown');
+     return Response.json({success:true,result:{model:CF_EMBEDDING_MODEL,
+       data:[{index:0,embedding:Array(768).fill(.2)}]}});
+   };
+   const gate=(attempt_ref,allowed)=>createCloudflareNativePoolGate({store,ledger,dimension:d,
+     demand:20000,attempt_ref,packet_ref:'fixture-work',consumer:'embedding',
+     verifyAdmission:async()=>allowed,fetchImpl:transport});
+   const embed=async g=>g.result(await runCloudflareEmbeddingBatch({vault,fetchImpl:g.fetch,
+     chunkRefs:[ref],loadPublicChunks:async()=>[{id:1,content_hash:ref.content_hash,searchable_public:1,text:'public fixture'}],
+     persist:async()=>{saved++;return {ok:true,stored:1,stale:0}}}));
+   const refused=await embed(gate('denied',false));
+   assert.equal(refused.code,'native_pool_admission_refused');assert.equal(posts,0);
+   assert.equal(ledger.snapshot().reserved[d],0);
+   const pending=gate('unmeasured',true);
+   const result=await embed(pending);
+   assert.equal(result.ok,false);assert.equal(result.outcome,'uncertain');assert.equal(posts,1);assert.equal(saved,0);
+   assert.equal(ledger.snapshot().reserved[d],20000);assert.equal(ledger.snapshot().settled[d],0);
+   const reservation=store.listTopic('execution-budget:fixture-pool').findLast(e=>e.event_type==='ExecutionBudgetReservation').payload.reservation;
+   assert.equal(ledger.release({reservation_id:reservation.reservation_id,
+     expected_version:ledger.snapshot().version}).error,'native_usage_requires_reconciliation');
+   assert.equal((await embed(gate('unmeasured',true))).ok,false);assert.equal(posts,1);
+ }finally{store.close()}
+});

@@ -1,10 +1,26 @@
-import {test} from 'node:test';
+import {test,after} from 'node:test';
+import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
+import {recordExecutionBudgetGrant,createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
+import {cloudflarePoolDimension,cloudflareQuantity} from './cloudflare-native-pool.mjs';
 import assert from 'node:assert/strict';
 import {createGovernedProviderSecretUse} from './governed-provider-secret-use.js';
 import {createCloudflareFreeEmbeddingProvider,CF_FREE_EMBEDDING_PROVIDER,
   HOST_PROCESS_RUN_CAPABILITY,CF_EMBEDDING_MODEL} from './cloudflare-governed-embedding-provider.js';
 const token='PRIVATE_TOKEN_NOT_FOR_OUTPUT';
 const account='0123456789abcdef0123456789abcdef';
+const pools=[];
+after(()=>{for(const store of pools)store.close()});
+function fixturePool(){
+ const store=createSqliteCopEventStore(':memory:');pools.push(store);
+ const start=Math.floor(Date.now()/86400000)*86400000;
+ const dimension=cloudflarePoolDimension(account,start);
+ recordExecutionBudgetGrant(store,{budget_id:'fixture-native',mandate_ref:'mandate:fixture',
+   principal_ref:'principal:fixture',limits:{[dimension]:1000000}});
+ const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:'fixture-native',require_authority_grant:true});
+ return async()=>({store,ledger,dimension,reserveQuantity:cloudflareQuantity(10),
+   packet_ref:'fixture-embedding',verifyAdmission:async()=>true});
+}
+
 const ref={chunk_id:1,content_hash:'hash_abc123'};
 const chunks=[{id:1,content_hash:ref.content_hash,searchable_public:1,text:'public text'}];
 function fixture({authorized=true,publicChunk=true,paid=false,inferenceFailure=null}={}) {
@@ -14,6 +30,7 @@ function fixture({authorized=true,publicChunk=true,paid=false,inferenceFailure=n
     return callback(r==='jhn-vault:cloudflare_api_key'?token:account);
   }};
   const descriptor=createCloudflareFreeEmbeddingProvider({
+    nativePoolForGrant:fixturePool(),
     vault,
     loadPublicChunks:async refs=>publicChunk?chunks:chunks.map(c=>({...c,searchable_public:0})),
     persist:async(rows,{grant})=>{
@@ -34,7 +51,7 @@ function fixture({authorized=true,publicChunk=true,paid=false,inferenceFailure=n
       assert.equal(JSON.parse(init.body).input[0],'title: none | text: public text');
       if(inferenceFailure)return inferenceFailure();
       return new Response(JSON.stringify({success:true,result:{model:CF_EMBEDDING_MODEL,
-        data:[{index:0,embedding:Array(768).fill(.2)}]}}));
+        data:[{index:0,embedding:Array(768).fill(.2)}],usage:{neurons:0.25}}}));
     },
   });
   const driver=createGovernedProviderSecretUse({
@@ -104,6 +121,7 @@ test('SQLite replay keeps OpenAI vectors and does not repeat Cloudflare inferenc
       return fn(r==='jhn-vault:cloudflare_api_key'?token:account);
     }};
     const descriptor=createCloudflareFreeEmbeddingProvider({
+    nativePoolForGrant:fixturePool(),
       vault,...projection,
       fetchImpl:async(url)=>{
         if(url.endsWith('/tokens/verify'))return new Response(JSON.stringify({
@@ -114,7 +132,7 @@ test('SQLite replay keeps OpenAI vectors and does not repeat Cloudflare inferenc
           success:true,result:{default_usage_model:'bundled'}}));
         posts++;
         return new Response(JSON.stringify({success:true,result:{model:CF_EMBEDDING_MODEL,
-          data:[{index:0,embedding:Array(768).fill(0.1)}]}}));
+          data:[{index:0,embedding:Array(768).fill(0.1)}],usage:{neurons:0.25}}}));
       },
     });
     let seq=0;
@@ -150,6 +168,7 @@ test('missing monetary zero reservation stops before Cloudflare account lookup',
     return callback(ref.endsWith('api_key') ? token : account);
   }};
   const descriptor=createCloudflareFreeEmbeddingProvider({
+    nativePoolForGrant:fixturePool(),
     vault,loadPublicChunks:async()=>chunks,persist:async()=>({ok:true}),
     fetchImpl:async()=>{throw Error('should never call provider');},
   });
@@ -181,6 +200,7 @@ test('generic host-process grant is restricted to the actual node and normal mod
   const calls=[];
   const vault={async withSecret(ref,callback){calls.push(ref);return callback(token)}};
   const descriptor=createCloudflareFreeEmbeddingProvider({
+    nativePoolForGrant:fixturePool(),
     vault,loadPublicChunks:async()=>chunks,persist:async()=>({ok:true}),
     fetchImpl:async()=>{throw Error('no Cloudflare request expected');},
   });

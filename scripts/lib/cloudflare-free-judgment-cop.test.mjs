@@ -8,6 +8,7 @@ import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/go
 import {recordExecutionBudgetGrant,createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {createRouter} from '../../../inseme/packages/magistral/src/router.js';
 import {CF_FREE_CHAT_NODE,createCloudflareFreeChatInvoker,createCloudflareFreeJudgmentPort} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
+import {cloudflarePoolDimension,cloudflareQuantity} from './cloudflare-native-pool.mjs';
 import {createCloudflareFreeCopOperation} from './cloudflare-free-judgment-cop.mjs';
 
 const identity={principal_ref:'principal:fixture',logical_agent_ref:'agent:fixture',mandate_ref:'mandate:fixture',version_pin:'v1'};
@@ -20,6 +21,12 @@ test('Magistral native response requires a durable COP resource assessment and S
    recordMandateDeclaration(store,{mandate_id:identity.mandate_ref,version:'v1',principal_ref:identity.principal_ref,logical_agent_ref:identity.logical_agent_ref,scope:{allowed_actions:['ai/chat-completion']}});
    recordExecutionBudgetGrant(store,{budget_id:'fixture-budget',mandate_ref:identity.mandate_ref,principal_ref:identity.principal_ref,limits:{max_steps:3}});
    const ledger=()=>createEventSourcedExecutionBudgetLedger({store,budget_id:'fixture-budget',require_authority_grant:true});
+   const dimension=cloudflarePoolDimension('a'.repeat(32),Math.floor(Date.now()/86400000)*86400000);
+   recordExecutionBudgetGrant(store,{budget_id:'fixture-native',mandate_ref:identity.mandate_ref,
+     principal_ref:identity.principal_ref,limits:{[dimension]:1000000}});
+   const poolLedger=()=>createEventSourcedExecutionBudgetLedger({store,budget_id:'fixture-native',require_authority_grant:true});
+   const nativePool=()=>({ledger:poolLedger(),dimension,reserveQuantity:cloudflareQuantity(10),verifyAdmission:async()=>true});
+
    let mode='success';
    const vault={async withSecret(ref,fn){return fn(ref.endsWith('api_key')?'fixture-secret':'a'.repeat(32))}};
    const fetchImpl=async(url,opts)=>{
@@ -29,13 +36,14 @@ test('Magistral native response requires a durable COP resource assessment and S
      if(mode==='quota')return new Response(JSON.stringify({errors:[{code:3036}]}),{status:429,headers:{'Retry-After':'60'}});
      return new Response(JSON.stringify(answer));
    };
-   const operation=(attempt_ref,allowed=true)=>createCloudflareFreeCopOperation({store,ledger:ledger(),identity,packet_id:'fixture-packet',attempt_ref,verifyAdmission:async()=>allowed,vault,fetchImpl});
+   const operation=(attempt_ref,allowed=true)=>createCloudflareFreeCopOperation({store,ledger:ledger(),identity,packet_id:'fixture-packet',attempt_ref,verifyAdmission:async()=>allowed,vault,nativePool:nativePool(),fetchImpl});
    const port=op=>createCloudflareFreeJudgmentPort(createRouter({map:[{...CF_FREE_CHAT_NODE},{id:'paid',tier:'fallback',model:'paid',url:'https://paid.invalid'}],log:()=>{},invokeNode:createCloudflareFreeChatInvoker({invokeAdmitted:op,otherwise:async()=>{paid++;throw Error('must not fall back')}})}));
    assert.equal((await port(operation('denied',false))(request)).ok,false);
    assert.equal(posts,0);
    const r=await port(operation('first'))(request);
    assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.usage.neurons,4.8078);assert.equal(posts,1);
    assert.equal(ledger().snapshot().settled.max_steps,1);
+   assert.equal(poolLedger().snapshot().settled[dimension],48078);
    store.close();store=createSqliteCopEventStore(path);
    const trace=store.replay().find(e=>'cop:event:'+e.event_id===r.receipt_ref);
    assert.equal(trace.payload.kind,'Trace');
@@ -45,6 +53,8 @@ test('Magistral native response requires a durable COP resource assessment and S
    assert.equal(q.outcome,'daily_quota_exhausted');assert.equal(q.retry_after_seconds,60);assert.equal(posts,2);
    mode='uncertain';assert.equal((await port(operation('uncertain'))(request)).outcome,'uncertain');assert.equal(posts,3);
    assert.equal(ledger().snapshot().settled.max_steps,3);assert.equal(ledger().snapshot().reserved.max_steps,0);
+   assert.equal(poolLedger().snapshot().reserved[dimension],200000);
+   assert.equal(poolLedger().snapshot().settled[dimension],48078);
    assert.equal((await port(operation('over-budget'))(request)).ok,false);assert.equal(posts,3);assert.equal(paid,0);
    assert.equal(store.replay().filter(e=>e.payload?.kind==='Trace').length,3);
    assert.equal(store.replay().filter(e=>e.payload?.kind==='Trace'&&e.payload.resource_assessments[0].status==='not_estimated').length,2);

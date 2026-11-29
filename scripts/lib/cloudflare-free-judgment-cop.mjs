@@ -8,6 +8,8 @@ import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envel
 import {fromDecimal} from '../../../inseme/packages/cop-kernel/src/accounting/quantity.js';
 import {runCloudflareFreeChat,CF_FREE_CHAT_MODEL} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
 
+import {createCloudflareNativePoolGate} from './cloudflare-native-pool.mjs';
+
 const PROVIDER='cloudflare_workers_free';
 const CAPABILITY='ai/chat-completion';
 const fail=(outcome,code)=>({ok:false,outcome,code});
@@ -20,10 +22,10 @@ const assessment=(name,unit,value)=>{
 };
 
 export function createCloudflareFreeCopOperation({
- store,ledger,identity,packet_id,attempt_ref,verifyAdmission,vault,fetchImpl=fetch,
+ store,ledger,identity,packet_id,attempt_ref,verifyAdmission,vault,nativePool,fetchImpl=fetch,
 }={}){
  if(store?.kind!=='sqlite'||typeof ledger?.snapshot!=='function'||
-    typeof verifyAdmission!=='function'||!text(packet_id)||!text(attempt_ref)||
+    typeof verifyAdmission!=='function'||!nativePool||!text(packet_id)||!text(attempt_ref)||
     !text(identity?.principal_ref)||!text(identity?.logical_agent_ref)||
     !text(identity?.mandate_ref)||!text(identity?.version_pin))
    throw TypeError('canonical_cloudflare_admission_context_required');
@@ -57,7 +59,9 @@ export function createCloudflareFreeCopOperation({
        input:{provider:PROVIDER,model:CF_FREE_CHAT_MODEL,request_hash,attempt_ref},
        demand:{max_steps:1},idempotency_key:key,
        handler:{id:'handler:cloudflare-workers-free',async invoke(){
-         result=await runCloudflareFreeChat({vault,request,fetchImpl});
+         const gate=createCloudflareNativePoolGate({...nativePool,store,packet_ref:packet_id,attempt_ref,
+           consumer:'judgment',fetchImpl});
+         result=gate.result(await runCloudflareFreeChat({vault,request,fetchImpl:gate.fetch}));
          const resources=[
            assessment('compute/cloudflare_neurons','neurons',result.usage?.neurons),
            assessment('compute/llm_tokens','tokens',result.usage?.total_tokens),
