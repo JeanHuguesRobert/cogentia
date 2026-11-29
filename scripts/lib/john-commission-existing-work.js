@@ -15,6 +15,8 @@ import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/
 import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-core/src/delegated-budget.js';
 import {projectEventCondition} from './continuation-event-wait.js';
 import {buildWorkCommissioningContract,validWorkEventCondition} from './work-commissioning-contract.js';
+import {projectNasaWork} from './nasa-work-projection.js';
+import {splitWorkPlanCatalog} from './work-plan-catalog.js';
 import {HOST_PROCESS,exactKeys,validNormalWorkRoute,routeInSignedScope,normalizeWorkAct} from './commissioned-work-routes.js';
 import {assessJohnCopAuthority} from './john-cop-authority-preflight.js';
 import {createCopMcpTasksPilot,packetRefForMcpTask,stableMcpWorkTaskId,normalizeTemporalWindow,temporalWorkEligibility} from './mcp-tasks-cop-pilot.mjs';
@@ -238,7 +240,7 @@ export function openConfiguredExistingWork(env=process.env){
  const getPlans=()=>{
    if(statSync(planPath).size>1024*1024)throw Error('work_plan_catalog_too_large');
    const raw=JSON.parse(readFileSync(planPath,'utf8'));
-   return Array.isArray(raw)?raw:[raw];
+   return raw;
  };
  const packetStore=createSqliteCopEventStore(path);
  return {getPlans,packetStore,primaryStoreId,close(){packetStore.close()}};
@@ -703,27 +705,90 @@ function planFromCreation(c){
    allocation:w.funding?.allocation}};
  return hashPayload(plan)===e.plan_hash?plan:null;
 }
+// A superseded proposal is evidence, never executable authority. Keep it in
+// the existing catalog, and resolve an actual commission from the COP journal.
 export function createWorkCommissionCatalog({plans,getPlans,...options}={}){
  if((plans===undefined)===(getPlans===undefined)||getPlans!==undefined&&typeof getPlans!=='function')
    throw TypeError('one_work_plan_catalog_source_required');
+ const {packetStore,rootStore,authenticatePrincipal}=options;
  const build=entries=>{
-   if(!Array.isArray(entries)||entries.length>128)throw TypeError('work_plan_catalog_invalid');
+   const {active,superseded:retired}=splitWorkPlanCatalog(entries);
+   if(active.length>128||active.length+retired.length>1024)
+     throw TypeError('work_plan_catalog_invalid');
    const byHash=new Map(),byRef=new Set();
-   for(const plan of entries){
-     const c=createWorkCommissioner({...options,plan,sourceRef:plan?.request?.work_ref});
-     if(byHash.has(c.plan_hash)||byRef.has(plan.request.work_ref))
-       throw TypeError('work_plan_catalog_ambiguous');
-     byHash.set(c.plan_hash,c);byRef.add(plan.request.work_ref);
+   for(const [list,isActive] of [[active,true],[retired,false]]){
+     for(const plan of list){
+       const c=createWorkCommissioner({...options,plan,sourceRef:plan?.request?.work_ref});
+       if(byHash.has(c.plan_hash)||isActive&&byRef.has(plan.request.work_ref))
+         throw TypeError('work_plan_catalog_ambiguous');
+       byHash.set(c.plan_hash,{plan,c,isActive});
+       if(isActive)byRef.add(plan.request.work_ref);
+     }
    }
    return byHash;
  };
  const fixed=getPlans?null:build(plans);
+ const packetFor=p=>packetRefForMcpTask(stableMcpWorkTaskId(
+   'jhn:'+p.intent.responsible_agent_ref,LEGACY_TOOL,p.intent.submission_key));
+ const sameWork=(a,b)=>a.request.work_ref===b.request.work_ref&&
+   a.request.source_issue_id===b.request.source_issue_id&&
+   ['submission_key','principal_ref','responsible_agent_ref'].every(k=>a.intent[k]===b.intent[k]);
+ async function observe(p,input,requestedHash){
+   const packet_ref=packetFor(p),topic='packet:'+packet_ref;
+   const rows=packetStore.listTopic(topic);
+   if(!rows.length)return null;
+   const actual=planFromCreation(rows[0]?.payload);
+   if(!actual||!sameWork(p,actual)||packetFor(actual)!==packet_ref||
+      packetStore.auditTopicCommitment(topic)?.ok!==true)
+     return deny('work_commission_observation_unverified');
+   const v=projectNasaWork({workStore:packetStore,rootStore,packet_ref:topic,
+     principal_ref:p.intent.principal_ref,limit:1});
+   const w=v.items?.[0];
+   if(w?.proofs?.packet?.status!=='verified'||w.packet_ref!==topic||
+      w.commissioned_by_principal_ref!==p.intent.principal_ref)
+     return deny('work_commission_observation_unverified');
+   const commissionedHash=hashPayload(actual);
+   // Only the still-active exact proposal can recover unfinished funding.
+   // A changed/withdrawn proposal cannot cause any allocation or execution.
+   if(input.isActive&&requestedHash===commissionedHash&&
+      w.budget?.status==='funding_unverified'&&w.phase==='created')return null;
+   return {ok:true,already_commissioned:true,duplicate:true,grants_authority:false,
+     plan_hash:requestedHash,commissioned_plan_hash:commissionedHash,
+     packet_ref,status:w.work_status,phase:w.phase,
+     allocation:{max_steps:w.budget?.allocated_steps??null},budget:w.budget};
+ }
  return Object.freeze({
    async commissionFromPrincipal(input){
-     let byHash;
-     try{byHash=fixed??build(getPlans())}catch{return deny('work_plan_catalog_unavailable')}
-     const c=byHash.get(input?.presented_plan_hash);
-     return c?c.commissionFromPrincipal(input):deny('work_plan_hash_mismatch');
+     let identity;
+     try{identity=await authenticatePrincipal({session:input?.session})}
+     catch{return deny('principal_session_unverified')}
+     if(identity?.ok!==true||identity.authenticated!==true||identity.principal_ref!=='principal:jhn')
+       return deny('principal_session_unverified');
+     const hash=input?.presented_plan_hash;
+     if(!/^sha256:[a-f0-9]{64}$/.test(hash||''))return deny('work_plan_hash_mismatch');
+     let byHash,entry;
+     try{byHash=fixed??build(getPlans());entry=byHash.get(hash)}
+     catch{return deny('work_plan_catalog_unavailable')}
+     try{
+       if(entry){
+         const existing=await observe(entry.plan,entry,hash);
+         if(existing)return existing;
+         if(!entry.isActive)return deny('work_plan_superseded');
+         return entry.c.commissionFromPrincipal(input);
+       }
+       // A commissioned exact plan remains discoverable even if the host
+       // removed it from the catalog. Do not infer identity from Issue alone.
+       const matches=packetStore.replay().filter(e=>e.payload?.phase==='created'&&
+         e.payload?.access_context?.commissioning_evidence?.plan_hash===hash);
+       if(matches.length>1)return deny('work_commission_observation_unverified');
+       if(matches.length===1){
+         const actual=planFromCreation(matches[0].payload);
+         if(!actual||hashPayload(actual)!==hash||actual.intent.principal_ref!==identity.principal_ref)
+           return deny('work_commission_observation_unverified');
+         return await observe(actual,{isActive:false},hash)??deny('work_commission_observation_unverified');
+       }
+       return deny('work_plan_hash_mismatch');
+     }catch{return deny('work_commission_observation_unavailable')}
    },
  });
 }

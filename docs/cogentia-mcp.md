@@ -203,9 +203,21 @@ The existing `intent` separately binds the request hash, submission identity,
 Principal, responsible agent, capability, signed mandate version and parent
 allocation (for example `max_steps: 3`). The plan source configured by
 `COGENTIA_JHN_WORK_COMMISSION_PLAN` accepts the old single object or an array
-of up to 128 proposals. Replace that configured proposal file atomically;
-the consent service rereads it at confirmation. Already commissioned work
-is recovered from its canonical creation event, not from that file. The
+of up to 128 proposals, or the versioned object
+`{schema: "cogentia.work-plan-catalog/v1", active: [...], superseded: [...]}`.
+When changing proposals, use the host-side authoring command
+`node scripts/ops/revise-work-plan-catalog.mjs CATALOG NEXT_ACTIVE_JSON EXPECTED_FILE_SHA256`
+with the observed raw file SHA-256 (including the `sha256:` prefix).
+It preserves the exact prior proposals and replaces the catalog atomically;
+all cooperating writers must use this route, not overwrite the file by hand.
+The service rereads the catalog at confirmation. Superseded hashes never
+authorize execution or funding. An authenticated replay can only observe
+an existing commission with the same stable submission identity and
+source binding; the receipt distinguishes the presented and commissioned
+hashes. If no work exists, a superseded link is refused. Exact commissioned
+hashes remain discoverable from the canonical creation event even after
+removal from the catalog. An unknown hash is never matched by Issue URL
+alone. The
 worker accepts an unambiguous Issue URL or an exact packet ID; if an Issue has
 several commissions, the caller must use the exact packet ID.
 

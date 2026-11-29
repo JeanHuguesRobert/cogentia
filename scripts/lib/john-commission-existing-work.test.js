@@ -323,7 +323,7 @@ test('a running turn rejects a competing command for the same suspension; later 
    assert.equal((await finish()).ok,true);assert.equal(local().settled.max_steps,2);
  })}finally{f.close()}
 });
-test('proposal catalog reloads without service restart and refuses a removed hash',async()=>{
+test('proposal catalog reloads without restart; removed commissioned hash observes existing work',async()=>{
  const f=fixture();try{
    let proposals=[];
    const catalog=createExistingHostWorkCatalog({...f,primaryStoreId:'sqlite:fixture-local',ownerInstanceRef:'instance:fixture-work',
@@ -331,9 +331,45 @@ test('proposal catalog reloads without service restart and refuses a removed has
    const input={session:f.input.session,presented_plan_hash:hashPayload(f.plan)};
    assert.equal((await catalog.commissionFromPrincipal(input)).ok,false);
    proposals=[f.plan];const result=await catalog.commissionFromPrincipal(input);assert.equal(result.ok,true);
-   proposals=[];assert.equal((await catalog.commissionFromPrincipal(input)).ok,false);
+   proposals=[];
+   const beforeRoot=f.rootStore.replay(),beforePacket=f.packetStore.replay();
+   const observed=await catalog.commissionFromPrincipal(input);
+   assert.equal(observed.ok,true,JSON.stringify(observed));
+   assert.equal(observed.already_commissioned,true);
+   assert.equal(observed.packet_ref,result.packet_ref);
+   assert.equal(observed.commissioned_plan_hash,input.presented_plan_hash);
+   assert.equal((await catalog.commissionFromPrincipal({...input,session:{accessToken:'other'}})).ok,false);
+   assert.deepEqual(f.rootStore.replay(),beforeRoot);assert.deepEqual(f.packetStore.replay(),beforePacket);
    const dispatcher=createCommissionedHostWorkDispatcher({...f,primaryStoreId:'sqlite:fixture-local',now:()=>now});
    assert.ok(dispatcher.resolvePacketContext({packet_ref:result.packet_ref,actor_ref:'agent:jhn',principal_ref:'principal:jhn',mandate_ref:REF,mandate_version:'v1'}));
+ }finally{f.close()}
+});
+
+test('superseded proposal never commissions; after new revision is funded it observes same submission',async()=>{
+ const f=fixture();try{
+   const old=f.plan,latest=structuredClone(old);
+   latest.request.purpose='Revised exact purpose';
+   latest.intent.request_hash=hashPayload(latest.request);
+   let proposals={schema:'cogentia.work-plan-catalog/v1',active:[latest],superseded:[old]};
+   const catalog=createExistingHostWorkCatalog({...f,primaryStoreId:'sqlite:fixture-local',
+     ownerInstanceRef:'instance:fixture-work',authenticatePrincipal:f.workflow.authenticate,
+     handler:async()=>{throw Error('must_not_execute')},now:()=>now,getPlans:()=>proposals});
+   const confirm=plan=>catalog.commissionFromPrincipal({session:f.input.session,presented_plan_hash:hashPayload(plan)});
+   const before=f.rootStore.replay();
+   assert.equal((await confirm(old)).error,'work_plan_superseded');
+   assert.deepEqual(f.rootStore.replay(),before);assert.equal(f.packetStore.replay().length,0);
+   const fresh=await confirm(latest);assert.equal(fresh.ok,true,JSON.stringify(fresh));
+   const root=f.rootStore.replay(),child=f.packetStore.replay();
+   const prior=await confirm(old);assert.equal(prior.ok,true,JSON.stringify(prior));
+   assert.equal(prior.already_commissioned,true);assert.equal(prior.packet_ref,fresh.packet_ref);
+   assert.equal(prior.plan_hash,hashPayload(old));assert.equal(prior.commissioned_plan_hash,hashPayload(latest));
+   assert.deepEqual(f.rootStore.replay(),root);assert.deepEqual(f.packetStore.replay(),child);
+   const unrelated=structuredClone(old);
+   unrelated.request.work_ref='https://github.com/example/repo/issues/999';
+   unrelated.intent.request_hash=hashPayload(unrelated.request);
+   proposals={...proposals,superseded:[old,unrelated]};
+   assert.equal((await confirm(unrelated)).error,'work_commission_observation_unverified');
+   assert.deepEqual(f.rootStore.replay(),root);assert.deepEqual(f.packetStore.replay(),child);
  }finally{f.close()}
 });
 
@@ -379,7 +415,10 @@ test('legacy and semantic surfaces share stable submission identity, not two bud
    const plan=mixedPlan(f),catalog=createExistingHostWorkCatalog({...mixedOptions(f),plans:[plan]});
    const before=f.packetStore.replay();
    const result=await catalog.commissionFromPrincipal({session:f.input.session,presented_plan_hash:hashPayload(plan)});
-   assert.equal(result.ok,false);assert.match(result.error,/task_submission_conflict/);
+   assert.equal(result.ok,true);assert.equal(result.already_commissioned,true);
+   assert.equal(result.packet_ref,old.packet_ref);
+   assert.equal(result.commissioned_plan_hash,f.commissioner.plan_hash);
+   assert.notEqual(result.commissioned_plan_hash,result.plan_hash);
    assert.deepEqual(f.packetStore.replay(),before);assert.equal(f.ledger().snapshot().reserved.max_steps,3);
  }finally{f.close()}
 });
