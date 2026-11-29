@@ -262,3 +262,56 @@ test("catching an exhausted-budget error does not inflate the count of admitted 
   assert.equal(value.value,"completed_after_denial");
   assert.equal(value.calls,1);
 });
+
+test("MCP failure diagnostics survive Alan, suspended Alan and JavaScript without exposing raw provider data", async () => {
+  const missing = {result:{isError:true,structuredContent:{
+    ok:false,error_class:"not_found",
+    error:{class:"not_found",message:"Cogentia daemon returned HTTP 404: document_not_found"},
+    data:{private:"do-not-return-this-value"},
+  }}};
+  const rpcInvalid = {error:{code:-32602,message:"Invalid params: Bearer do-not-return-this-value"}};
+  let response=missing;
+  const runtime=createMultiMcpProgramRuntime({providers:{fixture:{
+    async handleJsonRpc(req) {
+      if(req.method==="tools/list")return {result:{tools:[{
+        name:"read",annotations:{readOnlyHint:true},inputSchema:{type:"object"},
+      }]}};
+      return response;
+    },
+  }}});
+  const code=[
+    "alan 0.2","use std.mcp","extern fixture.read",
+    "  kind tool","  effect read_only","  data public","  policy P1",
+    "  input { }","  output { value: any }","end",
+    "fn main","  a = mcp fixture.read","  return result=$a.value","end",
+  ].join("\n");
+  const runs=[
+    ()=>runtime.execute({language:"alan",code}),
+    ()=>runtime.stepAlan({code}),
+    ()=>runtime.execute({code:"return await tools.fixture.read({});"}),
+  ];
+  for(const run of runs) {
+    await assert.rejects(run(), e=>{
+      assert.match(e.message,/mcp_tool_failed:fixture:read/);
+      assert.match(e.message,/not_found/);
+      assert.match(e.message,/document_not_found/);
+      assert.match(e.message,/404/);
+      assert.match(e.message,/reference/i);
+      assert.doesNotMatch(e.message,/do-not-return-this-value/);
+      return true;
+    });
+  }
+  response=rpcInvalid;
+  await assert.rejects(runs[2](),e=>{
+    assert.match(e.message,/-32602/);
+    assert.match(e.message,/schema/i);
+    assert.doesNotMatch(e.message,/do-not-return-this-value/);
+    return true;
+  });
+  response={result:{isError:true,structuredContent:{ok:false,error_class:"do-not-return-this-value",error:{message:"Bearer do-not-return-this-value"}}}};
+  await assert.rejects(runs[0](),e=>{
+    assert.match(e.message,/mcp_tool_failed:fixture:read/);
+    assert.doesNotMatch(e.message,/do-not-return-this-value/);
+    return true;
+  });
+});

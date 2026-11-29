@@ -20,6 +20,55 @@ function asJson(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+// Preserve actionable, supplier-declared failure classes across Alan, JS IPC
+// and the COP Task message. Do not forward arbitrary provider text: it can
+// contain secrets, private arguments, or instructions from an untrusted source.
+const FAILURE_HINTS = Object.freeze({
+  not_found: "Check the reference and source visibility; discover the correct reference.",
+  validation: "Review the live tool schema and correct the arguments.",
+  invalid_input: "Review the live tool schema and correct the arguments.",
+  unknown_tool: "Refresh the capability catalog and select an available tool.",
+  tier_forbidden: "Check the required access tier and current mandate.",
+  unauthorized: "Check the current authorized provider identity.",
+  forbidden: "Check the current access rights and mandate.",
+  mandate_required: "Obtain the necessary governed authorization before dispatch.",
+  conflict: "Refresh the source state and reconcile the conflict.",
+  daemon_timeout: "Check the execution receipt before deciding whether to retry.",
+  daemon_unavailable: "Check provider availability and resume when available.",
+  not_implemented: "Discover an available implementation of the capability.",
+  tool_failed: "Inspect the source tool and its execution receipt if available.",
+});
+const RPC_FAILURES = new Map([
+  [-32700, "validation"], [-32600, "validation"], [-32601, "unknown_tool"],
+  [-32602, "validation"], [-32603, "tool_failed"],
+]);
+// Known source codes are diagnostic vocabulary, never caller-supplied values.
+const SOURCE_CODES = new Set([
+  "document_not_found", "result_not_found", "missing_ref", "missing_query",
+  "invalid_range", "invalid_mode", "forbidden_public_view",
+  "skill_not_found", "continuation_not_found", "pattern_not_found",
+]);
+function mcpToolFailure(provider, name, response) {
+  const structured = response?.result?.structuredContent;
+  const declared = structured?.error_class ?? structured?.error?.class;
+  const rpcCode = response?.error?.code;
+  const errorClass = typeof declared === "string" && Object.hasOwn(FAILURE_HINTS, declared)
+    ? declared : RPC_FAILURES.get(rpcCode) || "tool_failed";
+  const sourceMessage = structured?.error?.message;
+  const match = typeof sourceMessage === "string"
+    ? /^Cogentia daemon returned HTTP ([45][0-9]{2}): ([a-z_]+)$/.exec(sourceMessage)
+    : null;
+  const sourceCode = [structured?.data?.error, structured?.error?.code,
+    match?.[2], declared].find(value => SOURCE_CODES.has(value));
+  const details = [errorClass,
+    ...(RPC_FAILURES.has(rpcCode) ? ["JSON-RPC " + rpcCode] : []),
+    ...(match && SOURCE_CODES.has(match[2]) ? ["HTTP " + match[1]] : []),
+    ...(sourceCode ? [sourceCode] : []),
+  ];
+  return new Error("mcp_tool_failed:" + provider + ":" + name +
+    " [" + details.join("; ") + "] " + FAILURE_HINTS[errorClass]);
+}
+
 async function withinDeadline(promise, deadline) {
   const remaining = deadline - Date.now();
   if (remaining <= 0) throw new Error("program_deadline_exceeded");
@@ -160,7 +209,7 @@ export function createMultiMcpProgramRuntime({ providers, authorizeCall } = {}) 
           name,arguments:state.pending_call.input,
         })),deadline);
       if(response.error||response.result?.isError)
-        throw new Error("mcp_tool_failed:"+provider+":"+name);
+        throw mcpToolFailure(provider,name,response);
       const result=response.result?.structuredContent??
         response.result?.content?.[0]?.text??response.result;
       state=resumeAlan(program,state,{
@@ -224,7 +273,7 @@ export function createMultiMcpProgramRuntime({ providers, authorizeCall } = {}) 
             })
           ), deadline);
         if (response.error || response.result?.isError)
-          throw new Error("mcp_tool_failed:" + provider + ":" + name);
+          throw mcpToolFailure(provider, name, response);
         const result = response.result?.structuredContent ??
           response.result?.content?.[0]?.text ?? response.result;
         state = resumeAlan(program, state, {
@@ -307,7 +356,7 @@ export function createMultiMcpProgramRuntime({ providers, authorizeCall } = {}) 
           const response = await providers[provider].handleJsonRpc(
             method("tools/call", { name, arguments: message.args || {} }));
           if (response.error || response.result?.isError)
-            throw new Error("mcp_tool_failed:" + provider + ":" + name);
+            throw mcpToolFailure(provider, name, response);
           const result = response.result?.structuredContent ??
             response.result?.content?.[0]?.text ??
             response.result;

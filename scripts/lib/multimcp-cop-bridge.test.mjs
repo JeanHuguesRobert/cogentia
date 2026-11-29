@@ -204,3 +204,51 @@ test("recovery never claims a foreign tool's Packet from the shared COP source",
     assert.equal(after,before);
   } finally {f.close();}
 });
+
+test("actionable tool failure is retained by the existing COP Task after restart", async () => {
+  const dir=mkdtempSync(join(tmpdir(),"multimcp-failure-"));
+  const db=join(dir,"source.sqlite");
+  let store,bridge,dispatches=0;
+  const runtime=createMultiMcpProgramRuntime({providers:{fixture:{
+    async handleJsonRpc(req) {
+      if(req.method==="tools/list")return {result:{tools:[{
+        name:"read",annotations:{readOnlyHint:true},inputSchema:{type:"object"},
+      }]}};
+      dispatches++;
+      return {result:{isError:true,structuredContent:{
+        ok:false,error_class:"not_found",
+        error:{class:"not_found",message:"Cogentia daemon returned HTTP 404: document_not_found"},
+      }}};
+    },
+  }}});
+  function open() {
+    store=createSqliteCopEventStore(db);
+    bridge=createMultiMcpCopBridge({
+      runtime,store,primaryStoreId:"sqlite:multimcp-failure-test",
+      ownerInstanceRef:"instance:multimcp-failure-test",
+      authorizationForTask:async()=>AUTH,allowAnonymous:true,
+    });
+    bridge.start();
+  }
+  try {
+    open();
+    const {taskId}=await bridge.adapter.create({
+      name:MULTIMCP_PROGRAM_TOOL,auth:AUTH,args:{
+        language:"javascript",code:"return await tools.fixture.read({});",
+      },
+    });
+    const failed=await until(async()=>{
+      const s=await bridge.adapter.get({taskId,auth:AUTH});
+      return s.status==="failed"?s:null;
+    });
+    assert.match(failed.error.message,/not_found.*404.*document_not_found.*reference/);
+    assert.equal(bridge.pilot.auditPacket(taskId).ok,true);
+    bridge.stop();store.close();open();
+    const recovered=await bridge.recover();
+    assert.equal(recovered.scheduled,0);
+    assert.deepEqual((await bridge.adapter.get({taskId,auth:AUTH})).error,failed.error);
+    assert.equal(dispatches,1);
+  } finally {
+    bridge?.stop();store?.close();rmSync(dir,{recursive:true,force:true});
+  }
+});
