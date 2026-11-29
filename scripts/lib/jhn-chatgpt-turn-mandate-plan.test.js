@@ -33,3 +33,13 @@ test('no unsolicited override of explicit forbidden action or an already complet
  assert.equal(johnChatgptTurnMandatePlan({store:fixture([],['browser.chatgpt.turn'])}).error,'browser_chatgpt_turn_forbidden');
  assert.equal(johnChatgptTurnMandatePlan({store:fixture(['browser.chatgpt.turn'])}).already_authorized_in_scope,true);
 });
+
+test('a native-only grant is not a second Step allocation',async()=>{
+ const {cloudflareDailyPoolRef}=await import('./cloudflare-native-pool.mjs');
+ const store=fixture();
+ const {budget_id,dimension}=cloudflareDailyPoolRef('a'.repeat(32),Date.parse('2026-11-15'));
+ recordExecutionBudgetGrant(store,{budget_id,mandate_ref:REF,principal_ref:'principal:jhn',limits:{[dimension]:100000000}});
+ assert.equal(johnChatgptTurnMandatePlan({store,at_time:new Date('2026-11-15')}).ok,true);
+ recordExecutionBudgetGrant(store,{budget_id:'budget:other',mandate_ref:REF,principal_ref:'principal:jhn',limits:{max_steps:2}});
+ assert.equal(johnChatgptTurnMandatePlan({store,at_time:new Date('2026-11-15')}).error,'canonical_budget_not_unique');
+});

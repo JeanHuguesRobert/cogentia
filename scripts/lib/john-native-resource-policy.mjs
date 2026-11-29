@@ -1,0 +1,156 @@
+/** #350/#163: proposal and issuer-side materialization of a recurrent
+ * free native resource allowance under the existing John root mandate.
+ * Never mounted as an MCP operation. No browser/caller-supplied budget or
+ * account identifier is trusted. The protected issuer owns this composition.
+ */
+import {resolveMandate,evaluateMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/execution-budget.js';
+import {encodeNativeBudgetQuantity} from '../../../inseme/packages/cop-core/src/native-budget-dimension.js';
+import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
+import {cloudflareDailyPoolRef,cloudflareQuantity,resolveCloudflareDailyPool} from './cloudflare-native-pool.mjs';
+import {STANDING_MANDATE_REF,STANDING_GENERAL_HOST_PROFILE} from './john-standing-mission-authority.js';
+
+const REF=STANDING_MANDATE_REF;
+const POLICY=Object.freeze({
+ kind:'cop.native-resource-allowance/v1',
+ resource_type:'compute/cloudflare_neurons',
+ provider:'cloudflare_workers_free',
+ account_ref:'jhn-vault:cloudflare_account_id',
+ unit:'neurons',scale:4,window:'utc-day',ceiling:'10000',
+ maximum_billable_usd:'0',
+ consumers:Object.freeze(['embedding','judgment']),
+ source_visibility:'public',
+ capability:'host.process.run',
+ target:'node:fracta2',execution_mode:'normal',
+ require_verified_provider_plan:true,
+ require_independent_admission:true,
+ require_durable_reservation_and_settlement:true,
+});
+const deny=error=>({ok:false,error,mandate_amended:false});
+const equal=(a,b)=>hashPayload(a)===hashPayload(b);
+export const matchesJohnNativeResourcePolicy=scope=>equal(scope?.native_resource_allowance,POLICY);
+function checkedMandate(store,verifyIssuer,now){
+ try{
+   if(store.auditTopicCommitment('mandate:'+REF)?.ok!==true)return null;
+   const m=resolveMandate(store,REF);
+   if(!m||m.principal_ref!=='principal:jhn'||m.logical_agent_ref!=='agent:jhn'||
+      !/^v[1-9]\d*$/.test(m.version)||m.scope?.vault_policy?.agent_visible_values!==false||
+      !m.scope?.standing_operations?.some(o=>o.profile===STANDING_GENERAL_HOST_PROFILE&&
+        o.capability==='host.process.run'&&o.target==='node:fracta2'&&
+        o.provider==='unix-process'&&o.execution_mode==='normal'))return null;
+   const issuer=verifyIssuer({store,mandate:m,mandate_ref:REF});
+   if(issuer?.verified!==true||issuer.principal_ref!==m.principal_ref||issuer.mandate_ref!==REF)return null;
+   for(const capability of ['host.process.run','vault.secret.use']){
+     if(!evaluateMandate(store,{mandate_ref:REF,version_pin:m.version,capability,
+       expected_principal_ref:m.principal_ref,expected_actor_ref:m.logical_agent_ref,
+       at_time:new Date(now())}).granted)return null;
+   }
+   return m;
+ }catch{return null}
+}
+// Read-only operational preflight. Do not invalidate a funded work's
+// pinned mandate while it is non-terminal.
+export function nativeResourceAmendmentWorkClear(workStore,version){
+ if(typeof workStore?.replay!=='function'||typeof workStore?.listTopic!=='function')return false;
+ try{
+   for(const e of workStore.replay()){
+     const p=e.payload;
+     if(p?.phase!=='created'||p.access_context?.authority?.mandate_ref!==REF)continue;
+     if(p.access_context.authority.version!==version)continue;
+     if(workStore.auditTopicCommitment?.(e.topic.id)?.ok!==true)return false;
+     if(!workStore.listTopic(e.topic.id).some(row=>['completed','failed','cancelled'].includes(row.payload?.phase)))
+       return false;
+   }
+   return true;
+ }catch{return false}
+}
+export function johnNativeResourcePlan({store,verifyIssuer,now=Date.now}={}){
+ const m=checkedMandate(store,verifyIssuer,now);
+ if(!m)return deny('root_authority_unverified');
+ if(equal(m.scope.native_resource_allowance,POLICY))
+   return {ok:true,already_authorized_in_scope:true,mandate_ref:REF,version:m.version,mandate_amended:false};
+ if(m.version!=='v8'||m.scope.native_resource_allowance!==undefined)
+   return deny('native_resource_scope_requires_review');
+ const scope={...structuredClone(m.scope),native_resource_allowance:structuredClone(POLICY)};
+ return {ok:true,ready_for_issuance:true,requires_owner_consent:true,
+   mandate_ref:REF,previous_version:m.version,next_version:'v9',added_capabilities:[],
+   budget_ceiling_unchanged:true,forbidden_actions_unchanged:true,
+   mandate:{mandate_ref:REF,principal_ref:m.principal_ref,expected_version:m.version,
+     scope,valid_from:m.valid_from,valid_until:m.valid_until,
+     reason:'Financement quotidien des ressources natives gratuites Cloudflare sous le mandat existant : plafond commun de 10000 Neurons par jour UTC, aucune dépense monétaire, données publiques, admission et comptabilité COP.'},
+   mandate_amended:false};
+}
+
+// Shared by the protected issuer and the read-only grant resolver. Only
+// the account selected by the trusted Vault lease is eligible.
+function poolExpectation({store,verifyIssuer,account,now}){
+ const current=()=>{const m=checkedMandate(store,verifyIssuer,now);
+   return m&&equal(m.scope.native_resource_allowance,POLICY)?m:null};
+ const m=current();if(!m)return null;
+ const {budget_id,dimension}=cloudflareDailyPoolRef(account,now());
+ const version=Number(m.version.slice(1));
+ const limits={[dimension]:encodeNativeBudgetQuantity(dimension,cloudflareQuantity(Number(POLICY.ceiling)))};
+ const reason='derived-native-policy:'+hashPayload({mandate_ref:REF,version:m.version,policy:POLICY,budget_id});
+ const stillCurrent=()=>current()?.version===m.version&&cloudflareDailyPoolRef(account,now()).budget_id===budget_id;
+ const verifyGrant=({grant,snapshot})=>stillCurrent()&&
+   grant.actor_ref===m.principal_ref&&grant.payload?.principal_ref===m.principal_ref&&
+   grant.payload?.mandate_ref===REF&&grant.payload?.authority_version===version&&
+   grant.payload?.reason===reason&&equal(grant.payload?.limits,limits)&&equal(snapshot.limits,limits);
+ return {budget_id,dimension,version,limits,reason,principal_ref:m.principal_ref,stillCurrent,verifyGrant};
+}
+export async function resolveJohnDailyNativePool({store,verifyIssuer,vault,verifyAdmission,now=Date.now}={}){
+ if(store?.kind!=='sqlite'||typeof verifyIssuer!=='function'||
+    typeof vault?.withSecret!=='function'||typeof verifyAdmission!=='function')
+   return deny('canonical_native_pool_context_required');
+ const m=checkedMandate(store,verifyIssuer,now);
+ if(!m||!equal(m.scope.native_resource_allowance,POLICY))return deny('native_resource_policy_not_ratified');
+ try{
+   return await vault.withSecret(POLICY.account_ref,async account=>{
+     const expected=poolExpectation({store,verifyIssuer,account,now});
+     if(!expected)return deny('native_resource_policy_not_ratified');
+     return resolveCloudflareDailyPool({store,account,verifyGrant:expected.verifyGrant,verifyAdmission,now});
+   });
+ }catch{return deny('native_pool_resolution_unavailable')}
+}
+
+/** Protected issuer operation. A verified standing policy, not invocation
+ * of this function, authorizes the derived daily grant. The account lease
+ * is pinned; the actual inference performs its own live Free-plan check.
+ * The ordinary agent runtime must never receive this issuer callback.
+ */
+export function createJohnDailyNativePoolIssuer({store,verifyIssuer,vault,now=Date.now}={}){
+ if(store?.kind!=='sqlite'||typeof verifyIssuer!=='function'||typeof vault?.withSecret!=='function')
+   throw TypeError('protected_native_pool_issuer_required');
+ return async function fundDailyPool(){
+   const current=()=>{const m=checkedMandate(store,verifyIssuer,now);
+     return m&&equal(m.scope.native_resource_allowance,POLICY)?m:null};
+   if(!current())return deny('native_resource_policy_not_ratified');
+   try{
+     return await vault.withSecret(POLICY.account_ref,async account=>{
+       const expected=poolExpectation({store,verifyIssuer,account,now});
+       if(!expected)return deny('native_resource_policy_not_ratified');
+       const {budget_id,dimension,version,limits,reason,verifyGrant,stillCurrent,principal_ref}=expected;
+       const topic='execution-budget:'+budget_id;
+       const existing=store.listTopic(topic);
+       if(!existing.length){
+         // No await between checking the pinned authority and committing
+         // the exact derived grant. The canonical idempotency key fences
+         // concurrent issuer attempts. Never top up or replace a pool.
+         if(!stillCurrent())
+           return deny('native_resource_authority_changed');
+         try{recordExecutionBudgetGrant(store,{budget_id,mandate_ref:REF,
+           principal_ref,limits,authority_version:version,reason});}
+         catch{if(!store.listTopic(topic).length)return deny('native_pool_grant_unconfirmed');}
+       }
+       const resolved=await resolveCloudflareDailyPool({store,account,verifyGrant,
+         // The issuer returns no executable context; a separately admitted
+         // work must resolve the grant with its own independent verifier.
+         verifyAdmission:async()=>false,now});
+       if(!resolved.ok)return deny('native_pool_grant_conflict_or_unverified');
+       return {ok:true,budget_id,dimension,grant_ref:resolved.grant_ref,
+         already_funded:existing.length>0,mandate_amended:false,
+         grants_execution_authority:false};
+     });
+   }catch{return deny('native_pool_issuer_unavailable')}
+ };
+}

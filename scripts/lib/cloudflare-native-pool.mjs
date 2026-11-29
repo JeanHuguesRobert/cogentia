@@ -6,6 +6,7 @@
 import {createHash} from 'node:crypto';
 import {nativeBudgetDimension,parseNativeBudgetDimension,encodeNativeBudgetQuantity} from '../../../inseme/packages/cop-core/src/native-budget-dimension.js';
 import {assessCloudflareUsage} from '../../../inseme/packages/magistral/src/router.js';
+import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 
 export const cloudflarePoolScope=account=>'cf-'+createHash('sha256').update(account.toLowerCase()).digest('hex');
 const refHash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
@@ -20,6 +21,52 @@ export function cloudflarePoolDimension(account,start,scale=4){
 export function cloudflareQuantity(value){
  const measured=assessCloudflareUsage({neurons:value});
  return measured.status==='measured'?measured.quantity:null;
+}
+/**
+ * One deterministic pool identifier per account and UTC day, resolved in
+ * the existing canonical authority store. Resolution is read-only and
+ * requires a separately verified grant. Never mint or roll over a grant.
+ */
+export function cloudflareDailyPoolRef(account,at=Date.now()){
+ if(!Number.isSafeInteger(at)||at<0)throw TypeError('invalid_cloudflare_pool_time');
+ const start=Math.floor(at/DAY)*DAY;
+ const dimension=cloudflarePoolDimension(account,start);
+ return {budget_id:'budget:cloudflare:'+cloudflarePoolScope(account)+':'+start,dimension};
+}
+export async function resolveCloudflareDailyPool({store,account,verifyGrant,verifyAdmission,now=Date.now}={}){
+ if(store?.kind!=='sqlite'||typeof store.auditTopicCommitment!=='function'||
+    typeof verifyGrant!=='function'||typeof verifyAdmission!=='function')
+   return fail('refused','canonical_pool_resolver_unconfigured');
+ try{
+   const {budget_id,dimension}=cloudflareDailyPoolRef(account,now());
+   const topic='execution-budget:'+budget_id;
+   const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id,
+     require_authority_grant:true,now});
+   const inspect=async()=>{
+     if(store.auditTopicCommitment(topic)?.ok!==true)return null;
+     const snapshot=ledger.snapshot();
+     const grant=store.listTopic(topic).findLast(e=>e.event_type==='ExecutionBudgetGrant');
+     if(!grant||!snapshot.has_grant||grant.payload?.budget_id!==budget_id||
+       grant.payload?.mandate_ref!==snapshot.mandate_ref||
+       Object.keys(snapshot.limits).length!==1||!Number.isSafeInteger(snapshot.limits[dimension])||
+       snapshot.limits[dimension]>encodeNativeBudgetQuantity(dimension,cloudflareQuantity(10000)))
+       return null;
+     if(await verifyGrant({grant,snapshot,budget_id,dimension})!==true)return null;
+     const latest=store.listTopic(topic).findLast(e=>e.event_type==='ExecutionBudgetGrant');
+     if(latest?.event_id!==grant.event_id)return null;
+     return grant.event_id;
+   };
+   const grant_ref=await inspect();
+   if(!grant_ref)return fail('refused','canonical_daily_pool_not_funded_or_verified');
+   return {ok:true,budget_id,dimension,grant_ref,
+     context:{store,ledger,dimension,now,
+       verifyAdmission:async input=>{
+         if(input.budget_id!==budget_id||input.dimension!==dimension||
+           cloudflareDailyPoolRef(account,now()).budget_id!==budget_id||
+           await inspect()!==grant_ref)return false;
+         return await verifyAdmission({...input,grant_ref})===true;
+       }}};
+ }catch{return fail('refused','canonical_daily_pool_unavailable')}
 }
 const fault=(message,code)=>Object.assign(Error(message),{code});
 function update(ledger,method,input){

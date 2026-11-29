@@ -18,6 +18,8 @@ import {agentMailMandatePlan} from './jhn-agent-mail-consent-cli.js';
 import {johnContinuationMandatePlan} from '../lib/jhn-continuation-mandate-plan.js';
 import {johnRepositoryMandatePlan} from '../lib/jhn-repository-mandate-plan.js';
 import {johnStandingMandatePlan} from '../lib/jhn-standing-mandate-plan.js';
+import {johnNativeResourcePlan,nativeResourceAmendmentWorkClear} from '../lib/john-native-resource-policy.mjs';
+import {openExistingJohnCopStore} from '../lib/john-cop-existing-store.js';
 import {johnChatgptTurnMandatePlan} from '../lib/jhn-chatgpt-turn-mandate-plan.js';
 import {requestContinuationConsent} from './jhn-continuation-consent-cli.js';
 import {createWorkCommissionCatalog,openConfiguredExistingWork} from '../lib/john-commission-existing-work.js';
@@ -39,10 +41,10 @@ function makeOptions(env) {
 
 export function createLocalConsentServer({workflow,origin,enableDecision=false,exactAgentMailAmendmentPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
   exactChatgptTurnAmendmentPlan,requestExactChatgptTurnConsent,
-  exactStandingAmendmentPlan,workCommissioner=null,workObservation=null}={}) {
+  exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null}={}) {
  const api=createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
     exactChatgptTurnAmendmentPlan,requestExactChatgptTurnConsent,
-    exactStandingAmendmentPlan,workCommissioner,workObservation});
+    exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner,workObservation});
  const expectedHost=new URL(origin).host;
  return createServer(async(req,res)=>{
    const response=(status,body)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(body));};
@@ -94,6 +96,21 @@ async function main(){
    exactContinuationAmendmentPlan:()=>johnContinuationMandatePlan({store}),
    exactRepositoryAmendmentPlan:()=>johnRepositoryMandatePlan({store}),
    exactStandingAmendmentPlan:()=>johnStandingMandatePlan({store}),
+   exactNativeResourcePlan:()=>{
+     try{
+       const verifyIssuer=createConfiguredStandingIssuerVerifier(process.env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS);
+       const plan=johnNativeResourcePlan({store,verifyIssuer});
+       if(!plan.ok||plan.already_authorized_in_scope)return plan;
+       const path=process.env.COGENTIA_JHN_WORK_COMMISSION_STORE;
+       if(path!=='/var/lib/cogentia/cop/work-fracta2-v1.sqlite')
+         return {ok:false,error:'canonical_work_preflight_unavailable'};
+       const opened=openExistingJohnCopStore(path);
+       if(!opened.ok)return {ok:false,error:'canonical_work_preflight_unavailable'};
+       try{return nativeResourceAmendmentWorkClear(opened.store,plan.previous_version)?plan:
+         {ok:false,error:'pinned_work_requires_reconciliation'};}
+       finally{opened.close();}
+     }catch{return {ok:false,error:'native_resource_plan_unavailable'}}
+   },
    exactChatgptTurnAmendmentPlan:()=>johnChatgptTurnMandatePlan({store}),
    requestExactChatgptTurnConsent:()=>{
      const plan=johnChatgptTurnMandatePlan({store});

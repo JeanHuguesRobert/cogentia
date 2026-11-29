@@ -3,7 +3,7 @@
  * The host supplies the canonical store, funded ledger, assigned identity,
  * attempt and independent authority check. This does not create authority.
  */
-import {invokeGovernedCapability} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {invokeGovernedCapability,resolveMandate,evaluateMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 import {fromDecimal} from '../../../inseme/packages/cop-kernel/src/accounting/quantity.js';
 import {runCloudflareFreeChat,CF_FREE_CHAT_MODEL} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
@@ -11,7 +11,9 @@ import {runCloudflareFreeChat,CF_FREE_CHAT_MODEL} from '../../../inseme/packages
 import {createCloudflareNativePoolGate} from './cloudflare-native-pool.mjs';
 
 const PROVIDER='cloudflare_workers_free';
-const CAPABILITY='ai/chat-completion';
+// Technical execution under the existing generic route; the semantic
+// Judgment remains identified by provider/model in the Act input.
+const CAPABILITY='host.process.run';
 const fail=(outcome,code)=>({ok:false,outcome,code});
 const text=x=>typeof x==='string'&&x.trim().length>0;
 const assessment=(name,unit,value)=>{
@@ -22,24 +24,38 @@ const assessment=(name,unit,value)=>{
 };
 
 export function createCloudflareFreeCopOperation({
- store,ledger,identity,packet_id,attempt_ref,verifyAdmission,vault,nativePool,fetchImpl=fetch,
+ store,authorityStore,ledger,identity,packet_id,attempt_ref,verifyAdmission,vault,nativePool,fetchImpl=fetch,
 }={}){
- if(store?.kind!=='sqlite'||typeof ledger?.snapshot!=='function'||
-    typeof verifyAdmission!=='function'||!nativePool||!text(packet_id)||!text(attempt_ref)||
+ if(store?.kind!=='sqlite'||typeof authorityStore?.listTopic!=='function'||typeof ledger?.snapshot!=='function'||
+    typeof verifyAdmission!=='function'||nativePool?.store?.kind!=='sqlite'||!text(packet_id)||!text(attempt_ref)||
     !text(identity?.principal_ref)||!text(identity?.logical_agent_ref)||
     !text(identity?.mandate_ref)||!text(identity?.version_pin))
    throw TypeError('canonical_cloudflare_admission_context_required');
  const key='cloudflare-judgment:'+hashPayload({packet_id,attempt_ref}).slice(7);
  const actor={principal_ref:identity.principal_ref,logical_agent_ref:identity.logical_agent_ref,
    mandate_ref:identity.mandate_ref,version_pin:identity.version_pin};
+ const authority=()=>{
+   try{
+     const m=resolveMandate(authorityStore,actor.mandate_ref);
+     if(m?.version!==actor.version_pin||
+        !m.scope?.standing_operations?.some(o=>o.profile==='host.process-general/v1'&&
+          o.capability===CAPABILITY&&o.target==='node:fracta2'&&o.provider==='unix-process'&&
+          o.execution_mode==='normal'))return null;
+     return evaluateMandate(authorityStore,{mandate_ref:actor.mandate_ref,version_pin:actor.version_pin,
+       expected_principal_ref:actor.principal_ref,expected_actor_ref:actor.logical_agent_ref,
+       capability:CAPABILITY,demand:{max_steps:1}}).granted?m:null;
+   }catch{return null}
+ };
  return async request=>{
    let request_hash,approval;
    try{
      request_hash=hashPayload(request);
      approval=await verifyAdmission({packet_id,attempt_ref,identity:actor,request_hash,
-       capability:CAPABILITY,provider:PROVIDER,model:CF_FREE_CHAT_MODEL,max_billable_usd:'0'});
+       capability:CAPABILITY,target:'node:fracta2',execution_mode:'normal',
+       provider:PROVIDER,model:CF_FREE_CHAT_MODEL,max_billable_usd:'0'});
    }catch{return fail('refused','admission_unverified')}
    if(approval!==true)return fail('refused','admission_unverified');
+   const mandate=authority();if(!mandate)return fail('refused','canonical_host_authority_unavailable');
    const snap=ledger.snapshot();
    if(!snap.has_grant||snap.mandate_ref!==actor.mandate_ref||
       Object.keys(snap.limits).length!==1||!Number.isSafeInteger(snap.limits.max_steps))
@@ -55,12 +71,14 @@ export function createCloudflareFreeCopOperation({
    let recorded;
    try{
      recorded=await invokeGovernedCapability({
-       store,ledger:guardedLedger,identity:actor,capability:CAPABILITY,packet_id,
-       input:{provider:PROVIDER,model:CF_FREE_CHAT_MODEL,request_hash,attempt_ref},
+       store,ledger:guardedLedger,identity:{...actor,mandate},capability:CAPABILITY,packet_id,
+       input:{provider:PROVIDER,model:CF_FREE_CHAT_MODEL,request_hash,attempt_ref,
+         target:'node:fracta2',execution_mode:'normal',operation:'judgment'},
        demand:{max_steps:1},idempotency_key:key,
        handler:{id:'handler:cloudflare-workers-free',async invoke(){
-         const gate=createCloudflareNativePoolGate({...nativePool,store,packet_ref:packet_id,attempt_ref,
-           consumer:'judgment',fetchImpl});
+         const gate=createCloudflareNativePoolGate({...nativePool,packet_ref:packet_id,attempt_ref,
+           consumer:'judgment',fetchImpl,verifyAdmission:async input=>
+             await nativePool.verifyAdmission(input)===true&&authority()!==null});
          result=gate.result(await runCloudflareFreeChat({vault,request,fetchImpl:gate.fetch}));
          const resources=[
            assessment('compute/cloudflare_neurons','neurons',result.usage?.neurons),

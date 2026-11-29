@@ -28,7 +28,7 @@ function matchesExactMandatePlan(presented,expected) {
 export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,
   exactContinuationAmendmentPlan,requestExactContinuationConsent,
   exactRepositoryAmendmentPlan,exactChatgptTurnAmendmentPlan,
-  requestExactChatgptTurnConsent,exactStandingAmendmentPlan,workCommissioner=null,workObservation=null}={}) {
+  requestExactChatgptTurnConsent,exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null}={}) {
   if(!workflow||typeof workflow.inspect!=='function'||typeof workflow.decide!=='function'||typeof workflow.authenticate!=='function')
     throw Error('canonical_consent_workflow_required');
   if(typeof origin!=='string'||!/^https:\/\/[^/]+$/.test(origin))
@@ -41,13 +41,14 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     const observation=/^\/api\/cop\/principal-consent\/work-observation(?:-([0-9a-f-]{36}))?$/.exec(url.pathname);
     const isWorkCommission=url.pathname==='/api/cop/principal-consent/work-commission';
     const isDirectStandingApply=url.pathname==='/api/cop/principal-consent/standing-apply';
+    const isNativeResourceApply=url.pathname==='/api/cop/principal-consent/native-resource-apply';
     const isContinuationRequest=url.pathname==='/api/cop/principal-consent/continuation-request';
     const isRepositoryRequest=url.pathname==='/api/cop/principal-consent/repository-request';
     const isChatgptRequest=url.pathname==='/api/cop/principal-consent/chatgpt-turn-request';
     const match=/^\/api\/cop\/principal-consent\/([a-f0-9-]{36})$/.exec(url.pathname);
-    if(!observation&&!isWorkCommission&&!isDirectStandingApply&&!isContinuationRequest&&!isRepositoryRequest&&!isChatgptRequest&&(!match||!ID.test(match[1])))return denied(404,'consent_route_not_found');
+    if(!observation&&!isWorkCommission&&!isDirectStandingApply&&!isNativeResourceApply&&!isContinuationRequest&&!isRepositoryRequest&&!isChatgptRequest&&(!match||!ID.test(match[1])))return denied(404,'consent_route_not_found');
     if(observation&&(request.method!=='GET'||url.search))return denied(405,'method_not_allowed');
-    if((isWorkCommission||isDirectStandingApply||isContinuationRequest||isRepositoryRequest||isChatgptRequest)&&request.method!=='POST')return denied(405,'method_not_allowed');
+    if((isWorkCommission||isDirectStandingApply||isNativeResourceApply||isContinuationRequest||isRepositoryRequest||isChatgptRequest)&&request.method!=='POST')return denied(405,'method_not_allowed');
     if(request.method==='POST'&&request.headers.get('origin')!==origin)
       return denied(403,'cross_origin_decision_forbidden');
     const token=request.headers.get('authorization')?.match(/^Bearer\s+([^\s]+)$/i)?.[1];
@@ -82,6 +83,24 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     }
     // One authenticated owner action directly applies the exact server
     // plan. No intermediate challenge, second approval, or expiration link.
+    // Distinct intentional Principal action; never repurpose the historical
+    // standing link to approve an additional budget policy.
+    if(isNativeResourceApply){
+      if(typeof exactNativeResourcePlan!=='function'||typeof workflow.applyAuthenticated!=='function')
+        return denied(403,'native_resource_apply_not_enabled');
+      if(url.search||await request.text().catch(()=>null)!=='{}')
+        return denied(400,'request_body_must_be_empty_object');
+      const plan=exactNativeResourcePlan();
+      if(!plan?.ok)return denied(409,plan?.error||'native_resource_plan_unavailable');
+      if(plan.already_authorized_in_scope)
+        return reply(200,{ok:true,already_authorized_in_scope:true,mandate_ref:plan.mandate_ref,
+          mandate_version:plan.version});
+      if(!plan.ready_for_issuance||plan.requires_owner_consent!==true||!plan.mandate)
+        return denied(409,'native_resource_plan_not_ready');
+      const applied=await workflow.applyAuthenticated({session,mandate:plan.mandate,
+        beforeApply:proposal=>matchesExactMandatePlan(proposal,exactNativeResourcePlan())});
+      return applied?.ok?reply(200,applied):denied(409,applied?.error||'native_resource_apply_failed');
+    }
     if(isDirectStandingApply){
       if(typeof exactStandingAmendmentPlan!=='function'||
          typeof workflow.applyAuthenticated!=='function')

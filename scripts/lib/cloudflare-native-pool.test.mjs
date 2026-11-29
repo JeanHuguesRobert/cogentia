@@ -91,3 +91,31 @@ test('unmeasured successful embedding cannot persist and pool admission cannot b
    assert.equal((await embed(gate('unmeasured',true))).ok,false);assert.equal(posts,1);
  }finally{store.close()}
 });
+
+test('daily pool resolution is deterministic, read-only, and independently verified',async()=>{
+ const {cloudflareDailyPoolRef,resolveCloudflareDailyPool}=await import('./cloudflare-native-pool.mjs');
+ const store=createSqliteCopEventStore(':memory:');
+ try{
+   let clock=Date.parse('2026-11-29T12:00:00Z'),approved=true;
+   const now=()=>clock;
+   const {budget_id,dimension}=cloudflareDailyPoolRef(account,clock);
+   assert.deepEqual(cloudflareDailyPoolRef(account.toUpperCase(),clock+1000),{budget_id,dimension});
+   const resolve=()=>resolveCloudflareDailyPool({store,account,now,
+     verifyGrant:async()=>approved,verifyAdmission:async()=>true});
+   assert.equal((await resolve()).ok,false);
+   assert.equal(store.replay().length,0);
+   recordExecutionBudgetGrant(store,{budget_id,mandate_ref:'mandate:fixture',
+     principal_ref:'principal:fixture',limits:{[dimension]:100000}});
+   approved=false;assert.equal((await resolve()).ok,false);
+   approved=true;const found=await resolve();assert.equal(found.ok,true,JSON.stringify(found));
+   const before=store.replay();
+   const input={budget_id,dimension};
+   assert.equal(await found.context.verifyAdmission(input),true);
+   assert.equal(await found.context.verifyAdmission({...input,budget_id:'other'}),false);
+   approved=false;assert.equal(await found.context.verifyAdmission(input),false);
+   approved=true;clock+=86400000;
+   assert.equal(await found.context.verifyAdmission(input),false);
+   assert.equal((await resolve()).ok,false);
+   assert.deepEqual(store.replay(),before);
+ }finally{store.close()}
+});

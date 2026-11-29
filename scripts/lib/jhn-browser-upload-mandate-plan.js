@@ -1,3 +1,4 @@
+import {rootStepBudgetId} from './john-root-step-budget.mjs';
 /**
  * CPKT-2026-011. Exact, non-issuing proposal for one standing browser file
  * selection capability. The existing authenticated JHN Principal consent
@@ -31,11 +32,9 @@ export function johnBrowserUploadMandatePlan({store,at_time=new Date()}={}){
     return fail('canonical_root_scope_untrusted');
   if(+at_time<Date.parse(previous.valid_from)||+at_time>=Date.parse(previous.valid_until))
     return fail('mandate_outside_validity');
-  const ids=[...new Set(store.replay().filter(e=>
-    e.payload?.kind==='ExecutionBudgetGrant'&&
-    e.payload?.mandate_ref===BROWSER_UPLOAD_MANDATE).map(e=>e.payload.budget_id))];
-  if(ids.length!==1||ids[0]!=='budget:'+BROWSER_UPLOAD_MANDATE)
-    return fail('canonical_budget_not_uniquely_funded');
+  const stepId=rootStepBudgetId(store,previous);
+  if(!stepId)return fail('canonical_budget_not_uniquely_funded');
+  const ids=[stepId];
   const budget=createEventSourcedExecutionBudgetLedger({
     store,budget_id:ids[0],require_authority_grant:true
   }).snapshot();

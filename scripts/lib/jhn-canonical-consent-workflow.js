@@ -113,7 +113,7 @@ export function createJhnCanonicalConsentWorkflow({store,adminClient,authClient,
      * Supabase Auth plus canonical JHN instance binding is the independent
      * issuer evidence. A one-use event supplies the existing COP kernel's
      * approval_evidence_ref; the caller cannot select a scope or approval. */
-    async applyAuthenticated({session,mandate}={}) {
+    async applyAuthenticated({session,mandate,beforeApply}={}) {
       if(!store?.append||!store?.replay||!store?.listTopic)
         return deny('canonical_store_required');
       let identity;
@@ -124,6 +124,13 @@ export function createJhnCanonicalConsentWorkflow({store,adminClient,authClient,
         return deny('principal_session_unverified');
       const proposal=validatedMandate(store,mandate);
       if(!proposal)return deny('mandate_proposal_invalid_or_inactive');
+      // An optional trusted issuer preflight is evaluated synchronously
+      // after authentication and immediately before recording intent.
+      if(beforeApply!==undefined){
+        try{if(typeof beforeApply!=='function'||beforeApply(proposal)!==true)
+          return deny('issuer_precommit_preflight_refused');}
+        catch{return deny('issuer_precommit_preflight_refused');}
+      }
       const payload_hash=mandateProposalHash(proposal);
       const intent_id=randomUUID();
       const evidence=append(store,'direct:'+intent_id,1,

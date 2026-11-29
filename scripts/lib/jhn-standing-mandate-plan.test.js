@@ -265,3 +265,33 @@ test("Supabase-linked Principal activates standing mandate in one authenticated 
       capability:"gmail.send",at_time:NOW}).granted,false);
   }finally{f.store.close();}
 });
+
+
+test('native daily grants do not replace or duplicate the root Step budget',async()=>{
+ const {johnNativeResourcePlan,createJohnDailyNativePoolIssuer}=await import('./john-native-resource-policy.mjs');
+ const {johnBrowserUploadMandatePlan}=await import('./jhn-browser-upload-mandate-plan.js');
+ const {johnChatgptTurnMandatePlan}=await import('./jhn-chatgpt-turn-mandate-plan.js');
+ const f=fixture();try{
+   for(let i=0;i<5;i++)assert.equal((await f.workflow.applyAuthenticated({
+     session:{accessToken:'owner-session'},mandate:f.plan().mandate})).ok,true);
+   const verifyIssuer=()=>({verified:true,principal_ref:'principal:jhn',mandate_ref:ref});
+   const now=()=>+NOW;
+   const plan=johnNativeResourcePlan({store:f.store,verifyIssuer,now});
+   assert.equal(plan.ok,true);
+   assert.equal((await f.workflow.applyAuthenticated({session:{accessToken:'owner-session'},mandate:plan.mandate})).ok,true);
+   const fund=createJohnDailyNativePoolIssuer({store:f.store,verifyIssuer,now,
+     vault:{withSecret:async(_,fn)=>fn('a'.repeat(32))}});
+   assert.equal((await fund()).ok,true);
+   assert.equal(f.plan().already_authorized_in_scope,true);
+   assert.equal(f.plan().version,'v9');
+   assert.equal(johnBrowserUploadMandatePlan({store:f.store,at_time:NOW}).already_authorized_in_scope,true);
+   assert.equal(johnChatgptTurnMandatePlan({store:f.store,at_time:NOW}).already_authorized_in_scope,true);
+   const before=f.store.replay().length;
+   assert.equal((await f.http('/api/cop/principal-consent/standing-apply','owner-session',{})).status,200);
+   assert.equal(f.store.replay().length,before);
+   recordExecutionBudgetGrant(f.store,{budget_id:'budget:other-steps',mandate_ref:ref,
+     principal_ref:'principal:jhn',limits:{max_steps:1}});
+   assert.equal(f.plan().error,'canonical_budget_identity_ambiguous');
+   assert.equal(johnBrowserUploadMandatePlan({store:f.store,at_time:NOW}).error,'canonical_budget_not_uniquely_funded');
+ }finally{f.store.close()}
+});

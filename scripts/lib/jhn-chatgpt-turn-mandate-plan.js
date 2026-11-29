@@ -1,3 +1,4 @@
+import {rootStepBudgetId} from './john-root-step-budget.mjs';
 /**
  * Standing JHN browser-ChatGPT turn delegation: existing owner-authenticated
  * COP consent and existing canonical budget; no automatic grant on planning.
@@ -19,9 +20,9 @@ export function johnChatgptTurnMandatePlan({store,at_time=new Date()}={}){
     (current.valid_until&&Date.parse(current.valid_until)<=now))return fail('mandate_expired');
  if((current.scope.forbidden_actions||[]).includes(CAP))return fail('browser_chatgpt_turn_forbidden');
  if(current.scope.allowed_actions.includes(CAP))return {ok:true,already_authorized_in_scope:true,mandate_ref:REF,version:current.version,mandate_amended:false};
- const grants=store.replay().filter(e=>e.payload?.kind==='ExecutionBudgetGrant'&&e.payload.mandate_ref===REF);
- const ids=[...new Set(grants.map(e=>e.payload.budget_id))];
- if(ids.length!==1)return fail('canonical_budget_not_unique');
+ const stepId=rootStepBudgetId(store,current);
+ if(!stepId)return fail('canonical_budget_not_unique');
+ const ids=[stepId];
  const budget=createEventSourcedExecutionBudgetLedger({store,budget_id:ids[0],require_authority_grant:true}).snapshot();
  if(!budget.has_grant||budget.mandate_ref!==REF||
     !Number.isInteger(budget.available?.max_steps)||budget.available.max_steps<1)

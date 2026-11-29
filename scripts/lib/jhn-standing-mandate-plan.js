@@ -1,3 +1,5 @@
+import {rootStepBudgetId} from './john-root-step-budget.mjs';
+import {matchesJohnNativeResourcePolicy} from './john-native-resource-policy.mjs';
 /**
  * #299/#285 — ONE permanent JHN delegation amendment, not one mandate per
  * command/record/commit. Proposal only. The existing JHN Supabase Principal
@@ -125,11 +127,9 @@ export function johnStandingMandatePlan({store,at_time=new Date()}={}) {
   if(!Number.isFinite(now) ||
     Date.parse(existing.valid_from)>now || Date.parse(existing.valid_until)<=now)
     return fail("mandate_outside_validity");
-  const ids=[...new Set(store.replay().filter(e=>
-    e.payload?.kind==="ExecutionBudgetGrant" &&
-    e.payload?.mandate_ref===REF).map(e=>e.payload.budget_id))];
-  if(ids.length!==1||ids[0]!=="budget:"+REF)
-    return fail("canonical_budget_identity_ambiguous");
+  const stepId=rootStepBudgetId(store,existing);
+  if(!stepId)return fail("canonical_budget_identity_ambiguous");
+  const ids=[stepId];
   let budget;
   try{
     budget=createEventSourcedExecutionBudgetLedger({
@@ -237,7 +237,9 @@ export function johnStandingMandatePlan({store,at_time=new Date()}={}) {
         valid_until:existing.valid_until,reason:ADMIN_REASON},
       mandate_amended:false};
   }
-  if(existing.version==="v8"){
+  if(existing.version==="v8"||existing.version==="v9"){
+    if(existing.version==="v9"&&!matchesJohnNativeResourcePolicy(existing.scope))
+      return fail("standing_v9_native_scope_untrusted");
     const scope=existing.scope;
     if(!scope.allowed_actions.includes("host.process.run")||
        !scope.allowed_actions.includes(BROWSER_UPLOAD_CAPABILITY)||
@@ -246,7 +248,7 @@ export function johnStandingMandatePlan({store,at_time=new Date()}={}) {
        JSON.stringify(scope.administrative_policy)!==JSON.stringify(administrativePolicy()))
       return fail("standing_v8_administration_scope_untrusted");
     return {ok:true,already_authorized_in_scope:true,
-      mandate_ref:REF,version:"v8",mandate_amended:false};
+      mandate_ref:REF,version:existing.version,mandate_amended:false};
   }
   if (existing.version!=="v3")
     return fail("standing_plan_version_unsupported");
