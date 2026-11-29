@@ -33,6 +33,8 @@ model, live availability or a COP mandate.
 
 ## Verified public offers, 2026-11-09
 
+**Topology correction, 2026-11-29:** the historical Fracta/Fracta2 row is not a current inventory. The original `fracta` was destroyed (Principal report, 2026-11-27); only `fracta2` remains as an OCI VPS. Consult [Operium's canonical topology](https://github.com/JeanHuguesRobert/operium/blob/main/docs/corpus-replication-topology.md) for current placement.
+
 | Resource | Public free offer | Use in Fractanet | Limitation / caveat |
 |---|---|---|---|
 | Existing OCI Fracta/Fracta2 | Already available in user's infrastructure; OCI Always Free Ampere allocation in current public Oracle docs is **2 OCPU / 12 GiB total**, not a guarantee of additional resources on this tenancy | Fastest persistent A2A endpoint, Node SDK, local COP identity/return | Existing CPU/RAM contention; no extra independent failure domain until deployed elsewhere |
