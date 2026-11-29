@@ -19,6 +19,7 @@ import {runResidentPublicLegacyJudgmentSettlement}
 import {autoAssignPublicLegacyJudgment}
   from '../lib/legacy-public-judgment-auto-assign.js';
 import {createContinuationSqliteRepository,continuationDatabasePath} from '../lib/continuation-sqlite-repository.mjs';
+import {createCommissionedWorkCalendarRuntime} from '../lib/commissioned-work-calendar-runtime.js';
 import {createResidentEventContinuationPull} from '../lib/resident-event-continuation-pull.js';
 
 const DB='/var/lib/cogentia/cop/john-root-v1.sqlite';
@@ -135,6 +136,17 @@ export async function runScheduledHeartbeat({env=process.env,assignedWorker=null
       }
       resultWithLegacy={...resultWithLegacy,event_pull:eventPull,
         detail:[resultWithLegacy.detail,'event_pull='+String(eventPull.status||eventPull.protocol||'observed')+'; event_executed='+String(eventPull.work_executed||0)].filter(Boolean).join('; ')};
+    }
+    // Existing ONA clock, same commissioned-work runtime as calendar wake.
+    if(env.COGENTIA_COMMISSIONED_EVENT_WAKE_ENABLED==='1'){
+      let runtime,eventWake;
+      try{
+        runtime=createCommissionedWorkCalendarRuntime({env,node_id:'resource://fracta2'});
+        eventWake=runtime.enabled?await runtime.drainEventWakes({limit:3}):{ok:false,status:'event_wake_runtime_unavailable',executed:0};
+      }catch{eventWake={ok:false,status:'event_wake_needs_reconciliation',executed:0}}
+      finally{await runtime?.close()}
+      resultWithLegacy={...resultWithLegacy,commissioned_event_wake:eventWake,
+        detail:[resultWithLegacy.detail,'commissioned_event_wake='+String(eventWake.status||eventWake.ok)+'; executed='+String(eventWake.executed||0)].filter(Boolean).join('; ')};
     }
     if(env.COGENTIA_COP_WORK_FRONTIER_ENABLED==='0')return resultWithLegacy;
     try{

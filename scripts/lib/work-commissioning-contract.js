@@ -5,6 +5,10 @@
  */
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 
+import {validEventCondition} from './continuation-event-wait.js';
+
+export const validWorkEventCondition=w=>validEventCondition(w)&&Object.keys(w).length===5&&
+ ['source_topic','event_type','correlation_id','after_seq','review_at'].every(k=>Object.hasOwn(w,k));
 const REF=/^[A-Za-z0-9][A-Za-z0-9_.:/@-]{1,255}$/;
 const ref=v=>typeof v==='string'&&REF.test(v);
 const typed=(v,prefix)=>ref(v)&&v.startsWith(prefix)&&v.length>prefix.length;
@@ -34,6 +38,7 @@ const budget=v=>object(v)&&Object.keys(v).length>0&&Object.keys(v).length<=16&&
 export function buildWorkCommissioningContract({intent:i,context:c}={}){
  if(!object(i)||!object(c)||c.verified!==true)return deny('verified_work_context_required');
  if(c.temporal_window!==undefined&&!validWindow(c.temporal_window))return deny('invalid_work_temporal_window');
+ if(c.event_condition!==undefined&&(!validWorkEventCondition(c.event_condition)||c.temporal_window!==undefined))return deny('invalid_work_event_condition');
  if(!principal(i.principal_ref)||!agent(i.responsible_agent_ref)||
     typeof i.submission_key!=='string'||!(/^[A-Za-z0-9_.:-]{1,128}$/.test(i.submission_key))||
     !digest(i.request_hash)||!validCapabilities(i)||!typed(i.mandate_ref,'mandate:')||
@@ -66,6 +71,7 @@ export function buildWorkCommissioningContract({intent:i,context:c}={}){
  const contract={schema:'cogentia.work-commissioning/v1',
    submission_key:i.submission_key,request_hash:i.request_hash,
    ...(c.temporal_window?{temporal_window:{...c.temporal_window}}:{}),
+   ...(c.event_condition?{event_condition:{...c.event_condition}}:{}),
    principal_ref:i.principal_ref,requesting_agent_ref:c.requesting_agent_ref??null,
    ...(c.requesting_principal_ref?{requesting_principal_ref:c.requesting_principal_ref}:{}),
    subject_ref:c.subject_ref??null,twin_ref:c.twin_ref??null,

@@ -64,7 +64,7 @@ export function createCopMcpTasksPilot({
   ownerInstanceRef = "instance:mcp-tasks-cop-pilot",
   primaryStoreId = null, verifyExternalResult = null, prepareCreation = null,
   verifyHostInput = null, submissionNamespace = toolName,
-  now = Date.now, allowTemporalReconciliation = null,
+  now = Date.now, allowTemporalReconciliation = null, verifyClaimInput = null,
 } = {}) {
   if (!store || typeof store.append !== "function" ||
       typeof store.transaction !== "function" || typeof store.listTopic !== "function")
@@ -84,6 +84,8 @@ export function createCopMcpTasksPilot({
   if (typeof now !== "function" || (allowTemporalReconciliation !== null &&
       (typeof allowTemporalReconciliation !== "function" || !verifyHostInput)))
     throw new TypeError("trusted temporal reconciliation requires host input verifier");
+  if (verifyClaimInput !== null && typeof verifyClaimInput !== "function")
+    throw new TypeError("trusted claim input verifier required");
   if (prepareCreation !== null && typeof prepareCreation !== "function")
     throw new TypeError("trusted creation admission required");
 
@@ -544,6 +546,10 @@ export function createCopMcpTasksPilot({
           })===true;
         if(!reconcile)return "temporal_boundary";
       }
+      // Source event and work claim share the same journal transaction.
+      if (verifyClaimInput && verifyClaimInput({store:tx,created,
+          input:currentAnswer?.payload?.inputResponses})!==true)
+        return "claim_input_not_available";
       const ev = commit(taskId, "claimed", {
         ...(currentAnswer ? {resume_from_event:currentAnswer.event_id} : {}),
         ...(temporal!=="ready"?{temporal_reconciliation:true}:{}),

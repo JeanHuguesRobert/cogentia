@@ -126,3 +126,17 @@ test('trusted temporal window is bound in the contract and cannot be substituted
  assert.equal(compare(a.contract,build({intent,context:{...context,temporal_window:{...temporal_window,review_at:'2026-12-02T13:00:00.000Z'}}})).ok,false);
  assert.equal(build({intent,context:{...context,temporal_window:{...temporal_window,review_at:temporal_window.not_before}}}).ok,false);
 });
+
+test('exact event condition binds availability without changing legacy contract or granting authority',()=>{
+ const event_condition={source_topic:'mail:fixture',event_type:'MailObserved',correlation_id:'thread:fixture',after_seq:4,review_at:'2026-12-01T13:00:00.000Z'};
+ const a=build({intent,context:{...context,event_condition}});
+ assert.equal(a.ok,true);assert.deepEqual(a.contract.event_condition,event_condition);
+ assert.equal(a.grants_authority,false);
+ assert.equal(compare(a.contract,build({intent,context})).ok,false);
+ for(const bad of [{...event_condition,after_seq:-1},{...event_condition,command:'hostname'},
+   {...event_condition,review_at:'tomorrow'},{...event_condition,correlation_id:''}]){
+   assert.equal(build({intent,context:{...context,event_condition:bad}}).ok,false);
+ }
+ assert.equal(build({intent,context:{...context,event_condition,temporal_window:{not_before:'2026-11-28T13:00:00.000Z',review_at:event_condition.review_at}}}).ok,false);
+ assert.equal(compare(a.contract,build({intent,context:{...context,event_condition:{...event_condition,after_seq:5}}})).ok,false);
+});

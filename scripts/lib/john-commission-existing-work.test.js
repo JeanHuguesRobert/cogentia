@@ -27,8 +27,8 @@ const now=new Date('2026-11-27T12:00:00Z');
 const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const authClient={auth:{getUser:async t=>({data:{user:{id:t==='owner-session'?owner:'other',email_confirmed_at:'confirmed',is_anonymous:false}}})}};
 const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:owner}})}}}}}}};
-function fixture(allowed=['host.process.run']){
- const rootStore=createSqliteCopEventStore(':memory:'),packetStore=createSqliteCopEventStore(':memory:');
+function fixture(allowed=['host.process.run'],{packetPath=':memory:'}={}){
+ const rootStore=createSqliteCopEventStore(':memory:'),packetStore=createSqliteCopEventStore(packetPath);
  const key=generateKeyPairSync('ed25519'),pem=key.publicKey.export({type:'spki',format:'pem'});
  const proposal={kind:ROOT_MANDATE_KIND,mandate_id:REF,version:'v1',principal_ref:'principal:jhn',
    logical_agent_ref:'agent:jhn',valid_from:'2026-11-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',
@@ -220,7 +220,7 @@ test('multiple proposals share one catalog, and a replacement handler resolves c
 });
 
 
-async function withTurns(f,body,{temporal_window,wake=false,realClock=false}={}){
+async function withTurns(f,body,{temporal_window,event_condition,wake=false,realClock=false}={}){
  let clock=now;
  const getClock=()=>realClock?new Date():clock;
  const plan=structuredClone(f.plan);
@@ -228,6 +228,7 @@ async function withTurns(f,body,{temporal_window,wake=false,realClock=false}={})
  delete plan.request.first_act;plan.request.route=route;
  plan.request.turn_policy={kind:'agent_selected_normal/v1',valid_until:realClock?new Date(Date.now()+60000).toISOString():'2026-11-27T12:30:00.000Z'};
  if(temporal_window)plan.request.temporal_window=temporal_window;
+ if(event_condition)plan.request.event_condition=event_condition;
  if(wake){const {capability,...args}=route;plan.request.wake_act={capability,arguments:{...args,command,timeout_ms}};}
  plan.intent.request_hash=hashPayload(plan.request);
  const options={...f,primaryStoreId:'sqlite:fixture-local',ownerInstanceRef:'instance:fixture-work',
@@ -748,4 +749,83 @@ test('native-tool mediation surface forwards quota failure without dispatch then
    assert.equal(f.ledger().snapshot().settled.max_steps,1);
    assert.equal(f.ledger().snapshot().reserved.max_steps,0);
  })}finally{f.close()}
+});
+
+
+test('commissioned event condition gates exact Unix wake and correlates durable receipt and packet spend',async()=>{
+ const {mkdtempSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const dir=mkdtempSync(join(tmpdir(),'commissioned-event-'));
+ const packetPath=join(dir,'work.sqlite');
+ const f=fixture(undefined,{packetPath});
+ const condition={source_topic:'source:fixture',event_type:'Observed',correlation_id:'test:reply',after_seq:1,review_at:'2026-11-27T12:20:00.000Z'};
+ const append=(id,type='Observed',correlation_id='test:reply')=>f.packetStore.append({
+   topic_id:condition.source_topic,event_type:type,correlation_id,recorded_at:now.toISOString(),idempotency_key:id,payload:{fixture:true}});
+ try{
+ append('prior');
+ await withTurns(f,async({a,runner,router,run,finish,local,setClock})=>{
+   let calls=0;
+   const wake=()=>runner.wake({packet_ref:a.packet_ref,auth:f.input.auth,invoke:(act,context)=>{
+     calls++;return router.invoke(context.capability,act,{auth:f.input.auth,trustedCallerAuth:f.input.auth,
+       actor:f.input.auth.actor,principal:f.input.auth.principal_ref,mandate:f.input.auth.mandate_ref,
+       packet_ref:context.packet_ref,target:act.target,provider:act.provider});
+   }});
+   assert.equal((await run('ordinary','pwd')).ok,false);
+   assert.equal((await wake()).ok,false);assert.equal(calls,0);
+   append('wrong','Other');append('wrong-correlation','Observed','test:other');
+   assert.equal(runner.listEventWakes().length,0);
+   const e=append('correct');assert.equal(e.ok,true);
+   assert.equal(append('correct').duplicate,true);
+   assert.equal(runner.listEventWakes().length,1);
+   assert.equal((await run('scheduled-first-act','pwd')).ok,false);
+   assert.equal((await run('ordinary','pwd')).ok,false);
+   const results=await Promise.all([wake(),wake()]);
+   const success=results.find(r=>r.ok);assert.ok(success,JSON.stringify(results));assert.equal(calls,1);
+   const receipt=f.packetStore.listTopic('packet:'+a.packet_ref).find(r=>r.event_id===success.receipt_ref);
+   assert.equal(receipt.payload.checkpoint.event_observation.event_ref,e.event.event_id);
+   assert.equal(receipt.payload.checkpoint.result.stdout.trim(),hostname());
+   assert.equal(local().settled.max_steps,1);assert.equal(runner.listEventWakes().length,0);
+   assert.equal((await wake()).duplicate,true);assert.equal(calls,1);
+   const reopened=createSqliteCopEventStore(packetPath);
+   try{
+     const restarted=createCommissionedHostWorkDispatcher({...f,packetStore:reopened,
+       primaryStoreId:'sqlite:fixture-local',now:()=>now});
+     assert.equal(restarted.listEventWakes().length,0);
+     const replay=await restarted.wake({packet_ref:a.packet_ref,auth:f.input.auth,
+       invoke:()=>{throw Error('must not replay effect')}});
+     assert.equal(replay.duplicate,true);assert.equal(replay.receipt_ref,success.receipt_ref);
+   }finally{reopened.close()}
+   setClock(condition.review_at);
+   assert.equal((await run('later')).ok,false);
+   assert.equal((await finish()).ok,true);
+   assert.equal(f.ledger().snapshot().settled.max_steps,1);
+ },{event_condition:condition,wake:true});
+ }finally{f.close();rmSync(dir,{recursive:true,force:true})}
+});
+
+
+test('event wake refuses unverified caller, expired window, cancellation and revoked mandate',async()=>{
+ const condition={source_topic:'source:fixture',event_type:'Observed',correlation_id:'test:reply',after_seq:0,review_at:'2026-11-27T12:20:00.000Z'};
+ for(const mode of ['unverified','expired','cancelled','revoked']){
+   const f=fixture();
+   try{await withTurns(f,async({a,runner,setClock,local})=>{
+     assert.equal(f.packetStore.append({topic_id:condition.source_topic,event_type:condition.event_type,
+       correlation_id:condition.correlation_id,recorded_at:now.toISOString(),idempotency_key:'event:'+mode,payload:{fixture:true}}).ok,true);
+     let auth=f.input.auth;
+     if(mode==='unverified')auth={...auth};
+     if(mode==='expired')setClock(condition.review_at);
+     if(mode==='cancelled'){
+       const {createCopMcpTasksPilot}=await import('./mcp-tasks-cop-pilot.mjs');
+       const pilot=createCopMcpTasksPilot({store:f.packetStore,toolName:'cogentia_host_process_run',
+         primaryStoreId:'sqlite:fixture-local',handler:async()=>{throw Error('must not execute')}});
+       await pilot.adapter.cancel({taskId:a.task_id,auth});
+     }
+     if(mode==='revoked')assert.equal(recordMandateControl(f.rootStore,{principal_ref:'principal:jhn',mandate_ref:REF,action:'revoke',reason:'fixture'}).ok,true);
+     let calls=0;
+     const r=await runner.wake({packet_ref:a.packet_ref,auth,invoke:()=>{calls++;throw Error('must not execute')}});
+     assert.equal(r.ok,false,mode);assert.equal(calls,0,mode);
+     assert.equal(local().settled.max_steps,0,mode);
+   },{event_condition:condition,wake:true})}finally{f.close()}
+ }
 });

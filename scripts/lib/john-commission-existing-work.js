@@ -13,7 +13,8 @@ import {buildManualJudgmentPrompt,inspectManualJudgmentReturn} from './conversat
 import {resolveMandate,evaluateMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-core/src/delegated-budget.js';
-import {buildWorkCommissioningContract} from './work-commissioning-contract.js';
+import {projectEventCondition} from './continuation-event-wait.js';
+import {buildWorkCommissioningContract,validWorkEventCondition} from './work-commissioning-contract.js';
 import {HOST_PROCESS,exactKeys,validNormalWorkRoute,routeInSignedScope,normalizeWorkAct} from './commissioned-work-routes.js';
 import {assessJohnCopAuthority} from './john-cop-authority-preflight.js';
 import {createCopMcpTasksPilot,packetRefForMcpTask,stableMcpWorkTaskId,normalizeTemporalWindow,temporalWorkEligibility} from './mcp-tasks-cop-pilot.mjs';
@@ -33,7 +34,10 @@ const turnPolicy=p=>exactKeys(p,['kind','valid_until'])&&p.kind===TURN_POLICY&&
 // commissions byte-for-byte; do not invent a date for historical work.
 function validReviewedRequest(r){
  if(!r||typeof r!=='object')return false;
- const {temporal_window,wake_act,...base}=r;
+ const {temporal_window,event_condition,wake_act,...base}=r;
+ if(Object.hasOwn(r,'event_condition')&&(!validWorkEventCondition(event_condition)||
+    Object.hasOwn(r,'temporal_window')||!wake_act||!turnPolicy(r.turn_policy)||
+    Date.parse(event_condition.review_at)>Date.parse(r.turn_policy.valid_until)))return false;
  if(Object.hasOwn(r,'temporal_window')){
    try{if(!normalizeTemporalWindow(temporal_window))return false}catch{return false}
    // The legacy single-act path cannot close unspent funding after an
@@ -41,7 +45,7 @@ function validReviewedRequest(r){
    if(!turnPolicy(r.turn_policy)||Date.parse(temporal_window.review_at)>Date.parse(r.turn_policy.valid_until))return false;
  }
  if(Object.hasOwn(r,'wake_act')){
-   if(!r.temporal_window||!exactKeys(wake_act,['capability','arguments'])||
+   if((!r.temporal_window&&!r.event_condition)||!exactKeys(wake_act,['capability','arguments'])||
       !routesOf(r).some(route=>route.capability===wake_act.capability&&normalizeWorkAct(route,wake_act.arguments)))
      return false;
  }
@@ -143,7 +147,8 @@ export function createWorkCommissioner({
  async function commission({session,auth,presented_plan_hash}={},directPrincipal=false){
      if(presented_plan_hash!==plan_hash)return deny('work_plan_hash_mismatch');
      if(r.turn_policy&&Date.parse(r.turn_policy.valid_until)<=now().getTime())return deny('work_turn_policy_expired');
-     if(temporalWorkEligibility(r.temporal_window,now().getTime())==='temporal_review_required')
+     if(temporalWorkEligibility(r.temporal_window,now().getTime())==='temporal_review_required'||
+        (r.event_condition&&Date.parse(r.event_condition.review_at)<=now().getTime()))
        return deny('work_temporal_review_required');
      let identity;
      try{identity=await authenticatePrincipal({session})}catch{return deny('principal_session_unverified')}
@@ -158,6 +163,7 @@ export function createWorkCommissioner({
        commissioning_ref:sourceRef,destination_ref:'destination:jhn:work',recipient_ref:i.principal_ref,
        result_visibility:'restricted',
        ...(r.temporal_window?{temporal_window:r.temporal_window}:{}),
+       ...(r.event_condition?{event_condition:r.event_condition}:{}),
      }});
      if(!built.ok)return deny(built.error);
      // This is the authenticated decision recorded atomically with the
@@ -182,7 +188,8 @@ export function createWorkCommissioner({
      const status=directPrincipal?task.status:(await pilot.adapter.get({taskId:task.taskId,auth})).status;
      if(status!=='working')return {ok:true,duplicate:true,task_id:task.taskId,packet_ref,
        status,grants_authority:false};
-     if(temporalWorkEligibility(r.temporal_window,now().getTime())==='temporal_review_required')
+     if(temporalWorkEligibility(r.temporal_window,now().getTime())==='temporal_review_required'||
+        (r.event_condition&&Date.parse(r.event_condition.review_at)<=now().getTime()))
        return deny('work_temporal_review_required',{packet_ref,created:true,funded:false});
      const fresh=inspectAuthority(auth,{directPrincipal});
      if(!fresh.ok)return deny(fresh.error,{packet_ref,created:true,funded:false});
@@ -262,6 +269,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
       hashPayload(first?.args?.request)!==i.request_hash||
       hashPayload(first?.temporal_window??null)!==hashPayload(r.temporal_window??null)||
       hashPayload(c?.temporal_window??null)!==hashPayload(r.temporal_window??null)||
+      hashPayload(c?.event_condition??null)!==hashPayload(r.event_condition??null)||
       c?.request_hash!==i.request_hash||c?.authority?.mandate_ref!==i.mandate_ref||
       !authorityMatches(c?.authority,i)||
       c?.principal_ref!==i.principal_ref||c?.funding?.parent_budget_ref!==i.parent_budget_ref||
@@ -289,11 +297,32 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
    return {store:packetStore,primary_store_id:primaryStoreId,budget_id,allocation_ref:a.reservation_id};
  }
  const temporal=()=>temporalWorkEligibility(r.temporal_window,now().getTime());
+ const eventObservation=(journal=packetStore)=>r.event_condition
+   ?projectEventCondition(journal,r.event_condition,now().toISOString()):null;
+ const cancelled=journal=>journal.listTopic(topic).some(e=>['cancel_requested','cancelled','failed','completed'].includes(e.payload?.phase));
+ const wakeReceipt=journal=>journal.listTopic(topic).find(e=>e.payload?.checkpoint?.turn?.id===WAKE_TURN_ID&&e.payload.checkpoint.result?.ok===true);
+ // Exact first act; after a verified wake receipt, normal agent-selected
+ // turns may proceed. A finish is accounting and never dispatches an effect.
+ function eventActAllowed(candidate,journal=packetStore){
+   if(!r.event_condition)return true;
+   if(candidate?.turn?.kind==='finish')return true;
+   if(!candidate||cancelled(journal))return false;
+   const observation=eventObservation(journal);
+   if(observation.status!=='eligible'||Date.parse(r.event_condition.review_at)-now().getTime()<candidate.act?.timeout_ms)return false;
+   if(candidate.turn.id!==WAKE_TURN_ID)return !!wakeReceipt(journal);
+   return hashPayload(candidate.event_observation??null)===hashPayload(observation);
+ }
+ function claimedEventAct(){
+   const rows=packetStore.listTopic(topic);
+   const claim=rows.findLast(e=>e.payload?.phase==='claimed');
+   return rows.find(e=>e.event_id===claim?.payload?.resume_from_event)?.payload?.inputResponses;
+ }
+
  const actFitsWindow=act=>temporal()==='ready'&&(!r.temporal_window||
    Date.parse(r.temporal_window.review_at)-now().getTime()>=act.timeout_ms);
  function resolvePacketContext(q){
    // The standing resolver calls this again immediately before dispatch.
-   if(temporal()!=='ready')return null;
+   if(temporal()!=='ready'||(r.event_condition&&!eventActAllowed(claimedEventAct())))return null;
    if(q.packet_ref!==packet_ref||q.actor_ref!==i.responsible_agent_ref||
       q.principal_ref!==i.principal_ref||q.mandate_ref!==i.mandate_ref||
       q.mandate_version!==i.mandate_version||
@@ -317,14 +346,21 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
      const expected=r.routes?r.wake_act:r.wake_act.arguments;
      if(hashPayload(act)!==hashPayload(expected))return null;
    }
+   let event_observation;
+   if(r.event_condition&&t.id===WAKE_TURN_ID){
+     const previous=packetStore.listTopic(topic).find(e=>e.payload?.phase==='input_received'&&e.payload.inputResponses?.turn?.id===t.id);
+     event_observation=previous?.payload?.inputResponses?.event_observation??eventObservation();
+     if(event_observation?.status!=='eligible')return null;
+   }
+   const evidence=event_observation?{event_observation}:{};
    if(r.routes){
      if(!exactKeys(act,['capability','arguments']))return null;
      const route=r.routes.find(x=>x.capability===act.capability&&normalizeWorkAct(x,act.arguments));
      const normalized=normalizeWorkAct(route,act.arguments);
-     return normalized?{turn:t,capability:act.capability,act:normalized}:null;
+     return normalized?{turn:t,capability:act.capability,act:normalized,...evidence}:null;
    }
    const normalized=normalizeWorkAct(r.route,act);
-   return normalized?{turn:t,act:normalized}:null;
+   return normalized?{turn:t,act:normalized,...evidence}:null;
  }
  function storedTurn(rows,id){
    for(const e of rows){
@@ -469,7 +505,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
    if(!candidate)return deny('work_turn_invalid');
    const digest=hashPayload(candidate),id=candidate.turn.id;
    const localLedger=()=>createEventSourcedExecutionBudgetLedger({store:packetStore,budget_id,require_authority_grant:true});
-   const actWithinTime=v=>actFitsWindow(v.act)&&Date.parse(r.turn_policy.valid_until)-now().getTime()>=v.act.timeout_ms;
+   const actWithinTime=v=>actFitsWindow(v.act)&&Date.parse(r.turn_policy.valid_until)-now().getTime()>=v.act.timeout_ms&&eventActAllowed(v);
    const check=(capability)=>assessJohnCopAuthority({store:rootStore,auth,verifyIssuer,
      ledger:localLedger(),mandate_ref:i.mandate_ref,version_pin:i.mandate_version,capability,
      transport_mandate_label:STANDING_TRANSPORT_LABEL,at_time:now()});
@@ -484,6 +520,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
      // can reconcile accounting/checkpoint, never dispatch a new effect.
      allowTemporalReconciliation:({input})=>input?.turn?.kind==='finish'||
        (input?.turn?.kind==='act'&&!actWithinTime(input)),
+     verifyClaimInput:({store,input})=>eventActAllowed(input,store),
      verifyHostInput:({candidate:next})=>{
        const v=normalizeTurn({work_ref:r.work_ref,work_turn:next?.turn,
          ...(r.routes&&next?.act?{capability:next.capability,arguments:next.act}:next?.act)});
@@ -526,7 +563,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
           spend.packet_ref!==packet_ref||spend.budget_id!==budget_id||
           (r.routes&&result.trace.capability!==next.capability))
          throw Error('work_effect_accounting_requires_reconciliation');
-       const checkpoint={turn:next.turn,...(next.capability?{capability:next.capability}:{}),
+       const checkpoint={turn:next.turn,...(next.event_observation?{event_observation:next.event_observation}:{}),...(next.capability?{capability:next.capability}:{}),
          input_hash:hashPayload(next),result,packet_ref,
          remaining_steps:localLedger().snapshot().available.max_steps,work_complete:false};
        return {type:'cop.task.host-input/v1',checkpoint,pending:{kind:'agent_work_turn'}};
@@ -571,8 +608,16 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
         temporal()==='temporal_review_required')return null;
      return {packet_ref,not_before:r.temporal_window.not_before,review_at:r.temporal_window.review_at};
    },
+   describeEventWake(){
+     if(!r.event_condition||!context()||cancelled(packetStore)||wakeReceipt(packetStore))return null;
+     const observation=eventObservation();
+     if(observation.status!=='eligible')return null;
+     const rows=packetStore.listTopic(topic);
+     if(rows.some(e=>e.payload?.phase==='claimed'||e.payload?.phase==='input_received'))return null;
+     return {packet_ref,observation};
+   },
    async wake({auth,invoke}={}){
-     if(!r.wake_act||!r.temporal_window||!verifiedWorkIdentity())
+     if(!r.wake_act||(!r.temporal_window&&!r.event_condition)||!verifiedWorkIdentity())
        return deny('work_wake_not_commissioned');
      const args={work_ref:r.work_ref,work_turn:{id:WAKE_TURN_ID,kind:'act'},
        ...(r.routes?r.wake_act:r.wake_act.arguments)};
@@ -714,6 +759,12 @@ export function createCommissionedWorkDispatcher({packetStore,...options}={}){
      return runner?runner.manualSubmit(input):deny('commissioned_work_missing_or_ambiguous');
    },
    describeWake(packet_ref){return forPacket(packet_ref)?.describeWake()??null},
+   listEventWakes({limit=3}={}){
+     if(!Number.isSafeInteger(limit)||limit<1||limit>20)throw Error('invalid_event_wake_limit');
+     return packetStore.replay().filter(e=>e.payload?.phase==='created'&&e.payload?.args?.request?.event_condition)
+       .map(e=>forPacket(e.payload.packetRef)?.describeEventWake()).filter(Boolean).slice(0,limit);
+   },
+
    async wake({packet_ref,auth,invoke}={}){
      const runner=forPacket(packet_ref);
      return runner?runner.wake({auth,invoke}):deny('commissioned_work_missing_or_ambiguous');

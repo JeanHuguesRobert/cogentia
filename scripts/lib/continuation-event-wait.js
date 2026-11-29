@@ -5,7 +5,10 @@ const ref=x=>typeof x==='string'&&x.length>0&&x.length<=256;
 const iso=x=>typeof x==='string'&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
 const topic=id=>'continuation:'+id;
 const key=(id,version,phase)=>PROFILE+':'+hashPayload({id,version,phase});
-const valid=(w)=>ref(w?.continuation_id)&&ref(w.version)&&ref(w.source_topic)&&ref(w.event_type)&&ref(w.correlation_id)&&Number.isSafeInteger(w.after_seq)&&w.after_seq>=0&&iso(w.review_at);
+export function validEventCondition(w){
+ return w!==null&&typeof w==='object'&&ref(w.source_topic)&&ref(w.event_type)&&ref(w.correlation_id)&&Number.isSafeInteger(w.after_seq)&&w.after_seq>=0&&iso(w.review_at);
+}
+const valid=(w)=>ref(w?.continuation_id)&&ref(w.version)&&validEventCondition(w);
 const fact=(w,phase,payload)=>({topic_id:topic(w.continuation_id),event_type:'cop.event/v1',actor_ref:'cop:event-wait-adapter',visibility:'restricted',epistemic_status:'observed',idempotency_key:key(w.continuation_id,w.version,phase),payload:{profile:PROFILE,phase,...payload}});
 export function registerEventWait(store,wait){
  if(!valid(wait))throw Error('invalid_event_wait');
@@ -30,9 +33,13 @@ export function projectEventWait(store,continuation,now){
  if(!r)return {status:'unregistered'};
  const w=r.payload.wait;
  if(store.eventByIdempotency(key(id,version,'cancelled')))return {status:'cancelled'};
+ return projectEventCondition(store,w,now);
+}
+// Shared predicate, no execution authority. Source adapter must commit the
+// observation to the same canonical journal as the work's claim.
+export function projectEventCondition(store,w,now){
+ if(!validEventCondition(w)||!iso(now))throw Error('invalid_event_condition');
  if(Date.parse(now)>=Date.parse(w.review_at))return {status:'review_required'};
- // Source events are already ingested into the canonical journal by the trusted
- // source adapter. Do not accept an event payload as a grant or a command.
  const event=store.listTopic(w.source_topic).find(e=>e.topic.seq>w.after_seq&&e.event_type===w.event_type&&e.correlation_id===w.correlation_id&&Date.parse(e.time.recorded_at)<=Date.parse(now));
  return event?{status:'eligible',event_ref:event.event_id,cursor:event.topic.seq,source_topic:w.source_topic}:{status:'waiting'};
 }

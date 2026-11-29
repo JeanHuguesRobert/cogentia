@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createSqliteCopEventStore as open} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
-import {registerEventWait,cancelEventWait,projectEventWait,consumedEventWait} from './continuation-event-wait.js';
+import {registerEventWait,cancelEventWait,projectEventWait,consumedEventWait,projectEventCondition} from './continuation-event-wait.js';
 import {pullReadyContinuations as pull} from './continuation-pull.js';
 const now='2026-11-28T20:00:00.000Z',review='2026-11-29T20:00:00.000Z';
 const make=(version=1)=>({id:'fixture-mail',version,status:'active',created_at:now,resumeTo:'capability:fixture',required_capabilities:['fixture']});
@@ -65,4 +65,21 @@ test('cancellation between eligibility and claim prevents a dispatch intent',asy
  assert.equal(consumedEventWait(s,make()),null);
  assert.equal(s.listTopic('continuation:fixture-mail').some(e=>e.payload?.phase==='dispatch_intent'),false);
  }finally{s.close();}
+});
+
+
+test('shared event predicate enforces exact source/type/correlation/cursor and review boundary',()=>{
+ const s=open(':memory:');try{
+ const w=wait('1',1);
+ event(s,'prior');
+ assert.equal(projectEventCondition(s,w,now).status,'waiting');
+ event(s,'wrong','thread:other');
+ s.append({topic_id:w.source_topic,event_type:'Other',correlation_id:w.correlation_id,recorded_at:now,idempotency_key:'wrong-type',payload:{}});
+ assert.equal(projectEventCondition(s,w,now).status,'waiting');
+ const match=event(s,'match');
+ const observed=projectEventCondition(s,w,now);
+ assert.equal(observed.event_ref,match.event.event_id);
+ assert.equal(observed.cursor,match.event.topic.seq);
+ assert.equal(projectEventCondition(s,w,review).status,'review_required');
+ }finally{s.close()}
 });
