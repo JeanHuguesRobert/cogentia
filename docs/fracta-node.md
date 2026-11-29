@@ -24,7 +24,7 @@ classification_confidence: "medium"
 
 # Cogentia/Fractanet node: fracta
 
-This document is operational guidance for running a local Cogentia/Fractanet node on the Oracle VPS named `fracta`.
+**Historical deployment guide — topology correction, 2026-11-29.** The original Oracle VPS `fracta` was destroyed, as reported by the Principal on 2026-11-27. It is not an available execution target. `fracta2` is the sole surviving OCI VPS; use the [canonical Operium topology](https://github.com/JeanHuguesRobert/operium/blob/main/docs/corpus-replication-topology.md) and verify live reachability before selecting a target. For an independent machine, consider `i7-thinkpad-jhr` subject to live preflight. The remaining instructions describe the former deployment and are retained for historical/reconstruction purposes.
 
 ## Target layout
 
