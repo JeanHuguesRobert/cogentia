@@ -9,6 +9,7 @@ import {openExistingJohnCopStore} from './john-cop-existing-store.js';
 import {isResolvedCallerAuth} from './cogentia-mcp-auth.js';
 import {projectPacketWorkAssignment} from '../../../inseme/packages/cop-core/src/packet-work-assignment.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
+import {buildManualJudgmentPrompt,inspectManualJudgmentReturn} from './conversational-judgment-text.js';
 import {resolveMandate,evaluateMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-core/src/delegated-budget.js';
@@ -337,7 +338,133 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
    return {ok:receipt?.result?.ok!==false,packet_ref,task,turn_receipt:receipt,
      ...(duplicate?{duplicate:true}:{}),grants_authority:false};
  }
- async function runTurns({args,auth,invoke}){
+ // Manual transport identity is a projection of the existing Task input
+ // stage. It is not a second continuation declaration or a bearer grant.
+ const currentStage=rows=>{
+   const open=rows.findLast(e=>e.payload?.phase==='input_required');
+   return open?.payload?.checkpoint?.kind==='work_start'||!open?rows[0]:open;
+ };
+ const closed=rows=>rows.some(e=>['completed','failed','cancelled','cancel_requested'].includes(e.payload?.phase));
+ const stagePending=rows=>{
+   const open=rows.findLast(e=>e.payload?.phase==='input_required');
+   return !!open&&rows.some(e=>e.payload?.phase==='input_received'&&
+     e.payload.suspension_event_ref===open.event_id);
+ };
+ const manualIdentity=stage=>{
+   const binding=hashPayload({packet_ref,event_id:stage.event_id});
+   return {continuation_id:'ctn_work_turn_'+binding.slice(7,39),
+     version:stage.topic.seq,attempt_id:stage.event_id,
+     execution_binding_ref:'binding:'+binding,correlation:{challenge:binding},
+     lifecycle:'suspended',expected_result:{schema:'cogentia.step_result/v1'},
+     state:{question:r.purpose+'\nAcceptance: '+r.completion}};
+ };
+ const authorizedAgent=auth=>isResolvedCallerAuth(auth)&&auth.actor===i.responsible_agent_ref&&
+   auth.principal_ref===i.principal_ref&&auth.allowMutate===true&&auth.mandate_ref===STANDING_TRANSPORT_LABEL;
+ const manualReadAllowed=auth=>authorizedAgent(auth)&&verifiedWorkIdentity()&&capabilitiesOf(i).every(capability=>
+   assessJohnCopAuthority({store:rootStore,auth,verifyIssuer,ledger:parent(),
+     mandate_ref:i.mandate_ref,version_pin:i.mandate_version,capability,
+     transport_mandate_label:STANDING_TRANSPORT_LABEL,at_time:now()}).preflight_ok);
+ async function manualPrompt({auth,projectFeedback}={}){
+   if(!r.turn_policy||!manualReadAllowed(auth))return deny('manual_work_not_admitted');
+   const rows=packetStore.listTopic(topic);
+   if(closed(rows)){
+     const terminal=rows.findLast(e=>['completed','failed','cancelled','cancel_requested'].includes(e.payload?.phase));
+     const task_status=terminal.payload.phase;
+     return {ok:true,status:'terminal',task_status,packet_ref,
+       receipt_ref:'cop:event:'+terminal.event_id,
+       ...(task_status==='completed'?{packet_status:terminal.payload.result?.packet_status??null}:
+         {hint:'Inspect the canonical work receipt before deciding how to resume or reconcile.'}),
+       grants_authority:false};
+   }
+   if(!context())return deny('work_context_or_allocation_unavailable');
+   if(stagePending(rows))return deny('work_turn_result_pending_or_reconciliation_required');
+   const stage=currentStage(rows);
+   if(!stage?.event_id)return deny('work_stage_unavailable');
+   let feedback=null;
+   if(stage.payload?.checkpoint?.turn){
+     // Only the trusted host may project restricted results for disclosure.
+     if(typeof projectFeedback!=='function')return deny('manual_feedback_projection_required');
+     let projected;
+     try{projected=await projectFeedback({checkpoint:stage.payload.checkpoint,packet_ref});}
+     catch{return deny('manual_feedback_projection_failed')}
+     if(!projected||typeof projected!=='object'||Array.isArray(projected)||
+        !Object.keys(projected).every(k=>['result','diagnostic'].includes(k)))
+       return deny('manual_feedback_projection_invalid');
+     feedback={...projected,status:stage.payload.checkpoint.result?.ok===false?'error':'success',
+       receipt_ref:'cop:event:'+stage.event_id};
+   }
+   const projection=manualIdentity(stage);
+   const prompt=buildManualJudgmentPrompt(projection,{feedback});
+   return prompt.ok?{...prompt,status:'awaiting_text',packet_ref,stage_ref:stage.event_id,
+     grants_authority:false}:prompt;
+ }
+ async function manualSubmit({auth,stage_ref,raw,mediate,invoke,projectFeedback}={}){
+   if(!r.turn_policy||!manualReadAllowed(auth))return deny('manual_work_not_admitted');
+   const rows=packetStore.listTopic(topic);
+   const stage=rows.find(e=>e.event_id===stage_ref&&(e===rows[0]||
+     e.payload?.phase==='input_required'&&e.payload?.checkpoint?.kind!=='work_start'));
+   if(!stage)return deny('manual_stage_unknown',{hint:'Recover the current prompt for this work.'});
+   const inspected=inspectManualJudgmentReturn({raw,continuation:manualIdentity(stage)});
+   if(!inspected.ok)return inspected;
+   const id='manual:'+hashPayload({stage_ref,candidate:inspected.candidate}).slice(7);
+   const priorEvent=rows.find(e=>(e.payload?.phase==='input_required'?e.payload.checkpoint:
+     e.payload?.phase==='completed'?e.payload.result:null)?.turn?.id===id);
+   if(priorEvent){
+     const prior=priorEvent.payload.checkpoint??priorEvent.payload.result;
+     return {ok:prior.result?.ok!==false,duplicate:true,packet_ref,turn_id:id,
+       receipt_ref:'cop:event:'+priorEvent.event_id,
+       next:await manualPrompt({auth,projectFeedback}),grants_authority:false};
+   }
+   // An old prompt or already admitted turn cannot trigger another Judgment
+   // or provider dispatch. The exact stage is checked again inside runTurns.
+   if(closed(rows)||currentStage(rows)?.event_id!==stage_ref)
+     return deny('manual_stage_changed',{hint:'Recover the current prompt; the work has advanced.'});
+   if(stagePending(rows))return deny('work_turn_result_pending_or_reconciliation_required');
+   if(!context())return deny('work_context_or_allocation_unavailable');
+   if(typeof mediate!=='function'||typeof invoke!=='function')return deny('manual_work_mediator_unconfigured');
+   let proposal;
+   try{proposal=await mediate({candidate:inspected.candidate,packet_ref,
+     reviewed_routes:structuredClone(routesOf(r))});}
+   catch{return deny('manual_mediation_failed',{hint:'Correct or resume the capability request; no work act was submitted.'})}
+   if(!proposal||typeof proposal!=='object')return deny('manual_mediation_no_act');
+   if(proposal.kind==='unavailable'){
+     const hints={daily_quota_exhausted:'Wait for the free quota to reset or select an admitted free provider.',
+       capacity_unavailable:'Wait for provider capacity; do not start another work act.',
+       rate_limited:'Respect the provider retry delay.',
+       uncertain:'Reconcile inference accounting before retrying.',
+       refused:'Correct the need or select an authorized reviewed route.',
+       provider_unavailable:'Check the configured Judgment provider.',
+       invalid_provider_result:'Correct the provider tool call against the live schema.',
+       disclosure_denied:'Prepare a permitted projection of the need.',
+       catalog_unavailable:'Check the live MultiMCP catalog.',
+       needs_judgment:'Return to the responsible agent for clarification or judgment.'};
+     const code=Object.hasOwn(hints,proposal.code)?proposal.code:'provider_unavailable';
+     return deny('manual_mediation_'+code,{hint:hints[code],stage_ref,
+       ...(Number.isSafeInteger(proposal.retry_after_seconds)&&proposal.retry_after_seconds>=0
+         ?{retry_after_seconds:Math.min(86400,proposal.retry_after_seconds)}:{})});
+   }
+   // Only the trusted responsible agent/mediator proposes the actual act or
+   // finish. Neither the pasted text nor this projection confers authority.
+   let args;
+   if(exactKeys(proposal,['kind','capability','arguments'])&&proposal.kind==='act')
+     args={work_ref:r.work_ref,work_turn:{id,kind:'act'},...(r.routes?
+       {capability:proposal.capability,arguments:proposal.arguments}:proposal.arguments)};
+   else if(exactKeys(proposal,['kind','status','summary'])&&proposal.kind==='finish')
+     args={work_ref:r.work_ref,work_turn:{id,...proposal}};
+   else return deny('manual_mediation_invalid',{hint:'Select an exact reviewed act or a responsible agent finish judgment.'});
+   if(proposal.kind==='act'&&!routesOf(r).some(route=>route.capability===proposal.capability&&
+      normalizeWorkAct(route,proposal.arguments)))return deny('manual_mediation_route_denied');
+   const result=await runTurns({args,auth,invoke,expectedStage:stage_ref});
+   if(!result.turn_receipt)return {...result,hint:'Inspect the work receipt before retrying; do not issue a new turn for an uncertain outcome.'};
+   const returned=packetStore.listTopic(topic).find(e=>(e.payload?.phase==='input_required'?e.payload.checkpoint:
+     e.payload?.phase==='completed'?e.payload.result:null)?.turn?.id===id);
+   if(!returned)return deny('manual_receipt_unconfirmed',{packet_ref,turn_id:id,
+     hint:'Reconcile the canonical work before issuing another turn.'});
+   return {ok:result.ok,packet_ref,turn_id:id,duplicate:result.duplicate===true,
+     receipt_ref:'cop:event:'+returned.event_id,
+     next:await manualPrompt({auth,projectFeedback}),grants_authority:false};
+ }
+ async function runTurns({args,auth,invoke,expectedStage=null}){
    const candidate=normalizeTurn(args);
    if(!candidate)return deny('work_turn_invalid');
    const digest=hashPayload(candidate),id=candidate.turn.id;
@@ -410,6 +537,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
    if(!verifiedWorkIdentity()||!checkTurn(candidate))return deny('work_history_or_authority_unverified');
    const receipt=storedTurn(rows,id);
    if(receipt)return receipt.input_hash===digest?turnResponse(task,receipt,true):deny('work_turn_id_conflict');
+   if(expectedStage!==null&&currentStage(rows)?.event_id!==expectedStage)return deny('manual_stage_changed');
    if(['completed','failed','cancelled'].includes(task.status))return deny('work_turn_terminal');
    if(!context())return deny('work_context_or_allocation_unavailable');
    if(!checkTurn(candidate))return deny('work_turn_authority_unverified');
@@ -421,6 +549,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
      rows=packetStore.listTopic(topic);open=rows.findLast(e=>e.payload?.phase==='input_required');
      if(!open)return deny('work_turn_start_unavailable');
    }
+   if(expectedStage!==null&&currentStage(rows)?.event_id!==expectedStage)return deny('manual_stage_changed');
    if(rows.some(e=>e.payload?.phase==='input_received'&&e.payload.inputResponses?.turn?.id===id&&
       e.payload.host_input_hash!==digest))return deny('work_turn_id_conflict');
    // Replays of an admitted but unfinished turn never bind to a later
@@ -435,7 +564,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
    return turnResponse(task,done);
  }
  const api={
-   resolvePacketContext,
+   resolvePacketContext,manualPrompt,manualSubmit,
    // A calendar projection contains no executable command or credential.
    describeWake(){
      if(!r.wake_act||!r.temporal_window||!context()||
@@ -576,6 +705,14 @@ export function createCommissionedWorkDispatcher({packetStore,...options}={}){
  }
  return Object.freeze({
    resolvePacketContext(q){return forPacket(q?.packet_ref)?.resolvePacketContext(q)??null},
+   async manualPrompt({packet_ref,...input}={}){
+     const runner=forPacket(packet_ref);
+     return runner?runner.manualPrompt(input):deny('commissioned_work_missing_or_ambiguous');
+   },
+   async manualSubmit({packet_ref,...input}={}){
+     const runner=forPacket(packet_ref);
+     return runner?runner.manualSubmit(input):deny('commissioned_work_missing_or_ambiguous');
+   },
    describeWake(packet_ref){return forPacket(packet_ref)?.describeWake()??null},
    async wake({packet_ref,auth,invoke}={}){
      const runner=forPacket(packet_ref);

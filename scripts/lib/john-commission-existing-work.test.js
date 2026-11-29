@@ -602,3 +602,150 @@ test('actual ONA scheduler uses host-owned wake binding at real due time',async(
    assert.equal(f.ledger().snapshot().reserved.max_steps,0);
  },{temporal_window,wake:true,realClock:true})}finally{db.close();f.close();rmSync(dir,{recursive:true,force:true})}
 });
+
+test('manual text bridge uses the commissioned work turn, retains errors and rejects stale prompts',async()=>{
+ const f=fixture();
+ try{await withTurns(f,async({a,plan,runner,router,local})=>{
+   const auth=f.input.auth,packet_ref=a.packet_ref;
+   let judgments=0,dispatches=0;
+   const projectFeedback=({checkpoint})=>({
+     result:{exit_code:checkpoint.result.exit_code,stdout:checkpoint.result.stdout},
+     ...(checkpoint.result.ok===false?{diagnostic:'Command failed; inspect exit code and correct the request.'}:{}),
+   });
+   const prompt=()=>runner.manualPrompt({packet_ref,auth,projectFeedback});
+   const answer=(p,need='Read the hostname.')=>{
+     const template=JSON.parse(p.prompt.split('\n\n').at(-1));
+     return {...template,result:{answer:'Need the execution result.',packet_status:'continue',
+       next_action:'multimcp',next_question:need}};
+   };
+   const mediate=async({candidate,reviewed_routes})=>{
+     judgments++;
+     const {capability,...route}=reviewed_routes[0];
+     const need=candidate.result.next_question;
+     if(need==='Out of scope')return {kind:'act',capability,arguments:{...route,execution_mode:'super',command:'hostname',timeout_ms:10000}};
+     if(candidate.result.packet_status==='completed')
+       return {kind:'finish',status:'completed',summary:'Responsible agent reviewed evidence'};
+     return {kind:'act',capability,arguments:{...route,command:need==='Deliberate failure'?'exit 7':'hostname',timeout_ms:10000}};
+   };
+   const invoke=async(act,context)=>{
+     dispatches++;
+     return router.invoke(context.capability,act,{auth:{...auth,lockers:{
+       public:{read:true,write:true},private:{read:true,write:true}}},
+       trustedCallerAuth:auth,actor:auth.actor,principal:auth.principal_ref,
+       mandate:auth.mandate_ref,target:act.target,provider:act.provider,packet_ref:context.packet_ref});
+   };
+   const submit=(p,value)=>runner.manualSubmit({packet_ref,auth,stage_ref:p.stage_ref,
+     raw:typeof value==='string'?value:JSON.stringify(value),mediate,invoke,projectFeedback});
+   const p=await prompt();assert.equal(p.ok,true,JSON.stringify(p));
+   assert.equal((await runner.manualPrompt({packet_ref,auth:{...auth}})).ok,false);
+   assert.equal((await submit(p,'not json')).ok,false);assert.equal(judgments,0);
+   assert.equal((await submit(p,answer(p,'Out of scope'))).error,'manual_mediation_route_denied');
+   assert.equal(dispatches,0);assert.equal(local().settled.max_steps,0);
+   const negative=answer(p,'Deliberate failure');
+   const one=await submit(p,negative);
+   assert.equal(one.ok,false,JSON.stringify(one));
+   assert.equal(one.next.ok,true,JSON.stringify(one));
+   assert.match(one.next.prompt,/Command failed/);
+   assert.equal(dispatches,1);assert.equal(local().settled.max_steps,1);
+   const replay=await submit(p,negative);
+   assert.equal(replay.duplicate,true);assert.equal(replay.ok,false);
+   assert.equal(replay.receipt_ref,one.receipt_ref);assert.equal(dispatches,1);
+   assert.equal((await submit(p,answer(p))).error,'manual_stage_changed');
+   const corrected=answer(one.next);
+   const two=await submit(one.next,corrected);
+   assert.equal(two.ok,true,JSON.stringify(two));assert.equal(two.next.ok,true);
+   assert.match(two.next.prompt,new RegExp(hostname()));
+   assert.equal(dispatches,2);assert.equal(local().settled.max_steps,2);
+   const final={...answer(two.next),result:{answer:'Observed both results',packet_status:'completed'}};
+   const done=await submit(two.next,final);
+   assert.equal(done.ok,true,JSON.stringify(done));assert.equal(done.next.status,'terminal');assert.equal(done.next.packet_status,'completed');
+   assert.equal(done.next.receipt_ref,done.receipt_ref);
+   assert.equal(dispatches,2);assert.equal(f.ledger().snapshot().reserved.max_steps,0);
+   assert.equal(f.ledger().snapshot().settled.max_steps,2);
+   assert.equal((await submit(two.next,final)).duplicate,true);
+   assert.equal(f.packetStore.auditTopicCommitment('packet:'+packet_ref).ok,true);
+ })}finally{f.close()}
+});
+
+test('manual mediation cannot dispatch into a newer suspension if the work advanced meanwhile',async()=>{
+ const f=fixture();
+ try{await withTurns(f,async({a,runner,run,local})=>{
+   const auth=f.input.auth,packet_ref=a.packet_ref;
+   const projectFeedback=()=>({result:'bounded test evidence'});
+   const p=await runner.manualPrompt({packet_ref,auth,projectFeedback});
+   const template=JSON.parse(p.prompt.split('\n\n').at(-1));
+   const raw=JSON.stringify({...template,result:{answer:'Need a read',packet_status:'continue',
+     next_action:'multimcp',next_question:'Read hostname'}});
+   let release,entered;
+   const ready=new Promise(r=>{entered=r}),wait=new Promise(r=>{release=r});
+   let dispatches=0;
+   const pending=runner.manualSubmit({packet_ref,auth,stage_ref:p.stage_ref,raw,projectFeedback,
+     mediate:async({reviewed_routes})=>{entered();await wait;const {capability,...route}=reviewed_routes[0];
+       return {kind:'act',capability,arguments:{...route,command:'hostname',timeout_ms:10000}};},
+     invoke:async()=>{dispatches++;throw Error('stale mediation must not execute')}});
+   await ready;
+   try{assert.equal((await run('concurrent-direct-act')).ok,true);}
+   finally{release();}
+   const stale=await pending;
+   assert.equal(stale.error,'manual_stage_changed',JSON.stringify(stale));
+   assert.equal(dispatches,0);assert.equal(local().settled.max_steps,1);
+ })}finally{f.close()}
+});
+
+test('native-tool mediation surface forwards quota failure without dispatch then resumes the same work',async()=>{
+ const {createManualWorkMediator,createManualWorkSurface}=await import('./manual-work-mediator.mjs');
+ const {createMultiMcpProgramRuntime}=await import('./multimcp-program.mjs');
+ const f=fixture();
+ try{await withTurns(f,async({a,runner,router,local})=>{
+   const auth=f.input.auth,packet_ref=a.packet_ref;
+   const core=createMcpCore({},{});let calls=0,dispatches=0;
+   const multimcp=createMultiMcpProgramRuntime({providers:{cogentia:{
+     async handleJsonRpc(message){
+       assert.equal(message.method,'tools/list');
+       return {result:{tools:core.allTools}};
+     }
+   }}});
+   const mediate=createManualWorkMediator({multimcp,
+     projectNeed:async({candidate})=>({approved:true,text:candidate.result.next_question}),
+     assessCompletion:async()=>({kind:'finish',status:'completed',summary:'Fixture agent assessed the receipt'}),
+     judgment:async request=>{
+       calls++;
+       if(calls===1)return {ok:false,outcome:'daily_quota_exhausted',retry_after_seconds:120};
+       const data=JSON.parse(request.messages[1].content);
+       const {capability,...route}=data.reviewed_routes[0];
+       return {ok:true,choice:{finish_reason:'tool_calls',message:{tool_calls:[{type:'function',function:{
+         name:request.tools[0].function.name,arguments:JSON.stringify({capability,arguments:{
+           ...route,command:'hostname',timeout_ms:10000}})}}]}}};
+     }});
+   const surface=createManualWorkSurface({dispatcher:runner,mediate,
+     projectFeedback:({checkpoint})=>({result:{stdout:checkpoint.result.stdout}}),
+     invoke:async(act,context)=>{
+       dispatches++;
+       return router.invoke(context.capability,act,{auth:{...auth,lockers:{public:{read:true,write:true},private:{read:true,write:true}}},
+         trustedCallerAuth:auth,actor:auth.actor,principal:auth.principal_ref,mandate:auth.mandate_ref,
+         target:act.target,provider:act.provider,packet_ref:context.packet_ref});
+     }});
+   const initial=await surface.prompt({packet_ref,auth});assert.equal(initial.ok,true);
+   const template=JSON.parse(initial.prompt.split('\n\n').at(-1));
+   const raw=JSON.stringify({...template,result:{answer:'Need observation',packet_status:'continue',
+     next_action:'multimcp',next_question:'Read hostname'}});
+   const before=f.packetStore.replay();
+   const denied=await surface.submit({packet_ref,auth,stage_ref:initial.stage_ref,raw});
+   assert.equal(denied.error,'manual_mediation_daily_quota_exhausted');
+   assert.equal(denied.retry_after_seconds,120);assert.equal(denied.stage_ref,initial.stage_ref);
+   assert.deepEqual(f.packetStore.replay(),before);assert.equal(dispatches,0);
+   assert.equal(local().settled.max_steps,0);
+   const recovered=await surface.prompt({packet_ref,auth});
+   assert.equal(recovered.stage_ref,initial.stage_ref);
+   const result=await surface.submit({packet_ref,auth,stage_ref:recovered.stage_ref,raw});
+   assert.equal(result.ok,true,JSON.stringify(result));assert.equal(dispatches,1);
+   assert.match(result.next.prompt,new RegExp(hostname()));
+   assert.equal(local().settled.max_steps,1);
+   const done=JSON.parse(result.next.prompt.split('\n\n').at(-1));
+   done.result={answer:'Hostname observed',packet_status:'completed'};
+   const finished=await surface.submit({packet_ref,auth,stage_ref:result.next.stage_ref,raw:JSON.stringify(done)});
+   assert.equal(finished.next.packet_status,'completed');
+   assert.equal(f.ledger().snapshot().settled.max_steps,1);
+   assert.equal(f.ledger().snapshot().reserved.max_steps,0);
+ })}finally{f.close()}
+});
