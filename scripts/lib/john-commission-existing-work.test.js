@@ -868,3 +868,70 @@ test('event wake refuses unverified caller, expired window, cancellation and rev
    },{event_condition:condition,wake:true})}finally{f.close()}
  }
 });
+
+test('private correspondence proof wakes a real commissioned act, with a distinct local budget and no repeated effect',async()=>{
+ const {makePrivateMailFixture}=await import('./correspondence-private-evidence.fixture.js');
+ const {createCorrespondenceEventIngress}=await import('./correspondence-event-ingress.js');
+ const f=fixture();
+ const condition={source_topic:'source:mail:integrated',event_type:'MailObserved',correlation_id:'proposal:fixture:v1',after_seq:0,review_at:'2026-11-27T12:20:00.000Z'};
+ try{await withTurns(f,async({a,plan,runner,router,local,finish})=>{
+   const fixture=makePrivateMailFixture({packet_ref:a.packet_ref,plan_hash:hashPayload(plan),event_condition:condition,at:now.toISOString(),body:'Oui, si la condition est remplie.'});
+   const observe=createCorrespondenceEventIngress({store:f.packetStore,resolvePrivateEvidence:fixture.resolve,clock:()=>now});
+   assert.equal(runner.listEventWakes().length,0);
+   assert.equal(local().settled.max_steps,0);
+   assert.equal((await observe({...fixture.scope,occurrence_id:'urn:cogentia:mail-occurrence:wrong'})).ok,false);
+   assert.equal(runner.listEventWakes().length,0);
+   const admitted=await observe(fixture.scope);assert.equal(admitted.ok,true,JSON.stringify(admitted));
+   assert.equal((await observe(fixture.scope)).duplicate,true);
+   assert.equal(runner.listEventWakes().length,1);
+   let calls=0;
+   const wake=()=>runner.wake({packet_ref:a.packet_ref,auth:f.input.auth,invoke:(act,context)=>{
+     calls++;return router.invoke(context.capability,act,{auth:f.input.auth,trustedCallerAuth:f.input.auth,
+       actor:f.input.auth.actor,principal:f.input.auth.principal_ref,mandate:f.input.auth.mandate_ref,
+       packet_ref:context.packet_ref,target:act.target,provider:act.provider});
+   }});
+   const results=await Promise.all([wake(),wake()]);const success=results.find(r=>r.ok);
+   assert.ok(success,JSON.stringify(results));assert.equal(calls,1);
+   const receipt=f.packetStore.listTopic('packet:'+a.packet_ref).find(e=>e.event_id===success.receipt_ref);
+   assert.equal(receipt.payload.checkpoint.event_observation.event_ref,admitted.event_ref);
+   assert.equal(receipt.payload.checkpoint.result.stdout.trim(),hostname());
+   assert.equal(local().settled.max_steps,1);
+   assert.equal(runner.listEventWakes().length,0);
+   assert.equal((await observe(fixture.scope)).duplicate,true);
+   assert.equal(f.packetStore.listTopic(condition.source_topic).length,1);
+   // Reuse #350's actual manual Judgment transport. Host projection binds
+   // the observed receipt to private proof and proposal; no raw text is
+   // disclosed to an unapproved provider. A simulated candidate is not a grant.
+   const projectFeedback=({checkpoint,packet_ref})=>{
+     assert.equal(packet_ref,a.packet_ref);
+     const obs=checkpoint.event_observation;
+     assert.equal(obs.event_ref,admitted.event_ref);
+     const event=f.packetStore.listTopic(obs.source_topic).find(e=>e.event_id===obs.event_ref);
+     assert.equal(event.payload.disposition,'requires_judgment');
+     return {result:{event_ref:obs.event_ref,proposal_ref:event.payload.proposal_ref,
+       proposal_version:event.payload.proposal_version,proof_ref:event.payload.proof_ref}};
+   };
+   const p=await runner.manualPrompt({packet_ref:a.packet_ref,auth:f.input.auth,projectFeedback});
+   assert.equal(p.ok,true,JSON.stringify(p));assert.equal(p.stage_ref,success.receipt_ref);
+   assert.ok(p.prompt.includes('priv:proof'));assert.ok(p.prompt.includes(admitted.event_ref));
+   assert.equal(p.prompt.includes('@example.invalid'),false);
+   const candidate=JSON.parse(p.prompt.split('\n\n').at(-1));
+   candidate.result={answer:'Synthetic candidate: conditional acceptance; clarification required',
+     packet_status:'continue',next_action:'judgment',next_question:'Clarify the condition.'};
+   let mediation=0;
+   const submit=raw=>runner.manualSubmit({packet_ref:a.packet_ref,auth:f.input.auth,
+     stage_ref:p.stage_ref,raw:JSON.stringify(raw),projectFeedback,
+     mediate:async({candidate:received})=>{
+       mediation++;assert.deepEqual(received,candidate);
+       return {kind:'unavailable',code:'needs_judgment'};
+     },invoke:()=>{throw Error('no admitted effect')}});
+   assert.equal((await submit({...candidate,challenge:'wrong'})).ok,false);
+   assert.equal(mediation,0);
+   const pending=await submit(candidate);
+   assert.equal(pending.error,'manual_mediation_needs_judgment');
+   assert.equal(mediation,1);assert.equal(local().settled.max_steps,1);
+   assert.equal((await finish()).ok,true);
+   assert.equal(f.ledger().snapshot().settled.max_steps,1);
+   assert.equal(f.packetStore.auditCommitments().ok,true);
+ },{event_condition:condition,wake:true})}finally{f.close()}
+});
