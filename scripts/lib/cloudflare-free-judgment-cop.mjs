@@ -1,0 +1,83 @@
+/** #350: bridge one independently admitted inference attempt to the existing
+ * COP invocation/Act/Trace/Imputation and execution-budget ledger.
+ * The host supplies the canonical store, funded ledger, assigned identity,
+ * attempt and independent authority check. This does not create authority.
+ */
+import {invokeGovernedCapability} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
+import {fromDecimal} from '../../../inseme/packages/cop-kernel/src/accounting/quantity.js';
+import {runCloudflareFreeChat,CF_FREE_CHAT_MODEL} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
+
+const PROVIDER='cloudflare_workers_free';
+const CAPABILITY='ai/chat-completion';
+const fail=(outcome,code)=>({ok:false,outcome,code});
+const text=x=>typeof x==='string'&&x.trim().length>0;
+const assessment=(name,unit,value)=>{
+ const decimal=String(value);
+ return typeof value==='number'&&Number.isFinite(value)&&value>=0&&/^\d+(?:\.\d{1,18})?$/.test(decimal)
+   ?{status:'measured',resource_type:name,quantity:fromDecimal(decimal,unit),method:'provider_reported_usage'}
+   :{status:'not_estimated',resource_type:name,reason:'provider_usage_unavailable',method:'provider_reported_usage'};
+};
+
+export function createCloudflareFreeCopOperation({
+ store,ledger,identity,packet_id,attempt_ref,verifyAdmission,vault,fetchImpl=fetch,
+}={}){
+ if(store?.kind!=='sqlite'||typeof ledger?.snapshot!=='function'||
+    typeof verifyAdmission!=='function'||!text(packet_id)||!text(attempt_ref)||
+    !text(identity?.principal_ref)||!text(identity?.logical_agent_ref)||
+    !text(identity?.mandate_ref)||!text(identity?.version_pin))
+   throw TypeError('canonical_cloudflare_admission_context_required');
+ const key='cloudflare-judgment:'+hashPayload({packet_id,attempt_ref}).slice(7);
+ const actor={principal_ref:identity.principal_ref,logical_agent_ref:identity.logical_agent_ref,
+   mandate_ref:identity.mandate_ref,version_pin:identity.version_pin};
+ return async request=>{
+   let request_hash,approval;
+   try{
+     request_hash=hashPayload(request);
+     approval=await verifyAdmission({packet_id,attempt_ref,identity:actor,request_hash,
+       capability:CAPABILITY,provider:PROVIDER,model:CF_FREE_CHAT_MODEL,max_billable_usd:'0'});
+   }catch{return fail('refused','admission_unverified')}
+   if(approval!==true)return fail('refused','admission_unverified');
+   const snap=ledger.snapshot();
+   if(!snap.has_grant||snap.mandate_ref!==actor.mandate_ref||
+      Object.keys(snap.limits).length!==1||!Number.isSafeInteger(snap.limits.max_steps))
+     return fail('refused','funded_step_budget_required');
+   // Existing ledger admission is atomic. A duplicate reservation is not
+   // permission to repeat an inference with unknown prior outcome.
+   const guardedLedger={snapshot:()=>ledger.snapshot(),release:x=>ledger.release(x),
+     settle:x=>ledger.settle(x),reserve:x=>{
+       const r=ledger.reserve(x);
+       return r.duplicate?{ok:false,error:'attempt_already_reserved'}:r;
+     }};
+   let result;
+   let recorded;
+   try{
+     recorded=await invokeGovernedCapability({
+       store,ledger:guardedLedger,identity:actor,capability:CAPABILITY,packet_id,
+       input:{provider:PROVIDER,model:CF_FREE_CHAT_MODEL,request_hash,attempt_ref},
+       demand:{max_steps:1},idempotency_key:key,
+       handler:{id:'handler:cloudflare-workers-free',async invoke(){
+         result=await runCloudflareFreeChat({vault,request,fetchImpl});
+         const resources=[
+           assessment('compute/cloudflare_neurons','neurons',result.usage?.neurons),
+           assessment('compute/llm_tokens','tokens',result.usage?.total_tokens),
+         ];
+         if(!result.ok)throw Object.assign(new Error(result.outcome),{
+           execution_usage:{max_steps:1},resource_assessments:resources});
+         return {execution_usage:{max_steps:1},resource_assessments:resources,
+           provider:PROVIDER,model:CF_FREE_CHAT_MODEL,usage:result.usage,
+           result_hash:hashPayload(result.choice),free_plan_verified:true};
+       }},
+     });
+   }catch{return fail('uncertain','cop_recording_unconfirmed')}
+   if(!recorded.called_provider)
+     return fail(recorded.error==='attempt_already_reserved'?'uncertain':'refused',recorded.error);
+   const trace=recorded.events?.find(e=>e.payload?.kind==='Trace');
+   if(!recorded.settlement?.ok||!trace?.event_id||
+      recorded.execution_budget_settlement?.mode!=='observed')
+     return fail('uncertain','cop_recording_unconfirmed');
+   if(result?.ok!==true)return result??fail('uncertain','provider_outcome_unknown');
+   if(!recorded.ok)return fail('uncertain','cop_recording_unconfirmed');
+   return {...result,receipt_ref:'cop:event:'+trace.event_id};
+ };
+}
