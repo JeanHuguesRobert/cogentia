@@ -11,6 +11,7 @@
  */
 import {createContinuationSqliteRepository} from './continuation-sqlite-repository.mjs';
 import {createHash} from 'node:crypto';
+import {projectEventWait} from './continuation-event-wait.js';
 import {projectPacketTemperature} from '../../../inseme/packages/cop-core/src/packet-temperature.js';
 import {previewPublicLegacyJudgment,preparePublicLegacyJudgmentCps}
   from './legacy-public-judgment-cps.js';
@@ -126,6 +127,9 @@ export function inspectAutoPublicLegacyJudgment({store,localRecords=[],
     });
   let skipped=0;
   for(const c of candidates){
+    // Event-wait continuations belong to the governed event pull, not
+    // the legacy cohort (even when an event is already eligible).
+    if(projectEventWait(store,c,new Date().toISOString()).status!=='unregistered'){skipped++;continue;}
     const p=previewPublicLegacyJudgment({continuation:c,
       repositoryRoot:root,publicRepo:policy.repo});
     if(!p.ok){skipped++;continue;}
@@ -183,6 +187,8 @@ export async function autoAssignPublicLegacyJudgment({store,
          !projectPacketTemperature(tx,{packet_ref:'continuation:'+preview.legacy_id}).runnable)
         return {status:'selection_changed',reserved:false};
       const row=records.find(x=>x.id===preview.legacy_id);
+      if(projectEventWait(tx,row,new Date().toISOString()).status!=='unregistered')
+        return {status:'selection_changed',reserved:false};
       const p={parent_ref:'continuation:'+row.id,
         child_ref:'continuation:ctn_chatgpt_browser_'+
           createHash('sha256').update('legacy:'+row.id).digest('hex').slice(0,32),

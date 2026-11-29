@@ -4,7 +4,7 @@
  * Replays committed result wakes after MCP host crash, not ChatGPT outputs.
  * The resident ONA schedule is the only timer; no second scheduler created.
  */
-import {readFileSync,realpathSync,statSync} from 'node:fs';
+import {existsSync,readFileSync,realpathSync,statSync} from 'node:fs';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {reconcilePacketParentContinuations} from '../../../inseme/packages/cop-core/src/packet-parent-continuations.js';
 import {sshFingerprint} from '../lib/john-sshsig-approval.js';
@@ -18,6 +18,8 @@ import {runResidentPublicLegacyJudgmentSettlement}
   from '../lib/legacy-public-judgment-resident.js';
 import {autoAssignPublicLegacyJudgment}
   from '../lib/legacy-public-judgment-auto-assign.js';
+import {createContinuationSqliteRepository,continuationDatabasePath} from '../lib/continuation-sqlite-repository.mjs';
+import {createResidentEventContinuationPull} from '../lib/resident-event-continuation-pull.js';
 
 const DB='/var/lib/cogentia/cop/john-root-v1.sqlite';
 const FP='SHA256:lG9BC3fIjurrBccYLO1w7VQpmc9ZMr8MvM1o3zJ6L3c';
@@ -27,7 +29,7 @@ const BUDGET='budget:'+MANDATE;
 export async function withOwnedCpsStore(store,work){
   try{return await work(store)}finally{store.close()}
 }
-export async function runScheduledHeartbeat({env=process.env,assignedWorker=null,nextWorker=null}={}){
+export async function runScheduledHeartbeat({env=process.env,assignedWorker=null,nextWorker=null,eventWorker=null}={}){
   if(env.COGENTIA_CPS_WAKE_RECOVERY_ENABLED!=='1')
     return {ok:true,skipped:'not_enabled',external_effects:0};
   const publicKeyFile=env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS;
@@ -110,6 +112,30 @@ export async function runScheduledHeartbeat({env=process.env,assignedWorker=null
       }
       resultWithLegacy={...resultWithLegacy,barons_reviewed_auto_assignment:reviewed};
     }
+    // Compose on the existing clock and canonical root journal. Until a
+    // real worker/admission binding is supplied by the host, report the
+    // missing binding explicitly; never manufacture one from env flags.
+    if(env.COGENTIA_EVENT_CONTINUATION_PULL_ENABLED==='1'){
+      let eventPull;
+      if(!eventWorker)eventPull={ok:false,status:'event_pull_runtime_not_configured',work_executed:0};
+      else{
+        const registryRoot=env.COGENTIA_WORK_FRONTIER_REGISTRY_ROOT||'/srv/cogentia/repos/JeanHuguesRobert';
+        let repository;
+        try{
+          if(!existsSync(continuationDatabasePath(registryRoot)))
+            eventPull={ok:false,status:'event_pull_snapshot_unavailable',work_executed:0};
+          else{
+            repository=createContinuationSqliteRepository({registryRoot});
+            const pull=createResidentEventContinuationPull({store,repository,
+              node:eventWorker.node,worker:eventWorker});
+            eventPull=await pull({max_steps:3});
+          }
+        }catch{eventPull={ok:false,status:'event_pull_needs_reconciliation',work_executed:0}}
+        finally{repository?.close()}
+      }
+      resultWithLegacy={...resultWithLegacy,event_pull:eventPull,
+        detail:[resultWithLegacy.detail,'event_pull='+String(eventPull.status||eventPull.protocol||'observed')+'; event_executed='+String(eventPull.work_executed||0)].filter(Boolean).join('; ')};
+    }
     if(env.COGENTIA_COP_WORK_FRONTIER_ENABLED==='0')return resultWithLegacy;
     try{
       const frontier=inspectHostProductionWorkFrontier({store,
@@ -132,7 +158,7 @@ export async function runScheduledHeartbeat({env=process.env,assignedWorker=null
         (reviewed?'; barons_assignment='+reviewed.status+
           '; barons_assigned='+reviewed.assigned:'');
       return {...resultWithLegacy,work_frontier:frontier,
-        detail:result.detail?result.detail+'; '+detail:detail};
+        detail:resultWithLegacy.detail?resultWithLegacy.detail+'; '+detail:detail};
     }catch{
       // Observability must not invalidate valid CPS effect receipts.  The
       // failure is explicit and cannot be mistaken for an empty queue.
