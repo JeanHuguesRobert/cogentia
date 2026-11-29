@@ -66,7 +66,7 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
         const view=await workObservation({packet_ref,principal_ref:identity.principal_ref});
         if(packet_ref&&view.sources?.work==='available'&&!view.items?.length)return denied(404,'work_not_found');
         // List and detail share the same projection. Strip detailed histories from list.
-        if(!packet_ref)view.items=view.items.map(({timeline,proofs,result,...item})=>item);
+        if(!packet_ref)view.items=view.items.map(({timeline,proofs,result,result_detail,...item})=>item);
         return reply(200,view);
       }catch{return denied(503,'work_observation_unavailable')}
     }

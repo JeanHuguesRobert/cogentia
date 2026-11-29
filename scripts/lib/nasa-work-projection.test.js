@@ -56,3 +56,18 @@ test('a completed transport is not necessarily a completed work',()=>{
  const unassessed=event(3,'completed',{result:{work_complete:false,postcondition_status:'unassessed'}});
  assert.equal(make([creation,assignment,unassessed,...b]).items[0].work_status,'unassessed');
 });
+
+test('verified detail exposes only explicit finish judgment and scoped receipts; list omits detail',()=>{
+ const c=structuredClone(creation);c.payload.args.request.completion='Return evidence';
+ const trace_id='hct_00000000-0000-4000-8000-000000000001';
+ const act=event(3,'input_required',{checkpoint:{packet_ref:id,turn:{kind:'act'},capability:'host.process.run',result:{ok:true,stdout:'NEVER',trace:{trace_id,provider_receipt:{trace_id,receipt_hash:'sha256:'+'a'.repeat(64)},verification:{cop_spend:{packet_ref:id,accounting_complete:true}}}}}});
+ const finished=event(4,'completed',{result:{packet_ref:id,work_complete:true,packet_status:'completed',postcondition_status:'agent_assessed',turn:{kind:'finish',status:'completed',summary:'Observed own work'},secret:'NEVER'}});
+ const rows=[c,assignment,act,finished,...b];
+ assert.equal(make(rows).items[0].result_detail,undefined);
+ const d=make(rows,parent,{packet_ref:packet,principal_ref:'principal:jhn'}).items[0].result_detail;
+ assert.equal(d.completion_criteria,'Return evidence');assert.equal(d.judgment.summary,'Observed own work');assert.equal(d.judgment.author_ref,'agent:jhn');assert.equal(d.judgment.event_ref.seq,4);
+ assert.equal(d.receipts.length,1);assert.equal(d.receipts[0].trace_ref,trace_id);assert.equal(d.deliverable_manifest_status,'not_recorded');assert.ok(!JSON.stringify(d).includes('NEVER'));
+ const bad=projectNasaWork({workStore:store(rows,{bad:packet}),rootStore:store(parent),packet_ref:packet,principal_ref:'principal:jhn'}).items[0];assert.equal(bad.result_detail,null);
+ const sealed=structuredClone(c);sealed.payload.access_context.delivery.visibility='sealed';assert.equal(make([sealed,assignment,act,finished,...b],parent,{packet_ref:packet,principal_ref:'principal:jhn'}).items.length,0);
+ const historical=make(undefined,parent,{packet_ref:packet}).items[0].result_detail;assert.equal(historical.judgment,null);
+});

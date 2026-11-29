@@ -48,7 +48,31 @@ function source(store) {
     }
   };
 }
-function projectOne(local,root,created){
+// Only admitted finish judgments and narrow receipt identifiers, never raw
+// provider output, input arguments, arbitrary result properties or credentials.
+const traceRef=v=>typeof v==='string'&&/^hct_[0-9a-f-]{36}$/.test(v)?v:null;
+function resultDetail(rows,latest,request,contract,packetProof,assignment,topic){
+  if(packetProof.status!=='verified'||!['public','restricted'].includes(contract?.delivery?.visibility))return null;
+  const outcome=latest?.payload?.result,turn=outcome?.turn;
+  const summary=latest?.payload?.phase==='completed'&&outcome?.packet_ref===topic.slice(7)&&
+    outcome?.postcondition_status==='agent_assessed'&&turn?.kind==='finish'&&
+    ['completed','blocked'].includes(turn.status)&&turn.status===outcome.packet_status&&
+    typeof turn.summary==='string'&&turn.summary.trim()?text(turn.summary,2048):null;
+  const receipts=rows.filter(e=>e.payload?.profile===pilot&&e.payload?.phase==='input_required')
+    .map(e=>{const c=e.payload.checkpoint,r=c?.result,t=r?.trace,p=t?.provider_receipt;
+      if(c?.packet_ref!==topic.slice(7)||c?.turn?.kind!=='act'||
+        t?.verification?.cop_spend?.packet_ref!==topic.slice(7)||
+        t?.verification?.cop_spend?.accounting_complete!==true||!traceRef(t?.trace_id)||
+        p?.trace_id!==t.trace_id||!/^sha256:[0-9a-f]{64}$/.test(p?.receipt_hash||''))return null;
+      return {event_ref:eventRef(e),trace_ref:t.trace_id,receipt_hash:p.receipt_hash,
+        capability:text(c.capability||t.capability,80),status:r.ok===true?'success':'failed'};
+    }).filter(Boolean).slice(-8);
+  return {completion_criteria:text(request?.completion,2048),
+    judgment:summary?{summary,author_ref:assignment.ok?assignment.responsible_agent_ref:null,
+      event_ref:eventRef(latest),status:turn.status}:null,
+    receipts,deliverable_manifest_status:'not_recorded'};
+}
+function projectOne(local,root,created,includeDetail){
   const topic=created.topic.id,id=topic.slice(7),c=created.payload;
   const request=c.args?.request,contract=c.access_context;
   const rows=local.listTopic(topic),packetProof=local.audit(topic);
@@ -99,6 +123,7 @@ function projectOne(local,root,created){
       status:reconciled?'reconciled':funded?(seal?'settlement_unverified':'funded'):'funding_unverified'},
     result:{packet_status:packetProof.status==='verified'?text(latest?.payload?.result?.packet_status,40):null,work_complete:packetProof.status==='verified'&&typeof latest?.payload?.result?.work_complete==='boolean'?latest.payload.result.work_complete:null,
       postcondition_status:packetProof.status==='verified'?text(latest?.payload?.result?.postcondition_status,40):null,terminal_event:terminal?eventRef(latest):null},
+    ...(includeDetail?{result_detail:resultDetail(rows,latest,request,contract,packetProof,assignment,topic)}:{}),
     proofs:{packet:packetProof,budget:budgetProof,parent_budget:parentProof,parent_settlement:eventRef(settlement)},
     timeline:rows.slice(-32).map(e=>({seq:e.topic.seq,phase:text(e.payload?.phase,40),event_ref:eventRef(e)}))
   };
@@ -115,7 +140,7 @@ export function projectNasaWork({workStore,rootStore,packet_ref=null,principal_r
   result.total=all.length;
   const chosen=packet_ref?all.filter(e=>e.topic.id===packet_ref):all;
   result.items=chosen.slice(0,Math.min(100,Math.max(1,Number.isSafeInteger(limit)?limit:30))).map(e=>{
-    try{return projectOne(local,root,e)}
+    try{return projectOne(local,root,e,!!packet_ref)}
     catch{return {packet_ref:e.topic.id,work_status:'unknown',error:'projection_failed'}}
   });
   return result;
