@@ -32,12 +32,13 @@ export const MULTIMCP_SURFACE_TOOLS = Object.freeze([
   },
   {
     name:MULTIMCP_PROGRAM_TOOL,
-    description:"Execute a short JavaScript or Alan program under a durable COP Task, using only individually authorized read-only MCP tools.",
+    description:"Execute a short JavaScript or Alan program under a durable COP Task, using individually authorized read-only tools and, when bound to funded work, supported governed deterministic capabilities.",
     inputSchema:{
       ...object({
         language:{type:"string",enum:["javascript","alan"]},
         code:{type:"string",minLength:1,maxLength:16384},
         inputs:{type:"object"},
+        work_ref:{type:"string",pattern:"^pkt-mcp-[0-9a-f-]{36}$",description:"Existing funded commissioned packet; does not grant authority."},
         timeoutMs:{type:"integer",minimum:100,maximum:30000},
         maxCalls:{type:"integer",minimum:1,maximum:32},
       }),

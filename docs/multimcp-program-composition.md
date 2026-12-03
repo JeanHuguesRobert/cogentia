@@ -3,7 +3,7 @@ title: "MultiMCP programmable composition — JavaScript and Alan reality slice"
 author: "Cogentia / Institut Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-11-24"
-last_modified_at: "2026-11-27"
+last_modified_at: "2026-12-03"
 status: working-paper
 document_role: operational
 document_kind: implementation-note
@@ -26,6 +26,10 @@ review:
 ---
 
 # MultiMCP programmable composition — working prototype
+
+## Purpose: amortize cognitive mobilization
+
+MultiMCP implements the programmability dimension of [The Programmable Network is the Learning Computer](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/the_network_is_the_learning_computer.md#organizational-mimesis-and-the-programmable-network-2026-11-26), in the Magistral capability ecosystem. The Principal clarified on 2026-12-03: produce a program once, then execute it once to invoke N deterministic capabilities, rather than mobilizing a cognitive capability N times to orchestrate those calls. Reuse validated programs when appropriate. Keep the program (composition), Act (responsibility and effect accounting) and Judgment (cognitive mobilization) distinct. A deterministic effect may require automatic COP admission and receipt reconciliation without requiring a new cognitive Judgment or human approval. A real missing Judgment is a CPS suspension. Coding agents must retain useful general-purpose capacities within the effective mandate; do not introduce a new tool or approval per chore. The acceptance test compares equivalent workloads for cognitive turns, tokens, deterministic calls, time, costs, and verified effects; it does not conflate an invocation count with token savings. The current prototype limitations below remain factual.
 
 ## Ownership and reuse
 

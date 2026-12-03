@@ -86,7 +86,7 @@ async function withinDeadline(promise, deadline) {
   }
 }
 
-export function createMultiMcpProgramRuntime({ providers, authorizeCall } = {}) {
+export function createMultiMcpProgramRuntime({ providers, authorizeCall, governedDispatch } = {}) {
   if (!providers || typeof providers !== "object" ||
     Object.keys(providers).length === 0 ||
     Object.entries(providers).some(([name, core]) =>
@@ -94,6 +94,28 @@ export function createMultiMcpProgramRuntime({ providers, authorizeCall } = {}) 
     throw new TypeError("MCP providers must have distinct valid names and handleJsonRpc");
   if (authorizeCall != null && typeof authorizeCall !== "function")
     throw new TypeError("authorizeCall must be a function");
+
+  // Trusted host adapter, not a permission supplied by a program. Selection
+  // must be synchronous and side-effect free; dispatch owns COP admission,
+  // reservation, receipt verification and settlement for the exact call.
+  if (governedDispatch != null && (typeof governedDispatch.supports !== "function" ||
+      typeof governedDispatch.invoke !== "function"))
+    throw new TypeError("invalid_governed_dispatch");
+  const supported = (tool, context) => tool.executionClass === "governed_effect" &&
+    governedDispatch?.supports({tool,context}) === true;
+  async function dispatch({provider,tool,context,args,ordinal,live}) {
+    if (authorizeCall && await authorizeCall({provider,tool,context,args}) !== true)
+      throw new Error("program_tool_authority_denied");
+    if (!live()) throw new Error("program_deadline_exceeded");
+    if (tool.executionClass === "read_only")
+      return providers[provider].handleJsonRpc(method("tools/call",{name:tool.name,arguments:args}));
+    if (!supported(tool,context)) throw new Error("program_governed_dispatch_unavailable");
+    const result = await governedDispatch.invoke({provider,tool,context,args,ordinal,live});
+    if (result?.verified !== true || typeof result.receipt_ref !== "string" ||
+        !result.receipt_ref || !result.response)
+      throw new Error("program_governed_receipt_unverified");
+    return result.response;
+  }
 
   async function catalog() {
     const available = Object.create(null);
@@ -187,8 +209,8 @@ export function createMultiMcpProgramRuntime({ providers, authorizeCall } = {}) 
       if(!tool)throw new Error("mcp_capability_not_found:"+capability);
       if(calls>=maxCalls)
         throw new Error("tool_not_available_or_budget_exhausted");
-      if(tool.executionClass!=="read_only"||
-        state.pending_call.policy?.effect!=="read_only") {
+      if((tool.executionClass!=="read_only"||state.pending_call.policy?.effect!=="read_only")&&
+         !supported(tool,context)) {
         return {type:"cop.task.suspension/v1",
           checkpoint:state,
           pending:{
@@ -199,15 +221,10 @@ export function createMultiMcpProgramRuntime({ providers, authorizeCall } = {}) 
           },calls};
       }
       if(calls>=maxCalls)throw new Error("tool_not_available_or_budget_exhausted");
-      if(authorizeCall&&await withinDeadline(Promise.resolve(
-        authorizeCall({provider,tool,context,args:state.pending_call.input})
-      ),deadline)!==true)throw new Error("program_tool_authority_denied");
-      if(Date.now()>=deadline)throw new Error("program_deadline_exceeded");
       calls++;
-      const response=await withinDeadline(
-        providers[provider].handleJsonRpc(method("tools/call",{
-          name,arguments:state.pending_call.input,
-        })),deadline);
+      const response=await withinDeadline(dispatch({provider,tool,context,
+        args:state.pending_call.input,ordinal:state.pending_call.slot_ordinal,
+        live:()=>Date.now()<deadline}),deadline);
       if(response.error||response.result?.isError)
         throw mcpToolFailure(provider,name,response);
       const result=response.result?.structuredContent??
@@ -238,61 +255,15 @@ export function createMultiMcpProgramRuntime({ providers, authorizeCall } = {}) 
     const snapshot = await catalog();
 
     if (language === "alan") {
-      // Alan's interpreter produces caller-mediated suspensions rather than
-      // invoking tools. The same local MCP catalogs and authority check apply.
-      const program = parseAlan(code);
-      let state = startAlan(program, {
-        args: inputs,
-        context: context?.alanContext || {},
-        bounds: { maxSteps: 1000, maxStateBytes: 131072 },
-      });
-      let calls = 0;
-      const deadline = Date.now() + timeoutMs;
-      while (state.type === "alan.suspension") {
-        if (Date.now() >= deadline) throw new Error("program_deadline_exceeded");
-        if (calls >= maxCalls) throw new Error("tool_not_available_or_budget_exhausted");
-        const capability = state.pending_call.capability;
-        const dot = capability.indexOf(".");
-        const provider = capability.slice(0, dot);
-        const name = capability.slice(dot + 1);
-        const tool = snapshot[provider]?.get(name);
-        if (!tool || tool.executionClass !== "read_only" ||
-            state.pending_call.policy?.effect !== "read_only")
-          throw new Error("tool_not_available_or_budget_exhausted");
-        if (authorizeCall && await withinDeadline(
-          Promise.resolve(authorizeCall({
-            provider, tool, context, args: state.pending_call.input,
-          })), deadline) !== true)
-          throw new Error("program_tool_authority_denied");
-        if (Date.now() >= deadline) throw new Error("program_deadline_exceeded");
-        calls++;
-        const response = await withinDeadline(
-          providers[provider].handleJsonRpc(
-            method("tools/call", {
-              name, arguments: state.pending_call.input,
-            })
-          ), deadline);
-        if (response.error || response.result?.isError)
-          throw mcpToolFailure(provider, name, response);
-        const result = response.result?.structuredContent ??
-          response.result?.content?.[0]?.text ?? response.result;
-        state = resumeAlan(program, state, {
-          type: "alan.step_result",
-          for_suspension: state.suspension_id,
-          supplied_by: "caller",
-          trace: { caller_mediated: true, direct_invocation_by_alan: false,
-            execution_performed: true },
-          value: { value: asJson(result ?? null) },
-        });
-      }
-      if (state.type !== "alan.terminal")
-        throw new Error(state.error?.code || "alan_execution_failed");
-      return { language, value: asJson(state.result ?? null), calls };
+      const result=await stepAlan({code,inputs,context,timeoutMs,maxCalls});
+      if(result?.type==="cop.task.suspension/v1")
+        throw new Error("tool_not_available_or_budget_exhausted");
+      return result;
     }
 
     const names = Object.fromEntries(Object.entries(snapshot)
       .map(([id, values]) => [id, [...values.values()]
-        .filter(tool => tool.executionClass === "read_only")
+        .filter(tool => tool.executionClass === "read_only" || supported(tool,context))
         .map(tool => tool.name)]));
     const childScript = fileURLToPath(
       new URL("./multimcp-program-worker.mjs", import.meta.url));
@@ -340,21 +311,16 @@ export function createMultiMcpProgramRuntime({ providers, authorizeCall } = {}) 
         if (message?.type !== "invoke" || settled) return;
         const { provider, name, id } = message;
         const tool = snapshot[provider]?.get(name);
-        if (!tool || tool.executionClass !== "read_only" || remaining <= 0) {
+        if (!tool || (tool.executionClass !== "read_only" && !supported(tool,context)) || remaining <= 0) {
           if (child.connected) child.send({ type: "tool-result", id,
             error: "tool_not_available_or_budget_exhausted" });
           return;
         }
         remaining--;
+        const ordinal=maxCalls-remaining;
         try {
-          if (authorizeCall && await authorizeCall({ provider, tool, context,
-            args: message.args }) !== true)
-            throw new Error("program_tool_authority_denied");
-          // Authorization may finish after the program deadline. It never
-          // licenses a new provider dispatch after the child was terminated.
-          if (settled) return;
-          const response = await providers[provider].handleJsonRpc(
-            method("tools/call", { name, arguments: message.args || {} }));
+          const response = await dispatch({provider,tool,context,args:message.args||{},
+            ordinal,live:()=>!settled});
           if (response.error || response.result?.isError)
             throw mcpToolFailure(provider, name, response);
           const result = response.result?.structuredContent ??

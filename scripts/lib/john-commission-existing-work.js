@@ -364,6 +364,45 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
    const normalized=normalizeWorkAct(r.route,act);
    return normalized?{turn:t,act:normalized,...evidence}:null;
  }
+ // In-process port for reusable trusted execution adapters. The claim is
+ // already durable; it is not a second reservation or a transferable grant.
+ // Every adapter can use the same local ledger and recheck the exact claim
+ // before its own accounted effect. Never serialize this port to the caller.
+ async function invokeClaimed({candidate,auth,invoke,eligible}){
+   const active=context();
+   const rows=packetStore.listTopic(topic);
+   const claim=rows.findLast(e=>e.payload?.phase==='claimed');
+   const answer=claim?.payload?.resume_from_event
+     ?rows.find(e=>e.event_id===claim.payload.resume_from_event):null;
+   const capability=candidate.capability??i.capability??HOST_PROCESS;
+   const act=structuredClone(candidate.act),act_hash=hashPayload(act);
+   if(!active||!claim||rows.at(-1)?.event_id!==claim.event_id||
+      (r.turn_policy?hashPayload(answer?.payload?.inputResponses)!==hashPayload(candidate)
+       :claim.payload.resume_from_event!=null))throw Error('work_claim_binding_unverified');
+   const ledger=createEventSourcedExecutionBudgetLedger({store:packetStore,budget_id,require_authority_grant:true});
+   const identity=Object.freeze({principal_ref:i.principal_ref,logical_agent_ref:i.responsible_agent_ref,
+     mandate_ref:i.mandate_ref,version_pin:i.mandate_version});
+   const binding=Object.freeze({packet_ref,attempt_ref:'cop:event:'+claim.event_id,act_hash,capability,
+     budget_id,allocation_ref:active.allocation_ref});
+   let open=true;
+   const verify=expected=>{
+     try{
+       if(!open||hashPayload(expected)!==hashPayload(binding)||!eligible()||
+          packetStore.listTopic(topic).at(-1)?.event_id!==claim.event_id)return false;
+       const current=context();
+       if(!current||current.allocation_ref!==active.allocation_ref)return false;
+       const m=resolveMandate(rootStore,i.mandate_ref);
+       if(!routesOf(r).some(route=>route.capability===capability&&normalizeWorkAct(route,act)&&
+          routeInSignedScope(m?.scope,route)))return false;
+       return assessJohnCopAuthority({store:rootStore,auth,verifyIssuer,ledger,
+         mandate_ref:i.mandate_ref,version_pin:i.mandate_version,capability,
+         transport_mandate_label:STANDING_TRANSPORT_LABEL,at_time:now()}).preflight_ok===true;
+     }catch{return false}
+   };
+   if(!verify(binding))throw Error('work_claim_binding_unverified');
+   const port=Object.freeze({binding,identity,verify,ledger,store:packetStore,authorityStore:rootStore});
+   try{return await invoke(act,{packet_ref,capability},port)}finally{open=false}
+ }
  function storedTurn(rows,id){
    for(const e of rows){
      const p=e.payload;
@@ -559,7 +598,8 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
            remaining_steps:localLedger().snapshot().available.max_steps,work_complete:false},
            pending:{kind:'agent_work_turn'}};
        }
-       const result=await invoke(next.act,{packet_ref,capability:next.capability??HOST_PROCESS});
+       const result=await invokeClaimed({candidate:next,auth,invoke,
+         eligible:()=>actWithinTime(next)&&checkTurn(next)});
        const spend=result?.trace?.verification?.cop_spend;
        if(spend?.accounting_complete!==true||spend.accounting_locality!=='packet'||
           spend.packet_ref!==packet_ref||spend.budget_id!==budget_id||
@@ -650,7 +690,8 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
          const active=context();
          if(!active)throw Error('work_context_or_allocation_unavailable');
          if(!actFitsWindow(expected))throw Error('work_temporal_boundary');
-         const result=await invoke(expected,{packet_ref});
+         const result=await invokeClaimed({candidate:{act:expected,capability},auth,invoke,
+           eligible:()=>actFitsWindow(expected)});
          const spend=result?.trace?.verification?.cop_spend;
          if(spend?.accounting_complete!==true||spend.accounting_locality!=='packet'||
             spend.packet_ref!==packet_ref||spend.budget_id!==budget_id)
@@ -815,6 +856,13 @@ export function createCommissionedWorkDispatcher({packetStore,...options}={}){
  }
  return Object.freeze({
    resolvePacketContext(q){return forPacket(q?.packet_ref)?.resolvePacketContext(q)??null},
+   // Resolve only the transport shape of an existing reviewed multi-turn
+   // packet. run() remains the authority and budget check for every act.
+   programSurface(packet_ref){
+     if(!forPacket(packet_ref))return null;
+     const p=planFromCreation(packetStore.listTopic('packet:'+packet_ref)[0]?.payload);
+     return p?.request?.turn_policy?{semanticSurface:!!p.request.routes}:null;
+   },
    async manualPrompt({packet_ref,...input}={}){
      const runner=forPacket(packet_ref);
      return runner?runner.manualPrompt(input):deny('commissioned_work_missing_or_ambiguous');

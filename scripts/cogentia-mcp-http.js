@@ -105,6 +105,7 @@ const mcpTasksRuntime = createMcpCopTasksRuntime(process.env, {
 multiMcpRuntime = createMultiMcpServiceRuntime(process.env, {
   coreAccessor: () => core,
   cpsStore: judgmentResultRuntime.cpsSourceStore || null,
+  commissionedWork: standingMissionRuntime.work || null,
 });
 const taskAdapters = [
   mcpTasksRuntime.extras.mcpTasksAdapter,

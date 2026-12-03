@@ -276,6 +276,41 @@ test('commission one objective, choose subsequent Unix acts from observed result
    assert.equal(f.packetStore.auditTopicCommitment('execution-budget:'+a.budget_id).ok,true);
  })}finally{f.close()}
 });
+test('trusted adapters receive the exact durable claim and local budget without a second reservation',async()=>{
+ const f=fixture();try{await withTurns(f,async({a,plan,runner,router,local,finish})=>{
+   const {capability,...route}=plan.request.route;
+   const act={...route,command:'hostname',timeout_ms:10000};
+   const args={work_ref:a.packet_ref,...act,work_turn:{id:'adapter-test',kind:'act'}};
+   let port,calls=0;
+   const invoke=async(input,context,claim)=>{
+     calls++;port=claim;
+     assert.equal(claim.binding.packet_ref,a.packet_ref);
+     assert.equal(claim.binding.act_hash,hashPayload(input));
+     assert.equal(claim.binding.budget_id,a.budget_id);
+     assert.equal(claim.identity.version_pin,plan.intent.mandate_version);
+     assert.equal(claim.verify(claim.binding),true);
+     assert.equal(claim.verify({...claim.binding,act_hash:'sha256:'+'0'.repeat(64)}),false);
+     assert.equal(claim.verify({...claim.binding,attempt_ref:'other'}),false);
+     assert.equal(claim.ledger.snapshot().available.max_steps,3);
+     assert.equal(claim.ledger.snapshot().reserved.max_steps,0);
+     assert.equal(claim.store,f.packetStore);
+     assert.equal(claim.authorityStore,f.rootStore);
+     const auth=f.input.auth;
+     return router.invoke(capability,input,{auth,trustedCallerAuth:auth,actor:auth.actor,
+       principal:auth.principal_ref,mandate:auth.mandate_ref,packet_ref:context.packet_ref,
+       target:input.target,provider:input.provider});
+   };
+   const run=()=>runner.run({args,auth:f.input.auth,invoke});
+   const first=await run();assert.equal(first.ok,true,JSON.stringify(first));
+   assert.equal(first.turn_receipt.result.stdout.trim(),hostname());
+   assert.equal(local().settled.max_steps,1);
+   assert.equal(port.verify(port.binding),false);
+   assert.equal((await run()).duplicate,true);assert.equal(calls,1);
+   assert.equal((await finish()).ok,true);
+   assert.equal(f.ledger().snapshot().settled.max_steps,1);
+   assert.equal(f.ledger().snapshot().reserved.max_steps,0);
+ })}finally{f.close()}
+});
 test('multi-turn work has a hard local budget and can finish without a fourth paid act',async()=>{
  const f=fixture();try{await withTurns(f,async({run,finish,local})=>{
    assert.equal((await run('initial')).ok,true);
@@ -934,4 +969,71 @@ test('private correspondence proof wakes a real commissioned act, with a distinc
    assert.equal(f.ledger().snapshot().settled.max_steps,1);
    assert.equal(f.packetStore.auditCommitments().ok,true);
  },{event_condition:condition,wake:true})}finally{f.close()}
+});
+
+test('MultiMCP one JavaScript program dispatches two real commissioned Unix acts and replays receipts',async()=>{
+ const {createMultiMcpProgramRuntime}=await import('./multimcp-program.mjs');
+ const {createMultiMcpCommissionedDispatch}=await import('./multimcp-commissioned-dispatch.mjs');
+ const f=fixture();try{await withTurns(f,async({a,runner,router,local,finish})=>{
+   let dispatches=0;
+   const context={};
+   const governedDispatch=createMultiMcpCommissionedDispatch({dispatcher:runner,
+     resolveWork:c=>c===context?{packet_ref:a.packet_ref,program_ref:'fixture-program',auth:f.input.auth}:null,
+     invoke:async(input,ctx,claim,auth)=>{
+       dispatches++;assert.equal(claim.verify(claim.binding),true);
+       return router.invoke('host.process.run',input,{auth,trustedCallerAuth:auth,actor:auth.actor,
+         principal:auth.principal_ref,mandate:auth.mandate_ref,packet_ref:ctx.packet_ref,
+         target:input.target,provider:input.provider});
+     }});
+   const runtime=createMultiMcpProgramRuntime({governedDispatch,providers:{cogentia:{
+     async handleJsonRpc(req){assert.equal(req.method,'tools/list');return {result:{tools:[{name:'cogentia_host_process_run',annotations:{readOnlyHint:false}}]}};}
+   }}});
+   const code=`const args={target:'node:fracta2',provider:'unix-process',execution_mode:'normal',timeout_ms:10000};
+     const a=await tools.cogentia.cogentia_host_process_run({...args,command:'hostname'});
+     const b=await tools.cogentia.cogentia_host_process_run({...args,command:'pwd'});
+     return [a.stdout.trim(),b.stdout.trim()];`;
+   const first=await runtime.execute({code,context});assert.equal(first.calls,2);assert.equal(first.value[0],hostname());
+   assert.ok(first.value[1].startsWith('/'));assert.equal(dispatches,2);assert.equal(local().settled.max_steps,2);
+   const replay=await runtime.execute({code,context});assert.deepEqual(replay,first);assert.equal(dispatches,2);
+   assert.equal((await finish()).ok,true);assert.equal(f.ledger().snapshot().settled.max_steps,2);
+   assert.equal(f.ledger().snapshot().reserved.max_steps,0);
+ })}finally{f.close()}
+});
+
+for(const semantic of [false,true])test('MultiMCP MCP Task executes commissioned '+(semantic?'Alan semantic':'JavaScript legacy')+' work',async()=>{
+ const {mkdtempSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const {createMultiMcpServiceRuntime}=await import('./multimcp-service-runtime.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'multimcp-work-'));const path=join(dir,'local.sqlite');
+ const f=fixture(semantic?['host.process.run','browser.navigation.instances']:['host.process.run'],{packetPath:path});
+ let runtime,router;try{
+ const plan=semantic?mixedPlan(f):structuredClone(f.plan);
+ if(!semantic){const {command,timeout_ms,...route}=plan.request.first_act;delete plan.request.first_act;plan.request.route=route;
+ plan.request.turn_policy={kind:'agent_selected_normal/v1',valid_until:'2026-11-27T12:30:00.000Z'};plan.intent.request_hash=hashPayload(plan.request);}
+ const options=mixedOptions(f);const catalog=createExistingHostWorkCatalog({...options,plans:[plan]});
+ const a=await catalog.commissionFromPrincipal({session:f.input.session,presented_plan_hash:hashPayload(plan)});assert.equal(a.ok,true,JSON.stringify(a));
+ const runner=createCommissionedHostWorkDispatcher(options);
+ const resolver=createCanonicalStandingMissionResolver({store:f.rootStore,verifyIssuer:f.verifyIssuer,now:()=>now,resolvePacketContext:runner.resolvePacketContext});
+ router=createHostCapabilityRouter({missionAuthorityResolver:resolver});
+ const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture',COGENTIA_MCP_MULTIMCP_ENABLED:'1',COGENTIA_MCP_TASKS_COP_DATABASE:path,COGENTIA_MCP_LOCAL_INSTANCE_REF:'instance:fixture-work',COGENTIA_MCP_LOCAL_STORE_ID:'sqlite:fixture-local'};
+ let core;runtime=createMultiMcpServiceRuntime(env,{coreAccessor:()=>core,commissionedWork:runner});
+ core=createMcpCore(env,{...runtime.extras,hostRouter:router,runCommissionedWork:runner.run});await runtime.start();
+ const code=semantic?[
+ 'alan 0.2','use std.mcp','extern cogentia.cogentia_host_process_run','  kind tool','  effect private_data_access','  data private','  policy P3',
+ '  input { target: string, provider: string, execution_mode: string, timeout_ms: int, command: string }','  output { value: any }','end','fn main',
+ '  a = mcp cogentia.cogentia_host_process_run target="node:fracta2" provider="unix-process" execution_mode="normal" timeout_ms=10000 command="hostname"',
+ '  b = mcp cogentia.cogentia_host_process_run target="node:fracta2" provider="unix-process" execution_mode="normal" timeout_ms=10000 command="pwd"',
+ '  return first=$a.value second=$b.value','end'].join('\n'):
+ `const x={target:'node:fracta2',provider:'unix-process',execution_mode:'normal',timeout_ms:10000};const a=await tools.cogentia.cogentia_host_process_run({...x,command:'hostname'});const b=await tools.cogentia.cogentia_host_process_run({...x,command:'pwd'});return {first:a,second:b};`;
+ const meta={'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{extensions:{'io.modelcontextprotocol/tasks':{}}},'cogentia.actor':'agent:jhn','cogentia.principal_ref':'principal:jhn','cogentia.mandate_ref':'mandate:chatgpt-corpus-coding','cogentia.jhn_token':'fixture'};
+ const rpc=(method,params)=>core.handleJsonRpc({jsonrpc:'2.0',id:1,method,params:{...params,_meta:meta}});
+ const created=await rpc('tools/call',{name:'multimcp_program_execute',arguments:{language:semantic?'alan':'javascript',code,work_ref:a.packet_ref}});
+ assert.equal(created.result?.resultType,'task',JSON.stringify(created));
+ const taskId=created.result.taskId;let task;
+ for(let n=0;n<150;n++){task=(await rpc('tasks/get',{taskId})).result;if(['completed','failed','input_required'].includes(task?.status))break;await new Promise(r=>setTimeout(r,20));}
+ assert.equal(task?.status,'completed',JSON.stringify(task));
+ const local=createEventSourcedExecutionBudgetLedger({store:f.packetStore,budget_id:a.budget_id,require_authority_grant:true});
+ assert.equal(local.snapshot().settled.max_steps,2);assert.equal(local.snapshot().available.max_steps,1);
+ assert.equal(f.rootStore.auditCommitments().ok,true);assert.equal(f.packetStore.auditCommitments().ok,true);
+ }finally{runtime?.close();await router?.stop();f.close();rmSync(dir,{recursive:true,force:true})}
 });

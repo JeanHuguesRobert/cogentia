@@ -3285,6 +3285,9 @@ export function createMcpCore(env = process.env, extras = {}) {
     discover,
     resolveRequestProtocol,
     handleJsonRpc,
+    // In-process only. The standing resolver independently checks the exact
+    // commissioned claim and reserves the canonical Step before the effect.
+    invokeCommissionedHost: (act,context,auth)=>callHostCapability(HOST_PROCESS,act,auth,context),
     callTool,
     callPackBatch(queries, options = {}) {
       return callTool("cogentia_context_pack_batch", {

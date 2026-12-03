@@ -7,7 +7,7 @@ import {existsSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
 import {createSqliteCopEventStore} from "../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js";
 import {
-  resolveCallerAuth,isResolvedCallerAuth,ACTOR_META_KEY,PRINCIPAL_META_KEY,
+  resolveCallerAuth,isResolvedCallerAuth,ACTOR_META_KEY,PRINCIPAL_META_KEY,MANDATE_META_KEY,
 } from "./cogentia-mcp-auth.js";
 import {createMultiMcpProgramRuntime} from "./multimcp-program.mjs";
 import {createMultiMcpCopBridge} from "./multimcp-cop-bridge.mjs";
@@ -17,6 +17,9 @@ import {packetTopicForMcpTask,mcpTaskIdFromPacketTopic,
 import {assignedCpsReference,createCanonicalChatgptCpsReturnVerifier}
   from "./multimcp-cps-return.js";
 
+import {STANDING_TRANSPORT_LABEL} from "./john-standing-mission-authority.js";
+import {createMultiMcpCommissionedDispatch} from "./multimcp-commissioned-dispatch.mjs";
+
 function verifiedJhn(auth) {
   return isResolvedCallerAuth(auth) && auth.auth==="jhn" &&
     auth.allowMutate===true && auth.reason==="jhn_attested" &&
@@ -24,7 +27,7 @@ function verifiedJhn(auth) {
 }
 
 export function createMultiMcpServiceRuntime(env=process.env,{
-  coreAccessor,additionalProviders={},cpsStore=null,
+  coreAccessor,additionalProviders={},cpsStore=null,commissionedWork=null,
 }={}) {
   if (String(env.COGENTIA_MCP_MULTIMCP_ENABLED||"")!=="1")
     return {enabled:false,extras:{},async start(){},close(){}};
@@ -72,12 +75,33 @@ export function createMultiMcpServiceRuntime(env=process.env,{
         const response=await core.handleJsonRpc(message);
         if (message.method==="tools/list"&&response?.result?.tools)
           return {...response,result:{...response.result,
-            tools:response.result.tools.filter(x=>!x.name.startsWith("multimcp_"))}};
+            tools:[...response.result.tools.filter(x=>!x.name.startsWith("multimcp_")),
+              ...(commissionedWork&&!response.result.tools.some(x=>x.name==="cogentia_host_process_run")
+                ?core.allTools.filter(x=>x.name==="cogentia_host_process_run"):[])]}};
         return response;
       },
     };
     const providers={cogentia:coreProvider,...additionalProviders};
+    const governedDispatch=commissionedWork?createMultiMcpCommissionedDispatch({
+      dispatcher:commissionedWork,
+      resolveWork:context=>{
+        if(!verifiedJhn(context?.auth)||!/^pkt-mcp-[0-9a-f-]{36}$/.test(context.work_ref||""))return null;
+        const topic=packetTopicForMcpTask(context.taskId);
+        if(store.auditTopicCommitment(topic)?.ok!==true)return null;
+        const created=store.listTopic(topic).find(e=>e.payload?.phase==="created")?.payload;
+        if(created?.toolName!=="multimcp_program_execute"||created.owner!=="jhn:"+context.auth.actor||
+           created.args?.work_ref!==context.work_ref)return null;
+        const shape=commissionedWork.programSurface(context.work_ref);
+        if(!shape)return null;
+        return {packet_ref:context.work_ref,program_ref:context.taskId,auth:context.auth,...shape};
+      },
+      invoke:(act,ctx,claim,auth)=>{
+        if(!claim?.verify(claim.binding))throw Error("commissioned_claim_unverified");
+        return coreAccessor().invokeCommissionedHost(act,ctx,auth);
+      },
+    }):undefined;
     const runtime=createMultiMcpProgramRuntime({
+      governedDispatch,
       providers,
       authorizeCall:async({context,tool})=>
         verifiedJhn(context?.auth)&&tool?.name!==undefined,
@@ -92,7 +116,8 @@ export function createMultiMcpServiceRuntime(env=process.env,{
       const actor=owner.slice(4);
       const auth=resolveCallerAuth(env,{view:"public",
         headers:{"x-cogentia-jhn-token":env.COGENTIA_MCP_JHN_TOKEN},
-        meta:{[ACTOR_META_KEY]:actor,[PRINCIPAL_META_KEY]:"principal:jhn"},
+        meta:{[ACTOR_META_KEY]:actor,[PRINCIPAL_META_KEY]:"principal:jhn",
+          ...(created.payload.args?.work_ref?{[MANDATE_META_KEY]:STANDING_TRANSPORT_LABEL}:{})},
       });
       return verifiedJhn(auth)&&auth.actor===actor?auth:null;
     }
@@ -115,6 +140,9 @@ export function createMultiMcpServiceRuntime(env=process.env,{
       async create(context) {
         if (!verifiedJhn(context.auth))
           throw new Error("multimcp_attested_caller_required");
+        if(context.args?.work_ref&&(context.auth.mandate_ref!==STANDING_TRANSPORT_LABEL||
+          !commissionedWork?.programSurface(context.args.work_ref)))
+          throw new Error("multimcp_commissioned_work_binding_required");
         return bridge.adapter.create(context);
       },
     };

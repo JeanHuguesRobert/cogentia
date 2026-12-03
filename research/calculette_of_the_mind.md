@@ -5,8 +5,8 @@ description: "Self-contained synthesis of the Calculette as an instrument to ext
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-10-16"
-last_modified_at: "2026-10-16"
-version: "0.5"
+last_modified_at: "2026-12-03"
+version: "0.6"
 status: "working-paper — principal-approved synthesis"
 license: "CC BY-SA 4.0"
 language: en
@@ -127,6 +127,10 @@ A tentative decision criterion is:
 `net_benefit = avoided_reconstruction + avoided_repetition + prevented_error + saved_attention - tool_friction - verification_burden - interruption_cost - resource_cost`
 
 This is a **measurement framework**, not an experimentally validated physical equation. Avoid one global score masking incomparable human, computational and governance costs. Report separate dimensions when necessary.
+
+### 3.1.1 Program once, execute many deterministic operations
+
+The Principal clarified on 2026-12-03 that programmability is a means of saving cognitive mobilizations, not just another execution mode. Prefer a cognitive phase that produces a program, followed by a deterministic phase that executes it and invokes N capabilities without requiring N further model turns. Use [MultiMCP](../docs/multimcp-program-composition.md) for composition, existing COP governance for individual effects and CPS for genuinely necessary suspensions. Reuse tested programs instead of reconstructing their control flow. Compare cognitive invocations and tokens separately from deterministic calls, execution costs and verified outcomes. See the [canonical Programmable Network principle](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/the_network_is_the_learning_computer.md#organizational-mimesis-and-the-programmable-network-2026-11-26). This principle concerns net cognitive economy, not removing provider or mandate controls.
 
 ### 3.2 Examples of elementary cognitive operations
 

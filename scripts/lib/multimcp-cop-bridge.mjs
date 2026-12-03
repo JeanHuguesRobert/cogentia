@@ -34,7 +34,7 @@ export function createMultiMcpCopBridge({
         inputs:args.inputs||{},
         timeoutMs:args.timeoutMs??5000,
         maxCalls:args.maxCalls??32,
-        context:{taskId,auth,...(args.alanContext
+        context:{taskId,auth,work_ref:args.work_ref,...(args.alanContext
           ? {alanContext:args.alanContext}:{} )},
       };
       if(resume) {
