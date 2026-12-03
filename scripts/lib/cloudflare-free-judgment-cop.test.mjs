@@ -64,3 +64,32 @@ test('Magistral native response requires a durable COP resource assessment and S
    assert.equal(store.replay().filter(e=>e.payload?.kind==='Trace'&&e.payload.resource_assessments[0].status==='not_estimated').length,2);
  }finally{store.close();poolStore.close();rmSync(dir,{recursive:true,force:true})}
 });
+
+
+import {pullReadyContinuations} from './continuation-pull.js';
+import {createContinuationJudgmentHandler} from './continuation-judgment-handler.mjs';
+test('real pull invokes governed Cloudflare once and persists result across restart',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'cf-pull-'));const path=join(dir,'work.sqlite');
+ let store=createSqliteCopEventStore(path);const poolStore=createSqliteCopEventStore(join(dir,'pool.sqlite'));let posts=0;
+ try{
+ recordMandateDeclaration(poolStore,{mandate_id:identity.mandate_ref,version:'v1',principal_ref:identity.principal_ref,logical_agent_ref:identity.logical_agent_ref,scope:{allowed_actions:['host.process.run'],standing_operations:[{profile:'host.process-general/v1',capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'}]}});
+ recordExecutionBudgetGrant(store,{budget_id:'fixture-budget',mandate_ref:identity.mandate_ref,principal_ref:identity.principal_ref,limits:{max_steps:3}});
+ const ledger=()=>createEventSourcedExecutionBudgetLedger({store,budget_id:'fixture-budget',require_authority_grant:true});
+ const dimension=cloudflarePoolDimension('a'.repeat(32),Math.floor(Date.now()/86400000)*86400000);
+ recordExecutionBudgetGrant(poolStore,{budget_id:'fixture-native',mandate_ref:identity.mandate_ref,principal_ref:identity.principal_ref,limits:{[dimension]:1000000}});
+ const poolLedger=()=>createEventSourcedExecutionBudgetLedger({store:poolStore,budget_id:'fixture-native',require_authority_grant:true});
+ const vault={async withSecret(ref,fn){return fn(ref.endsWith('api_key')?'fixture-secret':'a'.repeat(32))}};
+ const fetchImpl=async(url,opts)=>{if(opts.method==='GET')return new Response(JSON.stringify({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}}));posts++;return new Response(JSON.stringify(answer));};
+ const continuation={id:'cf-judgment',version:1,status:'active',created_at:'2026-11-15T12:00:00Z',resumeTo:'judgment',required_capabilities:['judgment']};
+ const resolve=createContinuationJudgmentHandler({loadRequest:async()=>request,invokeAdmitted:async({binding,request})=>createCloudflareFreeCopOperation({store,authorityStore:poolStore,ledger:ledger(),identity,packet_id:binding.packet_ref,attempt_ref:binding.authorization_ref,verifyAdmission:async a=>a.attempt_ref==='fixture:approved',vault,nativePool:{store:poolStore,ledger:poolLedger(),dimension,reserveQuantity:cloudflareQuantity(10),verifyAdmission:async()=>true},fetchImpl})(request),persistResult:async r=>{
+ assert.ok(store.replay().some(e=>'cop:event:'+e.event_id===r.receipt_ref&&e.payload.kind==='Trace'));
+ const e=store.append({topic_id:'continuation:'+r.binding.continuation_id,event_type:'cop.event/v1',actor_id:'test:judgment',subject_ref:'continuation:'+r.binding.continuation_id,visibility:'restricted',epistemic_status:'observed',idempotency_key:'fixture:result',payload:{profile:'test.judgment-result/v1',...r}});
+ return {ok:e.ok,result_hash:r.result_hash,receipt_ref:r.receipt_ref};}});
+ const pull=granted=>pullReadyContinuations({store,continuations:[continuation],handlers:[{id:'handler:judgment',node:'fracta2',available:true,capabilities:['judgment']}],node:'fracta2',admit:async()=>({granted,authorization_ref:'fixture:approved'}),handlerResolver:resolve});
+ assert.equal((await pull(false)).work_executed,0);assert.equal(posts,0);
+ const first=await pull(true);assert.equal(first.work_executed,1,JSON.stringify(first));assert.equal(posts,1);assert.equal(ledger().snapshot().settled.max_steps,1);assert.equal(poolLedger().snapshot().settled[dimension],48078);
+ store.close();store=createSqliteCopEventStore(path);
+ assert.equal(store.listTopic('continuation:cf-judgment').filter(e=>e.payload?.profile==='test.judgment-result/v1').length,1);
+ assert.equal((await pull(true)).work_executed,0);assert.equal(posts,1);assert.equal(ledger().snapshot().settled.max_steps,1);assert.equal(store.auditCommitments().ok,true);
+ }finally{store.close();poolStore.close();rmSync(dir,{recursive:true,force:true})}
+});
