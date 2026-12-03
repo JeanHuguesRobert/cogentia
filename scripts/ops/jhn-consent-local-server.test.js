@@ -38,3 +38,9 @@ test('POST denied before any workflow call unless explicitly enabled',async()=>{
    assert.equal(r.status,403);assert.equal(r.body.error,'principal_decision_not_enabled');
  });
 });
+
+test('native pool disabled by default without authority or Vault dependencies',async()=>{
+ const {startLocalNativePool}=await import('./jhn-consent-local-server.js');
+ const resident=startLocalNativePool({env:{},report:()=>{throw Error('unexpected report')}});
+ await resident.close();
+});

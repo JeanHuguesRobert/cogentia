@@ -18,13 +18,15 @@ import {agentMailMandatePlan} from './jhn-agent-mail-consent-cli.js';
 import {johnContinuationMandatePlan} from '../lib/jhn-continuation-mandate-plan.js';
 import {johnRepositoryMandatePlan} from '../lib/jhn-repository-mandate-plan.js';
 import {johnStandingMandatePlan} from '../lib/jhn-standing-mandate-plan.js';
-import {johnNativeResourcePlan,nativeResourceAmendmentWorkClear} from '../lib/john-native-resource-policy.mjs';
+import {createJohnDailyNativePoolIssuer,johnNativeResourcePlan,nativeResourceAmendmentWorkClear} from '../lib/john-native-resource-policy.mjs';
 import {openExistingJohnCopStore} from '../lib/john-cop-existing-store.js';
 import {johnChatgptTurnMandatePlan} from '../lib/jhn-chatgpt-turn-mandate-plan.js';
 import {requestContinuationConsent} from './jhn-continuation-consent-cli.js';
 import {createWorkCommissionCatalog,openConfiguredExistingWork} from '../lib/john-commission-existing-work.js';
 import {createConfiguredStandingIssuerVerifier} from '../lib/cogentia-mcp-standing-mission-runtime.js';
 import {createSupabaseClient} from '../../../inseme/apps/platform/scripts/lib/config.js';
+import {createJhnVaultSecretLease} from '../../../inseme/apps/platform/scripts/lib/vault-secret-lease.js';
+import {createNativePoolResident} from '../lib/native-pool-resident.mjs';
 
 const CONFIGURED_CANONICAL='/var/lib/cogentia/cop/john-root-v1.sqlite';
 function makeOptions(env) {
@@ -81,6 +83,18 @@ export function createLocalWorkCommissionRuntime({env=process.env,store,workflow
  }catch(e){local.close();throw e}
 }
 
+// Only the protected host composition can start this resident.
+export function startLocalNativePool({env=process.env,store,adminClient,report=()=>{}}={}){
+ if(env.COGENTIA_JHN_NATIVE_POOL_ENABLED!=='1')return {async close(){}};
+ const verifyIssuer=createConfiguredStandingIssuerVerifier(env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS);
+ const fund=createJohnDailyNativePoolIssuer({store,verifyIssuer,vault:createJhnVaultSecretLease({client:adminClient})});
+ const tick=createNativePoolResident({fund,report});
+ let pending=tick();
+ const timer=setInterval(()=>{pending=tick()},300000);
+ timer.unref();
+ return {async close(){clearInterval(timer);await pending}};
+}
+
 async function main(){
  const opts=makeOptions(process.env);
  // Explicitly opening a verified *existing* SQLite file, never a fixture or
@@ -91,6 +105,7 @@ async function main(){
  // No token is installed as this server-side administrative client's session.
  const workflow=createJhnCanonicalConsentWorkflow({store,adminClient,authClient:adminClient});
  const work=createLocalWorkCommissionRuntime({store,workflow});
+ const nativePool=startLocalNativePool({store,adminClient,report:r=>console.log(JSON.stringify({schema:'cogentia.native_pool_resident/v1',...r}))});
  const server=createLocalConsentServer({...opts,workflow,workCommissioner:work.commissioner,
    workObservation:({packet_ref,principal_ref})=>readNasaWork({workPath:process.env.COGENTIA_JHN_WORK_COMMISSION_STORE,rootPath:opts.path,packet_ref,principal_ref,limit:12}),
    exactContinuationAmendmentPlan:()=>johnContinuationMandatePlan({store}),
@@ -128,7 +143,7 @@ async function main(){
      decisions_enabled:opts.enableDecision,agent_mail_exact_apply_enabled:opts.enableAgentMailApply,
      origin:opts.origin,issuer_routes_exposed:false}));
  });
- for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>server.close(()=>{work.close();store.close();process.exit(0)}));
+ for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>server.close(async()=>{await nativePool.close();work.close();store.close();process.exit(0)}));
 }
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
   main().catch(error=>{console.error('JHN consent server unavailable:',error.message.replace(/[^a-zA-Z0-9_ .:-]/g,''));process.exitCode=1;});
