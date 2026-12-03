@@ -4,8 +4,8 @@ subtitle: Method-Governed Routing of Cognitive Packets in the Fractanet Architec
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-06-01'
-status: working-paper — v0.4
-version: '0.4'
+status: working-paper — v0.5
+version: '0.5'
 document_role: source
 license: CC BY-SA 4.0 for text; MIT for associated schemas or code
 spdx: CC-BY-SA-4.0
@@ -44,7 +44,7 @@ tags:
 ai_assisted_by:
   - ChatGPT
   - Grok critique of v0.1 and v0.2
-last_modified_at: '2026-10-07'
+last_modified_at: '2026-12-03'
 last_stamped_at: 2026-06-01T00:00:00.000Z
 corpus_role: source
 document_kind: research-paper
@@ -241,6 +241,14 @@ Cogentia routes them methodologically.
 ```
 
 ---
+
+### 3.1 Store, Process & Forward — Principal decision, 2026-12-03
+
+Fractanet is a network for the circulation of cognitive work. A node may durably store a cognitive packet, process and enrich it using available capabilities, then route its continuation to the next suitable Hop. Store, Process & Forward generalizes Store & Forward: forwarding is governed by the result of processing, not necessarily by a predetermined itinerary. Nodes need not be available simultaneously.
+
+The packet carries its objective, current state, acquired knowledge, capability requirements, mandate, remaining budget, provenance, receipts and continuation. Each Hop preserves lineage, respects monotonic authority and accounts for its actual effects. Durable acceptance, idempotent processing and fenced ownership permit retry, preemption and recovery without double work. Routing is capability-based, including residual CPU, embeddings and Judgment; providers are replaceable. Credentials remain with their owning locality: remote callers request governed capabilities rather than receiving Vault secrets. An authenticated identity is not a mandate.
+
+The [Corpus Sleep Cycle](../docs/corpus-sleep-cycle-monte-carlo.md) is the first systematic experimental consumer of this general mechanism, not a separate transport. Algorithmic exploration and cognitive Judgment can progress asynchronously, with a shared review destination and no automatic source mutation.
 
 ## 4. Cognitive Continuation Packets
 

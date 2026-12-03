@@ -5,8 +5,8 @@ author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: "2026-08-31"
 status: "working-paper — architecture specification"
-version: "1.1"
-last_modified_at: "2026-10-24"
+version: "1.2"
+last_modified_at: "2026-12-03"
 license: CC BY-SA 4.0
 language: en
 update_policy: UP-DEFAULT-REVIEWED
@@ -48,6 +48,14 @@ tags:
 ---
 
 # Corpus Sleep Cycle : Preemptible Monte Carlo Audit on Residual Capacity
+
+## Distributed Store, Process & Forward — Principal decision, 2026-12-03
+
+Any qualified, temporarily unused capacity available at acceptable marginal cost is an opportunity to improve the Corpus. The Sleep Cycle is a continuous, cumulative, distributed and preemptible process, using the general [cognitive continuation routing architecture](../research/cogentia_continuation_packet_routing.md#31-store-process--forward--principal-decision-2026-12-03).
+
+Algorithmic workers (including GitHub Actions) produce bounded cognitive packets for asynchronous Judgment: both heuristic-selected candidates and independently sampled random pairs, including pairs with no detected anomaly. A worker need not wait for inference. The next Hop may use Cloudflare Workers AI, hosted browser/MultiMCP Judgment or another qualified provider, according to visibility, mandate, budget and availability. John retains ownership of his Vault; remote workers invoke governed capabilities, with federated workload identity (GitHub OIDC is a candidate), not exported credentials. Reuse COP admission, durable queueing, continuations, receipts and scheduler coordination; do not build a parallel Sleep Cycle protocol.
+
+Acceptance: two distinct localities process complementary work, durable handoff survives preemption/retry without duplicate effects, a real LLM Judgment returns with provenance and accounting to the common review queue, and validated cognitive gain is distinguished from heuristic signals. No automatic editorial mutation. The GitHub run [47110524537](https://github.com/JeanHuguesRobert/inseme/actions/runs/47110524537) demonstrated 10 heuristic pairs and two duplication candidates, not LLM Judgment or durable cross-locality restitution.
 
 ## Optional interaction-evidence mission
 
