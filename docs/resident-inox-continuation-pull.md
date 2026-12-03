@@ -141,9 +141,9 @@ SQLite journal and filesystem artifacts. They cover normal completion and
 reopen, capability refusal, budget exhaustion, cancellation/revocation,
 rollback before result commit and a simulated claim-completion failure after
 commit. No live authority or budget is changed. Cross-store delegated budget
-integration, independently commissioned root discovery, actual OS-process-death
-accounting test, source-authenticated return ingress, resource isolation and
-explicit ONA provisioning remain open. The lifecycle reconciliation below
+integration, independently commissioned root discovery, source-authenticated
+return ingress, resource isolation and explicit ONA provisioning remain open.
+Actual isolated OS-process-death accounting tests are described below. The lifecycle reconciliation below
 addresses pending reservations and cancellation before acceptance. Do not
 activate it in production before these bindings and the accounting policy
 are verified.
@@ -207,3 +207,59 @@ reservation releases already granted capacity, live claim fencing, cold
 retention, cancellation before acceptance and logical ancestor deletion.
 The optional hook is exercised through the resident composition but ONA
 production provisioning is still pending. No new mandate or grant is issued.
+
+
+### Process-death Reality Test and OTP-style supervision
+
+Principal objective: high availability in the Erlang/OTP spirit, initially
+on the single operational Fracta2 orchestrator. Let a faulty process die;
+recover its work from durable canonical facts rather than preserving its
+process memory. Separate supervision, packet admission, computation and
+result acceptance. A failed packet must not stop unrelated eligible work.
+Reuse existing ONA/systemd supervision; do not build a competing scheduler.
+
+The `canonical-inox-crash-child.mjs` fixture under `scripts/fixtures` executes
+one resident pull in a fresh OS process against a disposable SQLite journal
+and filesystem artifacts. Each scenario uses a real test Ed25519-signed
+mandate and canonical budget; no live service, authority or budget is used.
+Fault injection wraps the actual store transaction, not the VM or ledger:
+SIGKILL occurs after appending the result inside the uncommitted transaction,
+after the result transaction commits, or after claim completion commits.
+Each boundary is tested on both the initial slice (including successor and
+wait creation) and the returned terminal slice. A seventh scenario cancels
+work after the process dies before commit, while its claim remains live.
+
+Before lease expiry a replacement process does not execute. After expiry,
+it uses the existing claim epoch fence and a fresh process, with no inherited
+VM state. A rolled-back computation is recomputed once; a committed result
+is recovered without even loading its input artifact. Previously committed
+result identity is preserved, stale completion refused, terminal replay
+performs zero dispatches and all canonical commitment audits pass. Normal
+scenarios finish at result 52, exactly two settled Steps, zero reservations;
+the cancelled scenario finishes at one settled Step and zero reservations.
+The lease clock advances 60,001 ms in the fixture; the OS process death is
+real, but no real 60-second lease wait is measured. On Fracta2 the six
+fresh-process recovery measurements in the 38-test campaign were 127–181 ms
+including process startup and journal access. These are isolated test timings,
+not a production service availability or recovery-time guarantee.
+
+Read-only observation of `operium-node-agent.service` on Fracta2 at this
+checkpoint: active, `Restart=on-failure`, `RestartSec=5s`, start limit 5
+starts/10s, watchdog disabled, zero recorded restarts. No unit was changed or
+restarted. Production integration must distinguish process liveness from
+packet progress: bounded child execution, existing supervisor restart and
+health/progress observation, bounded retry/backoff with explicit escalation
+for persistent faults, and canonical claim recovery. A process restart alone
+cannot prove packet recovery; current 60-second claims can delay recovery
+until expiry, and heartbeat cadence adds latency. Measure end-to-end recovery
+under the actual ONA configuration before tuning leases, watchdogs or restart
+policy. No premature unsafe lease stealing. The restart test's parent is only
+a test harness, not a production supervisor. A single VPS is not host-level
+HA; host failure and custody failover remain later increments. Power-loss
+and filesystem artifact crash consistency are not proven by a process SIGKILL.
+
+Next: bind actual commissioned work, trusted return ingress and resource
+accounting to ONA; run a bounded operational Reality Test including service
+supervision, restart-to-progress latency and isolation of a persistently failing
+packet. Preserve a clear escalation path for committed-but-unsettled claims
+whose authority or cancellation state changes before recovery.

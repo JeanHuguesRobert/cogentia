@@ -4,6 +4,8 @@ import {generateKeyPairSync,sign} from 'node:crypto';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {createFsArtifactStore} from '../../../inseme/packages/cop-core/src/cop-event-artifacts.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
@@ -34,7 +36,7 @@ function fixture(t,{steps=2,allowed=true}={}){
  const vm=new ContinuationVM({maxSteps:100});vm.evaluate('to main 10 "io:fixture" await-event swap drop +.');vm.begin(vm.words.get('main'));assert.equal(vm.run(1),'paused');const {artifacts:code,...snapshot}=freezeContinuation(vm);
  let root;const make=(extra={})=>createCanonicalInoxGraphWorker({store,artifacts,context,auth,verifyIssuer,now,...extra});let worker=make();
  t.after(()=>{store.close();rmSync(dir,{recursive:true,force:true})});
- return {get store(){return store},get worker(){return worker},prepare:()=>root=worker.prepareRoot({snapshot,artifacts:[...code]}),run:()=>createResidentInoxContinuationPull({store,worker})({roots:[root],now:now().toISOString()}),reopen:()=>{store.close();store=createSqliteCopEventStore(db);worker=make()},ledger:()=>createEventSourcedExecutionBudgetLedger({store,budget_id:context.budget_id,require_authority_grant:true}).snapshot(),returnEvent:id=>{const d=store.eventByIdempotency('continuation:'+id+':declared').payload.continuation;assert(store.append({topic_id:'continuation:'+id,event_type:'InoxGraphReturn',correlation_id:id,recorded_at:now().toISOString(),idempotency_key:'return:'+id,payload:{id:d.wait.id,inputDigest:d.descriptor.state.stateDigest,failed:false,kind:'literal',value:42}}).ok);}};
+ return {dir,publicKey:pub,get root(){return root},get store(){return store},get worker(){return worker},prepare:()=>root=worker.prepareRoot({snapshot,artifacts:[...code]}),run:()=>createResidentInoxContinuationPull({store,worker})({roots:[root],now:now().toISOString()}),reopen:()=>{store.close();store=createSqliteCopEventStore(db);worker=make()},ledger:()=>createEventSourcedExecutionBudgetLedger({store,budget_id:context.budget_id,require_authority_grant:true}).snapshot(),returnEvent:id=>{const d=store.eventByIdempotency('continuation:'+id+':declared').payload.continuation;assert(store.append({topic_id:'continuation:'+id,event_type:'InoxGraphReturn',correlation_id:id,recorded_at:now().toISOString(),idempotency_key:'return:'+id,payload:{id:d.wait.id,inputDigest:d.descriptor.state.stateDigest,failed:false,kind:'literal',value:42}}).ok);}};
 }
 test('signed mandate, atomic slice settlement, successor wait and funded wake survive store reopen',async t=>{
  const f=fixture(t);f.prepare();const a=await f.run();assert.equal(a.findings[0].status,'waiting',JSON.stringify(a));const id=a.findings[0].frontier;
@@ -124,4 +126,51 @@ test('logical deletion of an ancestor releases its unaccepted successor but pres
  const b=await f.run();assert.equal(b.findings[0].status,'cancelled');assert.equal(b.findings[0].lifecycle.id,id);assert.equal(b.findings[0].lifecycle.released,true);
  assert.equal(f.store.eventByIdempotency('inox-graph:result:'+context.root_id).event_id,accepted.event_id);
  assert.equal(f.ledger().settled.max_steps,1);assert.equal(f.ledger().reserved.max_steps,0);assert(f.store.auditCommitments().ok);
+});
+
+// Like the Inox graph-cop-crash-demo, a fresh OS process reopens the
+// exact durable journal. Only lease time is injected; SIGKILL is real.
+const crashChild=fileURLToPath(new URL('../fixtures/canonical-inox-crash-child.mjs',import.meta.url));
+function childPull(f,{target=context.root_id,clock=now().getTime(),fault='none'}={}){
+ const start=performance.now();
+ const p=spawnSync(process.execPath,[crashChild],{input:JSON.stringify({dir:f.dir,context,publicKey:f.publicKey,root:f.root,clock,target,fault}),encoding:'utf8',timeout:15000});
+ assert.ifError(p.error);
+ if(fault!=='none'){
+  assert.equal(p.signal,'SIGKILL',p.stderr+p.stdout);const m=p.stdout.match(/CRASH (before-commit|after-commit|after-claim-completion) loads=(\d+) pid=(\d+)/);assert(m,p.stdout);assert.equal(m[1],fault);assert.equal(Number(m[2]),1);return {pid:Number(m[3]),ms:performance.now()-start};
+ }
+ assert.equal(p.status,0,p.stderr+p.stdout);const line=p.stdout.split('\n').find(l=>l.startsWith('FIXTURE_JSON '));assert(line,p.stdout);const r=JSON.parse(line.slice(13));assert(r.audit);return {...r,ms:performance.now()-start};
+}
+for(const targetType of ['root','returned'])for(const fault of ['before-commit','after-commit','after-claim-completion'])test(`real SIGKILL ${fault} at ${targetType} slice preserves signed budget and recovers`,async t=>{
+ const f=fixture(t);f.prepare();let target=context.root_id,already=0;
+ if(targetType==='returned'){const first=await f.run();target=first.findings[0].frontier;f.returnEvent(target);already=1;}
+ const dead=childPull(f,{target,fault});f.reopen();
+ const before=fault==='before-commit',closed=fault==='after-claim-completion';
+ const accepted=f.store.eventByIdempotency('inox-graph:result:'+target);
+ assert.equal(!!accepted,!before);assert.equal(f.ledger().settled.max_steps,already+(before?0:1));
+ assert.equal(f.ledger().reserved.max_steps,before||targetType==='root'?1:0);
+ const coordinator=new EventStorePacketClaimCoordinator({store:f.store,now:()=>now().getTime()});const claim=coordinator.inspect(context.packet_ref).active_claim;
+ assert.equal(!!claim,!closed);assert(f.store.auditCommitments().ok);
+ assert.equal(f.store.replay().filter(e=>e.payload?.profile==='cop/continuation').length,before&&targetType==='root'?1:2);
+ if(!closed){const busy=childPull(f,{target});assert.equal(busy.result.findings[0].status,'busy',JSON.stringify(busy));assert.equal(busy.loads,0);assert.equal(busy.result.dispatch_attempts,0);}
+ const clock=now().getTime()+60001,recovered=childPull(f,{target,clock});assert.notEqual(recovered.pid,dead.pid);
+ assert.equal(recovered.loads,before?1:0);assert.equal(recovered.result.findings[0].status,targetType==='root'?'waiting':'complete',JSON.stringify(recovered));
+ f.reopen();const receipt=f.store.eventByIdempotency('inox-graph:result:'+target);assert(receipt);if(accepted)assert.equal(receipt.event_id,accepted.event_id);
+ const c2=new EventStorePacketClaimCoordinator({store:f.store,now:()=>clock}).inspect(context.packet_ref);assert.equal(c2.active_claim,null);assert.equal(c2.completed_claims.filter(x=>x.result_ref===`continuation:${target}:execution`).length,1);
+ if(claim){assert(c2.last_epoch>claim.epoch);const stale=await new EventStorePacketClaimCoordinator({store:f.store,now:()=>clock}).complete({packetRef:context.packet_ref,handlerRef:claim.handler_ref,claimId:claim.claim_id,epoch:claim.epoch,resultRef:`continuation:${target}:execution`});assert.equal(stale.ok,false);}
+ if(targetType==='root'){
+  const id=recovered.result.findings[0].frontier;assert.equal(id,receipt.payload.next_id);assert.equal(projectEventWait(f.store,{id},new Date(clock).toISOString()).status,'waiting');assert.equal(f.ledger().settled.max_steps,1);assert.equal(f.ledger().reserved.max_steps,1);f.returnEvent(id);
+  const done=childPull(f,{target:id,clock});assert.equal(done.result.findings[0].status,'complete');assert.equal(done.loads,1);f.reopen();assert.equal(f.store.eventByIdempotency('inox-graph:result:'+id).payload.final[0].value,52);
+ }else assert.equal(receipt.payload.final[0].value,52);
+ const replay=childPull(f,{target,clock});assert.equal(replay.result.findings[0].status,'complete');assert.equal(replay.loads,0);assert.equal(replay.result.dispatch_attempts,0);f.reopen();assert.equal(f.ledger().settled.max_steps,2);assert.equal(f.ledger().reserved.max_steps,0);assert(f.store.auditCommitments().ok);
+ t.diagnostic(`SIGKILL pid=${dead.pid}; recovery pid=${recovered.pid}; fresh process recovery=${Math.round(recovered.ms)}ms; artifact loads=${recovered.loads}; lease advanced 60001ms in test clock; result=52; settled=2 reserved=0`);
+});
+
+test('real death before commit followed by cancellation refunds only after dead claim expires',async t=>{
+ const f=fixture(t);f.prepare();const first=await f.run(),id=first.findings[0].frontier;f.returnEvent(id);
+ const dead=childPull(f,{target:id,fault:'before-commit'});f.reopen();assert(cancelEventWait(f.store,{continuation_id:id,version:'1'}).ok);
+ const busy=childPull(f,{target:id});assert.equal(busy.result.findings[0].status,'cancelled');assert.equal(busy.result.findings[0].lifecycle.status,'busy');assert.equal(busy.loads,0);
+ f.reopen();assert.equal(f.ledger().reserved.max_steps,1);assert.equal(f.ledger().settled.max_steps,1);
+ const clock=now().getTime()+60001,recovered=childPull(f,{target:id,clock});assert.notEqual(recovered.pid,dead.pid);assert.equal(recovered.result.findings[0].status,'cancelled');assert.equal(recovered.result.findings[0].lifecycle.released,true);assert.equal(recovered.loads,0);
+ f.reopen();assert.equal(f.ledger().reserved.max_steps,0);assert.equal(f.ledger().settled.max_steps,1);assert.equal(f.store.eventByIdempotency('inox-graph:result:'+id),null);
+ const replay=childPull(f,{target:id,clock});assert.equal(replay.result.findings[0].lifecycle.released,false);assert.equal(replay.loads,0);assert(f.store.auditCommitments().ok);
 });
