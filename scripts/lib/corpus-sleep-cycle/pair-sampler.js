@@ -150,7 +150,37 @@ export function discoverCorpusDocuments(options = {}) {
     visit(repoDir);
   }
 
-  return docs.sort((a, b) => a.id.localeCompare(b.id));
+  if (outOfBudget()) return docs.sort((a, b) => a.id.localeCompare(b.id));
+  let sources = {};
+  const inseme = repos.find(repo => repo.name === "inseme");
+  if (inseme) {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(inseme.absPath || path.resolve(root, inseme.path), "packages/cop-host/public-projection-provenance.json"), "utf8"));
+      if (manifest.version === 1) sources = manifest.sources || {};
+    } catch (error) { if (error.code !== "ENOENT") throw error; }
+  }
+  return collapseConformingProjections(docs, outOfBudget, options.onProjection, sources).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+// COP-Host's explicit public asset projection convention. Never infer lineage
+// from text similarity alone; retain divergent or orphaned projections.
+export function collapseConformingProjections(documents, outOfBudget = () => false, onProjection = () => {}, sources = {}) {
+  const byId = new Map(documents.map(doc => [doc.id, doc]));
+  return documents.filter(doc => {
+    if (outOfBudget()) return true;
+    const match = /^inseme\/apps\/[^/]+\/public\/briques\/([^/]+)\/(.+)$/.exec(doc.relPath);
+    if (!match) return true;
+    const declared = Object.hasOwn(sources, match[1]) ? sources[match[1]] : null;
+    if (declared && !/^packages\/[a-zA-Z0-9_-]+\/public$/.test(declared)) throw new Error(`Invalid projection source: ${declared}`);
+    const sourceId = `inseme/${declared || `packages/brique-${match[1]}/public`}/${match[2]}`;
+    const source = byId.get(sourceId);
+    if (!source) { if (declared) onProjection({ doc, sourceId, status: "orphan" }); return true; }
+    try {
+      const conforming = fs.readFileSync(source.fullPath).equals(fs.readFileSync(doc.fullPath));
+      onProjection({ doc, source, status: conforming ? "exact" : "drift" });
+      return !conforming;
+    } catch { return true; }
+  });
 }
 
 /**

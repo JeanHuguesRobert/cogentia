@@ -20,8 +20,6 @@ provenance:
 review:
   status: unreviewed
   reviewed_by: []
-repository: "JeanHuguesRobert/cogentia"
-canonical_path: "cogentia/docs/corpus-sleep-cycle-monte-carlo.md"
 document_role: "source"
 document_kind: "architecture-specification"
 visibility: "public"
@@ -215,6 +213,8 @@ Where:
 - $W_{\text{freshness}} = \max\left(0.2, \frac{1}{1 + \text{ageDays}_{\min} / 30}\right)$
 - $W_{\text{provenance}} = 1.3$ if $\text{repo}(A) \neq \text{repo}(B)$ else $1.0$
 - $W_{\text{tension}} = 1.25$ per document with unreviewed status or tension markers (`TODO`, `hypothesis`, `superseded`)
+
+**Projection provenance.** Physical copies are not independent knowledge units when their declared source is byte-identical. COP-Host publishes `packages/cop-host/public-projection-provenance.json` (version 1, brique ID to repository-relative public source directory). Discovery reads this data without executing configuration code. Divergent and declared orphan projections remain visible and generate deterministic review signals, separately from Monte Carlo yield. An incomplete discovery does not establish source absence. Without a manifest, conventional matching sources may be compared, but absence alone does not establish an orphan.
 
 ### 3.2 6-Angle Consistency Evaluator (`audit-evaluator.js`)
 

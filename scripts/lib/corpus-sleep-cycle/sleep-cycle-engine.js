@@ -10,7 +10,7 @@
 // - Calculates dual metrics: Coverage vs Cognitive Gain
 
 import fs from "node:fs";
-import { randomBytes } from "node:crypto";
+import { randomBytes, createHash } from "node:crypto";
 import {continuationRepository} from "../continuation-sqlite-repository.mjs";
 import path from "node:path";
 import { qualifySystemAvailability } from "../idle-qualification.js";
@@ -118,16 +118,34 @@ export async function runMonteCarloAudit(options = {}) {
 
   // 2. Discover Documents (respecting privacy view)
   let discoveryPreempted = false;
-  const documents = discoverCorpusDocuments({ root, view, deadlineMs: startedAt + maxWallTimeMs, onPreempt: () => { discoveryPreempted = true; } });
+  const projections = { exact: 0, drift: 0, orphan: 0 };
+  const projectionSignals = [];
+  const onProjection = ({ doc, source, sourceId, status }) => {
+    projections[status]++;
+    if (status === "exact") return;
+    const kind = status === "drift" ? "projection_drift" : "projection_orphan";
+    const target = source?.id || sourceId;
+    const digest = createHash("sha256").update(JSON.stringify([kind, doc.id, target,
+      fs.readFileSync(doc.fullPath).toString("base64"), source ? fs.readFileSync(source.fullPath).toString("base64") : null])).digest("hex");
+    const ref = d => ({ id: d.id, repo: d.repo, path: d.relPath, title: d.title, status: d.status, excerpt: "" });
+    projectionSignals.push({ id: `sig_projection_${digest}`, signal_kind: kind, severity: "warning",
+      finding: `${doc.id}: ${status} relative to ${target}`, uncertainty: 0, confidence: 1,
+      method: "cop_host_projection_path_and_bytes", doc_a: ref(doc),
+      doc_b: source ? ref(source) : { id: target, path: target, excerpt: "" }, review_status: "pending_review",
+      provenance: { timestamp: new Date().toISOString(), run_id: runId, node: options.node || "local", audit_version: "cogentia.sleep_cycle.audit.v1" } });
+  };
+  const documents = discoverCorpusDocuments({ root, view, deadlineMs: startedAt + maxWallTimeMs, onPreempt: () => { discoveryPreempted = true; }, onProjection });
+  const projectionAudit = { ...projections, physical_documents: documents.length + projections.exact, sampled_documents: documents.length, new_review_queue_signals: projectionSignals.length ? reviewQueue.appendSignals(projectionSignals).added : 0 };
   if (discoveryPreempted) {
     const continuation = emitSleepCycleContinuation(queueRoot, { runId, reason: "wall_time_budget_exhausted", checkpoint: { discovery_pending: true }, accumulatedSignals: [], metrics: null, options: { seed: options.seed, view } });
-    return { status: "preempted", reason: "wall_time_budget_exhausted", phase: "document_discovery", continuation, metrics: null, queue_stats: reviewQueue.getQueueStats() };
+    return { status: "preempted", reason: "wall_time_budget_exhausted", phase: "document_discovery", continuation, projection_audit: projectionAudit, metrics: null, queue_stats: reviewQueue.getQueueStats() };
   }
   if (documents.length < 2) {
     return {
       status: "completed_empty",
       reason: "insufficient_documents",
       documents_found: documents.length,
+      projection_audit: projectionAudit,
       metrics: null,
       signals: [],
       queue_stats: reviewQueue.getQueueStats()
@@ -248,6 +266,7 @@ export async function runMonteCarloAudit(options = {}) {
     validated_cognitive_gain: null,
     channels: perChannel
   };
+  metrics.projection_audit = projectionAudit;
   metrics.coverage.intercycle = {
     recent_pairs_before: previousPairs.length,
     novel_pairs_this_cycle: newlyExplored,
