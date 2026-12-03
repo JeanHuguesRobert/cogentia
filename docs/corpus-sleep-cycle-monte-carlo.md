@@ -5,7 +5,7 @@ author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: "2026-08-31"
 status: "working-paper — architecture specification"
-version: "1.2"
+version: "1.3"
 last_modified_at: "2026-12-03"
 license: CC BY-SA 4.0
 language: en
@@ -60,6 +60,48 @@ Acceptance: two distinct localities process complementary work, durable handoff 
 Inseme [345a962](https://github.com/JeanHuguesRobert/inseme/commit/345a962acc5715636ef3cbad37d884ca1e2f9c59) isolates the runner state using `COGENTIA_SLEEP_STATE_ROOT` and exports the explicit `.cogentia/sleep_cycle_review_queue.jsonl` alongside report and stderr. GitHub artifact retention (14 days) is a transport buffer, not the canonical review store. [Run 47120956552](https://github.com/JeanHuguesRobert/inseme/actions/runs/47120956552) completed successfully; its report states `completed_partial`, 1001 physical documents, 128 exact projections, 873 sampled documents, zero drift/orphan. Artifact 15731550598 was downloaded on Fracta2 after runner termination: report and empty JSONL queue present. This proves file transport, not nonempty cognitive restitution or COP admission.
 
 Reuse `scripts/lib/github-actions-receipt-source.js` for provider-correlated transport evidence (trusted pinned repository/run/job/artifact/commit and digest metadata). This adapter does not validate payload bytes or authenticate a caller. The receiving Hop must separately verify downloaded bytes, validate payload schema and visibility, and admit under an existing mandate and budget through COP. Next acceptance: nonempty signal recovered after producer termination, idempotent admission/replay, then a real asynchronous Judgment receipt returned to the common review queue. Preserve the independent random-pair channel as well as heuristic candidates. No automatic editorial mutation.
+
+## Provider-independent resource acquisition — Principal decision, 2026-12-03
+
+Audit the full admissible Corpus, not only the repositories containing the worker.
+Resolve canonical branches from the existing registry (including non-main names),
+pin published commit identities, and exclude unpublished worktrees. A worker
+acquires shallow, single-branch partial Git clones without checkout when local
+objects are unavailable. Enumerate trees without blob sizes, select required
+paths, deduplicate object IDs, and fetch missing blobs in batches before reading.
+Reuse cached objects across cycles where available. No binary acquisition by
+default for a Markdown audit; other formats are acquired when the mission needs
+them. A failed acquisition or unavailable pinned revision is explicit evidence,
+not a reason to substitute a different version.
+
+**Resource identity is independent of custody.** Cogentia owns logical resource
+references, versioned manifests, visibility, selection, and provenance. Reuse
+the existing COP content_ref convention (SHA-256 of exact raw bytes) and
+[Magistral Object Memory](cogentia-magistral-boundary.md#object-memory-contract-experimental-v0-16-november-2026)
+for provider-neutral verified byte custody; do not create a parallel object store.
+A Git blob ID identifies a Git object and is not the raw-byte SHA-256 content_ref.
+Retain repository, commit, path and blob ID as Git provenance, and derive or
+verify the content_ref from the bytes when materialized. Keep locators separate
+from identity and recheck visibility, mandate and cost at acquisition time.
+
+The first provider is Git; future large-file manifests may refer to immutable
+objects held by S3-compatible or other Object Memory providers. Consumers request
+the same resource identity regardless of its physical location. Use existing
+Object Memory verified-get and verified-put contracts for migration and caching,
+not a provider-specific SDK in the audit engine. Migration is a separate
+governed operation: verify destination bytes before changing the versioned
+locator manifest, preserve historical resolvability, and do not infer authority
+to delete originals or rewrite Git history. S3 integration is not implemented or
+required by this increment.
+
+Acceptance for #124: all eligible published branches available to a portable
+worker, no worktree writes, selected blobs fetched in bounded batches, binary
+blobs absent until requested, identical bytes and provenance on resume, explicit
+failure evidence, and measured cold/warm transfer bytes and elapsed time. Test
+the Git adapter independently of the future S3 adapter. On Fracta2 the observed
+published public corpus totals 413.8 MiB uncompressed, of which about 39.1 MiB
+is eligible Markdown before final visibility/projection filtering; the roughly
+90% reduction is a logical-byte estimate, not a measured network saving.
 
 ## Optional interaction-evidence mission
 

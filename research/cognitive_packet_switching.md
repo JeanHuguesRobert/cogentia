@@ -1,7 +1,7 @@
 ---
 title: Cognitive Packet Switching
 subtitle: A Protocol Layer for Routable Ideas, Continuations, and Agent Orchestration
-version: '1.2'
+version: '1.3'
 status: published
 date: '2026-06-01'
 author: Jean Hugues Noël Robert, baron Mariani
@@ -58,7 +58,7 @@ derived_products_planned:
   - TCP/IP des idées — French public note
   - Agent orchestration by cognitive packets — technical explainer
 canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/cognitive_packet_switching.md
-last_modified_at: '2026-10-07'
+last_modified_at: '2026-12-03'
 last_stamped_at: 2026-09-05T00:00:00.000Z
 corpus_role: source
 document_role: source
@@ -163,6 +163,35 @@ Compact formulation:
 > Cognitive Packet Switching is a packet-switched model of knowledge work in which ideas become bounded cognitive packets, envelopes make them routable, payloads preserve meaning, continuations make them resumable, traces make them auditable, and corpus or event reintegration makes them cumulative.
 
 ---
+
+## Virtual FractaNodes — continuity without permanent workers (2026-12-03)
+
+Principal decision: prefer packet-based continuity over dependence on persistent
+sessions and machines wherever the work permits. The durable unit is the Cognitive
+Packet, not its current handler, host, or connection. A virtual FractaNode is a
+logical execution environment for packets, backed by dynamically selected resident,
+intermittent or opportunistic capabilities. It is an instance of the existing
+[Packet/Continuation Machine](packet_continuation_machine.md), not a new protocol.
+
+The permanence of computation does not require the permanence of its computers.
+A hosted CI runner can serve as an intermittent execution locality for bounded
+project work: acquire pinned resources, execute a genuine program composing
+capabilities (MultiMCP, eventually Inox), persist results and any necessary
+continuation, then release the machine. Reconstructible caches amortize resource
+acquisition and deterministic work across runs; authoritative packet state remains
+durable outside the cache. COP preserves mandate, budget, responsibility and
+receipts; Magistral resolves capabilities and immutable byte custody.
+
+TCP already transports packets but exposes connection semantics. Long-lived SSH
+and other session-bound capabilities remain useful as specialized localities or
+gateways; they do not define the general architecture. A live connection is not
+itself a portable continuation. Only explicitly captured sufficient state can
+migrate, with effects reconciled before resumption.
+
+The existing [Sleep Cycle](../docs/corpus-sleep-cycle-monte-carlo.md) and
+[GitHub Compute Fabric](https://github.com/JeanHuguesRobert/inseme/issues/116)
+provide the first concrete integration path. This is a design direction, not a
+claim that a distributed virtual node or portable Inox runtime is deployed.
 
 ## Crystallize — significant semantic checkpoint, not transport (2026-11-10)
 
@@ -1265,10 +1294,17 @@ The event substrate gives causality.
 ### Backlinks
 
 *These documents link to this file:*
+- [Des réseaux aux capacités : continuités et ruptures dans un parcours technique et civique](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/continuite_autonomie_reseaux_representation_coordination.md)
 - [Rendre capable — noyau doctrinal provisoire](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/noyau_doctrinal_rendre_capable.md)
+- [Agent Navigation Guide (Context Server)](../docs/agent_context_server.md)
+- [Agents, travaux, Turns et observation — continuité cognitive gouvernée](agent_work_turn_metacognition.md)
+- [Capability and Authority as Orthogonal Data and Control Planes](capability_authority_control_data_planes_2026-11-10.md)
+- [Cogentia](../COGENTIA.md)
 - [Cogentia](../README.md)
 - [Concept Index — cogentia](concepts.md)
 - [Continuations and Cognitive Packets — early agent briefing](../docs/continuations_and_cognitive_packets_for_agents.md)
+- [FractaCognition — Carte, Territoire et co-développement de COP](fractacognition_carte_territoire_cop.md)
+- [Fractalisation — Une méthode de composition scalable des capacités d'agir](fractalisation_method_hypothesis_2026-11-02.md)
 - [FractaXXXX — A Generative Grammar of Possibilities](fractaxxxx.md)
 - [Informational Gravity — Contextual Attraction for Cognitive-Packet Routing](informational_gravity.md)
 - [Operational Stance](operational_stance.md)

@@ -2,9 +2,9 @@
 title: "Packet/Continuation Machine — distributed branching computation model"
 author: "Jean Hugues Noël Robert, baron Mariani"
 date: "2026-09-09"
-last_modified_at: "2026-11-10"
+last_modified_at: "2026-12-03"
 status: "working-note"
-version: "0.5"
+version: "0.6"
 license: "CC BY-SA 4.0"
 language: "en"
 repository: "JeanHuguesRobert/cogentia"
@@ -151,6 +151,27 @@ A transition is not fundamentally an instruction-pointer increment. It is a tran
 - `0`: terminal, failed, refused or absorbed;
 - `1`: ordinary continuation;
 - `>1`: branching exploration, replication, quorum, alternative strategy or speculation.
+
+### 3.1 Virtual FractaNode — execution locality is substitutable
+
+A virtual FractaNode is a logical instance of this machine, whose available
+capabilities K can be drawn from resident, intermittent or opportunistic
+execution localities. Its durable packet state, governance and receipts do not
+depend on the lifetime of a particular host. The VPS analogy is operational:
+virtualize the environment of packet processing rather than a fixed CPU or OS.
+
+A bounded program (not merely a list of operations) can execute locally on an
+ephemeral runner, compose deterministic capabilities, branch and iterate, then
+return results or an explicit continuation. MultiMCP is the existing composition
+seam; Inox is a target language, not a prerequisite for the first implementation.
+Reuse COP accounting, Magistral capability selection and Object Memory for
+immutable resources. Cache environments, pinned Corpus objects and deterministic
+results by relevant identities; caches are disposable accelerators, not
+authoritative packet state. Session-bound capabilities may remain resident.
+
+See [Cognitive Packet Switching](cognitive_packet_switching.md) and the
+[Sleep Cycle](../docs/corpus-sleep-cycle-monte-carlo.md) for the concrete
+GitHub Compute Fabric integration experiment (#124 / inseme#116).
 
 ## 4. Branching as a first-class operation
 
