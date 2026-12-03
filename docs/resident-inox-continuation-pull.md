@@ -263,3 +263,44 @@ accounting to ONA; run a bounded operational Reality Test including service
 supervision, restart-to-progress latency and isolation of a persistently failing
 packet. Preserve a clear escalation path for committed-but-unsettled claims
 whose authority or cancellation state changes before recovery.
+
+### Commissioned work integration — shared allocation verification
+
+The existing standing mission resolver delegates its packet-local funding
+checks to `scripts/lib/commissioned-packet-allocation.js`, without changing
+its admission or accounting semantics. This is a read-only verifier of a
+host-resolved commissioned context: current primary placement, canonical
+history, exact capability and mandate version, assignment, claimed Task,
+child grant, active parent reservation and absence of a child budget seal.
+It neither grants authority nor reserves resources. Signed issuer and route
+checks remain with the existing standing resolver. Existing Unix and
+navigation paths retain their existing budgets and dispatch contracts.
+The two relevant test suites passed 43/43 on Fracta2.
+
+The next Inox increment must resolve the real commissioned work through
+this shared verifier rather than spend the root budget directly. The root
+journal provides independently verified mandate and allocation evidence;
+the packet journal owns the actual slice reservations, result and claim
+history. Use the existing allocation close/summary protocol. Do not copy
+root authority into the packet journal. For the local two-store pilot,
+consider holding a root read/coordination fence across the short packet
+acceptance transaction (root first, then packet; no root writes), and test
+concurrent revocation, sealing and assignment changes. This is not a
+cross-store distributed transaction. The exact capability route must be
+explicitly authorized and the continuation root must be bound to the
+reviewed program and commissioned work. The current verifier requires a
+claimed MCP Task; a resident continuation after suspension needs an
+explicit durable ownership/lifecycle contract, not simply removing that
+check or leaving an opaque Task claim open forever. No new public Inox
+route or production binding is enabled by this increment.
+
+A preliminary split-store worker adapter passed the unchanged 20-test
+single-store regression suite, but the additional split-store fixture
+could not be installed/executed in this session. The adapter was therefore
+reverted before publication preparation; only the tested shared allocation
+verifier and this note are retained. The next acceptance test must exercise
+an independently signed test mandate, actual commissioned allocation,
+separate root/packet stores, root-budget non-spend during child execution,
+exact closure summary, refusal of wrong allocation/scope, and revocation
+between computation and acceptance. No claim of working split-store Inox
+integration is made yet.
