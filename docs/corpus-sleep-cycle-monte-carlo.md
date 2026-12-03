@@ -55,6 +55,12 @@ Algorithmic workers (including GitHub Actions) produce bounded cognitive packets
 
 Acceptance: two distinct localities process complementary work, durable handoff survives preemption/retry without duplicate effects, a real LLM Judgment returns with provenance and accounting to the common review queue, and validated cognitive gain is distinguished from heuristic signals. No automatic editorial mutation. The GitHub run [47110524537](https://github.com/JeanHuguesRobert/inseme/actions/runs/47110524537) demonstrated 10 heuristic pairs and two duplication candidates, not LLM Judgment or durable cross-locality restitution.
 
+### GitHub transport checkpoint — 2026-12-03
+
+Inseme [345a962](https://github.com/JeanHuguesRobert/inseme/commit/345a962acc5715636ef3cbad37d884ca1e2f9c59) isolates the runner state using `COGENTIA_SLEEP_STATE_ROOT` and exports the explicit `.cogentia/sleep_cycle_review_queue.jsonl` alongside report and stderr. GitHub artifact retention (14 days) is a transport buffer, not the canonical review store. [Run 47120956552](https://github.com/JeanHuguesRobert/inseme/actions/runs/47120956552) completed successfully; its report states `completed_partial`, 1001 physical documents, 128 exact projections, 873 sampled documents, zero drift/orphan. Artifact 15731550598 was downloaded on Fracta2 after runner termination: report and empty JSONL queue present. This proves file transport, not nonempty cognitive restitution or COP admission.
+
+Reuse `scripts/lib/github-actions-receipt-source.js` for provider-correlated transport evidence (trusted pinned repository/run/job/artifact/commit and digest metadata). This adapter does not validate payload bytes or authenticate a caller. The receiving Hop must separately verify downloaded bytes, validate payload schema and visibility, and admit under an existing mandate and budget through COP. Next acceptance: nonempty signal recovered after producer termination, idempotent admission/replay, then a real asynchronous Judgment receipt returned to the common review queue. Preserve the independent random-pair channel as well as heuristic candidates. No automatic editorial mutation.
+
 ## Optional interaction-evidence mission
 
 `run-corpus-sleep-cycle.js` runs the observational interaction mission when
@@ -200,6 +206,8 @@ The system replaces legacy, un-governed SQLite scanners with a modern, preemptib
 ---
 
 ## 3. Architecture & Components
+
+The subsequent manual run [47121469540](https://github.com/JeanHuguesRobert/inseme/actions/runs/47121469540) evaluated 500 pairs and returned four distinct duplication candidates in artifact 15730381359. Fracta2 independently verified the ZIP SHA-256 against GitHub metadata. The pure `judgment-proposals.mjs` adapter reused the generic continuation production recipe and produced four identical proposals on replay using test-only work and return references. Eleven combined tests passed. This proves preparation, not persistent COP admission, authority or Judgment execution. One candidate concerns a Platform docs projection whose provenance remains to be established.
 
 ### 3.1 Adaptive Pair Sampler (`pair-sampler.js`)
 
