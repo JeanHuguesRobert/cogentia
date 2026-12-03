@@ -2,9 +2,9 @@
 title: "Packet/Continuation Machine — distributed branching computation model"
 author: "Jean Hugues Noël Robert, baron Mariani"
 date: "2026-09-09"
-last_modified_at: "2026-12-03"
+last_modified_at: "2026-12-04"
 status: "working-note"
-version: "0.6"
+version: "0.7"
 license: "CC BY-SA 4.0"
 language: "en"
 repository: "JeanHuguesRobert/cogentia"
@@ -83,6 +83,14 @@ The success criterion is not the number of operations or continuations issued, b
 See [FractaCognition principles](fractacognition_principles.md), [Simplicité d'action](simplicite_action.md) and [Continuations and Cognitive Packets](../docs/continuations_and_cognitive_packets_for_agents.md).
 
 ---
+
+### Judgment and Compute Fabrics
+
+The Principal's 2026-12-04 clarification distinguishes two complementary capability roles in the [Programmable Network is the Learning Computer](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/the_network_is_the_learning_computer.md): the Judgment Fabric produces, assesses and revises programs; the Compute Fabric executes them. These are functional roles, not separate protocols or exclusive machine classes. A composite agent may serve both roles.
+
+A Judgment need can attract an authorized model API, Workers AI, local model, hosted-browser assistant (BYX), CLI/ACP/MCP coding agent, cooperating twin or human. A Compute need can attract a resident FractaNode, an intermittent CI runner, a Worker or other eligible execution locality. Magistral selects among eligible capabilities, COP preserves mandate, budget, provenance and responsibility, and CPS preserves the continuation. On return, distinguish provider receipt, execution outcome, epistemic acceptance and effective result. Resume deterministic work without another Judgment when the program and evidence suffice; suspend for genuine missing input or Judgment. Hosted-browser mediation preserves provider access constraints and session dependencies; it does not turn a conversational response into an authorized Act.
+
+The preferred placement direction is Fracta2 for Super Agile iteration, GitHub Actions for intermittent validation, Cloudflare for distributed capability experiments and Netlify as a substitutable deployment target. This does not authorize migration or deployment. State and continuations remain portable independently of those hosts; publication, validation and production activation remain distinct effects.
 
 ## 2. Direct style is syntax, continuation is semantics
 
