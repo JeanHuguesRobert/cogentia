@@ -9,6 +9,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 export const SERVICE='mcp-cogentia.service';
 export const ONA_SERVICE='operium-node-agent.service';
+export const CONSENT_SERVICE='cogentia-jhn-consent.service';
 // Fixed, code-reviewed descriptors. A request selects a service, never supplies
 // an executable, config path, health URL, Unix identity or privilege policy.
 const descriptors=Object.freeze({
@@ -18,6 +19,12 @@ const descriptors=Object.freeze({
     policy:'/var/lib/cogentia-super/service-deploy-policy.json',
     entry:'scripts/cogentia-mcp-http.js',health:'http://127.0.0.1:8791/health',
     healthy:body=>body?.ok===true&&body?.mcp==='cogentia-mcp',requireHardenedBaseline:false}),
+  [CONSENT_SERVICE]:Object.freeze({
+    base:'/srv/cogentia/releases/mcp-cogentia',repo:'cogentia',
+    drop:'/etc/systemd/system/cogentia-jhn-consent.service.d/99-cpkt011-upload.conf',
+    policy:'/var/lib/cogentia-super/service-deploy-consent-policy.json',
+    entry:'scripts/ops/jhn-consent-local-server.js',health:'http://127.0.0.1:8796/health',
+    healthy:body=>body?.ok===true&&body?.service==='cogentia-jhn-consent',requireHardenedBaseline:false}),
   [ONA_SERVICE]:Object.freeze({
     base:'/srv/cogentia/releases/operium-node-agent',repo:'operium',
     drop:'/etc/systemd/system/operium-node-agent.service.d/zz-release.conf',

@@ -10,9 +10,9 @@ const workflow={
   inspect(){return {ok:true,schema:'cogentia.cop_consent_challenge.v1',challenge_id,authority:'none',grants_mandate_authority:false};},
   async decide(){throw Error('must not call for disabled listener');}
 };
-function http(port,method='GET',headers={},body=''){
+function http(port,method='GET',headers={},body='',route=path){
  return new Promise((resolve,reject)=>{
-  const req=httpRequest({hostname:'127.0.0.1',port,path,method,headers},res=>{
+  const req=httpRequest({hostname:'127.0.0.1',port,path:route,method,headers},res=>{
    let raw='';res.setEncoding('utf8');res.on('data',x=>raw+=x);
    res.on('end',()=>resolve({status:res.statusCode,body:JSON.parse(raw)}));
   });
@@ -43,4 +43,12 @@ test('native pool disabled by default without authority or Vault dependencies',a
  const {startLocalNativePool}=await import('./jhn-consent-local-server.js');
  const resident=startLocalNativePool({env:{},report:()=>{throw Error('unexpected report')}});
  await resident.close();
+});
+
+test('health is read-only and restricted to loopback host',async()=>{
+ await withServer(false,async port=>{
+  assert.deepEqual(await http(port,'GET',{},'','/health'),{status:200,body:{ok:true,service:'cogentia-jhn-consent'}});
+  assert.equal((await http(port,'GET',{host:'browser.fractavolta.com'},'','/health')).status,404);
+  assert.equal((await http(port,'POST',{},'','/health')).status,404);
+ });
 });

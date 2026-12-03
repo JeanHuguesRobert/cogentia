@@ -180,3 +180,15 @@ This is a one-time owner action, not a new authorization for each release.
 After success, the same client can verify the current ONA release without
 restarting it, and a subsequent distinct prepared revision provides the
 positive autonomous deployment Reality Test.
+
+## Consent service delegation
+
+`cogentia-jhn-consent.service` has a separate owner policy at
+`/var/lib/cogentia-super/service-deploy-consent-policy.json`. The fixed release
+slot is `99-cpkt011-upload.conf`; the health probe is loopback GET `/health`
+on port 8796. The first deployment hardens the existing legacy release slot.
+Install the reviewed `service-deploy.mjs` and `install-consent-service-deploy.sh`
+from verified root-private staging using `--enable-local-ubuntu-role` followed
+by the inspected installed module SHA256. This restarts only the broker;
+it does not restart consent, change the mandate, or enable the native pool.
+The native pool environment configuration remains a separate owner operation.

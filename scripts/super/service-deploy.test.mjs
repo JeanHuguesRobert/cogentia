@@ -220,3 +220,15 @@ test('release tree check uses the selected repository and exact marker on disk',
     }
   }finally{fs.rmSync(base,{recursive:true,force:true});}
 });
+
+test('consent deployment is independently delegated and hardens legacy slot',async()=>{
+ const service='cogentia-jhn-consent.service',d=serviceDescriptor(service);
+ const policy={schema:'cogentia.service-deploy.owner-policy/v1',enabled:true,service,target:'node:fracta2',authority:'node-owner-local-role',socket_gid:1001};
+ assert.equal(validateOwnerPolicy(policy,1001,service),true);
+ assert.equal(validateOwnerPolicy(policy,1001,SERVICE),false);
+ assert.equal(validateOwnerPolicy(policy,1001,ONA_SERVICE),false);
+ assert.equal(d.healthy({ok:true,service:'cogentia-jhn-consent'}),true);
+ assert.equal(d.healthy({ok:true,service:'other'}),false);
+ const f=fixture({service});const r=await executeServiceDeploy({...request(),service},f.adapter);
+ assert.equal(r.ok,true);assert.equal(safeUnit(f.inspect(),b,{hardened:true,service}),true);
+});

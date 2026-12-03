@@ -50,6 +50,8 @@ export function createLocalConsentServer({workflow,origin,enableDecision=false,e
  const expectedHost=new URL(origin).host;
  return createServer(async(req,res)=>{
    const response=(status,body)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(body));};
+   if(req.method==='GET'&&req.url==='/health'&&req.headers.host==='127.0.0.1:'+req.socket.localPort)
+     return response(200,{ok:true,service:'cogentia-jhn-consent'});
    if(!req.url||!req.url.startsWith('/api/cop/principal-consent/')||req.headers.host!==expectedHost){
      return response(404,{ok:false,error:'consent_route_not_found'});
    }
