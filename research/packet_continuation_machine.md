@@ -169,6 +169,48 @@ immutable resources. Cache environments, pinned Corpus objects and deterministic
 results by relevant identities; caches are disposable accelerators, not
 authoritative packet state. Session-bound capabilities may remain resident.
 
+#### 3.1.1 Resident coordination is a transitional placement, not a center
+
+Principal decision (2026-12-03): assume for the bootstrap a reasonably
+available VPS (currently Fracta2) to coordinate work and provide durable
+custody. This is a practical initial placement, not a permanent architectural
+role or a globally authoritative FractaNode. Do not turn the bootstrap into
+a dependency on a single coordinator, provider, database or address.
+
+Availability, local cache retention and authority over durable packet state
+are independent properties. A ThinkPad may retain its local cache across
+intermittent connections; a hosted CI runner may disappear with its entire
+filesystem. Both may execute the same bounded computation. Cache loss must
+not entail loss of accepted results, mandate, budget, or continuation. SQLite
+may implement a disposable projection or an authoritative EventStore; its
+file format does not determine its role. Authority follows the canonical
+packet placement and its accountable custody, not the execution host.
+
+Reuse the existing COP primary-placement/PacketClaim resolver: the current
+primary is a coordination boundary for a packet, not for the whole network.
+Different packets may have different primaries. An execution locality obtains
+its immutable inputs and bounded authorization through capabilities, returns a
+candidate result, and lets the competent primary validate and commit it.
+Local execution and remote execution must have the same acceptance contract.
+Neither a stale cache nor an unreachable primary grants permission to invent
+an alternative authority. Independent packets whose own authority is available
+can continue during a partition.
+
+Implementation order (Principal decision): first establish a reliable
+single operational orchestrator on Fracta2, including recovery and accounting.
+Remote execution and multi-primary coordination are subsequent increments,
+not prerequisites for the initial rollout. Preserve placement interfaces now;
+do not implement distributed failover prematurely.
+
+The target permits a change of durable custody by an explicit, verifiable
+handoff, with continuity of event history, mandate, allocation and result
+receipts, and fencing of the former primary's execution claims. Replication
+or cache restoration alone is not such a handoff. No new election or consensus
+protocol is implied here; implement and validate migration using existing COP
+placement and coordination capabilities before claiming failover. The same
+contract must permit a future topology with multiple autonomous coordinators,
+without requiring all packet execution or all events to pass through Fracta2.
+
 See [Cognitive Packet Switching](cognitive_packet_switching.md) and the
 [Sleep Cycle](../docs/corpus-sleep-cycle-monte-carlo.md) for the concrete
 GitHub Compute Fabric integration experiment (#124 / inseme#116).

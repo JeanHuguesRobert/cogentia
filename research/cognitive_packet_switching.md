@@ -182,6 +182,14 @@ acquisition and deterministic work across runs; authoritative packet state remai
 durable outside the cache. COP preserves mandate, budget, responsibility and
 receipts; Magistral resolves capabilities and immutable byte custody.
 
+For the initial implementation, a reasonably available VPS can provide
+coordination and durable custody. This is a transitional placement, not a
+central authority of Fractanet. Distinguish the execution locality, the
+retention of reconstructible caches and the packet's current canonical
+custody. Preserve per-packet authority and independent coordinators; a change
+of primary requires an explicit fenced handoff, not copying a SQLite cache.
+See [the Packet/Continuation Machine's placement rule](packet_continuation_machine.md#311-resident-coordination-is-a-transitional-placement-not-a-center).
+
 TCP already transports packets but exposes connection semantics. Long-lived SSH
 and other session-bound capabilities remain useful as specialized localities or
 gateways; they do not define the general architecture. A live connection is not

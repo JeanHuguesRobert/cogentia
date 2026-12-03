@@ -12,12 +12,14 @@ const valid=(w)=>ref(w?.continuation_id)&&ref(w.version)&&validEventCondition(w)
 const fact=(w,phase,payload)=>({topic_id:topic(w.continuation_id),event_type:'cop.event/v1',actor_ref:'cop:event-wait-adapter',visibility:'restricted',epistemic_status:'observed',idempotency_key:key(w.continuation_id,w.version,phase),payload:{profile:PROFILE,phase,...payload}});
 export function registerEventWait(store,wait){
  if(!valid(wait))throw Error('invalid_event_wait');
+ return store.transaction(tx=>registerEventWaitWithinTransaction(tx,wait));
+}
+export function registerEventWaitWithinTransaction(tx,wait){
+ if(!valid(wait))throw Error('invalid_event_wait');
  const w={continuation_id:wait.continuation_id,version:wait.version,source_topic:wait.source_topic,event_type:wait.event_type,correlation_id:wait.correlation_id,after_seq:wait.after_seq,review_at:wait.review_at};
- return store.transaction(tx=>{
   const prior=tx.eventByIdempotency(key(w.continuation_id,w.version,'registered'));
   if(prior){if(hashPayload(prior.payload.wait)!==hashPayload(w))throw Error('event_wait_conflict');return {duplicate:true};}
   const r=tx.append(fact(w,'registered',{wait:w}));if(!r.ok)throw Error(r.error);return {duplicate:false};
- });
 }
 export function cancelEventWait(store,{continuation_id,version}){
  if(!ref(continuation_id)||!ref(version))throw Error('invalid_wait_ref');

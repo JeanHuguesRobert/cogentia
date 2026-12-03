@@ -42,6 +42,7 @@ export function createResidentInoxContinuationPull({store,worker}={}){
      event_wait:wait};
    }
    try{
+    const lifecycle=typeof worker.reconcileFunding==='function'?await worker.reconcileFunding({root_id:rootId,packet_ref:packetRef}):null;
     const result=await driveGraphChain({root:rootId,maxSlices:max_steps-attempted,read,
      execute:async id=>{
       attempted++;
@@ -62,7 +63,7 @@ export function createResidentInoxContinuationPull({store,worker}={}){
       // must be supplied by the host. It must recheck inside its commit.
       return worker.execute({root_id:rootId,continuation_id:id,packet_ref:packetRef,binding,grant,view:fresh});
      }});
-    findings.push({root_id:rootId,status:result.status,frontier:result.id,dispatch_attempts:result.dispatched});
+    findings.push({root_id:rootId,status:result.status,frontier:result.id,dispatch_attempts:result.dispatched,...(lifecycle?{lifecycle}: {})});
    }catch(error){findings.push({root_id:rootId,status:'needs_reconciliation',reason:error.message});}
   }
   return {ok:findings.every(f=>!['needs_reconciliation','invalid_graph_root'].includes(f.status)),status:'observed',dispatch_attempts:attempted,findings,root_overflow:unique.size>100};
