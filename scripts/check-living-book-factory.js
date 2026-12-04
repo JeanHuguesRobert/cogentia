@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { loadManifest, validateManifest } from './lib/living-book-factory/manifest.js';
 import { inspectLivingBook } from './lib/living-book-factory/inspector.js';
 import { scaffoldLivingBook } from './lib/living-book-factory/scaffold.js';
+import { validateFrontmatterText } from './lib/frontmatter-validator.js';
 import {
   createMagazineItem,
   syndicateMagazineItem,
@@ -93,6 +94,17 @@ try {
   const scaffoldRes = scaffoldLivingBook(validManifest, bookDir);
 
   assert.ok(scaffoldRes.createdDirs.length >= 8, 'Should create required directories');
+  const generatedMarkdown = scaffoldRes.createdFiles.filter(f => f.endsWith('.md'));
+  assert.equal(generatedMarkdown.length, 8);
+  for (const rel of generatedMarkdown) {
+    const result = validateFrontmatterText(fs.readFileSync(path.join(bookDir, rel), 'utf8'), { strictRole: true });
+    assert.equal(result.valid, true, rel + ': ' + result.errors.join('; '));
+    assert.deepEqual(result.warnings, [], rel);
+    assert.equal(result.data.provenance.origin_type, 'generated');
+    assert.equal(result.data.review.status, 'unreviewed');
+    assert.equal(result.data.generated_by, 'Cogentia Living Book Factory');
+  }
+
   assert.ok(fs.existsSync(path.join(bookDir, 'README.md')), 'README.md must exist');
   assert.ok(fs.existsSync(path.join(bookDir, 'corpus.yml')), 'corpus.yml must exist');
   const buildIgnore = fs.readFileSync(path.join(bookDir, '.gitignore'), 'utf8');

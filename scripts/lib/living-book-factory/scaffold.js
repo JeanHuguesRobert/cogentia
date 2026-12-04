@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as jsYaml from 'js-yaml';
+import { extractFrontmatter, validateFrontmatter } from '../frontmatter-validator.js';
 
 export function scaffoldLivingBook(manifest, targetDir, options = {}) {
   const force = Boolean(options.force);
@@ -32,7 +33,37 @@ export function scaffoldLivingBook(manifest, targetDir, options = {}) {
       return;
     }
     const normalized = content.replace(/^[ \t]+$/gm, '').replace(/\n+$/, '\n');
-    fs.writeFileSync(full, normalized, 'utf8');
+    let output = normalized;
+    if (relPath.endsWith('.md')) {
+      const parsed = extractFrontmatter(normalized);
+      if (!parsed.present || parsed.error) throw new Error(`Invalid scaffold frontmatter: ${relPath}`);
+      const data = {
+        author: editorial_director,
+        affiliation: `${research_unit} / ${publisher}`,
+        date: new Date().toISOString().split('T')[0],
+        license,
+        language,
+        status: 'working-paper',
+        visibility: 'public',
+        lifecycle_state: 'working',
+        update_policy: 'UP-DEFAULT-REVIEWED',
+        generated_by: 'Cogentia Living Book Factory',
+        provenance: {
+          origin_type: 'generated',
+          origin_repository: 'JeanHuguesRobert/cogentia',
+          origin_ref: 'unknown',
+          origin_date: new Date().toISOString().split('T')[0],
+          derived_from: ['scripts/lib/living-book-factory/scaffold.js', 'living-book.yml']
+        },
+        review: { status: 'unreviewed', reviewed_by: [] },
+        ...parsed.data,
+        document_role: relPath === 'architecture.md' || relPath === 'editorial-architecture.md' || relPath === 'deploy/README.md' ? 'operational' : 'index'
+      };
+      const result = validateFrontmatter(data, null, { strictRole: true });
+      if (!result.valid || result.warnings.length) throw new Error(`Invalid scaffold metadata ${relPath}: ${[...result.errors, ...result.warnings].join('; ')}`);
+      output = '---\n' + jsYaml.dump(data, { lineWidth: 100 }) + '---\n' + normalized.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+    }
+    fs.writeFileSync(full, output, 'utf8');
     createdFiles.push(relPath);
   }
 
@@ -116,7 +147,7 @@ status: "working-paper"
 license: "${license}"
 language: "${language}"
 canonical_url: "https://${canonical_host}/"
-document_role: "project"
+document_role: "index"
 document_kind: "project-index"
 visibility: "public"
 lifecycle_state: "working"
@@ -208,7 +239,7 @@ version: "0.1"
 status: "working-paper"
 language: "${language}"
 license: "${license}"
-document_role: "editorial-architecture"
+document_role: "operational"
 document_kind: "working-note"
 visibility: "public"
 lifecycle_state: "working"
