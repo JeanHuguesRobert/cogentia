@@ -5,8 +5,8 @@ description: "Operational specification derived from existing Living Book Realit
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-10-04"
-last_modified_at: "2026-11-26"
-version: "0.6"
+last_modified_at: "2026-12-04"
+version: "0.7"
 status: "working-paper"
 license: "CC BY-SA 4.0"
 language: "en"
@@ -620,6 +620,10 @@ REALITY_CASE_OF
 ~~~
 
 A future graph MAY expose these relations, but the first Factory MUST NOT require a graph database.
+
+## 10 bis. Edition identity and freeze transition (Principal decision, 2026-12-04)
+
+The [canonical Living Book doctrine](https://github.com/JeanHuguesRobert/barons-Mariani/blob/95725d36bac595c47e9359f10902d227924ce0a4/research/livre_vivant.md) establishes a stable edition identity and 3Code from creation in preparation, through revisions and freeze. A working build is a revision/projection, not a new edition. An accepted freeze retains the edition identity and creates exactly one successor in preparation with a fresh 3Code. Persist the transition atomically and idempotently in the operational Supabase registry of Agent John; keep Git source revisions and immutable release assets distinct from registry identity. The public current-preparation pointer advances to the successor; historical edition URLs and codes continue resolving to the original edition. Contribution links may target the current preparation dynamically, but must not silently reinterpret historical edition identifiers. Reuse Press and registrar (#353, #323), with Capable (barons-Mariani#164) as initial Reality Case. Test concurrent/replayed freeze, revision stability, old link continuity and successor uniqueness. This is a specification, not a deployed-state claim.
 
 ## 11. Living Book Press boundary
 
