@@ -4,12 +4,12 @@ description: "Présentation à double lecture du projet 3Code : utilité publiqu
 author: "Jean Hugues Noël Robert (conception et témoignage)"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-11-12"
-last_modified_at: "2026-11-19"
+last_modified_at: "2026-12-04"
 license: "CC BY-SA 4.0"
 language: fr
 canonical_url: "https://github.com/JeanHuguesRobert/cogentia/blob/main/research/3code.md"
 status: "working-paper — présentation publique non validée"
-version: "0.1.0"
+version: "0.1.1"
 document_role: source
 document_kind: presentation
 visibility: public
@@ -183,6 +183,10 @@ Il peut exister :
 - des états provisoires, des révocations et des divergences détectables.
 
 Le **droit de modifier un enregistrement** ne découle jamais de la simple connaissance de son code.
+
+### Cas d'application — identité des éditions des Livres vivants (4 décembre 2026)
+
+La [décision canonique](https://github.com/JeanHuguesRobert/barons-Mariani/blob/95725d36bac595c47e9359f10902d227924ce0a4/research/livre_vivant.md) attribue le 3Code d'une édition dès sa naissance en préparation. Le gel conserve ce code et crée un successeur distinct, doté d'un nouveau code. L'identité technique de l'édition ne se confond ni avec celle d'une révision ni avec celle d'un exemplaire. Dans le registrar maîtrisé, le régime initial rejette les collisions par nouveau tirage et réservation atomique ; cela ne change pas le protocole fédéré qui accepte les homonymies. Supabase de John est le registre opérationnel des Livres vivants. Le lien historique conserve son référent ; une destination dynamique de contribution est distincte. Implémentation à coordonner avec #323 et #353.
 
 ## 4. Opérations conceptuelles
 
