@@ -1089,3 +1089,55 @@ test('commissioned Unix compute carries an Inox graph across two accounted turns
    assert.equal(f.rootStore.auditCommitments().ok,true);assert.equal(f.packetStore.auditCommitments().ok,true);
  })}finally{f.close();rmSync(dir,{recursive:true,force:true})}
 });
+
+test('one MultiMCP program composes two fresh commissioned Inox computations without intermediate Judgment',async()=>{
+ const {mkdtempSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const {fileURLToPath}=await import('node:url');
+ const {ContinuationVM,freezeContinuation}=await import('../../../Inox/experiments/javascript-inox/graph-continuation.js');
+ const {composeGraph,putArtifact}=await import('../../../Inox/experiments/javascript-inox/graph-cache.js');
+ const {createMultiMcpProgramRuntime}=await import('./multimcp-program.mjs');
+ const {createMultiMcpCommissionedDispatch}=await import('./multimcp-commissioned-dispatch.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'multimcp-inox-'));
+ const f=fixture(['host.process.run'],{rootPath:join(dir,'root.sqlite'),packetPath:join(dir,'packet.sqlite')});
+ try{await withTurns(f,async({a,runner,router,local,finish})=>{
+   const vm=new ContinuationVM({maxSteps:100});
+   vm.evaluate('to main 10 "io:fixture" await-event swap drop +.');vm.begin(vm.words.get('main'));
+   assert.equal(vm.run(1),'paused');const {artifacts:code,...snapshot}=freezeContinuation(vm);
+   const worker=fileURLToPath(new URL('../../../Inox/experiments/javascript-inox/graph-handler-worker.mjs',import.meta.url));
+   const context={};let dispatches=0;
+   const governedDispatch=createMultiMcpCommissionedDispatch({dispatcher:runner,
+     resolveWork:c=>c===context?{packet_ref:a.packet_ref,program_ref:'fixture-inox-program',auth:f.input.auth}:null,
+     invoke:async(input,ctx,claim,auth)=>{
+       dispatches++;assert.equal(claim.verify(claim.binding),true);
+       return router.invoke('host.process.run',input,{auth,trustedCallerAuth:auth,actor:auth.actor,
+         principal:auth.principal_ref,mandate:auth.mandate_ref,packet_ref:ctx.packet_ref,target:input.target,provider:input.provider});
+     }});
+   const runtime=createMultiMcpProgramRuntime({governedDispatch,providers:{cogentia:{
+     async handleJsonRpc(req){assert.equal(req.method,'tools/list');return {result:{tools:[{name:'cogentia_host_process_run',annotations:{readOnlyHint:false}}]}};}
+   }}});
+   // Program only builds plain input and uses the existing governed host tool.
+   // The actual second request is derived from the first provider response.
+   const program=`const initial=${JSON.stringify({snapshot,artifacts:[...code]})};
+     const node=${JSON.stringify(process.execPath)},worker=${JSON.stringify(worker)};
+     const quote=s=>"'"+s.replaceAll("'", "'\\\"'\\\"'")+"'";
+     const args={target:'node:fracta2',provider:'unix-process',execution_mode:'normal',timeout_ms:10000};
+     const run=async request=>{const r=await tools.cogentia.cogentia_host_process_run({...args,command:"printf '%s' "+quote(JSON.stringify({request,policy:{maxSteps:100,maxSlice:100}}))+" | "+quote(node)+" "+quote(worker)});if(!r.ok||r.output_truncated)throw Error('fixture_compute_failed');return JSON.parse(r.stdout);};
+     const first=await run(initial);
+     if(first.status!=='waiting'||first.inputDigest!==initial.snapshot.stateDigest)throw Error('fixture_wait_mismatch');
+     const cache=new Map([...initial.artifacts,...first.artifacts]);
+     const needed=[...new Set(JSON.parse(first.output.manifest).nodes.filter(n=>n.kind==='code').map(n=>n.digest))];
+     const second=await run({snapshot:first.output,artifacts:needed.map(d=>[d,cache.get(d)]),event:{id:first.wait.id,inputDigest:first.output.stateDigest,failed:false,kind:'literal',value:42}});
+     if(second.status!=='complete'||second.inputDigest!==first.output.stateDigest)throw Error('fixture_result_mismatch');
+     return {first,second};`;
+   const rootBefore=f.rootStore.replay();
+   const first=await runtime.execute({code:program,context,maxCalls:2});
+   assert.equal(first.calls,2);assert.equal(dispatches,2);
+   const cache=new Map(code);for(const [d,b] of [...first.value.first.artifacts,...first.value.second.artifacts])putArtifact(cache,d,b);
+   assert.equal(composeGraph(first.value.second.output.manifest,first.value.second.output.digest,cache).roots[0].value,52);
+   assert.equal(local().settled.max_steps,2);assert.equal(local().reserved.max_steps,0);assert.deepEqual(f.rootStore.replay(),rootBefore);
+   const replay=await runtime.execute({code:program,context,maxCalls:2});assert.deepEqual(replay,first);assert.equal(dispatches,2);assert.equal(local().settled.max_steps,2);
+   assert.equal((await finish()).ok,true);assert.equal(f.ledger().snapshot().settled.max_steps,2);assert.equal(f.ledger().snapshot().reserved.max_steps,0);
+   assert(f.rootStore.auditCommitments().ok);assert(f.packetStore.auditCommitments().ok);
+ })}finally{f.close();rmSync(dir,{recursive:true,force:true})}
+});

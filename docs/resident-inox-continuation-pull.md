@@ -334,3 +334,43 @@ bind an exact graph-specific continuation lifecycle, depending on the need:
 program composition should not require a separate human or cognitive turn
 for each deterministic act. Native compute accounting and the automatic
 resident wake/acceptance fence remain distinct subsequent work.
+
+### Program composition and cognitive suspension — two integration proofs
+
+The new commissioned MultiMCP JavaScript test runs the same two fresh
+Inox Unix subprocesses in one program, deriving the second request from
+the actual first result and a synthetic typed event. The existing governed
+program dispatcher binds stable program ordinals to commissioned work
+turns. Two provider executions and two local technical act Steps produce
+52. A second execution of the same program recovers both receipts without
+another provider invocation or debit. The root journal remains unchanged
+until the existing finish operation settles the delegated allocation. No
+extra cognitive turn is needed between deterministic calls. This is the
+bounded JS program composition path, not durable JS frame suspension.
+
+A complementary Alan test uses the actual MCP Task service and canonical
+ChatGPT CPS return verifier, with a separate signed fixture CPS journal.
+A test-only, read-only Inox provider executes two fresh one-shot subprocesses;
+the first returns a waiting graph and its code artifacts, which become part
+of the persisted Alan slots. The service and CPS store are closed and reopened
+while the program awaits Judgment. Existing CPS assignment prepares a
+correlated continuation. The synthetic accepted return (answer 42) is refused
+before the required source receipts exist; after the canonical source
+settlement, the existing assigned-return callback schedules resumption. Alan
+passes the saved graph and returned answer to the second Inox call, whose
+adapter validates a bounded integer before constructing the typed event.
+Result 52, exactly three program calls (two deterministic, one cognitive
+slot), first computation not repeated, duplicate callback does not launch
+another computation. No live AI request is sent. The cognitive source
+settles one fixture Step. The pure read-only Inox adapter is fixture-only,
+not a production provider or a demonstration of delegated deterministic
+accounting within this same Alan Task.
+
+Together the tests prove the existing composition and continuation seams,
+not yet a single production path combining commissioned graph execution,
+real cognitive dispatch and automatic ONA recovery. Next connect the two
+through a reviewed typed compute capability/adapter and the existing signed
+provider admission; retain the canonical return verification and durable
+slot semantics. Do not invent a separate scheduler or ledger, or let model
+text become an arbitrary command. Test a real authorized Judgment only after
+its exact provider, budget, disclosure and dispatch contract are established.

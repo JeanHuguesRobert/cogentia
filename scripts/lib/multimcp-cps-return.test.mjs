@@ -122,7 +122,7 @@ test("CPS verifier accepts only an assigned, accepted, budget-settled return (sy
 });
 
 
-test("two independent COP localities: MCP Alan suspension -> signed CPS assignment -> verified return -> resumed Task",async()=>{
+for(const withInox of [false,true])test(withInox?"Alan composes fresh Inox computations across a canonical CPS return and restart":"two independent COP localities: MCP Alan suspension -> signed CPS assignment -> verified return -> resumed Task",async()=>{
   const root=mkdtempSync(join(tmpdir(),"multimcp-cross-locality-"));
   const taskPath=join(root,"task.sqlite");
   const cpsPath=join(root,"cps.sqlite");
@@ -164,15 +164,52 @@ test("two independent COP localities: MCP Alan suspension -> signed CPS assignme
       throw Error("browser_was_not_authorized_by_this_test");
     },
   };
+  // Test-only pure provider: no real AI, no new production route or grant.
+  let starts=0,resumes=0,providerCalls=0,inox=null;
+  if(withInox){
+    const {spawnSync}=await import('node:child_process');
+    const {fileURLToPath}=await import('node:url');
+    const {ContinuationVM,freezeContinuation}=await import('../../../Inox/experiments/javascript-inox/graph-continuation.js');
+    const {composeGraph,planGraph,putArtifact}=await import('../../../Inox/experiments/javascript-inox/graph-cache.js');
+    const vm=new ContinuationVM({maxSteps:100});
+    vm.evaluate('to main 10 "io:fixture" await-event swap drop +.');vm.begin(vm.words.get('main'));
+    assert.equal(vm.run(1),'paused');const {artifacts:initialCode,...initialSnapshot}=freezeContinuation(vm);
+    const worker=fileURLToPath(new URL('../../../Inox/experiments/javascript-inox/graph-handler-worker.mjs',import.meta.url));
+    const compute=request=>{
+      const child=spawnSync(process.execPath,[worker],{input:JSON.stringify({request,policy:{maxSteps:100,maxSlice:100}}),encoding:'utf8',timeout:5000});
+      assert.ifError(child.error);assert.equal(child.status,0,child.stderr);return JSON.parse(child.stdout);
+    };
+    inox={async handleJsonRpc(req){
+      if(req.method==='tools/list')return {result:{tools:['start','resume'].map(name=>({name,inputSchema:{type:'object'},annotations:{readOnlyHint:true}}))}};
+      assert.equal(req.method,'tools/call');providerCalls++;
+      if(req.params.name==='start'){
+        starts++;const value=compute({snapshot:initialSnapshot,artifacts:[...initialCode]});assert.equal(value.status,'waiting');
+        return {result:{structuredContent:{graph:value,code:[...initialCode]}}};
+      }
+      assert.equal(req.params.name,'resume');resumes++;
+      const {previous,answer}=req.params.arguments;
+      assert.match(answer,/^(?:0|[1-9][0-9]{0,2})$/);const first=previous.graph,cache=new Map(previous.code);
+      for(const [d,b] of first.artifacts)putArtifact(cache,d,b);
+      const needed=planGraph(first.output.manifest,first.output.digest,new Map());
+      const value=compute({snapshot:first.output,artifacts:needed.map(d=>[d,cache.get(d)]),event:{id:first.wait.id,inputDigest:first.output.stateDigest,failed:false,kind:'literal',value:Number(answer)}});
+      assert.equal(value.status,'complete');for(const [d,b] of value.artifacts)putArtifact(cache,d,b);
+      return {result:{structuredContent:{result:composeGraph(value.output.manifest,value.output.digest,cache).roots[0].value}}};
+    }};
+  }
   const code=[
     "alan 0.2","use std.mcp",
+    ...(withInox?[
+      "extern inox.start","  kind tool","  effect read_only","  data public","  policy P1","  input { }","  output { value: any }","end",
+      "extern inox.resume","  kind tool","  effect read_only","  data public","  policy P1","  input { previous: any, answer: string }","  output { value: any }","end",
+    ]:[]),
     "extern chatgpt.delegate",
     "  kind tool","  effect private_data_access","  data private",
     "  policy P3","  input { prompt: string }",
     "  output { value: any }","end",
     "fn main",
+    ...(withInox?["  before = mcp inox.start"]:[]),
     '  step = mcp chatgpt.delegate prompt="Compute a bounded answer"',
-    "  return answer=$step.value",
+    ...(withInox?["  after = mcp inox.resume previous=$before.value answer=$step.value.answer","  return answer=$step.value result=$after.value.result"]:["  return answer=$step.value"]),
     "end",
   ].join("\n");
   function appendReceipt(phase,profile,id,extra={},suffix=phase){
@@ -187,16 +224,18 @@ test("two independent COP localities: MCP Alan suspension -> signed CPS assignme
     return a.event;
   }
   try{
-    live=createMultiMcpServiceRuntime(env,{
-      coreAccessor:()=>core,
-      additionalProviders:{chatgpt:delegate},
-      cpsStore:cps,
-    });
-    core=createMcpCore(env,live.extras);
-    await live.start();
+    async function open(){
+      live=createMultiMcpServiceRuntime(env,{
+        coreAccessor:()=>core,
+        additionalProviders:{chatgpt:delegate,...(withInox?{inox}:{})},
+        cpsStore:cps,
+      });
+      core=createMcpCore(env,live.extras);await live.start();
+    }
+    await open();
     const created=await core.handleJsonRpc(request("tools/call",{
       name:"multimcp_program_execute",arguments:{
-        language:"alan",code,maxCalls:1,
+        language:"alan",code,maxCalls:withInox?3:1,
       },
     }));
     assert.equal(created.result?.resultType,"task",JSON.stringify(created).slice(0,400));
@@ -206,6 +245,12 @@ test("two independent COP localities: MCP Alan suspension -> signed CPS assignme
       return x||null;
     });
     assert.equal(pending.question,"Compute a bounded answer");
+    if(withInox){
+      assert.equal(starts,1);assert.equal(resumes,0);assert.equal(providerCalls,1);
+      live.close();cps.close();cps=createSqliteCopEventStore(cpsPath);await open();
+      assert.deepEqual(await live.pendingCps({taskId,auth}),pending);assert.equal(starts,1);
+    }
+
     const preparation=await prepareAssignedChatgptCpsContinuation({
       store:cps,task_ref:pending.task_ref,question:pending.question,
     });
@@ -232,7 +277,7 @@ test("two independent COP localities: MCP Alan suspension -> signed CPS assignme
     const returned=appendReceipt("returned","cop.continuation-result/v1",id,{
       ...validity,
       candidate_result:{status:"answered",result:{
-        answer:"Answer from synthetic accepted CPS turn",
+        answer:withInox?"42":"Answer from synthetic accepted CPS turn",
         packet_status:"completed",
       }},
     });
@@ -262,7 +307,15 @@ test("two independent COP localities: MCP Alan suspension -> signed CPS assignme
       return x.result?.status==="completed"?x:null;
     });
     assert.equal(finished.result.result.structuredContent.value.answer.answer,
-      "Answer from synthetic accepted CPS turn");
+      withInox?"42":"Answer from synthetic accepted CPS turn");
+    if(withInox){
+      assert.equal(finished.result.result.structuredContent.value.result,52);
+      assert.equal(finished.result.result.structuredContent.calls,3);
+      assert.equal(starts,1);assert.equal(resumes,1);assert.equal(providerCalls,2);
+      await live.acceptAssignedCpsReturn({assignment_ref:pending.task_ref,continuation_id:id});
+      assert.equal(providerCalls,2);
+      assert.equal(ledger.snapshot().settled.max_steps,1);
+    }
     assert.equal(await live.pendingCps({taskId,auth}),null);
     assert.equal(cps.auditCommitments().ok,true);
     const taskStore=createSqliteCopEventStore(taskPath);
