@@ -7,7 +7,7 @@ language: en
 last_stamped_at: 2026-06-01T00:00:00.000Z
 title: Derived Products
 date: '2026-05-24'
-last_modified_at: '2026-10-04'
+last_modified_at: '2026-12-04'
 version: '0.4'
 status: working-paper — auto-filled (frontmatter cleanup)
 document_role: source
@@ -205,6 +205,12 @@ A derived product appears through a persona: scholarly, public, political, techn
 ### 4.4 Audience Fit
 
 A derived product is addressed to a specific audience. A text for a peer-review committee, a local elected official, a citizen, a developer, a journalist, or an AI agent should not have the same form.
+
+### Human activity and computer assistance — terminology (2026-12-04)
+
+Distinguish artificial intelligence (a family of technologies), computer assistance (a functional relationship between a person and tools), and human capability (the outcome being sought). Computer assistance encompasses both deterministic and cognitive tools.
+
+When describing assisted activities, use accurate activity-specific terminology, such as computer-aided design, computer-assisted research or computer-assisted writing. Preserve technical terms wherever they convey relevant information. Describe actual human and automated contributions faithfully, including the extent of delegation, control and verification where material. Do not equate an increase in machine capability with a demonstrated increase in human capability.
 
 ### 4.5 Platform Awareness
 
