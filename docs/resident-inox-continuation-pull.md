@@ -413,3 +413,44 @@ The next integration seam is a reviewed typed compute adapter, then
 resident discovery/reconciliation of accepted CPS returns (including a
 lost callback) using existing Task recovery. Do not equate automatic
 resume on a delivered callback with autonomous ONA recovery.
+
+### Recovery without a CPS callback
+
+The existing MultiMCP service now exposes an internal host-only
+`reconcileAcceptedCpsReturns({max_tasks=100,max_resumes=3})` operation. It
+pages the existing packet topics in key order with a rotating process-local
+cursor (no new registry or persisted cursor), restricts itself to its own
+program Tasks and current external ChatGPT suspension, skips terminal,
+cancellation-requested and already-claimed resume stages, audits the local
+packet and resolves the existing effective caller. An absent or incomplete
+source is not a result. The ordinary canonical CPS verifier checks source
+commitments, correlation, receipt sequence and settlement. Accepted inputs
+are committed via the same pilot and verified again at acceptance; the
+existing scheduler registers the resulting stage. If an input was committed
+but the scheduling signal was lost, the operation schedules that existing
+verified stage instead. It never blindly replays a claimed stage. It bounds
+resume attempts independently of page size, isolates per-packet failures,
+and reports aggregate findings. The discovery operation itself does not
+assign a Judgment, invoke a provider, reserve a Step or introduce a timer;
+resumed programs remain subject to the existing dispatch and accounting gates.
+
+Startup invokes one bounded recovery pass only when the existing CPS source
+is connected and `COGENTIA_MULTIMCP_CPS_RECOVERY_ENABLED=1` is explicitly
+configured. No production configuration has changed. Tests cover callback
+loss before local input acceptance, both startup recovery and explicit host
+pull, and loss after the durable input commit but before scheduling. They
+also test refusal of incomplete/unsettled source and repeat recovery after
+completion. The unified commissioned Inox/Alan test now also restarts the
+runtime after the source result is settled, with no callback delivery. It
+recovers the original first computation, resumes to 52, settles two child
+technical Steps and one root cognitive Step, and preserves both audits.
+The Judgment remains synthetic; the deterministic Unix processes are real.
+
+ONA is a separate process from this MCP runtime. The host-owned recovery
+entry point is ready for its existing resident clock, but no cross-process
+invocation binding or periodic ONA activation is provided by this increment.
+Use an existing authenticated local service seam, rather than starting a
+second MCP runtime against the live journal or adding an independent timer.
+A single bounded startup pass alone is not a full resident scan: repeated
+host pulls advance the cursor and wrap. The next test must prove ONA to
+MCP delivery and bounded repeated recovery in the actual deployment topology.

@@ -121,13 +121,13 @@ export function createMultiMcpServiceRuntime(env=process.env,{
       });
       return verifiedJhn(auth)&&auth.actor===actor?auth:null;
     }
+    const verifyCpsReturn=cpsStore?createCanonicalChatgptCpsReturnVerifier({cpsStore}):null;
     const bridge=createMultiMcpCopBridge({
       runtime,store,primaryStoreId,ownerInstanceRef,
       authorizationForTask,listTaskIds:taskIds,
       // The canonical CPS source can be in another locality. Its reader is
       // supplied by the host; never copy it into a second central ledger.
-      verifyExternalResult:cpsStore
-        ? createCanonicalChatgptCpsReturnVerifier({cpsStore}) : null,
+      verifyExternalResult:verifyCpsReturn,
     });
     // Preserve the authority boundary for Task creation even if used from
     // another host composition; the Core also checks this exact identity.
@@ -168,13 +168,16 @@ export function createMultiMcpServiceRuntime(env=process.env,{
         task_id:taskId,source_event_ref:open.idempotency_key};
     }
     async function acceptCanonicalCpsReturn({taskId,auth,continuation_id}={}) {
+      const receipt=await acceptCanonicalCpsInput({taskId,auth,continuation_id});
+      if(receipt.ok)await bridge.schedule(taskId,auth);
+      return receipt;
+    }
+    async function acceptCanonicalCpsInput({taskId,auth,continuation_id}) {
       if(!cpsStore)throw new Error("canonical_cps_source_not_connected");
       const expected=await pendingCps({taskId,auth});
       if(!expected||expected.continuation_id!==continuation_id)
         throw new Error("cps_task_correlation_mismatch");
-      return bridge.adapter.acceptVerifiedExternalResult(taskId,auth,{
-        continuation_id,
-      });
+      return bridge.pilot.acceptVerifiedExternalResult(taskId,auth,{continuation_id});
     }
     async function acceptAssignedCpsReturn({
       assignment_ref,continuation_id,
@@ -194,13 +197,84 @@ export function createMultiMcpServiceRuntime(env=process.env,{
           ? "already_resumed" : receipt.ok?"resume_scheduled":"not_confirmed"};
       }catch{return {status:"needs_reconciliation"}}
     }
+    // Host-owned recovery seam. The source journal, not a notification,
+    // supplies the answer. No new assignment, provider call or polling timer.
+    let recoveryCursor="",recovering=false;
+    function recoveryPage(limit){
+      const reader=new DatabaseSync(filename,{readOnly:true});
+      try{return reader.prepare("SELECT DISTINCT topic FROM cop_events "+
+        "WHERE topic LIKE 'packet:pkt-mcp-%' AND topic > ? ORDER BY topic LIMIT ?")
+        .all(recoveryCursor,limit).map(x=>x.topic);}
+      finally{reader.close();}
+    }
+    async function reconcileAcceptedCpsReturns({max_tasks=100,max_resumes=3}={}){
+      if(!Number.isSafeInteger(max_tasks)||max_tasks<1||max_tasks>100||
+         !Number.isSafeInteger(max_resumes)||max_resumes<1||max_resumes>20)
+        throw Error("invalid_multimcp_cps_recovery_limits");
+      if(!verifyCpsReturn)return {ok:true,status:"not_connected",scanned:0,scheduled:0};
+      if(closed||!started)throw Error("multimcp_runtime_not_started");
+      if(recovering)return {ok:true,status:"busy",scanned:0,scheduled:0};
+      recovering=true;
+      const result={ok:true,status:"observed",scanned:0,scheduled:0,accepted:0,resume_attempts:0,not_ready:0,needs_reconciliation:0};
+      try{
+        let page=recoveryPage(max_tasks);
+        if(!page.length&&recoveryCursor){recoveryCursor="";page=recoveryPage(max_tasks);}
+        for(const topic of page){
+          if(result.resume_attempts>=max_resumes)break;
+          recoveryCursor=topic;result.scanned++;
+          try{
+            const taskId=mcpTaskIdFromPacketTopic(topic);
+            if(!taskId)continue;
+            const rows=store.listTopic(topic);
+            const created=rows.find(e=>e.payload?.profile==="cogentia.mcp-tasks-cop-pilot/v1"&&e.payload.phase==="created");
+            if(created?.payload?.toolName!=="multimcp_program_execute")continue;
+            if(rows.some(e=>["completed","failed","cancelled","cancel_requested"].includes(e.payload?.phase)))continue;
+            const open=rows.findLast(e=>e.payload?.phase==="input_required");
+            const pending=open?.payload?.pending;
+            if(open?.payload?.verified_external_result_required!==true||pending?.capability!=="chatgpt.delegate")continue;
+            if(!bridge.pilot.auditPacket(taskId).ok)throw Error("multimcp_local_packet_audit_failed");
+            const auth=await authorizationForTask(taskId);
+            if(!auth)throw Error("multimcp_cps_recovery_not_authorized");
+            const answer=rows.find(e=>e.payload?.phase==="input_received"&&e.payload.suspension_event_ref===open.event_id);
+            if(answer){
+              // A committed delivery may have lost its scheduler notification.
+              // Never replay a claimed stage; existing schedule() fences it.
+              if(answer.payload.verified_external_result!==true||!answer.payload.external_receipt_ref)throw Error("multimcp_cps_input_unverified");
+              if(rows.some(e=>e.payload?.phase==="claimed"&&e.payload.resume_from_event===answer.event_id))continue;
+              result.resume_attempts++;
+              const scheduled=await bridge.schedule(taskId,auth);
+              if(scheduled.scheduled)result.scheduled++;
+              continue;
+            }
+            const ref=assignedCpsReference({packetRef:packetRefForMcpTask(taskId),pending});
+            if(!cpsStore.listTopic("continuation:"+ref.continuation_id).length){result.not_ready++;continue;}
+            const proof=await verifyCpsReturn({packetRef:packetRefForMcpTask(taskId),pending,
+              suspension:open.payload.checkpoint,candidate:{continuation_id:ref.continuation_id}});
+            if(!proof.verified){
+              if(["assigned_cps_declaration_missing","accepted_cps_return_missing","cps_budget_settlement_missing"].includes(proof.reason))result.not_ready++;
+              else result.needs_reconciliation++;
+              continue;
+            }
+            // Reverify via the ordinary acceptance path; no authority or
+            // result supplied by this discovery loop is treated as proof.
+            result.resume_attempts++;
+            const receipt=await acceptCanonicalCpsInput({taskId,auth,continuation_id:ref.continuation_id});
+            if(receipt.ok&&!receipt.duplicate)result.accepted++;
+            const scheduled=await bridge.schedule(taskId,auth);
+            if(scheduled.scheduled)result.scheduled++;
+          }catch{result.needs_reconciliation++;}
+        }
+        if(result.needs_reconciliation){result.ok=false;result.status="needs_reconciliation";}
+        return result;
+      }finally{recovering=false;}
+    }
     return {
       enabled:true,extras:{
 
         mcpProgramSurface:surface,
         mcpTasksAdapter:adapter,
       },
-      pendingCps,acceptCanonicalCpsReturn,acceptAssignedCpsReturn,
+      pendingCps,acceptCanonicalCpsReturn,acceptAssignedCpsReturn,reconcileAcceptedCpsReturns,
       async start() {
         if (closed)throw new Error("multimcp_runtime_closed");
         if (started)return;
@@ -213,7 +287,9 @@ export function createMultiMcpServiceRuntime(env=process.env,{
         }
         bridge.start();
         started=true;
-        try{return await bridge.recover();}
+        try{const recovered=await bridge.recover();
+          return verifyCpsReturn&&env.COGENTIA_MULTIMCP_CPS_RECOVERY_ENABLED==="1"
+            ?{...recovered,cps_recovery:await reconcileAcceptedCpsReturns()}:recovered;}
         catch(error){bridge.stop();started=false;throw error;}
       },
       close() {

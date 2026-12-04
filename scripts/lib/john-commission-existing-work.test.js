@@ -1143,7 +1143,7 @@ test('one MultiMCP program composes two fresh commissioned Inox computations wit
  })}finally{f.close();rmSync(dir,{recursive:true,force:true})}
 });
 
-test('commissioned Alan program preserves Inox computation over verified CPS suspension and restart',async()=>{
+for(const lostCallback of [false,true])test('commissioned Alan program preserves Inox computation over '+(lostCallback?'lost CPS callback and restart':'verified CPS suspension and restart'),async()=>{
  const {mkdtempSync,rmSync}=await import('node:fs');
  const {tmpdir}=await import('node:os');const {join}=await import('node:path');
  const {fileURLToPath}=await import('node:url');
@@ -1178,7 +1178,7 @@ test('commissioned Alan program preserves Inox computation over verified CPS sus
      return {result:{structuredContent:{command:commandFor(next)}}};
    }};
    const judgment={async handleJsonRpc(req){if(req.method==='tools/list')return {result:{tools:[{name:'delegate',annotations:{readOnlyHint:false},inputSchema:{type:'object'}}]}};aiCalls++;throw Error('fixture_no_live_ai');}};
-   const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture',COGENTIA_MCP_MULTIMCP_ENABLED:'1',COGENTIA_MCP_TASKS_COP_DATABASE:path,COGENTIA_MCP_LOCAL_INSTANCE_REF:'instance:fixture-work',COGENTIA_MCP_LOCAL_STORE_ID:'sqlite:fixture-local'};
+   const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture',COGENTIA_MCP_MULTIMCP_ENABLED:'1',COGENTIA_MCP_TASKS_COP_DATABASE:path,COGENTIA_MCP_LOCAL_INSTANCE_REF:'instance:fixture-work',COGENTIA_MCP_LOCAL_STORE_ID:'sqlite:fixture-local',...(lostCallback?{COGENTIA_MULTIMCP_CPS_RECOVERY_ENABLED:'1'}:{})};
    let core;
    async function open(){
      runtime=createMultiMcpServiceRuntime(env,{coreAccessor:()=>core,commissionedWork:runner,cpsStore:f.rootStore,additionalProviders:{inox:adapter,chatgpt:judgment}});
@@ -1219,7 +1219,8 @@ test('commissioned Alan program preserves Inox computation over verified CPS sus
    await assert.rejects(runtime.acceptCanonicalCpsReturn({taskId,auth,continuation_id:id}),/verified_cps_result_required/);
    const ledger=f.ledger();assert(ledger.settle({reservation_id:c.budget_reservation_id,expected_version:ledger.snapshot().version,idempotency_key:'fixture:'+id+':settlement',usage:{max_steps:1}}).ok);
    const rootAfterJudgment=f.rootStore.replay();
-   assert.equal((await runtime.acceptAssignedCpsReturn({assignment_ref:pending.task_ref,continuation_id:id})).status,'resume_scheduled');
+   if(lostCallback){runtime.close();const recovery=await open();assert.equal(recovery.cps_recovery.accepted,1);assert.equal(recovery.cps_recovery.scheduled,1);}
+   else assert.equal((await runtime.acceptAssignedCpsReturn({assignment_ref:pending.task_ref,continuation_id:id})).status,'resume_scheduled');
    const task=await until(async()=>{const r=(await rpc('tasks/get',{taskId})).result;if(r?.status==='failed')throw Error(JSON.stringify(r));return r?.status==='completed'?r:null;});
    const output=task.result.structuredContent;assert.equal(output.calls,4);
    const first=JSON.parse(output.value.first.stdout),last=JSON.parse(output.value.last.stdout),cache=cacheFor(first);

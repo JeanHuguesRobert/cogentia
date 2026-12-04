@@ -122,7 +122,8 @@ test("CPS verifier accepts only an assigned, accepted, budget-settled return (sy
 });
 
 
-for(const withInox of [false,true])test(withInox?"Alan composes fresh Inox computations across a canonical CPS return and restart":"two independent COP localities: MCP Alan suspension -> signed CPS assignment -> verified return -> resumed Task",async()=>{
+for(const mode of ['callback','restart-before-return','lost-callback-startup','lost-callback-pull','lost-schedule-pull'])test(mode==='callback'?"two independent COP localities: MCP Alan suspension -> signed CPS assignment -> verified return -> resumed Task":"Alan Inox CPS recovery: "+mode,async()=>{
+  const withInox=mode!=='callback';
   const root=mkdtempSync(join(tmpdir(),"multimcp-cross-locality-"));
   const taskPath=join(root,"task.sqlite");
   const cpsPath=join(root,"cps.sqlite");
@@ -133,6 +134,7 @@ for(const withInox of [false,true])test(withInox?"Alan composes fresh Inox compu
   const env={
     COGENTIA_MCP_VIEW:"public",
     COGENTIA_MCP_MULTIMCP_ENABLED:"1",
+    ...(mode==="lost-callback-startup"?{COGENTIA_MULTIMCP_CPS_RECOVERY_ENABLED:"1"}:{}),
     COGENTIA_MCP_TASKS_COP_DATABASE:taskPath,
     COGENTIA_MCP_LOCAL_INSTANCE_REF:"instance:program-locality",
     COGENTIA_MCP_LOCAL_STORE_ID:"sqlite:program-locality",
@@ -230,7 +232,7 @@ for(const withInox of [false,true])test(withInox?"Alan composes fresh Inox compu
         additionalProviders:{chatgpt:delegate,...(withInox?{inox}:{})},
         cpsStore:cps,
       });
-      core=createMcpCore(env,live.extras);await live.start();
+      core=createMcpCore(env,live.extras);return live.start();
     }
     await open();
     const created=await core.handleJsonRpc(request("tools/call",{
@@ -256,6 +258,9 @@ for(const withInox of [false,true])test(withInox?"Alan composes fresh Inox compu
     });
     assert.equal(preparation.ok,true,JSON.stringify(preparation));
     assert.equal(preparation.continuation_id,pending.continuation_id);
+    const incomplete=await live.reconcileAcceptedCpsReturns({max_tasks:1,max_resumes:1});
+    assert.equal(incomplete.not_ready,1);assert.equal(incomplete.accepted,0);assert.equal(incomplete.scheduled,0);
+
     await assert.rejects(live.acceptCanonicalCpsReturn({
       taskId,auth,continuation_id:pending.continuation_id,
     }),/verified_cps_result_required/);
@@ -286,6 +291,8 @@ for(const withInox of [false,true])test(withInox?"Alan composes fresh Inox compu
       "cop.continuation-scheduler-wake/v1",id,{
         returned_receipt_ref:returned.idempotency_key,
       });
+    const unsettled=await live.reconcileAcceptedCpsReturns({max_tasks:1,max_resumes:1});
+    assert.equal(unsettled.not_ready,1);assert.equal(unsettled.accepted,0);assert.equal(unsettled.scheduled,0);
     const c=cps.listTopic("continuation:"+id).find(e=>
       e.payload?.profile==="cop/continuation").payload.continuation;
     const ledger=createEventSourcedExecutionBudgetLedger({
@@ -298,10 +305,37 @@ for(const withInox of [false,true])test(withInox?"Alan composes fresh Inox compu
       usage:{max_steps:1},
     });
     assert.equal(settled.ok,true);
+    if(mode==='lost-callback-startup'){
+      live.close();cps.close();cps=createSqliteCopEventStore(cpsPath);
+      const recovered=await open();assert.equal(recovered.cps_recovery.accepted,1);assert.equal(recovered.cps_recovery.scheduled,1);
+    }else if(mode==='lost-callback-pull'||mode==='lost-schedule-pull'){
+      if(mode==='lost-callback-pull'){
+        live.close();const recovered=await open();assert.equal(recovered.cps_recovery,undefined);
+        assert.deepEqual(await live.pendingCps({taskId,auth}),pending);
+      }
+
+      if(mode==='lost-schedule-pull'){
+        // Simulate the durable input commit, followed by loss of the
+        // in-process scheduling signal. No alternate worker is started.
+        const {createCopMcpTasksPilot}=await import('./mcp-tasks-cop-pilot.mjs');
+        const taskStore=createSqliteCopEventStore(taskPath);
+        try{
+          const pilot=createCopMcpTasksPilot({store:taskStore,toolName:'multimcp_program_execute',
+            ownerInstanceRef:'instance:program-locality',primaryStoreId:'sqlite:program-locality',
+            handler:async()=>{throw Error('fixture_no_dispatch');},
+            verifyExternalResult:createCanonicalChatgptCpsReturnVerifier({cpsStore:cps})});
+          const input=await pilot.acceptVerifiedExternalResult(taskId,auth,{continuation_id:id});assert(input.ok&&!input.duplicate);
+        }finally{taskStore.close();}
+      }
+      const recovered=await live.reconcileAcceptedCpsReturns({max_tasks:1,max_resumes:1});
+      assert.equal(recovered.ok,true,JSON.stringify(recovered));assert.equal(recovered.scanned,1);
+      assert.equal(recovered.accepted,mode==='lost-callback-pull'?1:0);assert.equal(recovered.scheduled,1);
+    }else{
     const accepted=await live.acceptAssignedCpsReturn({
       assignment_ref:pending.task_ref,continuation_id:id,
     });
     assert.equal(accepted.status,"resume_scheduled");
+    }
     const finished=await until(async()=>{
       const x=await core.handleJsonRpc(request("tasks/get",{taskId}));
       return x.result?.status==="completed"?x:null;
@@ -314,8 +348,10 @@ for(const withInox of [false,true])test(withInox?"Alan composes fresh Inox compu
       assert.equal(starts,1);assert.equal(resumes,1);assert.equal(providerCalls,2);
       await live.acceptAssignedCpsReturn({assignment_ref:pending.task_ref,continuation_id:id});
       assert.equal(providerCalls,2);
-      assert.equal(ledger.snapshot().settled.max_steps,1);
+      assert.equal(createEventSourcedExecutionBudgetLedger({store:cps,budget_id:"budget:"+REF,require_authority_grant:true}).snapshot().settled.max_steps,1);
     }
+    const idle=await live.reconcileAcceptedCpsReturns({max_tasks:1,max_resumes:1});
+    assert.equal(idle.scheduled,0);assert.equal(idle.accepted,0);assert.equal(idle.needs_reconciliation,0);
     assert.equal(await live.pendingCps({taskId,auth}),null);
     assert.equal(cps.auditCommitments().ok,true);
     const taskStore=createSqliteCopEventStore(taskPath);
