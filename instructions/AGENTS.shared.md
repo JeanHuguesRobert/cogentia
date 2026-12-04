@@ -129,6 +129,8 @@ Skills prescribe methods; tools provide technical capacity; Patterns guide desig
 
 ## Completion and transparency
 
+**Super Agile (active):** test early, repair quickly. For changes intended for active services, follow the [canonical deployment and forward-repair loop](AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests) through live Reality Test; source publication alone is not operational completion.
+
 For every effective persistent change, state exactly what changed, where, and how to verify it. Report unsolicited changes even if later reversed.
 Distinguish completed outcomes from drafts, intended actions, untested deployments and unverified receipts.
 Fix observed defects before adding evolution in the same subsystem. A workaround is not a correction: favor the demonstrated root cause and original invariant; any temporary exception must have a concrete need, measurable bounds, and an owner/review trigger (see [Engineering policy](AGENTS.policy-engineering.md#root-cause-first--workarounds-by-exception-only-2026-11-22)). Prefer narrow, observable end-to-end Reality Tests.
