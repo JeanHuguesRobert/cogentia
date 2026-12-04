@@ -62,7 +62,7 @@ export default function About() {
       <section className="card border-signal/30">
         <h2 className="font-display text-2xl font-semibold text-bright mb-3">Le critère de réussite</h2>
         <p className="font-body text-bright leading-relaxed mb-5">
-          Vous êtes devenu plus capable de comprendre, gouverner, contester, quitter et transmettre la relation construite avec votre agent.
+          L’assistance par ordinateur vous rend plus capable de comprendre, gouverner, contester, quitter et transmettre la relation construite avec votre agent.
         </p>
         <Link to="/snapshot" className="btn-primary">Créer mon Snapshot →</Link>
       </section>

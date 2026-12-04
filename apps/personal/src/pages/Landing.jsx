@@ -211,8 +211,8 @@ export default function Landing() {
           className="font-body text-dim text-lg md:text-xl leading-relaxed max-w-xl mb-10 animate-slide-up"
           style={{ animationDelay: '0.2s', animationFillMode: 'both' }}
         >
-          Ton agent IA t'observe depuis des mois. Cogentia le transforme en instrument
-          de lecture de dimensions cognitives ouvertes, fondées sur des observations contextualisées,
+          Au fil de tes échanges, ton agent IA peut retenir des éléments et en déduire d’autres. Cogentia t’aide à les examiner
+          au moyen de dimensions cognitives ouvertes, fondées sur des observations contextualisées,
           sans certification psychométrique ni percentiles inventés.
         </p>
 

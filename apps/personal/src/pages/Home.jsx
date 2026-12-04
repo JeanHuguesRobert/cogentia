@@ -14,7 +14,7 @@ export default function Home() {
       <section className="max-w-3xl">
         <p className="font-mono text-signal text-xs tracking-widest uppercase mb-5">Cogentia · KYS Snapshot · Know Your Self</p>
         <h1 className="font-display text-4xl md:text-6xl font-bold text-bright leading-tight mb-6">
-          Curieux de ce que votre IA croit savoir de vous ?
+          Curieux de ce que votre assistant informatique croit savoir de vous ?
         </h1>
         <p className="font-body text-lg text-dim leading-relaxed mb-8">
           Un agent peut retenir des éléments, en déduire d’autres et aussi se tromper. KYS rend visible ce qu’il dit savoir de vous, pour que vous puissiez le comprendre, le corriger et choisir comment vous en servir. Ces réponses ne définissent pas qui vous êtes.
@@ -30,7 +30,7 @@ export default function Home() {
       <section className="mt-8 card space-y-4 border-signal/30" aria-labelledby="serenia-rights">
         <p className="font-mono text-signal text-xs uppercase tracking-widest">Nouveau parcours · Serenia</p>
         <h2 id="serenia-rights" className="font-display text-2xl font-semibold text-bright">Et si vous aviez droit au RSA ?</h2>
-        <p className="text-dim text-sm">Utilisez votre propre IA pour faire un premier point sur vos droits, puis vérifiez auprès des services officiels. Sans compte Cogentia. D’autres aides sont à l’étude.</p>
+        <p className="text-dim text-sm">Explorez vos droits avec l’assistance de votre agent IA, puis vérifiez auprès des services officiels. Sans compte Cogentia. D’autres aides sont à l’étude.</p>
         <Link className="btn-primary inline-flex" to="/rights">Explorer mes droits →</Link>
       </section>
 
