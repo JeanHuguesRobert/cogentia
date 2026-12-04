@@ -3,7 +3,7 @@ title: "Engineering and publication operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-11-27'
+last_modified_at: '2026-12-04'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -275,6 +275,10 @@ After **Source Before Projection** and before delivering public-facing prose, a 
 - Apply Occam to the reader's **total comprehension cost**, not the word count. Do not turn dense research sources into universal tutorials: this gate is proportionate to audience, purpose and genre and does not require encyclopedic self-containment.
 
 **Observed regression, 2026-11-02:** a public-facing text on Capable invoked “Terrains Féconds” without introducing the concept. The failure was audience mediation, not missing source material. For such cases, explain the practical reframing of a disagreement before naming the method. Preserve source/projection authority, publication permission and disclosure boundaries separately; this gate does not authorize publication or third-party engagement.
+
+### Review of computer-assisted activity descriptions (2026-12-04)
+
+During documentation review, apply the [computer-assistance terminology convention](AGENTS.policy-epistemics.md#computer-assistance--accurate-activity-specific-terminology-2026-12-04). Check whether the described activity, human and automated contributions, and demonstrated outcomes correspond to the available evidence. Preserve relevant technical distinctions and material disclosures. Correct the authoritative source or generator rather than mechanically replacing terms in generated artifacts.
 
 ### Editorial control-plane / reader-copy data-plane separation
 
