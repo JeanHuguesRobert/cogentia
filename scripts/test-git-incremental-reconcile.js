@@ -100,3 +100,17 @@ test('remote tracking, offline checks and restricted task paths are explicit',as
   assert.equal(zero.status,'NO_SCOPE');
  }finally{await f.cleanup()}
 });
+
+test('differently named local branch fetches its configured remote branch and rejects stale history',async()=>{
+ const f=await fixture();
+ try{
+  gitCmd(f.a,['checkout','-b','fix/local-only']);
+  gitCmd(f.a,['branch','--set-upstream-to=origin/main']);
+  const initial=await reconcileGitEvent({repo:f.a,phase:'push'});
+  assert.equal(initial.status,'RECONCILED');
+  await writeFile(path.join(f.b,'shared.txt'),'remote update\n');
+  gitCmd(f.b,['commit','-am','remote update']);gitCmd(f.b,['push','origin','main']);
+  const stale=await reconcileGitEvent({repo:f.a,phase:'push'});
+  assert.equal(stale.status,'RECONCILIATION_REQUIRED');assert.equal(stale.behind,1);
+ }finally{await f.cleanup()}
+});

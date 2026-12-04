@@ -83,14 +83,15 @@ export async function reconcileGitEvent({
  if(!branch||branch==='HEAD')throw Error('DETACHED_HEAD');
  const head=gitCmd(root,['rev-parse','HEAD']);
  const upstream=gitCmd(root,['rev-parse','--abbrev-ref','--symbolic-full-name','@{upstream}'],{optional:true});
- const trackedRemote=upstream?.split('/')[0];
- if(!upstream||trackedRemote!==remote)return {
+ const trackedRemote=gitCmd(root,['config','--get','branch.'+branch+'.remote'],{optional:true});
+ const trackedRef=gitCmd(root,['config','--get','branch.'+branch+'.merge'],{optional:true});
+ if(!upstream||trackedRemote!==remote||!trackedRef?.startsWith('refs/heads/'))return {
   schema:'cogentia.git_incremental_reconciliation.v1',phase,branch,
   status:'REMOTE_UNAVAILABLE',action:'CONFIGURE_TRACKING',head,upstream:null
  };
  let fetchError=false;
  if(fetch){
-  try{gitCmd(root,['fetch','--no-tags',remote,branch]);}
+  try{gitCmd(root,['fetch','--no-tags',remote,trackedRef]);}
   catch{fetchError=true;}
  }
  if(fetchError)return {
