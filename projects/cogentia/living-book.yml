@@ -1,0 +1,24 @@
+schema: living-book/v1
+book:
+  id: cogentia
+  title: Cogentia
+  subtitle: L'assistance cognitive par ordinateur
+  canonical_host: cogentia.acorsica.org
+  language: fr
+  description: >-
+    Comprendre, expérimenter et développer l'autonomie de capacité
+    par l'assistance cognitive par ordinateur.
+institution:
+  publisher: C.O.R.S.I.C.A.
+  research_unit: Institut Mariani
+  editorial_director: Jean Hugues Noël Robert
+  license: CC BY-SA 4.0
+editorial:
+  book: true
+  magazine: true
+  site: true
+  guide: true
+  contributions: true
+  janus: true
+magazine:
+  mode: local

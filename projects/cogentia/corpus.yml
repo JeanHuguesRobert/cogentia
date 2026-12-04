@@ -1,0 +1,38 @@
+schema: cogentia.corpus.v0
+project: "Cogentia"
+slug: cogentia
+status: working
+language: fr
+visibility: public
+updated: "2026-12-04"
+source_of_truth: "repository files under projects/cogentia, and the referenced sources; this manifest points at them and does not replace them"
+target_identity: "https://cogentia.acorsica.org"
+target_identity_status: "prepared name only; DNS, TLS and deployment have not been independently checked for cogentia.acorsica.org; not a live deployment and not a frozen edition"
+institutional_frame: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
+
+architecture:
+  implementation: projects/cogentia/architecture.md
+  editorial: projects/cogentia/editorial-architecture.md
+  project_index: projects/cogentia/README.md
+  manuscript: projects/cogentia/manuscript/
+  magazine: projects/cogentia/magazine/
+  annexes: projects/cogentia/annexes/
+  editions: projects/cogentia/editions/index.md
+  projections: projects/cogentia/projections/
+  deploy: projects/cogentia/deploy/README.md
+  guide_profile: projects/cogentia/guide-profile.yml
+  site: projects/cogentia/site/
+
+realities:
+  - id: public-host
+    status: prepared
+    statement: "The hostname cogentia.acorsica.org is prepared. Deployment architecture documented in deploy/README.md. Operium owns deployment authority."
+  - id: janus-separation
+    status: active
+    statement: "Past documentary reconstruction and future prospective scenarios follow strictly distinct proof regimes."
+
+sources:
+  - id: livre-vivant
+    path: https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/livre_vivant.md
+    role: editorial-grammar
+    required: true

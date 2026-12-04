@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://cogentia.acorsica.org/sitemap.xml

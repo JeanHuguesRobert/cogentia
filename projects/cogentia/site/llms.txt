@@ -1,0 +1,6 @@
+# Cogentia
+> Comprendre, expérimenter et développer l'autonomie de capacité par l'assistance cognitive par ordinateur.
+
+- Canonical: https://cogentia.acorsica.org/
+- Corpus: https://github.com/JeanHuguesRobert/barons-Mariani/tree/main/projects/cogentia
+- License: CC BY-SA 4.0

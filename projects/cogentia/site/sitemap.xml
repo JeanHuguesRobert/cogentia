@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://cogentia.acorsica.org/index.html</loc></url>
+  <url><loc>https://cogentia.acorsica.org/book.html</loc></url>
+  <url><loc>https://cogentia.acorsica.org/magazine.html</loc></url>
+  <url><loc>https://cogentia.acorsica.org/annexes.html</loc></url>
+  <url><loc>https://cogentia.acorsica.org/contribuer.html</loc></url>
+  <url><loc>https://${canonical_host}/guide.html</loc></url>
+  <url><loc>https://cogentia.acorsica.org/mentions.html</loc></url>
+</urlset>
