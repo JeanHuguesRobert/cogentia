@@ -496,3 +496,45 @@ must load a reviewed release and the existing owner-approved configuration
 before a real resident heartbeat can be observed. No new inference is
 initiated by this operation; resumed programs use existing admission and
 accounting. The actual provider Judgment remains synthetic in these tests.
+
+### Typed production supplier composition
+
+The optional host composition now declares `inox.compute` and
+`inox.resume_integer` (`COGENTIA_MULTIMCP_INOX_ENABLED=1`) only with the
+existing commissioned work dispatcher and the experimental Inox worker.
+Both are governed, not read-only, and the supplier cannot execute a direct
+RPC call. The trusted adapter translates bounded graph data into the
+existing exact `host.process.run` normal Fracta2/Unix route, using a fixed
+worker, fixed Node executable and fixed 100-step/slice policy; there is no
+new signed capability, command from Judgment, or caller-selected target.
+It validates the initial graph manifest and state digests, code artifact
+hashes, first result/input correlation, waiting descriptor and bounded
+integer (0–999). The existing isolated worker validates the actual graph
+and performs the computation. The first stdout is data, not a signature:
+its custody in this proof is the retained Alan slot and commissioned
+receipt. This adapter does not independently establish a canonical graph
+root or authenticate arbitrary caller-provided previous results. No general
+actor snapshot ABI is claimed. Worker path is resolved from the actual
+runtime tree; a changed runtime revision must not silently replay a previous
+commissioned turn with a changed command identity.
+
+`COGENTIA_MULTIMCP_CPS_DELEGATE_ENABLED=1` with an existing canonical CPS
+source registers `chatgpt.delegate` as a declarative, governed suspension.
+It never submits directly. Assignment of a pending slot remains a separate
+operation via the existing assigned CPS producer and admission; no automatic
+assignment of arbitrary program prompts has been enabled.
+
+The unified commissioned Alan/ONA HTTP fixture now exercises these actual
+host-supplied providers instead of a test-only command builder, using three
+program calls: `inox.compute`, `chatgpt.delegate`, `inox.resume_integer`.
+The two Unix computations and local ledger settlements are real, the CPS
+return is synthetic and source-verified; lost callback recovered by the
+existing ONA-to-MCP loopback, output 52, duplicate recovery idle. Invalid
+snapshot, artifacts, correlation, wait and noninteger return are refused;
+no resolved commission means no dispatch. The existing CPS and MultiMCP
+resident recovery is live since 21:23 UTC on 2026-12-04; the new typed supplier
+flags and actual Judgment Reality Test are not yet activated. Prepare a
+fresh reviewed commission under the current mandate, and use the exact
+pending slot via the already established CPS assignment route after
+publication and supplier activation. Keep provider-channel admission and
+actual root/child spending distinct.

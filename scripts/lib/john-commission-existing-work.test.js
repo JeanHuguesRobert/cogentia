@@ -1143,7 +1143,7 @@ test('one MultiMCP program composes two fresh commissioned Inox computations wit
  })}finally{f.close();rmSync(dir,{recursive:true,force:true})}
 });
 
-for(const recoveryMode of ['callback','startup','ona-http'])test('commissioned Alan program preserves Inox computation over '+({callback:'verified CPS suspension and restart',startup:'lost CPS callback and restart','ona-http':'lost CPS callback and ONA HTTP reconciliation'}[recoveryMode]),async()=>{
+for(const recoveryMode of ['callback','startup','ona-http','typed-ona'])test('commissioned Alan program preserves Inox computation over '+({callback:'verified CPS suspension and restart',startup:'lost CPS callback and restart','ona-http':'lost CPS callback and ONA HTTP reconciliation','typed-ona':'typed production adapter and ONA HTTP reconciliation'}[recoveryMode]),async()=>{
  const {mkdtempSync,rmSync}=await import('node:fs');
  const {tmpdir}=await import('node:os');const {join}=await import('node:path');
  const {fileURLToPath}=await import('node:url');
@@ -1163,6 +1163,8 @@ for(const recoveryMode of ['callback','startup','ona-http'])test('commissioned A
    const quote=s=>"'"+s.replaceAll("'","'\"'\"'")+"'";
    const commandFor=request=>`printf '%s' ${quote(JSON.stringify({request,policy:{maxSteps:100,maxSlice:100}}))} | ${quote(process.execPath)} ${quote(worker)}`;
    const initialCommand=commandFor({snapshot,artifacts:[...initialCode]});
+   const typed=recoveryMode==='typed-ona',initial={snapshot,artifacts:[...initialCode]};
+   const inoxProvider=typed?await import('./multimcp-inox-provider.mjs'):null;
    const cacheFor=first=>{const cache=new Map(initialCode);for(const [d,b] of first.artifacts)putArtifact(cache,d,b);return cache;};
    let prepared=0,aiCalls=0;
    // Fixture-only pure transformation. The actual compute is always the
@@ -1178,16 +1180,23 @@ for(const recoveryMode of ['callback','startup','ona-http'])test('commissioned A
      return {result:{structuredContent:{command:commandFor(next)}}};
    }};
    const judgment={async handleJsonRpc(req){if(req.method==='tools/list')return {result:{tools:[{name:'delegate',annotations:{readOnlyHint:false},inputSchema:{type:'object'}}]}};aiCalls++;throw Error('fixture_no_live_ai');}};
-   const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture',COGENTIA_MCP_MULTIMCP_ENABLED:'1',COGENTIA_MCP_TASKS_COP_DATABASE:path,COGENTIA_MCP_LOCAL_INSTANCE_REF:'instance:fixture-work',COGENTIA_MCP_LOCAL_STORE_ID:'sqlite:fixture-local',...(recoveryMode!=='callback'?{COGENTIA_MULTIMCP_CPS_RECOVERY_ENABLED:'1'}:{})};
+   const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture',COGENTIA_MCP_MULTIMCP_ENABLED:'1',COGENTIA_MCP_TASKS_COP_DATABASE:path,COGENTIA_MCP_LOCAL_INSTANCE_REF:'instance:fixture-work',COGENTIA_MCP_LOCAL_STORE_ID:'sqlite:fixture-local',...(recoveryMode!=='callback'?{COGENTIA_MULTIMCP_CPS_RECOVERY_ENABLED:'1'}:{}),...(typed?{COGENTIA_MULTIMCP_INOX_ENABLED:'1',COGENTIA_MULTIMCP_CPS_DELEGATE_ENABLED:'1'}:{})};
    let core;
    async function open(){
-     runtime=createMultiMcpServiceRuntime(env,{coreAccessor:()=>core,commissionedWork:runner,cpsStore:f.rootStore,additionalProviders:{inox:adapter,chatgpt:judgment}});
+     runtime=createMultiMcpServiceRuntime(env,{coreAccessor:()=>core,commissionedWork:runner,cpsStore:f.rootStore,inoxProvider,additionalProviders:typed?{}:{inox:adapter,chatgpt:judgment}});
      core=createMcpCore(env,{...runtime.extras,hostRouter:router,runCommissionedWork:runner.run});return runtime.start();
    }
    const meta={'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{extensions:{'io.modelcontextprotocol/tasks':{}}},'cogentia.actor':'agent:jhn','cogentia.principal_ref':'principal:jhn','cogentia.mandate_ref':'mandate:chatgpt-corpus-coding','cogentia.jhn_token':'fixture'};
    const rpc=(method,params)=>core.handleJsonRpc({jsonrpc:'2.0',id:1,method,params:{...params,_meta:meta}});
    const until=async fn=>{for(let n=0;n<150;n++){const r=await fn();if(r)return r;await new Promise(r=>setTimeout(r,20));}throw Error('fixture_stage_not_reached');};
-   const code=['alan 0.2','use std.mcp',
+   const code=typed?['alan 0.2','use std.mcp',
+     'extern inox.compute','  kind tool','  effect private_data_access','  data private','  policy P3','  input { snapshot: any, artifacts: any }','  output { value: any }','end',
+     'extern chatgpt.delegate','  kind tool','  effect private_data_access','  data private','  policy P3','  input { prompt: string }','  output { value: any }','end',
+     'extern inox.resume_integer','  kind tool','  effect private_data_access','  data private','  policy P3','  input { initial: any, previous: string, answer: string }','  output { value: any }','end','fn main initial',
+     '  first = mcp inox.compute snapshot=$initial.snapshot artifacts=$initial.artifacts',
+     '  answer = mcp chatgpt.delegate prompt="Return the integer 42"',
+     '  last = mcp inox.resume_integer initial=$initial previous=$first.value.stdout answer=$answer.value.answer',
+     '  return first=$first.value last=$last.value','end'].join('\n'):['alan 0.2','use std.mcp',
      'extern cogentia.cogentia_host_process_run','  kind tool','  effect private_data_access','  data private','  policy P3','  input { target: string, provider: string, execution_mode: string, timeout_ms: int, command: string }','  output { value: any }','end',
      'extern chatgpt.delegate','  kind tool','  effect private_data_access','  data private','  policy P3','  input { prompt: string }','  output { value: any }','end',
      'extern inox.prepare_resume','  kind tool','  effect read_only','  data public','  policy P1','  input { previous: string, answer: string }','  output { value: any }','end','fn main',
@@ -1196,7 +1205,7 @@ for(const recoveryMode of ['callback','startup','ona-http'])test('commissioned A
      '  next = mcp inox.prepare_resume previous=$first.value.stdout answer=$answer.value.answer',
      '  last = mcp cogentia.cogentia_host_process_run target="node:fracta2" provider="unix-process" execution_mode="normal" timeout_ms=10000 command=$next.value.command',
      '  return first=$first.value last=$last.value','end'].join('\n');
-   await open();const created=await rpc('tools/call',{name:'multimcp_program_execute',arguments:{language:'alan',code,work_ref:a.packet_ref,maxCalls:4}});
+   await open();const created=await rpc('tools/call',{name:'multimcp_program_execute',arguments:{language:'alan',code,work_ref:a.packet_ref,maxCalls:typed?3:4,...(typed?{inputs:{initial}}:{})}});
    assert.equal(created.result?.resultType,'task',JSON.stringify(created));const taskId=created.result.taskId,auth=f.input.auth;
    const pending=await until(()=>runtime.pendingCps({taskId,auth}));
    assert.equal(pending.question,'Return the integer 42');assert.equal(local().settled.max_steps,1);assert.equal(aiCalls,0);assert.equal(prepared,0);
@@ -1220,7 +1229,7 @@ for(const recoveryMode of ['callback','startup','ona-http'])test('commissioned A
    const ledger=f.ledger();assert(ledger.settle({reservation_id:c.budget_reservation_id,expected_version:ledger.snapshot().version,idempotency_key:'fixture:'+id+':settlement',usage:{max_steps:1}}).ok);
    const rootAfterJudgment=f.rootStore.replay();
    if(recoveryMode==='startup'){runtime.close();const recovery=await open();assert.equal(recovery.cps_recovery.accepted,1);assert.equal(recovery.cps_recovery.scheduled,1);}
-   else if(recoveryMode==='ona-http'){
+   else if(recoveryMode==='ona-http'||typed){
      const {createServer}=await import('node:http');const {once}=await import('node:events');
      const {execFile}=await import('node:child_process');const {promisify}=await import('node:util');
      const {RECOVERY_PATH,createLocalMultiMcpRecoveryHandler}=await import('./multimcp-resident-recovery-http.mjs');
@@ -1243,15 +1252,15 @@ for(const recoveryMode of ['callback','startup','ona-http'])test('commissioned A
      }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
    }else assert.equal((await runtime.acceptAssignedCpsReturn({assignment_ref:pending.task_ref,continuation_id:id})).status,'resume_scheduled');
    const task=await until(async()=>{const r=(await rpc('tasks/get',{taskId})).result;if(r?.status==='failed')throw Error(JSON.stringify(r));return r?.status==='completed'?r:null;});
-   const output=task.result.structuredContent;assert.equal(output.calls,4);
+   const output=task.result.structuredContent;assert.equal(output.calls,typed?3:4);
    const first=JSON.parse(output.value.first.stdout),last=JSON.parse(output.value.last.stdout),cache=cacheFor(first);
    for(const [d,b] of last.artifacts)putArtifact(cache,d,b);
    assert.equal(composeGraph(last.output.manifest,last.output.digest,cache).roots[0].value,52);
-   assert.equal(local().settled.max_steps,2);assert.equal(local().reserved.max_steps,0);assert.equal(prepared,1);assert.equal(aiCalls,0);
+   assert.equal(local().settled.max_steps,2);assert.equal(local().reserved.max_steps,0);assert.equal(prepared,typed?0:1);assert.equal(aiCalls,0);
    assert.deepEqual(f.rootStore.replay(),rootAfterJudgment);
    assert.equal(localSettlements().length,2);assert.equal(localSettlements()[0].event_id,firstSettlement.event_id);
    assert.notEqual(localSettlements()[1].payload.reservation_id,firstSettlement.payload.reservation_id);
-   await runtime.acceptAssignedCpsReturn({assignment_ref:pending.task_ref,continuation_id:id});assert.equal(local().settled.max_steps,2);assert.equal(prepared,1);
+   await runtime.acceptAssignedCpsReturn({assignment_ref:pending.task_ref,continuation_id:id});assert.equal(local().settled.max_steps,2);assert.equal(prepared,typed?0:1);
    assert.equal((await finish()).ok,true);assert.equal(ledger.snapshot().settled.max_steps,3);assert.equal(ledger.snapshot().reserved.max_steps,0);assert.equal(ledger.snapshot().available.max_steps,2);
    assert(f.rootStore.auditCommitments().ok);assert(f.packetStore.auditCommitments().ok);
  })}finally{runtime?.close();f.close();rmSync(dir,{recursive:true,force:true})}

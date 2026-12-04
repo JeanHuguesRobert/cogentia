@@ -27,7 +27,7 @@ function verifiedJhn(auth) {
 }
 
 export function createMultiMcpServiceRuntime(env=process.env,{
-  coreAccessor,additionalProviders={},cpsStore=null,commissionedWork=null,
+  coreAccessor,additionalProviders={},cpsStore=null,commissionedWork=null,inoxProvider=null,
 }={}) {
   if (String(env.COGENTIA_MCP_MULTIMCP_ENABLED||"")!=="1")
     return {enabled:false,extras:{},async start(){},close(){}};
@@ -81,9 +81,22 @@ export function createMultiMcpServiceRuntime(env=process.env,{
         return response;
       },
     };
-    const providers={cogentia:coreProvider,...additionalProviders};
+    // Built-in, bounded supplier descriptors, only on the configured host.
+    // Tests and alternative host compositions can still inject providers.
+    const builtIn={};let prepareInoxAct=null;
+    if(env.COGENTIA_MULTIMCP_INOX_ENABLED==="1"&&commissionedWork){
+      const inox=inoxProvider;
+      if(!inox)throw Error("multimcp_inox_provider_required");
+      builtIn.inox=inox.createInoxProgramProvider();prepareInoxAct=inox.prepareInoxProgramAct;
+    }
+    if(env.COGENTIA_MULTIMCP_CPS_DELEGATE_ENABLED==="1"&&cpsStore)
+      builtIn.chatgpt={async handleJsonRpc(req){
+        if(req.method!=="tools/list")throw Error("judgment_requires_existing_cps_assignment");
+        return {result:{tools:[{name:"delegate",description:"Suspend Alan for separately admitted and assigned CPS Judgment; never submits directly.",inputSchema:{type:"object",additionalProperties:false,required:["prompt"],properties:{prompt:{type:"string",minLength:1,maxLength:4500}}},annotations:{readOnlyHint:false,openWorldHint:false}}]}};
+      }};
+    const providers={cogentia:coreProvider,...builtIn,...additionalProviders};
     const governedDispatch=commissionedWork?createMultiMcpCommissionedDispatch({
-      dispatcher:commissionedWork,
+      dispatcher:commissionedWork,prepareInoxAct:additionalProviders.inox?null:prepareInoxAct,
       resolveWork:context=>{
         if(!verifiedJhn(context?.auth)||!/^pkt-mcp-[0-9a-f-]{36}$/.test(context.work_ref||""))return null;
         const topic=packetTopicForMcpTask(context.taskId);

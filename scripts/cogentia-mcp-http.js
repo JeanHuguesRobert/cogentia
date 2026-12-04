@@ -107,6 +107,8 @@ multiMcpRuntime = createMultiMcpServiceRuntime(process.env, {
   coreAccessor: () => core,
   cpsStore: judgmentResultRuntime.cpsSourceStore || null,
   commissionedWork: standingMissionRuntime.work || null,
+  inoxProvider: process.env.COGENTIA_MULTIMCP_INOX_ENABLED === "1" && standingMissionRuntime.work
+    ? await import("./lib/multimcp-inox-provider.mjs") : null,
 });
 const taskAdapters = [
   mcpTasksRuntime.extras.mcpTasksAdapter,

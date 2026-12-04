@@ -4,10 +4,11 @@
  */
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 import {HOST_PROCESS,normalizeWorkAct} from './commissioned-work-routes.js';
-export function createMultiMcpCommissionedDispatch({dispatcher,invoke,resolveWork}={}){
+export function createMultiMcpCommissionedDispatch({dispatcher,invoke,resolveWork,prepareInoxAct=null}={}){
  if(typeof dispatcher?.run!=='function'||typeof invoke!=='function'||typeof resolveWork!=='function')
    throw TypeError('commissioned_dispatch_dependencies_required');
- const supported=tool=>tool?.provider==='cogentia'&&tool.name==='cogentia_host_process_run';
+ const inox=tool=>typeof prepareInoxAct==='function'&&tool?.provider==='inox'&&['compute','resume_integer'].includes(tool.name);
+ const supported=tool=>tool?.provider==='cogentia'&&tool.name==='cogentia_host_process_run'||inox(tool);
  return Object.freeze({
    supports:({tool,context})=>supported(tool)&&!!resolveWork(context),
    async invoke({tool,context,args,ordinal,live}){
@@ -15,6 +16,7 @@ export function createMultiMcpCommissionedDispatch({dispatcher,invoke,resolveWor
      if(!work||!supported(tool)||!Number.isSafeInteger(ordinal)||ordinal<0||
        typeof work.program_ref!=='string'||!work.program_ref||!work.packet_ref||!work.auth||
        !live())throw Error('commissioned_program_binding_unavailable');
+     if(inox(tool))args=prepareInoxAct(tool.name,args);
      const route={capability:HOST_PROCESS,target:args?.target,provider:args?.provider,execution_mode:args?.execution_mode};
      const act=normalizeWorkAct(route,args);
      if(!act)throw Error('commissioned_program_act_invalid');
