@@ -35,6 +35,10 @@ A freeze is a separately authorized editorial act, not a side effect of `render`
 
 Versioned sources, tags, small manifests and release asset SHA-256 records enable a later migration off GitHub without new storage now.
 
+## Edition identity across preparation and freeze (2026-12-04)
+
+Apply the [canonical Living Book decision](https://github.com/JeanHuguesRobert/barons-Mariani/blob/95725d36bac595c47e9359f10902d227924ce0a4/research/livre_vivant.md): assign edition_id and 3Code at creation in preparation, never at render or freeze. Build manifests carry the stable edition reference plus distinct revision/source and artifact hashes. On accepted freeze, verify immutable release evidence, preserve the existing edition_id and 3Code, then atomically record the frozen state, create exactly one successor in preparation with a fresh identity and 3Code, and advance the current-preparation pointer in John's Supabase registry. Use an idempotency key tied to the edition and freeze evidence; reconcile partial external release effects before retry. The PostgreSQL transaction does not imply atomicity across GitHub releases and storage; verify external effects separately. Failed or unauthorized freezes do not advance the pointer. Old links still resolve the frozen edition; a contribution link may separately resolve the current preparation. Existing historical editions must not be reidentified or rewritten. Implementation: #353/#323, first case barons-Mariani#164.
+
 ## Operational rollout / legacy
 
 - For tracked binaries previously committed: stop tracking the known working output paths with `git rm --cached` (no deletion from working tree). This intentionally creates staged deletions and should be committed with the ignore-rule change.
