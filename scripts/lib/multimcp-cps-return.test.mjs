@@ -359,3 +359,52 @@ for(const mode of ['callback','restart-before-return','lost-callback-startup','l
     taskStore.close();
   }finally{live?.close();cps.close();rmSync(root,{recursive:true,force:true})}
 });
+
+test('resident CPS reconciliation advances across bounded pages and resumes no more than three Tasks per call',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'multimcp-resident-pages-'));
+ const taskPath=join(dir,'tasks.sqlite'),cps=signedCpsStore(join(dir,'cps.sqlite'));
+ createSqliteCopEventStore(taskPath).close();
+ const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_MULTIMCP_ENABLED:'1',COGENTIA_MCP_TASKS_COP_DATABASE:taskPath,
+  COGENTIA_MCP_LOCAL_INSTANCE_REF:'instance:resident-test',COGENTIA_MCP_LOCAL_STORE_ID:'sqlite:resident-test',
+  COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture-resident-pages'};
+ const meta={'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{extensions:{'io.modelcontextprotocol/tasks':{}}},'cogentia.actor':'agent:jhn','cogentia.principal_ref':'principal:jhn','cogentia.jhn_token':env.COGENTIA_MCP_JHN_TOKEN};
+ const auth=resolveCallerAuth(env,{meta});let live,core;
+ const rpc=(method,params)=>core.handleJsonRpc({jsonrpc:'2.0',id:1,method,params:{...params,_meta:meta}});
+ const until=async fn=>{for(let n=0;n<150;n++){const r=await fn();if(r)return r;await new Promise(r=>setTimeout(r,20));}throw Error('resident_stage_not_reached');};
+ try{
+  const delegate={async handleJsonRpc(req){assert.equal(req.method,'tools/list');return {result:{tools:[{name:'delegate',annotations:{readOnlyHint:false},inputSchema:{type:'object'}}]}};}};
+  live=createMultiMcpServiceRuntime(env,{coreAccessor:()=>core,cpsStore:cps,additionalProviders:{chatgpt:delegate}});
+  core=createMcpCore(env,live.extras);await live.start();
+  const tasks=[];
+  for(let n=0;n<5;n++){
+   const question='Return fixture '+n;
+   const code=['alan 0.2','use std.mcp','extern chatgpt.delegate','  kind tool','  effect private_data_access','  data private','  policy P3','  input { prompt: string }','  output { value: any }','end','fn main','  a = mcp chatgpt.delegate prompt='+JSON.stringify(question),'  return answer=$a.value','end'].join('\n');
+   const response=await rpc('tools/call',{name:'multimcp_program_execute',arguments:{language:'alan',code,maxCalls:1}});
+   assert.equal(response.result?.resultType,'task');const taskId=response.result.taskId;
+   const pending=await until(()=>live.pendingCps({taskId,auth}));tasks.push({taskId,pending});
+  }
+  tasks.sort((a,b)=>a.taskId.localeCompare(b.taskId));
+  // Leave the first Task unresolved; the cursor must advance beyond it.
+  const ledger=createEventSourcedExecutionBudgetLedger({store:cps,budget_id:'budget:'+REF,require_authority_grant:true});
+  for(const {pending} of tasks.slice(1)){
+   const id=pending.continuation_id,topic='continuation:'+id;
+   const assignment=await prepareAssignedChatgptCpsContinuation({store:cps,task_ref:pending.task_ref,question:pending.question});assert(assignment.ok);
+   const c=cps.listTopic(topic).find(e=>e.payload?.profile==='cop/continuation').payload.continuation;
+   const append=(key,profile,phase,extra={})=>{const r=cps.append({topic_id:topic,event_type:'cop.event/v1',actor_id:'cop:synthetic-test',subject_ref:topic,visibility:'restricted',epistemic_status:'observed',idempotency_key:key,payload:{profile,phase,continuation_id:id,...extra}});assert(r.ok);return r.event;};
+   append('chatgpt-browser:'+id+':first-dispatch-receipt','cop.continuation-browser-dispatch/v1','ui_click_dispatched_not_model_result');
+   const validity={observation_key:'fixture:'+id,correlation_valid:true,schema_valid:true};
+   append('fixture:'+id+':accepted','cop.continuation-result/v1','accepted',validity);
+   const returned=append('fixture:'+id+':returned','cop.continuation-result/v1','returned',{...validity,candidate_result:{status:'answered',result:{answer:'42',packet_status:'completed'}}});
+   append('fixture:'+id+':handled','cop.continuation-dispatch/v1','handler_completed');
+   append('fixture:'+id+':wake','cop.continuation-scheduler-wake/v1','pending_scheduler_review',{returned_receipt_ref:returned.idempotency_key});
+   assert(ledger.settle({reservation_id:c.budget_reservation_id,expected_version:ledger.snapshot().version,idempotency_key:'fixture:'+id+':settlement',usage:{max_steps:1}}).ok);
+  }
+  const rootBefore=cps.replay();
+  const page=await live.reconcileAcceptedCpsReturns({max_tasks:1,max_resumes:3});assert.equal(page.scanned,1);assert.equal(page.not_ready,1);assert.equal(page.scheduled,0);
+  const first=await live.reconcileAcceptedCpsReturns();assert(first.ok);assert.equal(first.scanned,3);assert.equal(first.resume_attempts,3);assert.equal(first.accepted,3);assert.equal(first.scheduled,3);
+  const next=await live.reconcileAcceptedCpsReturns();assert(next.ok);assert.equal(next.scanned,1);assert.equal(next.scheduled,1);
+  for(const {taskId} of tasks.slice(1))await until(async()=>{const r=(await rpc('tasks/get',{taskId})).result;return r?.status==='completed'?r:null;});
+  const wrap=await live.reconcileAcceptedCpsReturns();assert(wrap.ok);assert.equal(wrap.scanned,5);assert.equal(wrap.not_ready,1);assert.equal(wrap.scheduled,0);
+  assert.deepEqual(cps.replay(),rootBefore);assert.equal(ledger.snapshot().settled.max_steps,4);assert(cps.auditCommitments().ok);
+ }finally{live?.close();cps.close();rmSync(dir,{recursive:true,force:true});}
+});

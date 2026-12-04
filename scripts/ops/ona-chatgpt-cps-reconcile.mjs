@@ -21,6 +21,7 @@ import {autoAssignPublicLegacyJudgment}
 import {createContinuationSqliteRepository,continuationDatabasePath} from '../lib/continuation-sqlite-repository.mjs';
 import {createCommissionedWorkCalendarRuntime} from '../lib/commissioned-work-calendar-runtime.js';
 import {createResidentEventContinuationPull} from '../lib/resident-event-continuation-pull.js';
+import {requestLocalMultiMcpRecovery} from '../lib/multimcp-resident-recovery-http.mjs';
 
 const DB='/var/lib/cogentia/cop/john-root-v1.sqlite';
 const FP='SHA256:lG9BC3fIjurrBccYLO1w7VQpmc9ZMr8MvM1o3zJ6L3c';
@@ -148,6 +149,7 @@ export async function runScheduledHeartbeat({env=process.env,assignedWorker=null
       resultWithLegacy={...resultWithLegacy,commissioned_event_wake:eventWake,
         detail:[resultWithLegacy.detail,'commissioned_event_wake='+String(eventWake.status||eventWake.ok)+'; executed='+String(eventWake.executed||0)].filter(Boolean).join('; ')};
     }
+    resultWithLegacy=await reconcileResidentMultiMcp({result:resultWithLegacy,env});
     if(env.COGENTIA_COP_WORK_FRONTIER_ENABLED==='0')return resultWithLegacy;
     try{
       const frontier=inspectHostProductionWorkFrontier({store,
@@ -178,6 +180,14 @@ export async function runScheduledHeartbeat({env=process.env,assignedWorker=null
         external_effects:0}};
     }
   });
+}
+
+/** Preserve previous CPS results; surface the separate local recovery outcome. */
+export async function reconcileResidentMultiMcp({result,env,fetchImpl}={}){
+  if(env.COGENTIA_MULTIMCP_CPS_RECOVERY_ENABLED!=='1')return result;
+  const recovery=await requestLocalMultiMcpRecovery({env,fetchImpl});
+  return {...result,ok:result.ok&&recovery.ok,multimcp_cps_recovery:recovery,
+    detail:[result.detail,'multimcp_cps_recovery='+recovery.status+'; scheduled='+String(recovery.scheduled||0)].filter(Boolean).join('; ')};
 }
 
 /** Existing ONA scheduler is the sole clock. Test this entire decision

@@ -23,6 +23,7 @@ import {
 import { createRegistryAwareMcpCore } from "./lib/cogentia-mcp-registries.js";
 import { createMcpCopTasksRuntime } from "./lib/mcp-tasks-cop-runtime.mjs";
 import { createMultiMcpServiceRuntime } from "./lib/multimcp-service-runtime.mjs";
+import {createLocalMultiMcpRecoveryHandler,RECOVERY_PATH} from "./lib/multimcp-resident-recovery-http.mjs";
 import { composeMcpTasksAdapters } from "./lib/mcp-tasks-adapter-compose.mjs";
 import {createAgentMailRuntime} from "./lib/agent-mail-runtime.js";
 import {createMcpJudgmentResultRuntime} from "./lib/cogentia-mcp-judgment-result-runtime.js";
@@ -415,8 +416,14 @@ const jhnOpenAi = createJhnOpenAiSurface({
   produceAnswer: produceJhnPublicAnswer,
 });
 
+const reconcileLocalMultiMcp=createLocalMultiMcpRecoveryHandler({env:process.env,runtime:multiMcpRuntime});
 const server = http.createServer(async (req, res) => {
   try {
+    if(String(req.url||"").split("?")[0]===RECOVERY_PATH){
+      res.setHeader("Cache-Control","no-store");
+      const result=await reconcileLocalMultiMcp(req);
+      return sendJson(res,result.status,result.body);
+    }
     applyCors(req, res);
     res.setHeader("Server", "Cogentia-Guide");
     res.setHeader("Link", '</service-info>; rel="describedby"; type="application/json"');

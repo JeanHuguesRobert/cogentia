@@ -1143,7 +1143,7 @@ test('one MultiMCP program composes two fresh commissioned Inox computations wit
  })}finally{f.close();rmSync(dir,{recursive:true,force:true})}
 });
 
-for(const lostCallback of [false,true])test('commissioned Alan program preserves Inox computation over '+(lostCallback?'lost CPS callback and restart':'verified CPS suspension and restart'),async()=>{
+for(const recoveryMode of ['callback','startup','ona-http'])test('commissioned Alan program preserves Inox computation over '+({callback:'verified CPS suspension and restart',startup:'lost CPS callback and restart','ona-http':'lost CPS callback and ONA HTTP reconciliation'}[recoveryMode]),async()=>{
  const {mkdtempSync,rmSync}=await import('node:fs');
  const {tmpdir}=await import('node:os');const {join}=await import('node:path');
  const {fileURLToPath}=await import('node:url');
@@ -1178,7 +1178,7 @@ for(const lostCallback of [false,true])test('commissioned Alan program preserves
      return {result:{structuredContent:{command:commandFor(next)}}};
    }};
    const judgment={async handleJsonRpc(req){if(req.method==='tools/list')return {result:{tools:[{name:'delegate',annotations:{readOnlyHint:false},inputSchema:{type:'object'}}]}};aiCalls++;throw Error('fixture_no_live_ai');}};
-   const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture',COGENTIA_MCP_MULTIMCP_ENABLED:'1',COGENTIA_MCP_TASKS_COP_DATABASE:path,COGENTIA_MCP_LOCAL_INSTANCE_REF:'instance:fixture-work',COGENTIA_MCP_LOCAL_STORE_ID:'sqlite:fixture-local',...(lostCallback?{COGENTIA_MULTIMCP_CPS_RECOVERY_ENABLED:'1'}:{})};
+   const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture',COGENTIA_MCP_MULTIMCP_ENABLED:'1',COGENTIA_MCP_TASKS_COP_DATABASE:path,COGENTIA_MCP_LOCAL_INSTANCE_REF:'instance:fixture-work',COGENTIA_MCP_LOCAL_STORE_ID:'sqlite:fixture-local',...(recoveryMode!=='callback'?{COGENTIA_MULTIMCP_CPS_RECOVERY_ENABLED:'1'}:{})};
    let core;
    async function open(){
      runtime=createMultiMcpServiceRuntime(env,{coreAccessor:()=>core,commissionedWork:runner,cpsStore:f.rootStore,additionalProviders:{inox:adapter,chatgpt:judgment}});
@@ -1219,8 +1219,29 @@ for(const lostCallback of [false,true])test('commissioned Alan program preserves
    await assert.rejects(runtime.acceptCanonicalCpsReturn({taskId,auth,continuation_id:id}),/verified_cps_result_required/);
    const ledger=f.ledger();assert(ledger.settle({reservation_id:c.budget_reservation_id,expected_version:ledger.snapshot().version,idempotency_key:'fixture:'+id+':settlement',usage:{max_steps:1}}).ok);
    const rootAfterJudgment=f.rootStore.replay();
-   if(lostCallback){runtime.close();const recovery=await open();assert.equal(recovery.cps_recovery.accepted,1);assert.equal(recovery.cps_recovery.scheduled,1);}
-   else assert.equal((await runtime.acceptAssignedCpsReturn({assignment_ref:pending.task_ref,continuation_id:id})).status,'resume_scheduled');
+   if(recoveryMode==='startup'){runtime.close();const recovery=await open();assert.equal(recovery.cps_recovery.accepted,1);assert.equal(recovery.cps_recovery.scheduled,1);}
+   else if(recoveryMode==='ona-http'){
+     const {createServer}=await import('node:http');const {once}=await import('node:events');
+     const {execFile}=await import('node:child_process');const {promisify}=await import('node:util');
+     const {RECOVERY_PATH,createLocalMultiMcpRecoveryHandler}=await import('./multimcp-resident-recovery-http.mjs');
+     const handler=createLocalMultiMcpRecoveryHandler({env,runtime});
+     const server=createServer(async(req,res)=>{const r=await handler(req);res.writeHead(r.status,{'Content-Type':'application/json'});res.end(JSON.stringify(r.body));});
+     server.listen(0,'127.0.0.1');await once(server,'listening');
+     // A real, distinct OS process runs the ONA maintenance call. Only the
+     // fixture port is redirected; production transport is pinned to 8791.
+     const source=new URL('../ops/ona-chatgpt-cps-reconcile.mjs',import.meta.url).href;
+     const localUrl='http://127.0.0.1:'+server.address().port+RECOVERY_PATH;
+     const childCode=`import {reconcileResidentMultiMcp} from ${JSON.stringify(source)};
+       const report=await reconcileResidentMultiMcp({result:{ok:true,status:'queue_drained',steps_completed:0},env:process.env,fetchImpl:(url,opts)=>{
+         if(url!==${JSON.stringify('http://127.0.0.1:8791'+RECOVERY_PATH)})throw Error('wrong production destination');return fetch(${JSON.stringify(localUrl)},opts);}});
+       console.log(JSON.stringify({pid:process.pid,report}));`;
+     const cycle=async()=>{const {stdout}=await promisify(execFile)(process.execPath,['--input-type=module','-e',childCode],{env:{COGENTIA_MULTIMCP_CPS_RECOVERY_ENABLED:'1',COGENTIA_MCP_JHN_TOKEN:'fixture'},timeout:12000});const child=JSON.parse(stdout);assert.notEqual(child.pid,process.pid);return child.report;};
+     try{
+       const recovered=await cycle();assert.equal(recovered.ok,true,JSON.stringify(recovered));assert.equal(recovered.multimcp_cps_recovery.accepted,1);assert.equal(recovered.multimcp_cps_recovery.scheduled,1);
+       // Repeat the independent resident call, allowing an in-flight stage.
+       const repeated=await cycle();assert.equal(repeated.ok,true,JSON.stringify(repeated));assert.equal(repeated.multimcp_cps_recovery.accepted,0);assert.equal(repeated.multimcp_cps_recovery.scheduled,0);
+     }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+   }else assert.equal((await runtime.acceptAssignedCpsReturn({assignment_ref:pending.task_ref,continuation_id:id})).status,'resume_scheduled');
    const task=await until(async()=>{const r=(await rpc('tasks/get',{taskId})).result;if(r?.status==='failed')throw Error(JSON.stringify(r));return r?.status==='completed'?r:null;});
    const output=task.result.structuredContent;assert.equal(output.calls,4);
    const first=JSON.parse(output.value.first.stdout),last=JSON.parse(output.value.last.stdout),cache=cacheFor(first);

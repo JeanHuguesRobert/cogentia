@@ -454,3 +454,45 @@ second MCP runtime against the live journal or adding an independent timer.
 A single bounded startup pass alone is not a full resident scan: repeated
 host pulls advance the cursor and wrap. The next test must prove ONA to
 MCP delivery and bounded repeated recovery in the actual deployment topology.
+
+### Resident ONA-to-MCP recovery transport
+
+The existing `ona-chatgpt-cps-reconcile.mjs` heartbeat calls the existing
+MCP host's fixed local maintenance endpoint, POST
+`http://127.0.0.1:8791/ops/local/multimcp/cps-reconcile`, after its CPS and
+commissioned event processing. The transport is opt-in on both process
+environments through `COGENTIA_MULTIMCP_CPS_RECOVERY_ENABLED=1`; the MCP
+runtime and canonical CPS source must also be enabled and configured.
+It reuses the already attested JHN service credential and standing
+transport label, without creating an authority or propagating the token
+into a program. The server requires a loopback socket peer, rejects proxy
+forwarding headers and nonempty bodies, authenticates the existing JHN
+caller, and fixes the bounds to 100 topics and three resume attempts.
+It exposes neither a public MCP tool nor caller-selected Tasks, questions,
+answers, commands, or scan parameters. The HTTP response contains only
+aggregate counts and status. No redirects or immediate retry are allowed;
+a timeout is unconfirmed transport, and the next existing ONA cycle
+reconciles journal state. Failure is reported independently of previously
+completed CPS work; missing canonical source is not success.
+
+Only the existing MCP service owns the runtime and scheduler. No new
+process, timer, canonical journal or live credential is installed. A real
+loopback socket test uses a distinct Node OS process running the ONA
+maintenance function against the actual commissioned Alan/Inox fixture
+runtime and its SQLite sources. The fixture redirects only the port to an
+ephemeral listener; production remains pinned to the existing MCP port.
+After the CPS result is settled, no callback is delivered. The ONA call
+schedules one resume, produces 52, and a repeated call schedules none;
+the two local compute settlements and single root Judgment settlement
+are unchanged. A five-Task fixture checks pagination past an unresolved
+Task, recovery of three ready Tasks in one pass and the remaining Task
+on the next, then cursor wrap without duplicate spend. Authorization,
+empty-body, forwarded-request, disabled, unavailable, malformed and partial
+result cases are tested separately.
+
+This completes the source-level resident transport and its fixture proof,
+not production activation. Both the currently deployed ONA and MCP service
+must load a reviewed release and the existing owner-approved configuration
+before a real resident heartbeat can be observed. No new inference is
+initiated by this operation; resumed programs use existing admission and
+accounting. The actual provider Judgment remains synthetic in these tests.
