@@ -304,3 +304,33 @@ separate root/packet stores, root-budget non-spend during child execution,
 exact closure summary, refusal of wrong allocation/scope, and revocation
 between computation and acceptance. No claim of working split-store Inox
 integration is made yet.
+
+### Commissioned Unix transport — actual two-store compute proof
+
+An incremental integration test now uses the existing reviewed multi-turn
+`host.process.run` route, not a new Inox-specific permission or dispatcher.
+The real commissioner creates the work under an independently signed fixture
+mandate, with a three-Step delegated allocation. Two separate SQLite files
+hold authority and packet history. The existing Unix provider executes the
+Inox one-shot graph handler in two fresh OS processes, with the first
+returning a waiting graph and the second reconstructing that graph from the
+retained packet turn receipt, verified code artifacts and a synthetic return.
+The result is 52. The root journal remains unchanged during both computations;
+the child settles two Steps and has no remaining reservations. Replaying
+both turn identifiers returns existing receipts, without another spend.
+Existing finish accounting seals the child and settles exactly two Steps at
+the root, returning the unused capacity. Both commitment audits pass.
+
+This validates actual deterministic compute through the existing commissioned
+transport, not the resident graph-specific worker's two-store acceptance
+contract. The fixture explicitly supplies the second turn and return value;
+no automatic ONA wake, AI call, independent trusted return ingress or new
+production route is claimed. The host command capability is the technical
+route and the Inox program is its payload. The current two billed Steps are
+technical act units under the fixture's existing allocation, not two cognitive
+mobilizations. The existing transport's uncertain-effect replay policy is
+unchanged. Next reuse this real route in a single MultiMCP composition or
+bind an exact graph-specific continuation lifecycle, depending on the need:
+program composition should not require a separate human or cognitive turn
+for each deterministic act. Native compute accounting and the automatic
+resident wake/acceptance fence remain distinct subsequent work.

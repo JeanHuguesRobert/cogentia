@@ -27,8 +27,8 @@ const now=new Date('2026-11-27T12:00:00Z');
 const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const authClient={auth:{getUser:async t=>({data:{user:{id:t==='owner-session'?owner:'other',email_confirmed_at:'confirmed',is_anonymous:false}}})}};
 const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:owner}})}}}}}}};
-function fixture(allowed=['host.process.run'],{packetPath=':memory:'}={}){
- const rootStore=createSqliteCopEventStore(':memory:'),packetStore=createSqliteCopEventStore(packetPath);
+function fixture(allowed=['host.process.run'],{packetPath=':memory:',rootPath=':memory:'}={}){
+ const rootStore=createSqliteCopEventStore(rootPath),packetStore=createSqliteCopEventStore(packetPath);
  const key=generateKeyPairSync('ed25519'),pem=key.publicKey.export({type:'spki',format:'pem'});
  const proposal={kind:ROOT_MANDATE_KIND,mandate_id:REF,version:'v1',principal_ref:'principal:jhn',
    logical_agent_ref:'agent:jhn',valid_from:'2026-11-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',
@@ -1036,4 +1036,56 @@ for(const semantic of [false,true])test('MultiMCP MCP Task executes commissioned
  assert.equal(local.snapshot().settled.max_steps,2);assert.equal(local.snapshot().available.max_steps,1);
  assert.equal(f.rootStore.auditCommitments().ok,true);assert.equal(f.packetStore.auditCommitments().ok,true);
  }finally{runtime?.close();await router?.stop();f.close();rmSync(dir,{recursive:true,force:true})}
+});
+
+test('commissioned Unix compute carries an Inox graph across two accounted turns and separate durable stores',async()=>{
+ const {mkdtempSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const {fileURLToPath}=await import('node:url');
+ const {ContinuationVM,freezeContinuation}=await import('../../../Inox/experiments/javascript-inox/graph-continuation.js');
+ const {composeGraph,planGraph,putArtifact}=await import('../../../Inox/experiments/javascript-inox/graph-cache.js');
+ const dir=mkdtempSync(join(tmpdir(),'commissioned-inox-'));
+ const f=fixture(['host.process.run'],{rootPath:join(dir,'root.sqlite'),packetPath:join(dir,'packet.sqlite')});
+ try{await withTurns(f,async({a,run,finish,local})=>{
+   const vm=new ContinuationVM({maxSteps:100});
+   vm.evaluate('to main 10 "io:fixture" await-event swap drop +.');vm.begin(vm.words.get('main'));
+   assert.equal(vm.run(1),'paused');
+   const {artifacts:code,...snapshot}=freezeContinuation(vm);
+   const worker=fileURLToPath(new URL('../../../Inox/experiments/javascript-inox/graph-handler-worker.mjs',import.meta.url));
+   const shellQuote=s=>"'"+s.replaceAll("'","'\\\"'\\\"'")+"'";
+   const commandFor=request=>`printf '%s' ${shellQuote(JSON.stringify({request,policy:{maxSteps:100,maxSlice:100}}))} | ${shellQuote(process.execPath)} ${shellQuote(worker)}`;
+   const firstCommand=commandFor({snapshot,artifacts:[...code]});
+   const rootBefore=f.rootStore.replay();
+   const first=await run('inox-first',firstCommand);
+   assert.equal(first.ok,true,JSON.stringify(first));assert.equal(first.task.status,'input_required');
+   const receipt=first.turn_receipt.result;
+   assert.equal(receipt.output_truncated,false);assert.equal(receipt.trace.verification.cop_spend.budget_id,a.budget_id);
+   const waiting=JSON.parse(receipt.stdout);assert.equal(waiting.status,'waiting');assert.equal(waiting.inputDigest,snapshot.stateDigest);
+   assert.equal(local().settled.max_steps,1);assert.deepEqual(f.rootStore.replay(),rootBefore);
+   const firstReplay=await run('inox-first',firstCommand);assert.equal(firstReplay.duplicate,true);
+   assert.deepEqual(firstReplay.turn_receipt,first.turn_receipt);assert.equal(local().settled.max_steps,1);
+   // Reconstruct from the canonical retained receipt; the next Unix process
+   // has no previous VM or in-process cache. The input event is test data.
+   const retained=f.packetStore.listTopic('packet:'+a.packet_ref).find(e=>e.payload?.checkpoint?.turn?.id==='inox-first')?.payload.checkpoint;
+   assert(retained);const saved=JSON.parse(retained.result.stdout);
+   const cache=new Map(code);for(const [d,b] of saved.artifacts)putArtifact(cache,d,b);
+   const needed=planGraph(saved.output.manifest,saved.output.digest,new Map());
+   const next={snapshot:saved.output,artifacts:needed.map(d=>[d,cache.get(d)]),event:{id:saved.wait.id,inputDigest:saved.output.stateDigest,failed:false,kind:'literal',value:42}};
+   const nextCommand=commandFor(next);const second=await run('inox-next',nextCommand);
+   assert.equal(second.ok,true,JSON.stringify(second));const result=JSON.parse(second.turn_receipt.result.stdout);
+   assert.equal(result.status,'complete');assert.equal(result.inputDigest,saved.output.stateDigest);
+   for(const [d,b] of result.artifacts)putArtifact(cache,d,b);
+   assert.equal(composeGraph(result.output.manifest,result.output.digest,cache).roots[0].value,52);
+   assert.equal(second.turn_receipt.result.trace.verification.cop_spend.budget_id,a.budget_id);
+   assert.equal(local().settled.max_steps,2);assert.equal(local().reserved.max_steps,0);
+   assert.deepEqual(f.rootStore.replay(),rootBefore);
+   assert.equal((await run('inox-next',nextCommand)).duplicate,true);
+   assert.equal(local().settled.max_steps,2);
+   const done=await finish();assert.equal(done.ok,true,JSON.stringify(done));
+   assert.equal(f.ledger().snapshot().settled.max_steps,2);assert.equal(f.ledger().snapshot().reserved.max_steps,0);
+   assert.equal(f.ledger().snapshot().available.max_steps,3);
+   assert.equal((await finish()).duplicate,true);
+   assert.equal(f.rootStore.auditCommitments().ok,true);assert.equal(f.packetStore.auditCommitments().ok,true);
+ })}finally{f.close();rmSync(dir,{recursive:true,force:true})}
 });
