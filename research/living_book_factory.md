@@ -277,6 +277,10 @@ Generated artifacts remain governed projections. Edit their authoritative source
 
 See [Derived Products](derived_products.md) and [shared agent gate](../instructions/AGENTS.shared.md).
 
+#### Editorial terminology for computer-assisted activities (2026-12-04)
+
+Apply the [Derived Products terminology convention](derived_products.md#human-activity-and-computer-assistance--terminology-2026-12-04) during generation and editorial review. Where relevant, describe the actual assisted activity in ordinary language and distinguish human contributions, automated contributions and demonstrated outcomes. Preserve material technical information, including the use of AI where relevant. Apply this review to new and in-preparation editions; preserve frozen editions as historical artifacts. Do not mechanically replace technical terms.
+
 #### Public source-reference rendering gate
 
 A Living Book may derive from private or mixed-trust-domain sources. The Factory MUST therefore treat source **resolution** and source **rendering** as separate operations.
