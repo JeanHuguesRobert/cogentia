@@ -22,3 +22,5 @@ editorial:
   janus: true
 magazine:
   mode: local
+projection:
+  selection: projections/n1-working.yml

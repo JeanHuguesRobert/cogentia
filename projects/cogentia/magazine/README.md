@@ -34,3 +34,7 @@ Le Magazine accueille le delta vivant de l'enquête : nouvelles observations, ve
 
 - **Chroniques locales :** actualité directe de la recherche.
 - **Flux fédéré :** articles et deltas syndiqués depuis les Livres Vivants frères, avec préservation stricte de la provenance et de l'autorité source.
+
+## Numéro en préparation
+
+- [N° 1 — Noël 2026 — L’atelier ouvre ses portes](01-noel-2026.md).

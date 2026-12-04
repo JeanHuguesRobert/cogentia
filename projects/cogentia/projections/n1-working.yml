@@ -1,0 +1,7 @@
+status: in_preparation
+frozen: false
+chapters:
+  - manuscript/01-introducing-cogentia.md
+magazine:
+  - magazine/01-noel-2026.md
+annexes: []

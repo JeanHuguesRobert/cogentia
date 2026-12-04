@@ -28,7 +28,10 @@ review:
 ## Statut courant
 
 - **Éditions gelées :** Aucune édition n'est encore gelée.
-- **État actif :** Projection de travail vivante (Phase 1).
+- **État actif :** Numéro 1 — Noël 2026 — L’atelier ouvre ses portes, en préparation.
+- **Identité permanente et 3Code :** attribution en attente du registre Supabase générique (#353) ; aucun code provisoire ni lien d’édition canonique inventé.
+- **Sélection de travail :** [n1-working.yml](../projections/n1-working.yml).
+- **Annonce cible :** 25 décembre 2026. Le gel conserve l’identité et le 3Code et crée un unique successeur en préparation.
 
 Règle du Livre Vivant :
 > Une édition n'est scellée qu'après arrêt d'un jalon éditorial, vérification complète de couverture et calcul des empreintes SHA-256 des artefacts publiés.
