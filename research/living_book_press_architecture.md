@@ -5,8 +5,8 @@ description: "Architecture specification for the Living Book Press, separating e
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-10-04"
-last_modified_at: "2026-10-04"
-version: "0.1"
+last_modified_at: "2026-12-04"
+version: "0.2"
 status: "working-paper"
 license: "CC BY-SA 4.0"
 language: "en"
@@ -216,6 +216,10 @@ An addressable copy can later acquire an independent mission:
 The physical copy may record handoff events, witness scans, or annotations. These events accumulate in the copy's trajectory without changing the shared frozen edition.
 
 ---
+
+### 4.7. Edition identity and living tracts (2026-12-04)
+
+The frozen-source requirement above remains applicable to certified frozen-copy issuance; it is not a requirement for assigning an edition identity. Under the [canonical decision](https://github.com/JeanHuguesRobert/barons-Mariani/blob/95725d36bac595c47e9359f10902d227924ce0a4/research/livre_vivant.md), an edition receives a permanent identity and 3Code at birth in preparation, retains both on freeze, and freeze creates exactly one successor with a fresh code. Working tract copies may reference a specific versioned source revision of an edition in preparation; never present them as certified frozen copies. Keep edition identity, revision and copy identity distinct. The operational registry is Agent John's Supabase/PostgreSQL; the existing SQLite implementation is a local adapter, not a competing operational authority. Coordinate atomic/idempotent freeze and successor allocation with Factory and registrar (#353/#323). Historical QR/3Code references remain addressable; dynamic contribution targets are separate. No migration or deployment is attested here.
 
 ## 5. Duplicate-Print Semantics (RC4 Resolution)
 
