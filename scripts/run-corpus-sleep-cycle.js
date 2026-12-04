@@ -11,7 +11,7 @@ import { qualifySystemAvailability } from "./lib/idle-qualification.js";
 import { runWeeklyConsolidation } from "./lib/cogentia-core.js";
 import { runMonteCarloAudit } from "./lib/corpus-sleep-cycle/index.js";
 import { emitCopEvidence } from "./lib/cop-evidence-emitter.js";
-import { runRepoSyncPhase } from "./lib/repo-sync-phase.js";
+import {refreshPublishedCorpus} from "./lib/corpus-sleep-cycle/published-corpus.js";
 import { cadencedRepoSync, DEFAULT_REPO_SYNC_INTERVAL_MS } from "./lib/repo-sync-cadence.js";
 import { assessSleepCycleCompletion, sleepCycleCliExitCode } from "./lib/repo-sync-health.js";
 import { runConfiguredInteractions } from "./lib/corpus-sleep-cycle/configured-interactions.js";
@@ -145,12 +145,11 @@ export async function runCorpusSleepCycle(options = {}) {
     if (options.interactionsOnly) return { status: receipt.status === "COMPLETED" ? "completed" : "completed_partial", phases };
   }
 
-  // Phase 2: Repo sync — same command an operator would invoke on demand
-  // (`cogentia.js repos sync`), run first so later phases read fresh clones.
+  // Phase 2: refresh published Git refs, without checkout/pull or worktree mutation.
   let repoSync = { name: "repo_sync", status: "skipped", evidence: null };
   if (!options.skipRepoSync) {
     if (!options.json) {
-      console.log("\n[Phase 2] Repo sync (cogentia.js repos sync)...");
+      console.log("\n[Phase 2] Published Git refresh (fetch only)...");
     }
     let repoSyncGate = assertCanContinue({ availability, budget, options, phase: "repo_sync" });
     if (!repoSyncGate.ok) {
@@ -160,14 +159,13 @@ export async function runCorpusSleepCycle(options = {}) {
       ? Math.max(5000, budget.maxWallTimeMs - budgetStatus(budget).elapsedMs)
       : null;
     const syncResult = await cadencedRepoSync({
-      scope: options.repoSyncScope || "all",
+      scope: "published:"+(options.view||"public")+":"+(options.repoSyncScope || "all"),
       includePrivate: !!options.repoSyncIncludePrivate,
       intervalMs: options.repoSyncIntervalMs ?? DEFAULT_REPO_SYNC_INTERVAL_MS,
-      stateFile: options.repoSyncCadenceFile,
+      stateFile: options.repoSyncCadenceFile || (options.cacheRoot ? options.cacheRoot + "/refresh-cadence.json" : undefined),
       force: !!options.repoSyncForce,
-      run: () => runRepoSyncPhase({
-      repo: options.repoSyncScope || "all",
-      includePrivate: !!options.repoSyncIncludePrivate,
+      run: () => refreshPublishedCorpus({
+      root, registryPath:options.registryPath,cacheRoot:options.cacheRoot,cacheOnly:options.cacheOnly, view:options.view||"public", scope: options.repoSyncScope || "all",
       // A full multi-repo network sync genuinely takes minutes, not seconds.
       // Bound it by whatever wall-time budget remains for this cycle when one
       // is set; otherwise fall back to a generous default (this phase is
@@ -205,7 +203,11 @@ export async function runCorpusSleepCycle(options = {}) {
     });
   } else {
     // Default governed Monte Carlo Audit engine
-    const auditResult = await runMonteCarloAudit({
+    let auditResult;
+    const failedRefresh = ["failed","completed_with_errors","completed_with_blocks"].includes(repoSync.status) || ["failed","completed_with_errors","completed_with_blocks"].includes(repoSync.evidence?.last_status);
+    try {
+    auditResult = failedRefresh && !options.resume ? {status:"failed",reason:"published_refresh_failed"} : await runMonteCarloAudit({
+      published:!options.skipRepoSync || !!options.cacheRoot || !!options.registryPath,registryPath:options.registryPath,cacheRoot:options.cacheRoot,cacheOnly:options.cacheOnly,repoScope:options.repoSyncScope||"all",
       root,
       view: options.view || "public",
       force: options.force,
@@ -217,9 +219,10 @@ export async function runCorpusSleepCycle(options = {}) {
       queueRoot: options.sleepStateRoot || process.env.COGENTIA_SLEEP_STATE_ROOT
     });
 
+    } catch(error) {auditResult={status:"failed",reason:error.message};}
     candidateLearning = {
       name: "candidate_learning",
-      status: auditResult.status === "preempted" ? "preempted" : "completed",
+      status: auditResult.status === "preempted" ? "preempted" : auditResult.status === "failed" ? "failed" : "completed",
       evidence: auditResult
     };
   }
@@ -413,7 +416,13 @@ function parseCliArgs() {
   };
 
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--repo-sync-scope" && args[i + 1]) {
+    if (args[i] === "--published-cache-root" && args[i+1]) {
+      options.cacheRoot=args[++i];
+    } else if (args[i] === "--published-cache-only") {
+      options.cacheOnly=true;
+    } else if (args[i] === "--registry" && args[i+1]) {
+      options.registryPath=args[++i];
+    } else if (args[i] === "--repo-sync-scope" && args[i + 1]) {
       options.repoSyncScope = args[i + 1];
       i++;
     } else if (args[i] === "--repo-sync-interval-hours" && args[i + 1]) {

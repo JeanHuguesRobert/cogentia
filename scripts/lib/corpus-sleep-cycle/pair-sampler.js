@@ -10,6 +10,8 @@
 // - Determinism: supports seedable PRNG for fully reproducible runs
 
 import fs from "node:fs";
+import { createHash } from "node:crypto";
+import {publishedTree,prefetchPublishedBlobs,readPublishedBlobs,readAuditDocument} from "./published-corpus.js";
 import path from "node:path";
 import { parseFrontmatter } from "../semantic-mutation-checker.js";
 import {
@@ -68,6 +70,44 @@ function readHeaderSnippet(fullPath, maxBytes = 2048) {
   }
 }
 
+function documentMetadata({repo,relPath,fullPath,name,header,mtimeMs,sizeBytes,extra={},parsed}) {
+  const { present, data } = parsed ?? parseFrontmatter(header);
+// Extract tags, related documents, concepts
+  const tags = Array.isArray(data?.tags) ? data.tags.map(String) : [];
+  // Both Corpus frontmatter conventions designate documentary links.
+  const relatedDocs = [
+    "related_documents", "related_research", "related",
+    "previous_version", "source_document", "derived_from"
+  ].flatMap(field => {
+    const refs = data?.[field];
+    return Array.isArray(refs) ? refs.map(String)
+      : typeof refs === "string" ? [refs] : [];
+  });
+  const status = data?.status || data?.lifecycle_state || "working";
+  const isUnreviewed = data?.review?.status === "unreviewed" || data?.review === "unreviewed";
+  const hasTension = isUnreviewed || /TODO|FIXME|hypothesis|unresolved|contradict|superseded/i.test(header);
+
+  return {
+    id: relPath,
+    repo: repo.name,
+    repoPath: repo.path,
+    relPath,
+    fullPath,
+    title: data?.title || name.replace(/\.md$/, ""),
+    status,
+    tags,
+    relatedDocs,
+    mtimeMs: mtimeMs,
+    sizeBytes: sizeBytes,
+    hasFrontmatter: present,
+    isUnreviewed,
+    hasTension,
+    visibility: repo.visibility || "public",
+    ...extra,
+    sampleSnippet: header
+  };
+}
+
 /**
  * Scan markdown documents across the allowed repositories.
  */
@@ -80,6 +120,60 @@ export function discoverCorpusDocuments(options = {}) {
     if (options.deadlineMs !== undefined && Date.now() >= options.deadlineMs) { options.onPreempt?.(); return true; }
     return false;
   };
+
+  if (options.publishedEntries) {
+    const slots = new Map();
+    const stats = options.discoveryStats ?? {};
+    Object.assign(stats,{metadata_hits:0,metadata_misses:0,metadata_parse_ms:0});
+    let sources = {};
+    try {
+      for (const entry of options.publishedEntries) {
+        if (outOfBudget()) break;
+        const tree = publishedTree(entry, options.deadlineMs);
+        const files = tree.filter(x => x.file.endsWith(".md") && x.file.split("/").every(part =>
+          !part.startsWith(".") && !SKIP_DIRS.has(part)));
+        const manifest = entry.repo === "inseme" && tree.find(x => x.file === "packages/cop-host/public-projection-provenance.json");
+        if (manifest) {
+          const parsed = JSON.parse(readPublishedBlobs(entry,[manifest],options.deadlineMs)[0].toString("utf8"));
+          if(parsed.version === 1) sources=parsed.sources||{};
+        }
+        // Fetch selected objects together, then decode bounded batches locally.
+        prefetchPublishedBlobs(entry,files,options.deadlineMs);
+        for(let i=0;i<files.length;){
+          if(outOfBudget()) break;
+          const batch=files.slice(i,i+32);i+=batch.length;
+          const bodies=readPublishedBlobs(entry,batch,options.deadlineMs);
+          for(let j=0;j<batch.length;j++){
+            if(outOfBudget()) break;
+            const obj=batch[j],bytes=bodies[j];
+            const contentRef="sha256:"+createHash("sha256").update(bytes).digest("hex");
+            let slot=slots.get(contentRef);
+            if(slot){stats.metadata_hits++;}
+            else {
+              stats.metadata_misses++;
+              const text=bytes.toString("utf8");
+              const parseStarted=performance.now();
+              const parsed=parseFrontmatter(text);
+              stats.metadata_parse_ms+=performance.now()-parseStarted;
+              slot={parsed,header:text.slice(0,2048)};
+              slots.set(contentRef,slot);
+            }
+            const {parsed:meta,header}=slot;
+            if(view===PUBLIC_VIEW && isPrivateRepo({visibility:meta.data?.visibility,privacy:meta.data?.privacy}))continue;
+            const doc=documentMetadata({repo:{name:entry.repo,path:entry.path,visibility:entry.visibility},
+              relPath:entry.repo+"/"+obj.file,name:path.basename(obj.file),header,parsed:meta,mtimeMs:0,sizeBytes:bodies[j].length,
+              extra:{revision:entry.revision,blob:obj.blob,content_ref:contentRef,gitSource:{entry,blob:obj.blob,size:bodies[j].length}}});
+            docs.push(doc);
+          }
+        }
+      }
+      if(outOfBudget()) return docs.sort((a,b)=>a.id.localeCompare(b.id));
+      return collapseConformingProjections(docs,outOfBudget,options.onProjection,sources).sort((a,b)=>a.id.localeCompare(b.id));
+    } catch(error) {
+      if(error.code==="AUDIT_DEADLINE"){options.onPreempt?.();return docs.sort((a,b)=>a.id.localeCompare(b.id));}
+      throw error;
+    }
+  }
 
   for (const repo of repos) {
     if (outOfBudget()) break;
@@ -105,41 +199,8 @@ export function discoverCorpusDocuments(options = {}) {
           try {
             const stat = fs.statSync(fullPath);
             const header = readHeaderSnippet(fullPath, 2048);
-            const { present, data } = parseFrontmatter(header);
 
-            // Extract tags, related documents, concepts
-            const tags = Array.isArray(data?.tags) ? data.tags.map(String) : [];
-            // Both Corpus frontmatter conventions designate documentary links.
-            const relatedDocs = [
-              "related_documents", "related_research", "related",
-              "previous_version", "source_document", "derived_from"
-            ].flatMap(field => {
-              const refs = data?.[field];
-              return Array.isArray(refs) ? refs.map(String)
-                : typeof refs === "string" ? [refs] : [];
-            });
-            const status = data?.status || data?.lifecycle_state || "working";
-            const isUnreviewed = data?.review?.status === "unreviewed" || data?.review === "unreviewed";
-            const hasTension = isUnreviewed || /TODO|FIXME|hypothesis|unresolved|contradict|superseded/i.test(header);
-
-            docs.push({
-              id: relPath,
-              repo: repo.name,
-              repoPath: repo.path,
-              relPath,
-              fullPath,
-              title: data?.title || entry.name.replace(/\.md$/, ""),
-              status,
-              tags,
-              relatedDocs,
-              mtimeMs: stat.mtimeMs,
-              sizeBytes: stat.size,
-              hasFrontmatter: present,
-              isUnreviewed,
-              hasTension,
-              visibility: repo.visibility || "public",
-              sampleSnippet: header
-            });
+            docs.push(documentMetadata({repo,relPath,fullPath,name:entry.name,header,mtimeMs:stat.mtimeMs,sizeBytes:stat.size}));
           } catch {
             // Ignore unreadable files
           }
@@ -162,6 +223,10 @@ export function discoverCorpusDocuments(options = {}) {
   return collapseConformingProjections(docs, outOfBudget, options.onProjection, sources).sort((a, b) => a.id.localeCompare(b.id));
 }
 
+export function readDocumentBytes(doc) {
+  return doc.gitSource ? readAuditDocument(doc) : fs.readFileSync(doc.fullPath);
+}
+
 // COP-Host's explicit public asset projection convention. Never infer lineage
 // from text similarity alone; retain divergent or orphaned projections.
 export function collapseConformingProjections(documents, outOfBudget = () => false, onProjection = () => {}, sources = {}) {
@@ -176,10 +241,10 @@ export function collapseConformingProjections(documents, outOfBudget = () => fal
     const source = byId.get(sourceId);
     if (!source) { if (declared) onProjection({ doc, sourceId, status: "orphan" }); return true; }
     try {
-      const conforming = fs.readFileSync(source.fullPath).equals(fs.readFileSync(doc.fullPath));
+      const conforming = readDocumentBytes(source).equals(readDocumentBytes(doc));
       onProjection({ doc, source, status: conforming ? "exact" : "drift" });
       return !conforming;
-    } catch { return true; }
+    } catch (error) { if(doc.gitSource || source.gitSource) throw error; return true; }
   });
 }
 
@@ -235,7 +300,7 @@ export function computePairWeight(docA, docB, state) {
   const proximityWeight = 0.5 + 0.5 * sim;
 
   // 3. Freshness Factor: newer modifications get higher exploration weight
-  const now = Date.now();
+  const now = state.logicalTimeMs ?? Date.now();
   const dayMs = 24 * 60 * 60 * 1000;
   const ageDaysA = Math.max(0, (now - docA.mtimeMs) / dayMs);
   const ageDaysB = Math.max(0, (now - docB.mtimeMs) / dayMs);
@@ -304,7 +369,8 @@ export class AdaptivePairSampler {
     this.pairSampleCounts = new Map();
     this.visitedPairs = new Set();
     this.totalSamples = 0;
-    this.historicalPairs = new Set(options.historicalPairs || []);
+    this.historicalPairs = new Set(options.checkpoint?.historicalPairs ?? options.historicalPairs ?? []);
+    this.logicalTimeMs = options.checkpoint?.logicalTimeMs ?? options.logicalTimeMs ?? Date.now();
     this.focusedFraction = options.focusedFraction ?? 0;
     if (!Number.isFinite(this.focusedFraction) ||
         this.focusedFraction < 0 || this.focusedFraction > 1) {
@@ -357,7 +423,8 @@ export class AdaptivePairSampler {
 
       const weight = computePairWeight(docA, docB, {
         docSampleCounts: this.docSampleCounts,
-        pairSampleCounts: this.pairSampleCounts
+        pairSampleCounts: this.pairSampleCounts,
+        logicalTimeMs: this.logicalTimeMs
       });
 
       // Add a stochastic jitter term from RNG
@@ -410,6 +477,8 @@ export class AdaptivePairSampler {
   exportCheckpoint() {
     return {
       totalSamples: this.totalSamples,
+      logicalTimeMs: this.logicalTimeMs,
+      historicalPairs: [...this.historicalPairs],
       rngState: this.rng.getState(),
       focusedFraction: this.focusedFraction,
       selectionCounts: { ...this.selectionCounts },

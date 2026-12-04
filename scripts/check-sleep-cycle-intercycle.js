@@ -109,9 +109,10 @@ try {
   assert.equal(checkMissingLink(realA, realB,
     fs.readFileSync(realA.fullPath, "utf8"),
     fs.readFileSync(realB.fullPath, "utf8")).length, 0);
-  const older = docs.find(doc => doc.id ===
+  const referenceDocs = process.env.COGENTIA_REFERENCE_ROOT ? discoverCorpusDocuments({root:process.env.COGENTIA_REFERENCE_ROOT,view:"public"}) : docs;
+  const older = referenceDocs.find(doc => doc.id ===
     "barons-Mariani/research/patrimoine/bleu_chine_denim_nimes_corse_v0.1.md");
-  const newer = docs.find(doc => doc.id ===
+  const newer = referenceDocs.find(doc => doc.id ===
     "barons-Mariani/research/patrimoine/bleu_chine_denim_nimes_corse_v0.2.md");
   assert.ok(older && newer);
   assert.ok(newer.relatedDocs.some(ref =>

@@ -1,3 +1,4 @@
+import {readAuditDocument} from "./published-corpus.js";
 // File: scripts/lib/corpus-sleep-cycle/audit-evaluator.js
 // Description: Multi-angle Monte Carlo document pair consistency evaluator.
 //
@@ -327,8 +328,8 @@ export function checkWeakHypothesis(docA, docB, contentA, contentB) {
  * Evaluate document pair across all 6 consistency angles.
  */
 export function evaluateDocumentPair(docA, docB, options = {}) {
-  const contentA = fs.existsSync(docA.fullPath) ? fs.readFileSync(docA.fullPath, "utf8") : docA.sampleSnippet || "";
-  const contentB = fs.existsSync(docB.fullPath) ? fs.readFileSync(docB.fullPath, "utf8") : docB.sampleSnippet || "";
+  const contentA = docA.gitSource ? readAuditDocument(docA,options.deadlineMs).toString("utf8") : fs.existsSync(docA.fullPath) ? fs.readFileSync(docA.fullPath, "utf8") : docA.sampleSnippet || "";
+  const contentB = docB.gitSource ? readAuditDocument(docB,options.deadlineMs).toString("utf8") : fs.existsSync(docB.fullPath) ? fs.readFileSync(docB.fullPath, "utf8") : docB.sampleSnippet || "";
 
   const runId = options.runId || `run_${Date.now()}`;
   const rawSignals = [
@@ -346,7 +347,8 @@ export function evaluateDocumentPair(docA, docB, options = {}) {
   const evidenceByLegacyId = new Map();
   const observedSignalIds = new Set();
   return rawSignals.map((sig) => {
-    const legacyId = `sig_${sha1(`${docA.id}:${docB.id}:${sig.kind}:${sig.finding}`)}`;
+    const identity = docA.blob && docB.blob ? `${docA.id}@${docA.blob}:${docB.id}@${docB.blob}` : `${docA.id}:${docB.id}`;
+    const legacyId = `sig_${sha1(`${identity}:${sig.kind}:${sig.finding}`)}`;
     const evidenceKey = JSON.stringify([sig.method, sig.docA_excerpt, sig.docB_excerpt]);
     let variants = evidenceByLegacyId.get(legacyId);
     if (!variants) {
@@ -373,6 +375,7 @@ export function evaluateDocumentPair(docA, docB, options = {}) {
         path: docA.relPath,
         title: docA.title,
         status: docA.status,
+        ...(docA.revision ? {revision:docA.revision,blob:docA.blob} : {}),
         excerpt: sig.docA_excerpt || "",
       },
       doc_b: {
@@ -381,6 +384,7 @@ export function evaluateDocumentPair(docA, docB, options = {}) {
         path: docB.relPath,
         title: docB.title,
         status: docB.status,
+        ...(docB.revision ? {revision:docB.revision,blob:docB.blob} : {}),
         excerpt: sig.docB_excerpt || "",
       },
       review_status: "pending_review",

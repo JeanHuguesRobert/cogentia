@@ -14,10 +14,11 @@ import { randomBytes, createHash } from "node:crypto";
 import {continuationRepository} from "../continuation-sqlite-repository.mjs";
 import path from "node:path";
 import { qualifySystemAvailability } from "../idle-qualification.js";
+import {pinPublishedCorpus,snapshotIdentity} from "./published-corpus.js";
 import { PUBLIC_VIEW } from "../privacy-views.js";
 import {
   AdaptivePairSampler,
-  discoverCorpusDocuments
+  discoverCorpusDocuments, readDocumentBytes
 } from "./pair-sampler.js";
 import { evaluateDocumentPair } from "./audit-evaluator.js";
 import { SleepCycleReviewQueue } from "./review-queue.js";
@@ -116,42 +117,6 @@ export async function runMonteCarloAudit(options = {}) {
     return { ...receipt, runId, continuation, queue_stats: reviewQueue.getQueueStats() };
   }
 
-  // 2. Discover Documents (respecting privacy view)
-  let discoveryPreempted = false;
-  const projections = { exact: 0, drift: 0, orphan: 0 };
-  const projectionSignals = [];
-  const onProjection = ({ doc, source, sourceId, status }) => {
-    projections[status]++;
-    if (status === "exact") return;
-    const kind = status === "drift" ? "projection_drift" : "projection_orphan";
-    const target = source?.id || sourceId;
-    const digest = createHash("sha256").update(JSON.stringify([kind, doc.id, target,
-      fs.readFileSync(doc.fullPath).toString("base64"), source ? fs.readFileSync(source.fullPath).toString("base64") : null])).digest("hex");
-    const ref = d => ({ id: d.id, repo: d.repo, path: d.relPath, title: d.title, status: d.status, excerpt: "" });
-    projectionSignals.push({ id: `sig_projection_${digest}`, signal_kind: kind, severity: "warning",
-      finding: `${doc.id}: ${status} relative to ${target}`, uncertainty: 0, confidence: 1,
-      method: "cop_host_projection_path_and_bytes", doc_a: ref(doc),
-      doc_b: source ? ref(source) : { id: target, path: target, excerpt: "" }, review_status: "pending_review",
-      provenance: { timestamp: new Date().toISOString(), run_id: runId, node: options.node || "local", audit_version: "cogentia.sleep_cycle.audit.v1" } });
-  };
-  const documents = discoverCorpusDocuments({ root, view, deadlineMs: startedAt + maxWallTimeMs, onPreempt: () => { discoveryPreempted = true; }, onProjection });
-  const projectionAudit = { ...projections, physical_documents: documents.length + projections.exact, sampled_documents: documents.length, new_review_queue_signals: projectionSignals.length ? reviewQueue.appendSignals(projectionSignals).added : 0 };
-  if (discoveryPreempted) {
-    const continuation = emitSleepCycleContinuation(queueRoot, { runId, reason: "wall_time_budget_exhausted", checkpoint: { discovery_pending: true }, accumulatedSignals: [], metrics: null, options: { seed: options.seed, view } });
-    return { status: "preempted", reason: "wall_time_budget_exhausted", phase: "document_discovery", continuation, projection_audit: projectionAudit, metrics: null, queue_stats: reviewQueue.getQueueStats() };
-  }
-  if (documents.length < 2) {
-    return {
-      status: "completed_empty",
-      reason: "insufficient_documents",
-      documents_found: documents.length,
-      projection_audit: projectionAudit,
-      metrics: null,
-      signals: [],
-      queue_stats: reviewQueue.getQueueStats()
-    };
-  }
-
   // 3. Load Continuation or Initialize Sampler
   let checkpoint = null;
   let priorSignals = [];
@@ -169,16 +134,66 @@ export async function runMonteCarloAudit(options = {}) {
     checkpoint = options.checkpoint;
   }
 
+  const persistentSampling = checkpoint?.persistentSampling ?? (options.seed == null && !options.checkpoint);
+  const previousPairs = checkpoint?.historicalPairs ?? (persistentSampling ? readPairHistory(queueRoot, view) : []);
+  const seed = checkpoint?.seed ?? options.seed ?? randomBytes(4).readUInt32LE(0);
+  const logicalTimeMs = checkpoint?.logicalTimeMs ?? options.logicalTimeMs ?? startedAt;
+  if (checkpoint?.focusedFraction != null && options.focusedFraction != null && checkpoint.focusedFraction !== options.focusedFraction) throw Error("Cannot resume with a different focusedFraction");
+  const focusedFraction = checkpoint?.focusedFraction ?? options.focusedFraction ?? 0;
+  const replayContext = {seed, logicalTimeMs, focusedFraction, historicalPairs: previousPairs, persistentSampling};
+  if(options.published && options.resume && !checkpoint?.published_snapshot)
+    throw Error("published_resume_requires_pinned_snapshot");
+  const publishedEntries=options.published ? pinPublishedCorpus({
+    root,view,scope:options.repoScope||"all",registryPath:options.registryPath,cacheRoot:options.cacheRoot,cacheOnly:options.cacheOnly,
+    deadlineMs:startedAt + maxWallTimeMs, snapshot:checkpoint?.published_snapshot
+  }) : null;
+  const publishedSnapshot=publishedEntries ? snapshotIdentity(publishedEntries) : null;
+
+  // 2. Discover Documents (respecting privacy view)
+  let discoveryPreempted = false;
+  const projections = { exact: 0, drift: 0, orphan: 0 };
+  const projectionSignals = [];
+  const onProjection = ({ doc, source, sourceId, status }) => {
+    projections[status]++;
+    if (status === "exact") return;
+    const kind = status === "drift" ? "projection_drift" : "projection_orphan";
+    const target = source?.id || sourceId;
+    const digest = createHash("sha256").update(JSON.stringify([kind, doc.id, target,
+      readDocumentBytes(doc).toString("base64"), source ? readDocumentBytes(source).toString("base64") : null])).digest("hex");
+    const ref = d => ({ id: d.id, repo: d.repo, path: d.relPath, title: d.title, status: d.status, ...(d.revision?{revision:d.revision,blob:d.blob}:{}), excerpt: "" });
+    projectionSignals.push({ id: `sig_projection_${digest}`, signal_kind: kind, severity: "warning",
+      finding: `${doc.id}: ${status} relative to ${target}`, uncertainty: 0, confidence: 1,
+      method: "cop_host_projection_path_and_bytes", doc_a: ref(doc),
+      doc_b: source ? ref(source) : { id: target, path: target, excerpt: "" }, review_status: "pending_review",
+      provenance: { timestamp: new Date().toISOString(), run_id: runId, node: options.node || "local", audit_version: "cogentia.sleep_cycle.audit.v1" } });
+  };
+  const discoveryStats = {};
+  const documents = discoverCorpusDocuments({ root, view, publishedEntries, discoveryStats, deadlineMs: startedAt + maxWallTimeMs, onPreempt: () => { discoveryPreempted = true; }, onProjection });
+  const projectionAudit = { ...projections, discovery: discoveryStats, physical_documents: documents.length + projections.exact, sampled_documents: documents.length, new_review_queue_signals: !discoveryPreempted && projectionSignals.length ? reviewQueue.appendSignals(projectionSignals).added : 0 };
+  if (discoveryPreempted) {
+    const continuation = emitSleepCycleContinuation(queueRoot, { runId, reason: "wall_time_budget_exhausted", checkpoint: { ...checkpoint, ...replayContext, discovery_pending: true, ...(publishedSnapshot?{published_snapshot:publishedSnapshot}:{}) }, accumulatedSignals: priorSignals, metrics: null, options: { seed: options.seed, view } });
+    return { status: "preempted", reason: "wall_time_budget_exhausted", phase: "document_discovery", continuation, projection_audit: projectionAudit, metrics: null, queue_stats: reviewQueue.getQueueStats() };
+  }
+  if (documents.length < 2) {
+    return {
+      status: "completed_empty",
+      reason: "insufficient_documents",
+      documents_found: documents.length,
+      checkpoint: {...replayContext, visitedPairs: [], ...(publishedSnapshot ? {published_snapshot:publishedSnapshot}: {})},
+      projection_audit: projectionAudit,
+      metrics: null,
+      signals: [],
+      queue_stats: reviewQueue.getQueueStats()
+    };
+  }
+
   // An explicitly seeded run is a reproducible replay, independent of live history.
   // A scheduled fresh cycle gets a new seed and consults durable recent coverage.
-  const persistentSampling = options.seed == null && !options.checkpoint;
-  const previousPairs = persistentSampling ? readPairHistory(queueRoot, view) : [];
-  const seed = options.seed ?? checkpoint?.seed ?? randomBytes(4).readUInt32LE(0);
-  const focusedFraction = options.focusedFraction ?? checkpoint?.focusedFraction ?? 0;
   const sampler = new AdaptivePairSampler(documents, {
     seed,
     checkpoint,
     historicalPairs: previousPairs,
+    logicalTimeMs,
     focusedFraction
   });
 
@@ -195,7 +210,7 @@ export async function runMonteCarloAudit(options = {}) {
   // 4. Preemptible Monte Carlo Sampling Loop
   while (evaluatedPairsThisRun < maxPairs) {
     // Check wall time budget for the sampling loop
-    const elapsed = nowMs() - auditLoopStartedAt;
+    const elapsed = nowMs() - startedAt;
     if (elapsed >= maxWallTimeMs) {
       preemptionReason = "wall_time_budget_exhausted";
       break;
@@ -211,22 +226,35 @@ export async function runMonteCarloAudit(options = {}) {
     }
 
     // Sample next candidate pair
+    const beforePair = sampler.exportCheckpoint();
     const pair = sampler.sampleNextPair();
     if (!pair) {
       break;
     }
 
-    evaluatedPairsThisRun++;
     const channel = pair.selectionChannel || "random";
-    perChannel[channel].evaluated_pairs++;
 
     // Evaluate pair across the 6 consistency angles
-    const signals = evaluateDocumentPair(pair.docA, pair.docB, {
+    let signals;
+    try { signals = (options.evaluatePair || evaluateDocumentPair)(pair.docA, pair.docB, {
+      deadlineMs: startedAt + maxWallTimeMs,
       runId,
       node: options.node || "local",
       capacityRef: options.capacityRef || "residual_monte_carlo",
       selectionChannel: channel
-    });
+    }); } catch(error) {
+      if(error.code!=="AUDIT_DEADLINE")throw error;
+      sampler.restoreCheckpoint(beforePair);
+      preemptionReason="wall_time_budget_exhausted";
+      break;
+    }
+    if(nowMs()>=startedAt+maxWallTimeMs){
+      sampler.restoreCheckpoint(beforePair);
+      preemptionReason="wall_time_budget_exhausted";
+      break;
+    }
+    evaluatedPairsThisRun++;
+    perChannel[channel].evaluated_pairs++;
 
     perChannel[channel].candidate_signals += signals.length;
     if (signals.length) perChannel[channel].signal_yielding_pairs++;
@@ -275,7 +303,7 @@ export async function runMonteCarloAudit(options = {}) {
     history_limit: MAX_HISTORY_PAIRS,
     history_applied: persistentSampling
   };
-  const finalCheckpoint = { ...sampler.exportCheckpoint(), seed };
+  const finalCheckpoint = { ...sampler.exportCheckpoint(), seed, persistentSampling, ...(publishedSnapshot?{published_snapshot:publishedSnapshot}:{}) };
   if (persistentSampling && evaluatedPairsThisRun > 0) {
     savePairHistory(queueRoot, view, previousPairs, sampler.visitedPairs);
   }

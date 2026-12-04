@@ -1,0 +1,153 @@
+// Cogentia #124: immutable published Git objects, independent of worktrees.
+import fs from "node:fs";
+import path from "node:path";
+import {createHash} from "node:crypto";
+import {spawnSync} from "node:child_process";
+import {loadWeeklyRegistry} from "../registry-context.js";
+import {filterReposForView, repoVisibility} from "../privacy-views.js";
+
+const sha = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
+function git(repo,args,{deadline=Infinity,input,maxBuffer=64*1024*1024,noLazy=false}={}) {
+  const remaining=deadline-Date.now();
+  if(remaining<=0) throw Object.assign(Error("published_corpus_deadline"),{code:"AUDIT_DEADLINE"});
+  const result=spawnSync("git",["-C",repo.path,...args],{
+    input,maxBuffer,timeout:Number.isFinite(remaining)?Math.max(1,remaining):60000,
+    env:{...process.env,GIT_OPTIONAL_LOCKS:"0",GIT_TERMINAL_PROMPT:"0",...(noLazy?{GIT_NO_LAZY_FETCH:"1"}:{})}
+  });
+  if(result.error?.code==="ETIMEDOUT" && Date.now()>=deadline)
+    throw Object.assign(Error("published_corpus_deadline"),{code:"AUDIT_DEADLINE"});
+  if(result.status!==0 || result.error) throw Error(`published_git_${args[0]}_failed:${repo.name}`);
+  return result.stdout;
+}
+export function publishedRepos({root,registryPath,view="public",scope="all",cacheRoot,cacheOnly=false}) {
+  const repos=filterReposForView(loadWeeklyRegistry(root,registryPath).repos,view);
+  const selected=repos.filter(r=>scope==="all"||scope===r.name);
+  if(!selected.length) throw Error("published_corpus_scope_empty");
+  return selected.map(repo=>{
+    const fullName=repo.github_full_name||`JeanHuguesRobert/${repo.name}`;
+    if(!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(fullName))throw Error("published_remote_invalid");
+    const remote=`https://github.com/${fullName}.git`;
+    if(!cacheRoot || (!cacheOnly && fs.existsSync(path.join(repo.path,".git"))))return {...repo,remote};
+    const key=createHash("sha256").update(remote+"\0"+repo.branch).digest("hex");
+    return {...repo,path:path.resolve(cacheRoot,key),cache:true,remote};
+  });
+}
+function remoteRef(repo){return `refs/remotes/origin/${repo.branch}`;}
+export function refreshPublishedCorpus(options={}) {
+  const deadline=Date.now()+(options.timeoutMs??600000);
+  const results=[];
+  for(const repo of publishedRepos(options)){
+    try {
+      if(repo.cache && !fs.existsSync(repo.path)){
+        fs.mkdirSync(path.dirname(repo.path),{recursive:true,mode:0o700});
+        const staging=fs.mkdtempSync(path.join(path.dirname(repo.path),".clone-"));
+        try {
+          git({...repo,path:staging},["clone","--depth=1","--single-branch","--branch",repo.branch,"--filter=blob:none","--no-checkout","--no-tags",repo.remote,"."],{deadline});
+          fs.renameSync(staging,repo.path);
+        } finally {fs.rmSync(staging,{recursive:true,force:true});}
+      } else {
+      if(repo.cache && git(repo,["remote","get-url","origin"],{deadline}).toString().trim()!==repo.remote)throw Error("published_cache_remote_mismatch");
+      git(repo,["fetch",...(repo.cache?["--depth=1","--filter=blob:none"]:[]),"--no-tags","--no-recurse-submodules","origin",
+        `+refs/heads/${repo.branch}:${remoteRef(repo)}`],{deadline});
+      }
+      git(repo,["rev-parse","--verify",remoteRef(repo)+"^{commit}"],{deadline});
+      results.push({repo:repo.name,action:"published_fetched",ok:true});
+    } catch(e) {results.push({repo:repo.name,action:"published_fetch_failed",ok:false,error:e.code||e.message});}
+  }
+  const blocked=results.filter(r=>!r.ok).map(r=>({repo:r.repo,status:r.action,ahead:null,behind:null}));
+  return {status:blocked.length?"completed_with_errors":"completed",error:null,evidence:{
+    repos:results,summary:{repos:results.length,ok:results.length-blocked.length,failed:blocked.length},
+    health:{status:blocked.length?"attention_required":"ok",blocked_count:blocked.length,blocked}
+  }};
+}
+export function pinPublishedCorpus(options={}) {
+  const repos=publishedRepos(options);
+  const saved=options.snapshot;
+  const deadline=options.deadlineMs ?? Infinity;
+  if(saved != null && (!Array.isArray(saved)||!saved.length||saved.some(s=>!s||typeof s.repo!=="string"||typeof s.branch!=="string"||typeof s.revision!=="string"||!sha.test(s.revision))||new Set(saved.map(s=>s.repo)).size!==saved.length))
+    throw Error("published_snapshot_invalid");
+  if(saved && saved.some(s=>!repos.some(r=>r.name===s.repo&&r.branch===s.branch)))throw Error("published_snapshot_not_admissible");
+  const entries=saved? saved.map(s=>{
+    const repo=repos.find(r=>r.name===s.repo&&r.branch===s.branch);
+    if(!repo||!sha.test(s.revision)) throw Error("published_snapshot_not_admissible");
+    // A resumed commit may be older than today's tip; never substitute it.
+    if (repo.cache && git(repo,["remote","get-url","origin"],{deadline}).toString().trim()!==repo.remote) throw Error("published_cache_remote_mismatch");
+    // Git 2.43 can lazily fetch during rev-parse; enumerate local objects first.
+    const present=git(repo,["cat-file","--batch-all-objects","--batch-check=%(objectname) %(objecttype)"],{deadline,noLazy:true}).toString().split("\n").includes(s.revision+" commit");
+    if(!present){
+      git(repo,["fetch",...(repo.cache?["--depth=1","--filter=blob:none"]:[]),"--no-tags","--no-recurse-submodules","--no-write-fetch-head","origin",s.revision],{deadline});
+    }
+    const actual=git(repo,["rev-parse","--verify",s.revision+"^{commit}"],{deadline,noLazy:true}).toString().trim();
+    if(actual!==s.revision)throw Error("published_snapshot_unavailable");
+    return {repo:s.repo,branch:s.branch,revision:s.revision,visibility:repoVisibility(repo),path:repo.path};
+  }):repos.map(repo=>{
+    if(repo.cache && git(repo,["remote","get-url","origin"],{deadline}).toString().trim()!==repo.remote)throw Error("published_cache_remote_mismatch");
+    const revision=git(repo,["rev-parse","--verify",remoteRef(repo)+"^{commit}"],{deadline,noLazy:true}).toString().trim();
+    if(!sha.test(revision))throw Error("published_revision_invalid");
+    return {repo:repo.name,branch:repo.branch,revision,visibility:repoVisibility(repo),path:repo.path};
+  });
+  return entries;
+}
+export const snapshotIdentity=entries=>entries.map(({repo,branch,revision})=>({repo,branch,revision}));
+const gitRepo=entry=>({name:entry.repo,path:entry.path});
+const treeCache=new WeakMap();
+export function publishedTree(entry,deadline){
+  const cached=treeCache.get(entry);
+  if(cached?.revision===entry.revision)return cached.tree;
+  const raw=git(gitRepo(entry),["ls-tree","-rz",entry.revision],{deadline});
+  const tree=raw.toString("utf8").split("\0").filter(Boolean).map(line=>{
+    const tab=line.indexOf("\t"), [mode,type,blob]=line.slice(0,tab).split(/\s+/);
+    return {mode,type,blob,file:line.slice(tab+1)};
+  }).filter(x=>x.type==="blob"&&/^100(644|755)$/.test(x.mode)&&sha.test(x.blob));
+  treeCache.set(entry,{revision:entry.revision,tree,ids:new Set(tree.map(x=>x.blob))});
+  return tree;
+}
+// rev-list --missing=print explicitly avoids lazy fetching, including Git 2.43.
+export function prefetchPublishedBlobs(entry,objects,deadline=Infinity){
+  const ids=[...new Set(objects.map(x=>x.blob))];
+  if(ids.some(id=>!sha.test(id)))throw Error("published_blob_id_invalid");
+  if(!ids.length)return {requested:0,fetched:0};
+  publishedTree(entry,deadline);
+  const members=treeCache.get(entry).ids;
+  if(ids.some(id=>!members.has(id)))throw Error("published_blob_not_in_snapshot");
+  const repo=gitRepo(entry);
+  // Missing blob OIDs cannot themselves be revision roots on Git 2.43.
+  // Walk the pinned commit's tree (not its history), then intersect with
+  // requested OIDs. This observes absence without triggering lazy fetching.
+  const slot=treeCache.get(entry);
+  if(!slot.missing)slot.missing=new Set(git(repo,["rev-list","--objects","--no-object-names","--missing=print","--max-count=1",entry.revision],{
+    deadline,noLazy:true
+  }).toString().split(/\r?\n/).filter(x=>x.startsWith("?")).map(x=>x.slice(1)));
+  const missing=ids.filter(id=>slot.missing.has(id));
+  if(missing.length){
+    git(repo,["-c","fetch.negotiationAlgorithm=noop","fetch","--no-tags","--no-recurse-submodules","--no-write-fetch-head","origin","--stdin"],{
+      deadline,input:missing.join("\n")+"\n"
+    });
+    for(const id of missing)slot.missing.delete(id);
+  }
+  return {requested:ids.length,fetched:missing.length};
+}
+export function readPublishedBlobs(entry,objects,deadline=Infinity){
+  if(!objects.length)return [];
+  prefetchPublishedBlobs(entry,objects,deadline);
+  const raw=git(gitRepo(entry),["cat-file","--batch"],{
+    deadline,input:objects.map(x=>x.blob).join("\n")+"\n",noLazy:true
+  });
+  let offset=0;
+  return objects.map(obj=>{
+    const end=raw.indexOf(10,offset);
+    const [oid,type,len]=raw.subarray(offset,end).toString().split(" ");
+    const size=Number(len);
+    if(end<0||oid!==obj.blob||type!=="blob"||!Number.isSafeInteger(size)||size<0||(obj.size!=null&&size!==obj.size))throw Error("published_blob_mismatch");
+    offset=end+1;
+    const body=raw.subarray(offset,offset+size);
+    offset+=size+1;
+    if(body.length!==size||raw[offset-1]!==10)throw Error("published_blob_truncated");
+    return body;
+  });
+}
+export function readAuditDocument(doc,deadline=Infinity){
+  if(!doc.gitSource)return null;
+  const {entry,blob,size}=doc.gitSource;
+  return readPublishedBlobs(entry,[{blob,size}],deadline)[0];
+}
