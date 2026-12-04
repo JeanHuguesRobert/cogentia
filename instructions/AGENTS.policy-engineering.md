@@ -84,7 +84,19 @@ progress. Do not silently switch to mature-product precautionary practices
 because a service is live, or because an agent feels more comfortable with them.
 
 **Default loop: main → focused test → deploy → live Reality Test → fix forward
-→ redeploy → verify.** If the current version breaks, diagnose the actual
+→ redeploy → verify.** The Principal's clarification of 2026-12-04 is
+**test early, repair quickly**: minimize time to Reality, time to discovery,
+and time to effective repair. Deploy new capabilities from the canonical mainlines
+as soon as Judgment expects them to work, accepting bounded intermediate breakage.
+Tests inform Judgment; a universally green test suite or product stabilization
+is not a prerequisite. Do not ignore a known failure: use it to guide immediate
+forward repair. For a change intended for an active service, GitHub publication
+is an intermediate checkpoint, not completion. Verify the running revision and
+its relevant dependency closure; record and repair unintended divergence as FBF.
+Use existing authorized deployment routes and Operium convergence; an actual
+independent authority boundary remains a blocker, not a reason to invent a new
+per-act ceremony. This rule does not itself enlarge a mandate.
+ If the current version breaks, diagnose the actual
 defect and make the next corrective commit on main. A failed Reality Test is
 useful evidence, not an instruction to reinstall the previous version. Do not
 automatically roll back the software, configuration or schema to an earlier
@@ -367,9 +379,11 @@ small, validated commit to the existing authorized canonical remote branch
 promptly. Do not wait for the entire broader task to finish. This authorization
 covers only changes already within the active task's scope; it does not
 authorize additional implementation or unrelated cleanup. Ordinary repository
-CI triggered by a push is included; deployments, release/promotion, data
-transfer, messaging, spending, production changes, or other consequential
-external automation are not.
+CI triggered by a push is included. In active Super Agile, the publication-to-deployment
+loop above applies to services and effects covered by an existing deployment mandate;
+resolve that mandate and use the authorized route without a new per-act ceremony.
+This GitHub stabilization authorization alone does not grant deployment, external
+release/promotion, data transfer, messaging, spending or other consequential effects.
 
 A result is significant when it is validated and a successor would reasonably
 reuse it, rely on it, or otherwise spend meaningful effort reconstructing it.
@@ -393,10 +407,11 @@ This standing authorization does not cover publishing secrets or private
 material, moving content across a repository visibility boundary, changing
 issue or review state, creating branches, opening pull requests or releases,
 force-pushing or rewriting history, changing credentials, or triggering
-deployments or other consequential external workflows. If a push would trigger
-such an effect, or a repository-specific mandate or protection requires a
-separate gate, stop before that effect and prepare the smallest useful local
-trace for the Principal. Continue to preserve public/private boundaries,
+deployments or other consequential external workflows without applicable authority.
+If a push triggers an in-scope Super Agile deployment under an existing mandate,
+continue through the deployment and Reality Test. If authority is genuinely absent
+or a repository-specific protection requires a separate gate, stop before that
+effect and record the precise blocker. Continue to preserve public/private boundaries,
 repository-specific rules, the [Optimistic Mainline Governance](../research/optimistic_mainline_governance.md),
 and [Agentic Commit Transparency](../research/agentic_commit_transparency.md).
 
@@ -404,7 +419,7 @@ and [Agentic Commit Transparency](../research/agentic_commit_transparency.md).
 
 **Default: work directly on the canonical mainline. Branch creation requires the Principal's explicit prior authorization.** A task mandate, repository write access, permission to commit or push, an instruction to be cautious, and an agent's own preference for isolation do **not** constitute authorization to create a branch.
 
-**Do not turn an implementation's configurable workspace boundary into a branch mandate.** When the Principal designates `main` as the working branch, use that branch and its existing checkout as the workspace. A separate worktree, an exclusive checkout, or a non-main branch is optional only when the Principal explicitly chooses it or a concrete technical/provider constraint makes direct-main work impossible; hypothetical isolation benefits do not qualify. Runtime/deployment evidence is required only to claim or change the deployed runtime, not as a prerequisite for authorized source work on `main` or for recognizing that the source-level task is complete. If a host setting is needed to enable a capability, report that exact setting as a deployment boundary without recasting it as a requirement to split the workspace or branch.
+**Do not turn an implementation's configurable workspace boundary into a branch mandate.** When the Principal designates `main` as the working branch, use that branch and its existing checkout as the workspace. A separate worktree, an exclusive checkout, or a non-main branch is optional only when the Principal explicitly chooses it or a concrete technical/provider constraint makes direct-main work impossible; hypothetical isolation benefits do not qualify. Runtime/deployment evidence is not a prerequisite for authorized source work on `main` or a source-level checkpoint. Under active Super Agile, a change intended for an active service is not operationally complete until deployed and confronted with Reality, or an evidenced blocker is recorded in its owning packet. If a host setting is needed to enable a capability, report that exact setting as a deployment boundary without recasting it as a requirement to split the workspace or branch.
 
 - Default to small, atomic, reversible, inspectable commits on the existing canonical branch, within the authorized scope. Use optimistic locking and revision checks to preserve concurrent contributions.
 - **Before creating any branch** (local or remote, including issue/task/feature/hotfix branches or a branch created implicitly by a tool or agent), first provide the Principal with a **specific, reasoned request**: the concrete obstacle to direct-main work, why ordinary fetch/reconcile/stage/commit or a non-branch alternative is insufficient, the expected benefit and risk reduction, intended name and lifespan, integration/cleanup plan, and effect of declining. **Wait for explicit approval of that branch.** “For safety”, “best practice”, “isolation”, a dirty worktree, a convenient PR workflow, or an automated agent default are not sufficient arguments.
