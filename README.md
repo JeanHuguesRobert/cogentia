@@ -3,7 +3,7 @@ title: Cogentia
 author: unknown
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-07-15'
-last_modified_at: '2026-11-28'
+last_modified_at: '2026-12-04'
 license: CC BY-SA 4.0
 language: en
 document_role: source
@@ -47,6 +47,8 @@ classification_confidence: "strong"
 ---
 
 **Cogentia** is also the name of the integrated solution, with distinct reusable components and protocols; see the Principal's naming direction in [the identity document](COGENTIA.md#orientation). In the narrower repository sense, this repository provides the **cognitive infrastructure tooling** of a multi-repository public corpus that operationalizes the [DHITL](https://github.com/JeanHuguesRobert/marenostrum/blob/main/research/DHITL.md) AI Safety anti-capture proposal.
+
+Cogentia provides computer assistance for individual and collective knowledge work. It combines deterministic software and AI-enabled tools to support activities such as research, writing, source navigation and task coordination. These technical capabilities are distinct from the outcomes achieved by users and the authority they retain over delegated work. See the [terminology convention](research/derived_products.md#human-activity-and-computer-assistance--terminology-2026-12-04).
 
 One infrastructure, two scales — *I* and *we*:
 
