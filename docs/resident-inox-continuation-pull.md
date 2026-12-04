@@ -374,3 +374,42 @@ provider admission; retain the canonical return verification and durable
 slot semantics. Do not invent a separate scheduler or ledger, or let model
 text become an arbitrary command. Test a real authorized Judgment only after
 its exact provider, budget, disclosure and dispatch contract are established.
+
+### Unified commissioned Compute / Judgment program
+
+A third integration proof combines the two previous paths in one actual
+Alan MCP Task under a commissioned work binding. Both Inox subprocess
+invocations go through the existing governed `host.process.run` route,
+with the actual delegated packet ledger and stable program ordinals. The
+first result is retained in an Alan slot before the CPS suspension. A
+fixture-only pure `inox.prepare_resume` helper constructs a bounded second
+request from the retained graph and validated integer answer; it performs
+no external act. The fixed worker command is built by the fixture, not by
+the Judgment provider. The production capability catalog is unchanged.
+
+The fixture uses a single independently signed test root mandate allowing
+Unix compute and ChatGPT browser Judgment, with distinct root and packet
+SQLite files. The delegated allocation is three technical Steps. The real
+MCP runtime is closed and reopened while awaiting CPS; the saved pending
+reference and first settlement survive. The existing CPS preparation and
+canonical return verifier refuse missing source receipts and an unsettled
+return. The synthetic accepted result 42 settles one cognitive Step in
+the existing root CPS budget. The assigned-return callback schedules the
+Alan continuation, which invokes the second commissioned compute and
+returns 52. Four program calls: two governed computations, one Judgment
+slot and one pure transformation. The first local settlement retains its
+identity; the second has a distinct reservation. The root journal does not
+change during either compute stage. Repeated callback adds no spend.
+Existing finish closes the packet allocation, settling two technical Steps
+and returning one unused Step. Total root usage three of five, remaining
+two, zero reservations, both commitment audits pass.
+
+This is one governed program with separate accounting for its deterministic
+and cognitive acts, not one shared child budget for both: the existing CPS
+assignment currently reserves from the root, while commissioned Unix acts
+use the child allocation. No new mandate or capability is issued outside
+fixtures, no real AI call, and no production adapter or ONA activation.
+The next integration seam is a reviewed typed compute adapter, then
+resident discovery/reconciliation of accepted CPS returns (including a
+lost callback) using existing Task recovery. Do not equate automatic
+resume on a delivered callback with autonomous ONA recovery.

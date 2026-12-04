@@ -33,6 +33,7 @@ function fixture(allowed=['host.process.run'],{packetPath=':memory:',rootPath=':
  const proposal={kind:ROOT_MANDATE_KIND,mandate_id:REF,version:'v1',principal_ref:'principal:jhn',
    logical_agent_ref:'agent:jhn',valid_from:'2026-11-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',
    scope:{allowed_actions:allowed,forbidden_actions:[...RESERVED_ACTIONS],
+     ...(allowed.includes('browser.chatgpt.turn')?{chatgpt_turn_policy:{origin:'https://chatgpt.com',browser_instance_id:'fracta2-hosted',max_consecutive_turns:8,require_cop_result_receipt:true}}:{}),
      standing_operations:[{profile:'host.process-general/v1',capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'}]},
    max_delegation_depth:2,budget_limits:{max_steps:5}};
  assert.equal(issueVerifiedJohnRoot({store:rootStore,proposal,approval:{kind:'cogentia.principal-signature/v1',
@@ -1140,4 +1141,96 @@ test('one MultiMCP program composes two fresh commissioned Inox computations wit
    assert.equal((await finish()).ok,true);assert.equal(f.ledger().snapshot().settled.max_steps,2);assert.equal(f.ledger().snapshot().reserved.max_steps,0);
    assert(f.rootStore.auditCommitments().ok);assert(f.packetStore.auditCommitments().ok);
  })}finally{f.close();rmSync(dir,{recursive:true,force:true})}
+});
+
+test('commissioned Alan program preserves Inox computation over verified CPS suspension and restart',async()=>{
+ const {mkdtempSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const {fileURLToPath}=await import('node:url');
+ const {ContinuationVM,freezeContinuation}=await import('../../../Inox/experiments/javascript-inox/graph-continuation.js');
+ const {composeGraph,planGraph,putArtifact}=await import('../../../Inox/experiments/javascript-inox/graph-cache.js');
+ const {createMultiMcpServiceRuntime}=await import('./multimcp-service-runtime.mjs');
+ const {prepareAssignedChatgptCpsContinuation}=await import('./chatgpt-cps-assignment.js');
+ const dir=mkdtempSync(join(tmpdir(),'commissioned-alan-inox-'));
+ const path=join(dir,'packet.sqlite');
+ const f=fixture(['host.process.run','browser.chatgpt.turn'],{rootPath:join(dir,'root.sqlite'),packetPath:path});
+ let runtime;
+ try{await withTurns(f,async({a,runner,router,local,finish})=>{
+   const vm=new ContinuationVM({maxSteps:100});
+   vm.evaluate('to main 10 "io:fixture" await-event swap drop +.');vm.begin(vm.words.get('main'));
+   assert.equal(vm.run(1),'paused');const {artifacts:initialCode,...snapshot}=freezeContinuation(vm);
+   const worker=fileURLToPath(new URL('../../../Inox/experiments/javascript-inox/graph-handler-worker.mjs',import.meta.url));
+   const quote=s=>"'"+s.replaceAll("'","'\"'\"'")+"'";
+   const commandFor=request=>`printf '%s' ${quote(JSON.stringify({request,policy:{maxSteps:100,maxSlice:100}}))} | ${quote(process.execPath)} ${quote(worker)}`;
+   const initialCommand=commandFor({snapshot,artifacts:[...initialCode]});
+   const cacheFor=first=>{const cache=new Map(initialCode);for(const [d,b] of first.artifacts)putArtifact(cache,d,b);return cache;};
+   let prepared=0,aiCalls=0;
+   // Fixture-only pure transformation. The actual compute is always the
+   // existing governed Unix capability, not this helper's read-only catalog.
+   const adapter={async handleJsonRpc(req){
+     if(req.method==='tools/list')return {result:{tools:[{name:'prepare_resume',annotations:{readOnlyHint:true},inputSchema:{type:'object'}}]}};
+     assert.equal(req.params.name,'prepare_resume');prepared++;
+     const {previous,answer}=req.params.arguments;
+     assert.match(answer,/^(?:0|[1-9][0-9]{0,2})$/);
+     const first=JSON.parse(previous);assert.equal(first.status,'waiting');assert.equal(first.inputDigest,snapshot.stateDigest);
+     const cache=cacheFor(first),needed=planGraph(first.output.manifest,first.output.digest,new Map());
+     const next={snapshot:first.output,artifacts:needed.map(d=>[d,cache.get(d)]),event:{id:first.wait.id,inputDigest:first.output.stateDigest,failed:false,kind:'literal',value:Number(answer)}};
+     return {result:{structuredContent:{command:commandFor(next)}}};
+   }};
+   const judgment={async handleJsonRpc(req){if(req.method==='tools/list')return {result:{tools:[{name:'delegate',annotations:{readOnlyHint:false},inputSchema:{type:'object'}}]}};aiCalls++;throw Error('fixture_no_live_ai');}};
+   const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture',COGENTIA_MCP_MULTIMCP_ENABLED:'1',COGENTIA_MCP_TASKS_COP_DATABASE:path,COGENTIA_MCP_LOCAL_INSTANCE_REF:'instance:fixture-work',COGENTIA_MCP_LOCAL_STORE_ID:'sqlite:fixture-local'};
+   let core;
+   async function open(){
+     runtime=createMultiMcpServiceRuntime(env,{coreAccessor:()=>core,commissionedWork:runner,cpsStore:f.rootStore,additionalProviders:{inox:adapter,chatgpt:judgment}});
+     core=createMcpCore(env,{...runtime.extras,hostRouter:router,runCommissionedWork:runner.run});return runtime.start();
+   }
+   const meta={'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{extensions:{'io.modelcontextprotocol/tasks':{}}},'cogentia.actor':'agent:jhn','cogentia.principal_ref':'principal:jhn','cogentia.mandate_ref':'mandate:chatgpt-corpus-coding','cogentia.jhn_token':'fixture'};
+   const rpc=(method,params)=>core.handleJsonRpc({jsonrpc:'2.0',id:1,method,params:{...params,_meta:meta}});
+   const until=async fn=>{for(let n=0;n<150;n++){const r=await fn();if(r)return r;await new Promise(r=>setTimeout(r,20));}throw Error('fixture_stage_not_reached');};
+   const code=['alan 0.2','use std.mcp',
+     'extern cogentia.cogentia_host_process_run','  kind tool','  effect private_data_access','  data private','  policy P3','  input { target: string, provider: string, execution_mode: string, timeout_ms: int, command: string }','  output { value: any }','end',
+     'extern chatgpt.delegate','  kind tool','  effect private_data_access','  data private','  policy P3','  input { prompt: string }','  output { value: any }','end',
+     'extern inox.prepare_resume','  kind tool','  effect read_only','  data public','  policy P1','  input { previous: string, answer: string }','  output { value: any }','end','fn main',
+     '  first = mcp cogentia.cogentia_host_process_run target="node:fracta2" provider="unix-process" execution_mode="normal" timeout_ms=10000 command='+JSON.stringify(initialCommand),
+     '  answer = mcp chatgpt.delegate prompt="Return the integer 42"',
+     '  next = mcp inox.prepare_resume previous=$first.value.stdout answer=$answer.value.answer',
+     '  last = mcp cogentia.cogentia_host_process_run target="node:fracta2" provider="unix-process" execution_mode="normal" timeout_ms=10000 command=$next.value.command',
+     '  return first=$first.value last=$last.value','end'].join('\n');
+   await open();const created=await rpc('tools/call',{name:'multimcp_program_execute',arguments:{language:'alan',code,work_ref:a.packet_ref,maxCalls:4}});
+   assert.equal(created.result?.resultType,'task',JSON.stringify(created));const taskId=created.result.taskId,auth=f.input.auth;
+   const pending=await until(()=>runtime.pendingCps({taskId,auth}));
+   assert.equal(pending.question,'Return the integer 42');assert.equal(local().settled.max_steps,1);assert.equal(aiCalls,0);assert.equal(prepared,0);
+   const rootBefore=f.rootStore.replay();
+   const localSettlements=()=>f.packetStore.listTopic('execution-budget:'+a.budget_id).filter(e=>e.event_type==='ExecutionBudgetSettlement');
+   const firstSettlement=localSettlements()[0];assert(firstSettlement);assert.equal(localSettlements().length,1);
+   runtime.close();await open();assert.deepEqual(await runtime.pendingCps({taskId,auth}),pending);assert.equal(local().settled.max_steps,1);assert.deepEqual(f.rootStore.replay(),rootBefore);
+   const assignment=await prepareAssignedChatgptCpsContinuation({store:f.rootStore,task_ref:pending.task_ref,question:pending.question});
+   assert.equal(assignment.ok,true,JSON.stringify(assignment));assert.equal(assignment.continuation_id,pending.continuation_id);
+   const id=pending.continuation_id,topic='continuation:'+id;
+   await assert.rejects(runtime.acceptCanonicalCpsReturn({taskId,auth,continuation_id:id}),/verified_cps_result_required/);
+   const c=f.rootStore.listTopic(topic).find(e=>e.payload?.profile==='cop/continuation').payload.continuation;
+   const append=(key,profile,phase,extra={})=>{const r=f.rootStore.append({topic_id:topic,event_type:'cop.event/v1',actor_id:'cop:synthetic-test',subject_ref:topic,visibility:'restricted',epistemic_status:'observed',idempotency_key:key,payload:{profile,phase,continuation_id:id,...extra}});assert(r.ok,JSON.stringify(r));return r.event;};
+   append('chatgpt-browser:'+id+':first-dispatch-receipt','cop.continuation-browser-dispatch/v1','ui_click_dispatched_not_model_result');
+   const validity={observation_key:'fixture-inox-judgment',correlation_valid:true,schema_valid:true};
+   append('fixture:'+id+':accepted','cop.continuation-result/v1','accepted',validity);
+   const returned=append('fixture:'+id+':returned','cop.continuation-result/v1','returned',{...validity,candidate_result:{status:'answered',result:{answer:'42',packet_status:'completed'}}});
+   append('fixture:'+id+':handled','cop.continuation-dispatch/v1','handler_completed');
+   append('fixture:'+id+':wake','cop.continuation-scheduler-wake/v1','pending_scheduler_review',{returned_receipt_ref:returned.idempotency_key});
+   await assert.rejects(runtime.acceptCanonicalCpsReturn({taskId,auth,continuation_id:id}),/verified_cps_result_required/);
+   const ledger=f.ledger();assert(ledger.settle({reservation_id:c.budget_reservation_id,expected_version:ledger.snapshot().version,idempotency_key:'fixture:'+id+':settlement',usage:{max_steps:1}}).ok);
+   const rootAfterJudgment=f.rootStore.replay();
+   assert.equal((await runtime.acceptAssignedCpsReturn({assignment_ref:pending.task_ref,continuation_id:id})).status,'resume_scheduled');
+   const task=await until(async()=>{const r=(await rpc('tasks/get',{taskId})).result;if(r?.status==='failed')throw Error(JSON.stringify(r));return r?.status==='completed'?r:null;});
+   const output=task.result.structuredContent;assert.equal(output.calls,4);
+   const first=JSON.parse(output.value.first.stdout),last=JSON.parse(output.value.last.stdout),cache=cacheFor(first);
+   for(const [d,b] of last.artifacts)putArtifact(cache,d,b);
+   assert.equal(composeGraph(last.output.manifest,last.output.digest,cache).roots[0].value,52);
+   assert.equal(local().settled.max_steps,2);assert.equal(local().reserved.max_steps,0);assert.equal(prepared,1);assert.equal(aiCalls,0);
+   assert.deepEqual(f.rootStore.replay(),rootAfterJudgment);
+   assert.equal(localSettlements().length,2);assert.equal(localSettlements()[0].event_id,firstSettlement.event_id);
+   assert.notEqual(localSettlements()[1].payload.reservation_id,firstSettlement.payload.reservation_id);
+   await runtime.acceptAssignedCpsReturn({assignment_ref:pending.task_ref,continuation_id:id});assert.equal(local().settled.max_steps,2);assert.equal(prepared,1);
+   assert.equal((await finish()).ok,true);assert.equal(ledger.snapshot().settled.max_steps,3);assert.equal(ledger.snapshot().reserved.max_steps,0);assert.equal(ledger.snapshot().available.max_steps,2);
+   assert(f.rootStore.auditCommitments().ok);assert(f.packetStore.auditCommitments().ok);
+ })}finally{runtime?.close();f.close();rmSync(dir,{recursive:true,force:true})}
 });
