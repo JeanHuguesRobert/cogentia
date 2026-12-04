@@ -238,7 +238,7 @@ Never:
 PREPARE → EXECUTE
 ```
 
-Preparation and execution are separate mandates. Producing text, a local file,
+Preparation and execution are distinct phases of an act; an existing applicable standing mandate can authorize execution without another human approval. For routine in-scope Super Agile deployments, apply the [canonical main-to-Reality loop](AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests) using the existing authorized deployment route. Preparation alone does not grant execution authority. Producing text, a local file,
 a proposed patch, or a preview does not authorize sending, publishing,
 committing, submitting, or otherwise applying it.
 
