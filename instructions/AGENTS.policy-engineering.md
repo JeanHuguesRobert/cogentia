@@ -83,10 +83,9 @@ Accept bounded technical breakage in exchange for faster learning and useful
 progress. Do not silently switch to mature-product precautionary practices
 because a service is live, or because an agent feels more comfortable with them.
 
-**Default loop: main → focused test → deploy → live Reality Test → fix forward
-→ redeploy → verify.** The Principal's clarification of 2026-12-04 is
+**Default loop: edit the canonical mainline checkout → reload or restart when needed → live Reality Test → repair immediately → publish significant results and reconcile concurrent contributions.** The Principal's clarification of 2026-12-04 is
 **test early, repair quickly**: minimize time to Reality, time to discovery,
-and time to effective repair. Deploy new capabilities from the canonical mainlines
+and time to effective repair. Execute new capabilities from the canonical mainline checkouts
 as soon as Judgment expects them to work, accepting bounded intermediate breakage.
 Tests inform Judgment; a universally green test suite or product stabilization
 is not a prerequisite. Do not ignore a known failure: use it to guide immediate
@@ -120,6 +119,19 @@ restoring an old release.
   Git history and compact deployment/test receipts are sufficient for historical
   inspection of reproducible code. A versioned runtime directory is legitimate
   when it is the actual execution root, not as an automatic rollback reserve.
+- **Live code by default (Principal decision, 2026-12-04):** in Super Agile,
+  develop and execute from the same canonical checkout whenever the actual
+  runtime and authority permit. No mandatory release, archive, composite release
+  identifier, staging build or GitHub round trip between a local edit and its
+  Reality Test. Prefer hot reload, otherwise targeted restart. Record the actual
+  execution identity (repository revisions and relevant uncommitted changes or
+  content digests), including dependency state; never equate a dirty checkout
+  with its HEAD. Publish meaningful results promptly and reconcile remote changes
+  optimistically, preserving concurrent work. Separate immutable runtime roots
+  remain justified only by a concrete operational or independent authority
+  requirement; retire them when that requirement disappears. A runtime boundary
+  that protects a privileged control plane must not be weakened to implement this
+  preference. Outside Super Agile, release-based delivery remains available.
 - **No automatic rollback machinery in this regime:** deployment handlers must
   expose the failed revision and observable error, release their operation lock
   once the actual state is known, and admit a new corrected revision through the
