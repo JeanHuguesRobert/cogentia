@@ -3,7 +3,7 @@ title: "Evidence, research and communication"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-11-27'
+last_modified_at: '2026-12-04'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -444,6 +444,12 @@ Language selection is mandatory. Before drafting, classify the intended audience
 - When classification is ambiguous, the agent **MUST** ask before drafting rather than silently choosing a language.
 
 A technical source and a public political product derived from the same work are distinct products and may therefore require different languages.
+
+### Computer assistance — accurate activity-specific terminology (2026-12-04)
+
+Apply the [canonical distinction between AI technology, computer assistance and human capability](../research/derived_products.md#human-activity-and-computer-assistance--terminology-2026-12-04) when explaining assisted activities. Prefer concrete descriptions of the activity and the assistance actually provided where these improve intelligibility. Retain relevant technical terminology and disclose material automated contributions; do not imply human authorship, control or capability that is not established.
+
+French examples: conception assistée par ordinateur, recherche assistée par ordinateur, rédaction assistée par ordinateur. Apply this convention to new and revised documentation and derived products without mechanical substitution of technical terms.
 
 ### Conversation versus implementation language
 
