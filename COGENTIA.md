@@ -3,7 +3,7 @@ title: Cogentia
 description: Knowledge production under AI conditions, in five distinctive moves
 layout: default
 nav_order: 0
-last_modified_at: 2026-11-28T00:00:00.000Z
+last_modified_at: 2026-12-04T00:00:00.000Z
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 license: CC BY-SA 4.0
@@ -67,7 +67,9 @@ Dernière consolidation : 2026-07-13 — ajout du point d’entrée opérationne
 
 **Intuition before terminology.** Imagine commissioning work, passing a folder to a colleague, receiving separate deliveries, or collecting a parcel left at a pickup point. Cognitive work can circulate and resume in much the same way: its identity and instructions need not depend on the person or software currently handling it. Computers and AI make this familiar cooperation dramatically cheaper and faster, potentially enabling organizational forms impractical by hand. This is the starting point of [Cognitive Packet Switching](research/cognitive_packet_switching.md); Cogentia supplies methods and tools for carrying it out and checking its results.
 
-Cogentia is a framework for **distributed knowledge production under AI conditions**.
+Cogentia is a framework for **distributed, computer-assisted knowledge production**, using deterministic software and AI technologies where appropriate. Its purpose is to support human knowledge work; the capabilities of its tools, the authority delegated to them, and the outcomes actually achieved by people remain distinct.
+
+See the [computer-assistance terminology convention](research/derived_products.md#human-activity-and-computer-assistance--terminology-2026-12-04).
 
 Not a product. Not a SaaS. Not a vendor.
 A *protocol* + an *operational CLI* + a *brique inside the inseme platform* + a *spec set published in the open* — four surfaces of one commitment.
