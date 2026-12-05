@@ -538,3 +538,168 @@ fresh reviewed commission under the current mandate, and use the exact
 pending slot via the already established CPS assignment route after
 publication and supplier activation. Keep provider-channel admission and
 actual root/child spending distinct.
+
+### Production Reality Test — pre-submit transport defect (2026-12-04)
+
+The deployed typed supplier program `task:78befac4-6a70-4d67-afeb-a764c47d14a8`
+under commissioned work `pkt-mcp-760056d0-08ff-5419-894c-7463ccc717da`
+completed its first Inox computation and durably suspended on Alan slot 1.
+The child ledger settled exactly one of two allocated technical Steps.
+Canonical CPS continuation `ctn_chatgpt_browser_c031d11ad9d2ee1454ad02a34761142f`
+was assigned and funded under v9. ONA committed its dispatch intent at
+22:54:41.001 UTC, John reserved ensure_tab at 22:54:41.299, HTTP delivery
+became unconfirmed at 22:55:16.011 (35 seconds after intent), and the
+ensure_tab Step settled at 22:55:41.399 (60.100 seconds after reservation).
+There was no status or submit reservation, click receipt, accepted Judgment
+or second technical settlement at inspection. This is a timed-out
+preparation transport, not proof of a model submission or response.
+The exact original request remains in reconciliation. No recovery rule is
+changed, no failed attempt is relabelled composer_not_ready, no receipt is
+fabricated, and no new provider call is made to reconcile this case.
+
+The gateway bounds each RPC independently, permitting cumulative browser
+preparation to exceed John's nominal elapsed budget and the HTTP client
+wait. A provisional 24-second total session limit was prepared and then
+withdrawn on the Principal's instruction: imposing a still shorter
+execution deadline merely hides the synchronous transport design defect.
+Keep the existing per-RPC failure detection unchanged. Distinguish the
+transport wait, execution resource budget, work relevance/review horizon,
+and exclusive PacketClaim lease. Neither disconnection nor the end of a
+transport wait proves failure of the work, cancellation of an outstanding
+act, expiry of its mandate, or absence of an external effect.
+
+First correction: the existing canonical John browser executor now commits
+the actual terminal observation and its accounting settlement atomically
+in the existing root SQLite journal. The restricted terminal receipt
+binds the exact request digest, attested actor/principal, mandate version,
+action, reservation and settled Steps. Only fixed non-extractive protocol
+fields needed by the sender (tab identity, composer readiness, confirmed
+click or cleanup flags) are retained; no prompt, Output, URL or arbitrary
+trace is copied into this receipt. An authenticated host-only inspector
+verifies the exact request and both topic commitments, reservation and
+settlement. A completed act is not necessarily a delivered Judgment.
+Failure and unknown terminal outcomes are distinct. Receipt commit failure
+rolls back settlement and leaves the original reservation for reconciliation.
+A lost HTTP response can now be distinguished from absent durable evidence;
+the original executor's duplicate refusal remains unchanged. Failure events
+also retain the diagnostic action without conferring retry authority.
+
+The existing 30-second John envelope and 35-second synchronous HTTP wait
+remain unchanged in this increment. Their removal as coupling constraints
+requires the next step: use existing durable COP/MCP Tasks for dispatch,
+return a handle immediately, and have ONA observe and advance the same
+persisted action on subsequent cycles. Reuse its existing clock and the
+canonical journal rather than maintaining an open HTTP connection or
+introducing another scheduler. Recover by reading a verified terminal
+receipt, not by resubmitting the effect. Do not equate transport timeout,
+work review or lease expiry with execution failure. The original Reality
+Test predates the new receipt format; the absent terminal observation
+cannot be reconstructed from accounting alone. It remains in reconciliation,
+with the first Inox computation preserved. No live retry, provider call,
+mandate or configuration change was made to test this correction.
+
+### Existing COP Tasks as the John action transport
+
+A host-internal `createJohnBrowserCopTask` composition reuses the existing
+MCP Tasks pilot and COP scheduler. It is not installed in the production HTTP
+composition yet. It admits only a narrow CPS action request (`ensure_tab`,
+`status`, `submit`) with a canonical CPS request identity and exact attested
+JHN transport. The trusted host must independently verify the canonical CPS
+intent, action order, current claim, authority, funding and assignment, and
+supply the existing canonical executor; this composition is not an issuer or
+an alternative provider. Stable Task identity derives from the owner, action
+namespace and exact request ID; the existing pilot binds the complete request
+and host-provided admission to that identity. Foreign John Task families are
+excluded by the persisted namespace. Admission is rechecked at execution.
+
+The caller receives the Task before the act finishes. On ordinary completion,
+the worker reads the canonical terminal receipt instead of trusting a
+transport result. A missing receipt leaves the claim in reconciliation, not
+terminal failure. The optional host-only `reconcileClaimedResult` pilot port
+accepts only a single-stage claim marked for reconciliation, verifies an
+independently retained receipt through the injected verifier, then commits
+one terminal Task result with the causal receipt reference. The adapter does
+not expose that port to client Task updates. Reconciliation must follow
+recovery of an interrupted claim, not race an active executor. The original
+claim fence is never removed or reissued. No new persistent store or polling
+clock is introduced.
+
+Tests exercise the actual MCP core and stable Tasks with a blocked fixture
+executor, two independent disposable SQLite journals, and an actual child
+process killed after atomic canonical receipt/settlement commit but before
+Task completion. Reopening and reconciling records one completed Task,
+without a second executor invocation or change to the root journal. Missing
+receipt remains unresolved. The two existing flaky test observation helpers were expanded from 1.8s
+nominal polling to a monotonic 10s fixture deadline, covering the existing
+5s COPScheduler fallback sweep. The first expanded regression had three
+legacy scheduler observation timeouts; all nine scheduler tests passed
+isolated. Precise timer wake latency remains a separate scheduler question;
+this changes no production work, transport or claim budget.
+
+The next host integration must supply exact CPS admission and reconstruct
+stages from canonical action receipts on ONA's existing cycle, including
+lost Task-creation response, separate current claim/relevance checks for
+subsequent actions, and terminal observation of an already-dispatched act.
+It must not call the legacy whole three-action synchronous dispatch again.
+The original live ambiguous continuation predates these receipts and remains
+unresolved; its first computation remains intact. No live browser action,
+provider dispatch, deployment, configuration or mandate change in this lot.
+
+The read-only `inspectCpsActionPlan` now derives each exact John request
+from an explicitly marked canonical CPS intent and its verified prior
+terminal observations. It shares the legacy request recipe rather than
+introducing a second one. A new stage requires current independently
+verified mandate/version, the existing provider permission and grant refs,
+a runnable packet and current original reservation/claim. A previously
+reserved action with no receipt remains awaiting evidence; no new action
+is inferred. A verified click can be observed independently of a later
+lease expiry. Historical synchronous intents are excluded. Fixture tests
+exercise all three stages, fixed/dynamic tab selection, missing receipt,
+non-ready composer, wrong caller/channel permission and expired claim.
+This projection is not yet a production admission/dispatch binding: the
+host must still bind the actual assignment provenance, persist the new
+intent mode through the existing dispatch path, and wire the Task adapter
+and ONA observation. No new public tool or service activation.
+
+### Resident wiring — commissioned MultiMCP rollout
+
+The host now composes `createMcpCpsTaskRuntime` with the actual MCP core,
+existing canonical root source, existing local work store and actual
+commissioned MultiMCP suspension. The existing ONA assigned worker marks
+fresh first-dispatch intents for this cohort (`john-cop-task/v1`) instead of
+running the synchronous three-action HTTP chain. This is a staged transport
+of an already admitted act, not another Principal commission. The local
+Task retains the exact source intent and stable request hash; its creation
+and each new execution recheck the actual suspended slot, commissioned
+work identity/assignment, current relevance window and canonical authority.
+The existing canonical John executor remains the only effect/budget path.
+For this host-admitted durable route only, its elapsed budget uses the
+existing harness's 120s ceiling, not the legacy 30s HTTP-oriented envelope.
+This is still an execution resource bound, not a transport wait or a claim
+renewal. The legacy path, existing pre-submit recovery and other CPS
+assignments are not migrated by this rollout.
+
+The existing empty, attested loopback maintenance request advances at most
+three selected durable intents; no client prompt, tab or operation selector
+is accepted. It schedules at most one exact next stage per intent and
+returns aggregate counts immediately. ONA's existing cycle observes the
+same retained receipts on later calls. The actual verified click is
+recorded using the existing CPS click receipt shape, separately from any
+Judgment return; a missing receipt never authorizes resubmission. Startup
+recovers interrupted Tasks from canonical receipt evidence. A failed stage
+is reported for reconciliation without changing automatic retry admission.
+The original live ambiguous intent has no durable mode marker and is not
+adopted. This does not yet resolve that historical case.
+
+An integrated test exercises the actual signed disposable root, existing
+Principal work commission, two actual Unix Inox computations, Alan
+suspension, ONA's canonical admission and loopback maintenance handler,
+three independent durable Tasks using the real canonical executor and
+atomic receipts (synthetic browser observations), CPS return/recovery and
+final Inox value 52. Repeated maintenance does not send another action.
+The two child computations and four root Judgment-related Steps are
+accounted separately; the root grant is 20 fixture Steps. No live provider
+call is required for this integration test. Production activation must
+reuse the existing reviewed provider permission/configuration and reload
+both affected processes; do not treat successful fixture results as a real
+model return.

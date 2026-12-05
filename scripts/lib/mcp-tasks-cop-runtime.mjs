@@ -132,6 +132,9 @@ export function createMcpCopTasksRuntime(env = process.env, { coreAccessor } = {
       if (creation?.payload?.toolName === "multimcp_program_execute" &&
           String(env.COGENTIA_MCP_MULTIMCP_ENABLED || "") === "1")
         continue;
+      if (creation?.payload?.toolName === "cogentia_john_run" &&
+          creation.payload.access_context?.schema === "john.browser.cps.action/v1" &&
+          env.COGENTIA_CPS_DURABLE_ACTIONS_ENABLED === "1") continue;
       if (!pilot.auditPacket(taskId).ok)
         throw new Error("mcp_tasks_local_commitments_invalid");
     }

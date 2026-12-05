@@ -114,3 +114,18 @@ test('second and final pre-submit recovery has distinct audited John request IDs
  assert.equal(calls.every(x=>x.endsWith('--recovery-2')),true);
  assert.equal(new Set(calls).size,3);
 });
+
+test('lost HTTP response reports the exact failed phase without another action',async()=>{
+ for(const action of ['ensure_tab','status','submit']){
+  const calls=[];
+  const fake=fakeTransport();
+  const fetchImpl=async(url,options)=>{
+   const a=JSON.parse(options.body).params.arguments.request.input.arguments.action;
+   calls.push(a);if(a===action)throw Error('fixture transport disconnected');
+   return fake.fetchImpl(url,options);
+  };
+  const result=await createCpsGovernedJohnBrowserDispatch({token:'fixture',fetchImpl})({continuation_id:id,prompt:'fixture'});
+  assert.equal(result.error,'john_transport_ambiguous');assert.equal(result.failed_action,action);assert.equal(result.ok,false);
+  assert.deepEqual(calls,['ensure_tab','status','submit'].slice(0,['ensure_tab','status','submit'].indexOf(action)+1));
+ }
+});

@@ -187,7 +187,7 @@ export async function reconcileResidentMultiMcp({result,env,fetchImpl}={}){
   if(env.COGENTIA_MULTIMCP_CPS_RECOVERY_ENABLED!=='1')return result;
   const recovery=await requestLocalMultiMcpRecovery({env,fetchImpl});
   return {...result,ok:result.ok&&recovery.ok,multimcp_cps_recovery:recovery,
-    detail:[result.detail,'multimcp_cps_recovery='+recovery.status+'; scheduled='+String(recovery.scheduled||0)].filter(Boolean).join('; ')};
+    detail:[result.detail,'multimcp_cps_recovery='+recovery.status+'; scheduled='+String(recovery.scheduled||0),...(recovery.john_actions?['john_cps_actions='+recovery.john_actions.status+'; scheduled='+recovery.john_actions.scheduled+'; waiting='+recovery.john_actions.waiting+'; completed='+recovery.john_actions.completed]:[])].filter(Boolean).join('; ')};
 }
 
 /** Existing ONA scheduler is the sole clock. Test this entire decision
@@ -207,6 +207,7 @@ export async function runChatgptCpsResidentCycle({store,reconcile,env={},
   const next=listChatgptCpsNextSteps(store,{limit:100});
   const overview={pending_assigned:assigned.filter(x=>
     x.status==='ready'||x.status==='pre_submit_recovery_ready').length,
+    assigned_durable_pending:assigned.filter(x=>x.status==='durable_action_pending').length,
     assigned_needs_reconciliation:assigned.filter(x=>x.status==='needs_reconciliation').length,
     assigned_parked:assigned.filter(x=>x.status==='parked').length,
     pending_next_actions:next.filter(x=>x.status==='pending_admission').length,
@@ -254,10 +255,11 @@ export async function runChatgptCpsResidentCycle({store,reconcile,env={},
   }
   const assignedAfter=listAssignedChatgptCpsContinuations(store,{limit:100});
   const nextAfter=listChatgptCpsNextSteps(store,{limit:100});
-  return {ok:true,status:steps>result.steps_completed?'dispatched_awaiting_return':result.status,
+  return {ok:true,status:assignedAfter.some(x=>x.status==='durable_action_pending')?'durable_action_pending':steps>result.steps_completed?'dispatched_awaiting_return':result.status,
     ...common,steps_completed:steps,
     pending_assigned:assignedAfter.filter(x=>
       x.status==='ready'||x.status==='pre_submit_recovery_ready').length,
+    assigned_durable_pending:assignedAfter.filter(x=>x.status==='durable_action_pending').length,
     assigned_needs_reconciliation:assignedAfter.filter(x=>x.status==='needs_reconciliation').length,
     assigned_parked:assignedAfter.filter(x=>x.status==='parked').length,
     pending_next_actions:nextAfter.filter(x=>x.status==='pending_admission').length,

@@ -2660,6 +2660,7 @@ export function createMcpCore(env = process.env, extras = {}) {
               store:canonicalStore,
               authorizedKeysPath:String(env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS||""),
               auth:callOpts.auth,request:req,
+              maxElapsedMs:callOpts.canonicalCpsActionTask===true?120000:30000,
               run:()=>runJohnRequest(req,{env,capabilities:[capability],
                 allowedCapabilities:[capability.name],maxInternalEffects:1,
                 requiredEvents:false,

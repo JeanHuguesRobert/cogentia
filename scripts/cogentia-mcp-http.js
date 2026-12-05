@@ -23,6 +23,7 @@ import {
 import { createRegistryAwareMcpCore } from "./lib/cogentia-mcp-registries.js";
 import { createMcpCopTasksRuntime } from "./lib/mcp-tasks-cop-runtime.mjs";
 import { createMultiMcpServiceRuntime } from "./lib/multimcp-service-runtime.mjs";
+import {createMcpCpsTaskRuntime} from "./lib/john-cps-task-runtime.mjs";
 import {createLocalMultiMcpRecoveryHandler,RECOVERY_PATH} from "./lib/multimcp-resident-recovery-http.mjs";
 import { composeMcpTasksAdapters } from "./lib/mcp-tasks-adapter-compose.mjs";
 import {createAgentMailRuntime} from "./lib/agent-mail-runtime.js";
@@ -109,6 +110,10 @@ multiMcpRuntime = createMultiMcpServiceRuntime(process.env, {
   commissionedWork: standingMissionRuntime.work || null,
   inoxProvider: process.env.COGENTIA_MULTIMCP_INOX_ENABLED === "1" && standingMissionRuntime.work
     ? await import("./lib/multimcp-inox-provider.mjs") : null,
+});
+const johnCpsTaskRuntime=createMcpCpsTaskRuntime(process.env,{
+  store:judgmentResultRuntime.cpsSourceStore,multiMcpRuntime,
+  commissionedWork:standingMissionRuntime.work,coreAccessor:()=>core,
 });
 const taskAdapters = [
   mcpTasksRuntime.extras.mcpTasksAdapter,
@@ -418,7 +423,7 @@ const jhnOpenAi = createJhnOpenAiSurface({
   produceAnswer: produceJhnPublicAnswer,
 });
 
-const reconcileLocalMultiMcp=createLocalMultiMcpRecoveryHandler({env:process.env,runtime:multiMcpRuntime});
+const reconcileLocalMultiMcp=createLocalMultiMcpRecoveryHandler({env:process.env,runtime:multiMcpRuntime,johnActions:johnCpsTaskRuntime});
 const server = http.createServer(async (req, res) => {
   try {
     if(String(req.url||"").split("?")[0]===RECOVERY_PATH){
@@ -506,7 +511,9 @@ const server = http.createServer(async (req, res) => {
 // exposing the MCP extension. With no opt-in this is a no-op.
 await mcpTasksRuntime.start();
 await multiMcpRuntime.start();
+await johnCpsTaskRuntime.start();
 process.on("exit", () => {
+  johnCpsTaskRuntime.close();
   multiMcpRuntime.close();
   mcpTasksRuntime.close();
   standingMissionRuntime.close();

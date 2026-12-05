@@ -65,6 +65,7 @@ export function createCopMcpTasksPilot({
   primaryStoreId = null, verifyExternalResult = null, prepareCreation = null,
   verifyHostInput = null, submissionNamespace = toolName,
   now = Date.now, allowTemporalReconciliation = null, verifyClaimInput = null,
+  verifyClaimedResult = null, allowSourceBoundStage = false,
 } = {}) {
   if (!store || typeof store.append !== "function" ||
       typeof store.transaction !== "function" || typeof store.listTopic !== "function")
@@ -86,6 +87,10 @@ export function createCopMcpTasksPilot({
     throw new TypeError("trusted temporal reconciliation requires host input verifier");
   if (verifyClaimInput !== null && typeof verifyClaimInput !== "function")
     throw new TypeError("trusted claim input verifier required");
+  if (allowSourceBoundStage && (!prepareCreation || !verifyClaimedResult))
+    throw new TypeError("source-bound stage requires trusted admission and receipt verifier");
+  if (verifyClaimedResult !== null && typeof verifyClaimedResult !== "function")
+    throw new TypeError("trusted claimed result verifier required");
   if (prepareCreation !== null && typeof prepareCreation !== "function")
     throw new TypeError("trusted creation admission required");
 
@@ -246,7 +251,9 @@ export function createCopMcpTasksPilot({
       if (requireAdmission && (admission?.admitted !== true ||
           typeof admission.submission_key !== "string" ||
           !/^[A-Za-z0-9_.:-]{1,128}$/.test(admission.submission_key) ||
-          !valid(admission.assignment))) throw new Error("work_creation_not_admitted");
+          !(valid(admission.assignment) || (allowSourceBoundStage && admission.assignment === null &&
+            valid(admission.access_context) && typeof admission.access_context.source_ref === "string" &&
+            admission.access_context.source_ref)))) throw new Error("work_creation_not_admitted");
       const assignment = admission?.assignment ? {
         responsible_agent_ref: admission.assignment.responsible_agent_ref,
         commissioned_by_agent_ref: admission.assignment.commissioned_by_agent_ref ?? null,
@@ -493,6 +500,39 @@ export function createCopMcpTasksPilot({
     return {ok:true,duplicate:saved.value==="duplicate"};
   }
 
+  // Host-only reconciliation of a one-stage claimed act after process loss.
+  // The verifier reads an independently retained terminal receipt; neither
+  // the Task owner nor a supplied result is evidence. No handler is invoked.
+  async function reconcileClaimedResult(taskId, auth) {
+    if (!verifyClaimedResult) throw Error("claimed_result_verifier_unconfigured");
+    const {events,created}=history(taskId,auth);
+    if(!auditPacket(taskId).ok)throw Error("task_commitment_unverified");
+    if(events.some(e=>["completed","failed","cancelled"].includes(e.payload?.phase)))
+      return {ok:true,status:"terminal"};
+    const claims=events.filter(e=>e.payload?.phase==="claimed");
+    if(claims.length!==1||events.some(e=>e.payload?.phase==="input_required")||
+       !events.some(e=>e.payload?.phase==="reconciliation_required"))
+      return {ok:false,status:"claimed_stage_not_reconcilable"};
+    const claim=claims[0];
+    const verified=await verifyClaimedResult({taskId,auth,created,claim});
+    if(verified?.verified!==true||typeof verified.receipt_ref!=="string"||
+       !verified.receipt_ref||!valid(verified.result))
+      return {ok:false,status:"terminal_receipt_not_verified"};
+    const outcome=store.transaction(tx=>{
+      const rows=tx.listTopic(topic(taskId));
+      if(rows.some(e=>["completed","failed","cancelled"].includes(e.payload?.phase)))return "terminal";
+      if(rows.some(e=>e.payload?.phase==="input_required")||
+         rows.filter(e=>e.payload?.phase==="claimed").length!==1||
+         !rows.some(e=>e.event_id===claim.event_id&&e.payload?.phase==="claimed")||
+         !rows.some(e=>e.payload?.phase==="reconciliation_required"))throw Error("claimed_stage_changed");
+      commit(taskId,"completed",{result:verified.result,
+        reconciled_from_receipt:verified.receipt_ref},"mcp-completed:"+taskId,tx);
+      return "reconciled";
+    });
+    if(!outcome.ok)throw Error(outcome.error||"claimed_result_reconciliation_failed");
+    return {ok:true,status:outcome.value};
+  }
+
   // Pilot worker: claims each continuation stage once. Never blindly
   // rerun a stage whose effect result is uncertain after a crash.
   async function run(taskId, auth, {hostInput=null}={}) {
@@ -575,7 +615,11 @@ export function createCopMcpTasksPilot({
           verified:answered.payload.verified_external_result===true,
         }} : {}),
       });
-      if (result?.type === "cop.task.suspension/v1") {
+      if (result?.type === "cop.task.reconciliation/v1" && verifyClaimedResult) {
+        // A missing durable result is not a terminal failure. Recovery must
+        // inspect the claimed act's receipt, never invoke its handler again.
+        recordReconciliationRequired(taskId);
+      } else if (result?.type === "cop.task.suspension/v1") {
         if (!valid(result.checkpoint)||!valid(result.pending))
           throw new Error("invalid_program_suspension");
         const stage=events.filter(x=>x.payload?.phase==="input_required").length;
@@ -616,5 +660,5 @@ export function createCopMcpTasksPilot({
   }
 
   return { toolName, adapter, run, requireInput, createCommissioned, createDelegatedCommissioned,
-    acceptVerifiedExternalResult, requireInitialHostInput, acceptHostInput, auditPacket, recordReconciliationRequired, readCompletedDelivery };
+    acceptVerifiedExternalResult, requireInitialHostInput, acceptHostInput, auditPacket, recordReconciliationRequired, readCompletedDelivery, reconcileClaimedResult };
 }

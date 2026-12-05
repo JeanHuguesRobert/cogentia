@@ -464,3 +464,17 @@ test('unproven ambiguity or cold parent cannot reacquire an expired packet claim
   assert.equal(s.auditCommitments().ok,true);
  }finally{s.close()}
 });
+
+test('diagnostic action survives an ambiguous delivery without granting recovery',async()=>{
+ const s=createSqliteCopEventStore(':memory:');try{
+  const id='ctn_assigned_action_diagnostic';await assigned(s,id);
+  let calls=0;
+  const dispatch=async()=>{calls++;return {ok:false,error:'john_transport_ambiguous',failed_action:'ensure_tab'};};
+  const first=await dispatchAssignedChatgptCpsContinuation({store:s,continuation_id:id,admit:permit,dispatch});
+  assert.equal(first.status,'needs_reconciliation');
+  const event=s.eventByIdempotency('chatgpt-browser:'+id+':first-dispatch-unconfirmed');
+  assert.equal(event.payload.diagnostic_action,'ensure_tab');assert.equal(event.payload.outcome_ambiguous,true);assert.equal(event.payload.retry_authorized,false);
+  assert.equal(inspectPreSubmitRecovery(s,id).eligible,false);
+  assert.equal((await dispatchAssignedChatgptCpsContinuation({store:s,continuation_id:id,admit:permit,dispatch})).status,'needs_reconciliation');assert.equal(calls,1);
+ }finally{s.close()}
+});

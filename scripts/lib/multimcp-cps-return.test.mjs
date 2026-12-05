@@ -154,7 +154,10 @@ for(const mode of ['callback','restart-before-return','lost-callback-startup','l
   });
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
   async function until(fn){
-    for(let i=0;i<90;i++){const x=await fn();if(x)return x;await wait(20)}
+    // A CI observation deadline, not a work budget or production timeout.
+    // Fresh OS workers may be scheduled slowly when other suites run.
+    const deadline=performance.now()+10000;
+    do {const x=await fn();if(x)return x;await wait(20)}while(performance.now()<deadline);
     throw Error("cross_locality_task_not_reached");
   }
   const delegate={

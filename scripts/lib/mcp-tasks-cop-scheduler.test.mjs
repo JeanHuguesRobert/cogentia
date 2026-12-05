@@ -24,9 +24,11 @@ const rpc = (method, params = {}) => ({
 });
 const AUTH = { auth: "none" };
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function until(fn, timeout = 1800) {
-  const end = Date.now() + timeout;
-  while (Date.now() < end) {
+// Observation must cover the existing scheduler's 5s fallback sweep.
+// This fixture deadline is not a production work budget.
+async function until(fn, timeout = 10000) {
+  const end = performance.now() + timeout;
+  while (performance.now() < end) {
     const value = await fn();
     if (value) return value;
     await pause(15);

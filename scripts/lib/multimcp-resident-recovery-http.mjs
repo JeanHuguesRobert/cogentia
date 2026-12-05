@@ -10,9 +10,18 @@ function project(value){
  const result={ok:value.ok,status:value.status};
  for(const name of counts){const n=value[name];if(n===undefined)continue;if(!Number.isSafeInteger(n)||n<0||n>100)return failed('invalid_recovery_receipt');result[name]=n;}
  if(!Number.isSafeInteger(result.scanned)||!Number.isSafeInteger(result.scheduled)||["scheduled","accepted","resume_attempts"].some(k=>(result[k]||0)>3))return failed('invalid_recovery_receipt');
+ if(value.john_actions!==undefined){
+  const a=value.john_actions;
+  if(typeof a?.ok!=='boolean'||!['observed','needs_reconciliation','busy','not_started'].includes(a.status))return failed('invalid_action_recovery_receipt');
+  result.john_actions={ok:a.ok,status:a.status};
+  for(const name of ['scanned','scheduled','waiting','completed','needs_reconciliation']){
+   if(!Number.isSafeInteger(a[name])||a[name]<0||a[name]>3)return failed('invalid_action_recovery_receipt');result.john_actions[name]=a[name];
+  }
+  if(!a.ok){result.ok=false;result.status='needs_reconciliation';}
+ }
  return result.status==='not_connected'?{...result,ok:false}:result;
 }
-export function createLocalMultiMcpRecoveryHandler({env={},runtime}={}){
+export function createLocalMultiMcpRecoveryHandler({env={},runtime,johnActions=null}={}){
  return async req=>{
   if(!enabled(env)||!runtime?.enabled||typeof runtime.reconcileAcceptedCpsReturns!=='function')return {status:404,body:failed('not_enabled')};
   if(req.method!=='POST'||req.url!==RECOVERY_PATH)return {status:405,body:failed('invalid_request')};
@@ -21,7 +30,11 @@ export function createLocalMultiMcpRecoveryHandler({env={},runtime}={}){
   if(req.headers?.['transfer-encoding']||Number(req.headers?.['content-length']||0)!==0)return {status:400,body:failed('empty_request_required')};
   const auth=resolveCallerAuth(env,{headers:req.headers});
   if(auth.auth!=='jhn'||auth.reason!=='jhn_attested'||auth.allowMutate!==true||auth.actor!=='agent:jhn'||auth.principal_ref!=='principal:jhn'||auth.mandate_ref!=='mandate:chatgpt-corpus-coding')return {status:403,body:failed('not_authorized')};
-  try{const body=project(await runtime.reconcileAcceptedCpsReturns({max_tasks:100,max_resumes:3}));return {status:body.ok?200:503,body};}
+  try{
+   const actions=johnActions?.enabled?await johnActions.step({max_actions:3}):undefined;
+   const resumed=await runtime.reconcileAcceptedCpsReturns({max_tasks:100,max_resumes:3});
+   const body=project({...resumed,...(actions?{john_actions:actions}:{})});return {status:body.ok?200:503,body};
+  }
   catch{return {status:503,body:failed('recovery_unavailable')};}
  };
 }

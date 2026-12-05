@@ -11,6 +11,7 @@ import {runMandateToBoundary} from './mandate-continuation.js';
 import {projectPacketTemperature} from '../../../inseme/packages/cop-core/src/packet-temperature.js';
 import {inspectQuarantinedBrowserDelivery} from './chatgpt-cps-delivery-quarantine.js';
 const PROFILE='cop.continuation-browser-dispatch/v1';
+export const CPS_TASK_TRANSPORT='john-cop-task/v1';
 const RESULT='cop.continuation-result/v1';
 const ID=id=>typeof id==='string'&&/^ctn_[a-zA-Z0-9_]{3,120}$/.test(id);
 const intentKey=id=>`chatgpt-browser:${id}:first-dispatch-intent`;
@@ -164,9 +165,10 @@ export function listAssignedChatgptCpsContinuations(store,{limit=25}={}){
     const warmth=projectPacketTemperature(store,{packet_ref:'continuation:'+c.continuation_id});
     const hasIntent=Boolean(store.eventByIdempotency(intentKey(c.continuation_id)));
     const recovery=hasIntent?inspectPreSubmitRecovery(store,c.continuation_id):null;
+    const durablePending=store.eventByIdempotency(intentKey(c.continuation_id))?.payload?.dispatch_transport===CPS_TASK_TRANSPORT&&!store.eventByIdempotency(unconfirmedKey(c.continuation_id));
     return {continuation_id:c.continuation_id,packet_ref:c.packet_ref,
       status:quarantine.ok&&quarantine.quarantined?'parked':
-        hasIntent?(recovery?.eligible?'pre_submit_recovery_ready':'needs_reconciliation'):
+        hasIntent?(durablePending?'durable_action_pending':recovery?.eligible?'pre_submit_recovery_ready':'needs_reconciliation'):
         warmth.ok&&warmth.runnable?'ready':'cold_deferred',
       declaration_receipt_ref:e.idempotency_key};
   });
@@ -230,7 +232,7 @@ export async function ensureAssignedRecoveryClaim(store,c,{now=new Date()}={}){
     claim_id:claimed.claim.claim_id,epoch:claimed.claim.epoch}};
 }
 
-function reservationAndClaimCurrent(store,c,now){
+export function reservationAndClaimCurrent(store,c,now){
   const events=store.listTopic('execution-budget:budget:mandate:jhn:john-root');
   const matches=events.filter(e=>e.event_type==='ExecutionBudgetReservation'&&
     e.payload?.reservation?.reservation_id===c.budget_reservation_id&&
@@ -283,6 +285,9 @@ export async function dispatchAssignedChatgptCpsContinuation({
      grant.budget_admitted!==true||!valid(grant.authorization_ref)||
      !valid(grant.provider_permission_receipt_ref)||!valid(grant.budget_authorization_ref))
     return {ok:false,status:'not_admitted'};
+  const durable=!isRecovery&&dispatch.durableCpsTaskTransport===true&&/^packet:pkt-mcp-[a-f0-9-]{36}:slot:[0-9]+$/.test(c.state?.assignment_ref||'');
+  const initialTab=dispatch.durableInitialTabId??null;
+  if(durable&&initialTab!==null&&(!Number.isSafeInteger(initialTab)||initialTab<1))return {ok:false,status:'invalid_tab_binding'};
   const fencing=store.transaction(tx=>{
     if(!projectPacketTemperature(tx,{packet_ref:topic}).runnable)
       return {reserved:false,stale:true};
@@ -322,7 +327,8 @@ export async function dispatchAssignedChatgptCpsContinuation({
       payload:{profile:PROFILE,phase:'intent_committed',continuation_id,
         mandate_authorization_ref:grant.authorization_ref,
         provider_permission_receipt_ref:grant.provider_permission_receipt_ref,
-        budget_authorization_ref:grant.budget_authorization_ref},
+        budget_authorization_ref:grant.budget_authorization_ref,
+        ...(durable?{dispatch_transport:CPS_TASK_TRANSPORT,initial_tab_id:initialTab}:{})},
     });
     if(!written.ok)throw Error(written.error||'dispatch_intent_failed');
     return {reserved:true,recovery_attempt:0};
@@ -331,10 +337,11 @@ export async function dispatchAssignedChatgptCpsContinuation({
   if(!fencing.value?.reserved)return {ok:false,status:fencing.value?.stale
     ?'stale_claim_or_budget':'needs_reconciliation'};
   const recoveryAttempt=fencing.value.recovery_attempt;
+  if(durable)return {ok:true,status:'durable_action_pending',continuation_id,receipt_ref:intentKey(continuation_id)};
   // Keep a typed, non-sensitive diagnostic. A failed John/MCP result after
   // a committed intent is NOT evidence that the UI click was never made.
   // The diagnostic is NOT a retry ticket and never unlocks dispatch.
-  const unconfirmed=reason=>{
+  const unconfirmed=(reason,failedAction)=>{
     const code=safeDiagnostic(reason);
     try{store.append({topic_id:topic,event_type:'cop.event/v1',
       actor_id:'cop:cps-assigned-dispatch',subject_ref:topic,
@@ -346,6 +353,7 @@ export async function dispatchAssignedChatgptCpsContinuation({
         [intentKey(continuation_id)],
       payload:{profile:PROFILE,phase:'delivery_unconfirmed',
         continuation_id,recovery_attempt:recoveryAttempt,diagnostic_code:code,
+        ...(['ensure_tab','status','submit'].includes(failedAction)?{diagnostic_action:failedAction}:{}),
         click_delivery_proven:false,outcome_ambiguous:true,
         retry_authorized:false},
     });}catch{/* Preserve the original unknown effect, not a second send. */}
@@ -365,7 +373,7 @@ export async function dispatchAssignedChatgptCpsContinuation({
   if(outcome?.ok!==true||outcome.submitted!==true||
      outcome.continuation_id!==continuation_id||
      !valid(outcome.execution_receipt_ref))
-    return unconfirmed(outcome?.error||'provider_receipt_unconfirmed');
+    return unconfirmed(outcome?.error||'provider_receipt_unconfirmed',outcome?.failed_action);
   const written=store.append({topic_id:topic,event_type:'cop.event/v1',
     actor_id:'cop:cps-assigned-dispatch',subject_ref:'continuation:'+continuation_id,
     visibility:'restricted',epistemic_status:'observed',

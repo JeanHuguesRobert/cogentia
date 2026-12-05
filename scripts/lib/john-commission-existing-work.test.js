@@ -27,15 +27,15 @@ const now=new Date('2026-11-27T12:00:00Z');
 const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const authClient={auth:{getUser:async t=>({data:{user:{id:t==='owner-session'?owner:'other',email_confirmed_at:'confirmed',is_anonymous:false}}})}};
 const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:owner}})}}}}}}};
-function fixture(allowed=['host.process.run'],{packetPath=':memory:',rootPath=':memory:'}={}){
+function fixture(allowed=['host.process.run'],{packetPath=':memory:',rootPath=':memory:',rootSteps=5}={}){
  const rootStore=createSqliteCopEventStore(rootPath),packetStore=createSqliteCopEventStore(packetPath);
  const key=generateKeyPairSync('ed25519'),pem=key.publicKey.export({type:'spki',format:'pem'});
  const proposal={kind:ROOT_MANDATE_KIND,mandate_id:REF,version:'v1',principal_ref:'principal:jhn',
    logical_agent_ref:'agent:jhn',valid_from:'2026-11-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',
    scope:{allowed_actions:allowed,forbidden_actions:[...RESERVED_ACTIONS],
-     ...(allowed.includes('browser.chatgpt.turn')?{chatgpt_turn_policy:{origin:'https://chatgpt.com',browser_instance_id:'fracta2-hosted',max_consecutive_turns:8,require_cop_result_receipt:true}}:{}),
+     ...(allowed.includes('browser.chatgpt.turn')?{chatgpt_turn_policy:{origin:'https://chatgpt.com',browser_instance_id:'fracta2-hosted',operations:['submit_prompt','observe_result'],max_consecutive_turns:8,require_cop_result_receipt:true}}:{}),
      standing_operations:[{profile:'host.process-general/v1',capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'}]},
-   max_delegation_depth:2,budget_limits:{max_steps:5}};
+   max_delegation_depth:2,budget_limits:{max_steps:rootSteps}};
  assert.equal(issueVerifiedJohnRoot({store:rootStore,proposal,approval:{kind:'cogentia.principal-signature/v1',
    principal_ref:'principal:jhn',payload_hash:proposalHash(proposal),key_fingerprint:publicKeyFingerprint(pem),
    signature_base64:sign(null,canonicalProposalBytes(proposal),key.privateKey).toString('base64')},
@@ -1143,7 +1143,7 @@ test('one MultiMCP program composes two fresh commissioned Inox computations wit
  })}finally{f.close();rmSync(dir,{recursive:true,force:true})}
 });
 
-for(const recoveryMode of ['callback','startup','ona-http','typed-ona'])test('commissioned Alan program preserves Inox computation over '+({callback:'verified CPS suspension and restart',startup:'lost CPS callback and restart','ona-http':'lost CPS callback and ONA HTTP reconciliation','typed-ona':'typed production adapter and ONA HTTP reconciliation'}[recoveryMode]),async()=>{
+for(const recoveryMode of ['callback','startup','ona-http','typed-ona','durable-ona'])test('commissioned Alan program preserves Inox computation over '+({callback:'verified CPS suspension and restart',startup:'lost CPS callback and restart','ona-http':'lost CPS callback and ONA HTTP reconciliation','typed-ona':'typed production adapter and ONA HTTP reconciliation','durable-ona':'durable CPS action Tasks and ONA recovery'}[recoveryMode]),async()=>{
  const {mkdtempSync,rmSync}=await import('node:fs');
  const {tmpdir}=await import('node:os');const {join}=await import('node:path');
  const {fileURLToPath}=await import('node:url');
@@ -1153,8 +1153,9 @@ for(const recoveryMode of ['callback','startup','ona-http','typed-ona'])test('co
  const {prepareAssignedChatgptCpsContinuation}=await import('./chatgpt-cps-assignment.js');
  const dir=mkdtempSync(join(tmpdir(),'commissioned-alan-inox-'));
  const path=join(dir,'packet.sqlite');
- const f=fixture(['host.process.run','browser.chatgpt.turn'],{rootPath:join(dir,'root.sqlite'),packetPath:path});
- let runtime;
+ const durable=recoveryMode==='durable-ona',rootSteps=durable?20:5;
+ const f=fixture(['host.process.run','browser.chatgpt.turn'],{rootPath:join(dir,'root.sqlite'),packetPath:path,rootSteps});
+ let runtime,actionRuntime;
  try{await withTurns(f,async({a,runner,router,local,finish})=>{
    const vm=new ContinuationVM({maxSteps:100});
    vm.evaluate('to main 10 "io:fixture" await-event swap drop +.');vm.begin(vm.words.get('main'));
@@ -1163,7 +1164,7 @@ for(const recoveryMode of ['callback','startup','ona-http','typed-ona'])test('co
    const quote=s=>"'"+s.replaceAll("'","'\"'\"'")+"'";
    const commandFor=request=>`printf '%s' ${quote(JSON.stringify({request,policy:{maxSteps:100,maxSlice:100}}))} | ${quote(process.execPath)} ${quote(worker)}`;
    const initialCommand=commandFor({snapshot,artifacts:[...initialCode]});
-   const typed=recoveryMode==='typed-ona',initial={snapshot,artifacts:[...initialCode]};
+   const typed=recoveryMode==='typed-ona'||durable,initial={snapshot,artifacts:[...initialCode]};
    const inoxProvider=typed?await import('./multimcp-inox-provider.mjs'):null;
    const cacheFor=first=>{const cache=new Map(initialCode);for(const [d,b] of first.artifacts)putArtifact(cache,d,b);return cache;};
    let prepared=0,aiCalls=0;
@@ -1188,7 +1189,7 @@ for(const recoveryMode of ['callback','startup','ona-http','typed-ona'])test('co
    }
    const meta={'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{extensions:{'io.modelcontextprotocol/tasks':{}}},'cogentia.actor':'agent:jhn','cogentia.principal_ref':'principal:jhn','cogentia.mandate_ref':'mandate:chatgpt-corpus-coding','cogentia.jhn_token':'fixture'};
    const rpc=(method,params)=>core.handleJsonRpc({jsonrpc:'2.0',id:1,method,params:{...params,_meta:meta}});
-   const until=async fn=>{for(let n=0;n<150;n++){const r=await fn();if(r)return r;await new Promise(r=>setTimeout(r,20));}throw Error('fixture_stage_not_reached');};
+   const until=async fn=>{const deadline=performance.now()+12000;do{const r=await fn();if(r)return r;await new Promise(r=>setTimeout(r,20));}while(performance.now()<deadline);throw Error('fixture_stage_not_reached');};
    const code=typed?['alan 0.2','use std.mcp',
      'extern inox.compute','  kind tool','  effect private_data_access','  data private','  policy P3','  input { snapshot: any, artifacts: any }','  output { value: any }','end',
      'extern chatgpt.delegate','  kind tool','  effect private_data_access','  data private','  policy P3','  input { prompt: string }','  output { value: any }','end',
@@ -1219,7 +1220,41 @@ for(const recoveryMode of ['callback','startup','ona-http','typed-ona'])test('co
    await assert.rejects(runtime.acceptCanonicalCpsReturn({taskId,auth,continuation_id:id}),/verified_cps_result_required/);
    const c=f.rootStore.listTopic(topic).find(e=>e.payload?.profile==='cop/continuation').payload.continuation;
    const append=(key,profile,phase,extra={})=>{const r=f.rootStore.append({topic_id:topic,event_type:'cop.event/v1',actor_id:'cop:synthetic-test',subject_ref:topic,visibility:'restricted',epistemic_status:'observed',idempotency_key:key,payload:{profile,phase,continuation_id:id,...extra}});assert(r.ok,JSON.stringify(r));return r.event;};
-   append('chatgpt-browser:'+id+':first-dispatch-receipt','cop.continuation-browser-dispatch/v1','ui_click_dispatched_not_model_result');
+   if(durable){
+     const {createCpsTaskResident}=await import('./john-cps-task-runtime.mjs');
+     const {createCpsDefaultAssignedWorker}=await import('./chatgpt-cps-default-worker.js');
+     const {executeJohnCanonicalChatgptTurn}=await import('./john-cop-chatgpt-turn-execution.js');
+     const {runChatgptCpsResidentCycle,reconcileResidentMultiMcp}=await import('../ops/ona-chatgpt-cps-reconcile.mjs');
+     const {RECOVERY_PATH,createLocalMultiMcpRecoveryHandler}=await import('./multimcp-resident-recovery-http.mjs');
+     const {createServer}=await import('node:http');const {once}=await import('node:events');
+     Object.assign(env,{COGENTIA_CPS_DURABLE_ACTIONS_ENABLED:'1',COGENTIA_CPS_BROWSER_DISPATCH_ENABLED:'1',COGENTIA_CPS_BROWSER_DISPATCH_PERMITTED_CHANNELS:'chatgpt:browser',COGENTIA_CPS_BROWSER_PROVIDER_PERMISSION_REF:'fixture:provider-permission'});
+     const worker=createCpsDefaultAssignedWorker({store:f.rootStore,env,verifyIssuer:f.verifyIssuer,fetchImpl:()=>assert.fail('legacy synchronous HTTP must not run')});
+     const admitted=await runChatgptCpsResidentCycle({store:f.rootStore,env,assignedWorker:worker,reconcile:async()=>({ok:true,status:'queue_drained',steps_completed:0,pending_count:0,needs_reconciliation:0})});
+     assert.equal(admitted.status,'durable_action_pending',JSON.stringify(admitted));assert.equal(admitted.assigned_durable_pending,1);
+     const actions=[];
+     actionRuntime=createCpsTaskResident({store:f.rootStore,taskStore:f.packetStore,auth,verifyIssuer:f.verifyIssuer,providerPermissionRef:env.COGENTIA_CPS_BROWSER_PROVIDER_PERMISSION_REF,primaryStoreId:'sqlite:fixture-local',ownerInstanceRef:'instance:fixture-work',pendingCps:x=>runtime.pendingCps(x),commissionedWork:runner,
+       execute:async({request,auth})=>{const a=request.input.arguments;actions.push(a.action);assert.equal(request.execution_budget.max_elapsed_ms,120000);
+         if(a.action==='submit'){assert.equal(a.tab_id,42);assert.match(a.prompt,/Return the integer 42/);}
+         const observation=a.action==='ensure_tab'?{tab_id:42,created:true}:a.action==='status'?{stable_composer:true,composer_blank:true,generating:false}:{submitted:true,delivery_state:'ui_click_dispatched_not_model_result'};
+         const r=await executeJohnCanonicalChatgptTurn({store:f.rootStore,auth,request,verifyIssuer:f.verifyIssuer,maxElapsedMs:120000,run:async()=>[{type:'john.run.completed',data:{result:{text:JSON.stringify(observation)}}},{type:'john.accounting.settled',data:{observed_steps:1}}]});assert(r.ok,JSON.stringify(r));
+       }});
+     await actionRuntime.start();
+     const handler=createLocalMultiMcpRecoveryHandler({env,runtime,johnActions:actionRuntime});
+     const server=createServer(async(req,res)=>{const r=await handler(req);res.writeHead(r.status,{'Content-Type':'application/json'});res.end(JSON.stringify(r.body));});
+     server.listen(0,'127.0.0.1');await once(server,'listening');const url='http://127.0.0.1:'+server.address().port+RECOVERY_PATH;
+     const cycle=()=>reconcileResidentMultiMcp({result:{ok:true,status:'queue_drained',steps_completed:0},env,fetchImpl:(_url,opts)=>fetch(url,opts)});
+     try{
+       for(const action of ['ensure_tab','status','submit']){
+         const step=await cycle();assert.equal(step.ok,true,JSON.stringify(step));assert.equal(step.multimcp_cps_recovery.john_actions.scheduled,1,JSON.stringify(step));
+         await until(()=>f.rootStore.eventByIdempotency('john:browser-turn:jhn-cps-'+action+'-'+id+':terminal'));
+       }
+       await until(()=>f.rootStore.eventByIdempotency('chatgpt-browser:'+id+':first-dispatch-receipt'));
+       assert.deepEqual(actions,['ensure_tab','status','submit']);
+       const repeated=await cycle();assert.equal(repeated.multimcp_cps_recovery.john_actions.scheduled,0);assert.deepEqual(actions,['ensure_tab','status','submit']);
+       assert.equal(f.rootStore.listTopic(topic).filter(e=>e.payload?.phase==='ui_click_dispatched_not_model_result').length,1);
+       assert.equal(f.ledger().snapshot().settled.max_steps,3);
+     }finally{server.closeAllConnections();await new Promise(r=>server.close(r));actionRuntime.close();actionRuntime=null;}
+   }else append('chatgpt-browser:'+id+':first-dispatch-receipt','cop.continuation-browser-dispatch/v1','ui_click_dispatched_not_model_result');
    const validity={observation_key:'fixture-inox-judgment',correlation_valid:true,schema_valid:true};
    append('fixture:'+id+':accepted','cop.continuation-result/v1','accepted',validity);
    const returned=append('fixture:'+id+':returned','cop.continuation-result/v1','returned',{...validity,candidate_result:{status:'answered',result:{answer:'42',packet_status:'completed'}}});
@@ -1261,7 +1296,7 @@ for(const recoveryMode of ['callback','startup','ona-http','typed-ona'])test('co
    assert.equal(localSettlements().length,2);assert.equal(localSettlements()[0].event_id,firstSettlement.event_id);
    assert.notEqual(localSettlements()[1].payload.reservation_id,firstSettlement.payload.reservation_id);
    await runtime.acceptAssignedCpsReturn({assignment_ref:pending.task_ref,continuation_id:id});assert.equal(local().settled.max_steps,2);assert.equal(prepared,typed?0:1);
-   assert.equal((await finish()).ok,true);assert.equal(ledger.snapshot().settled.max_steps,3);assert.equal(ledger.snapshot().reserved.max_steps,0);assert.equal(ledger.snapshot().available.max_steps,2);
+   assert.equal((await finish()).ok,true);assert.equal(ledger.snapshot().settled.max_steps,durable?6:3);assert.equal(ledger.snapshot().reserved.max_steps,0);assert.equal(ledger.snapshot().available.max_steps,rootSteps-(durable?6:3));
    assert(f.rootStore.auditCommitments().ok);assert(f.packetStore.auditCommitments().ok);
- })}finally{runtime?.close();f.close();rmSync(dir,{recursive:true,force:true})}
+ },{realClock:durable})}finally{actionRuntime?.close();runtime?.close();f.close();rmSync(dir,{recursive:true,force:true})}
 });

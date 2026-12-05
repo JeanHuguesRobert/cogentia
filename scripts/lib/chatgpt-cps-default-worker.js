@@ -31,6 +31,9 @@ export function createCpsDefaultAssignedWorker({store,env={},verifyIssuer,
   let dispatch;
   try{dispatch=createCpsGovernedJohnBrowserDispatch({token,tab_id,fetchImpl});}
   catch{return null}
+  if(env.COGENTIA_CPS_DURABLE_ACTIONS_ENABLED==='1'){
+    dispatch.durableCpsTaskTransport=true;dispatch.durableInitialTabId=tab_id??null;
+  }
   const admit=async()=>{
     const mandate=resolveMandate(store,REF);
     if(!mandate)return {granted:false};

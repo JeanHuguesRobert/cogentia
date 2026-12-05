@@ -4,10 +4,10 @@ import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/s
 import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {recordExecutionBudgetGrant,createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {resolveCallerAuth} from './cogentia-mcp-auth.js';
-import {executeJohnCanonicalChatgptTurn} from './john-cop-chatgpt-turn-execution.js';
+import {executeJohnCanonicalChatgptTurn,inspectJohnCanonicalChatgptTurnReceipt} from './john-cop-chatgpt-turn-execution.js';
 const ref='mandate:jhn:john-root';
-function fixture(granted=false){
- const store=createSqliteCopEventStore(':memory:');
+function fixture(granted=false,path=':memory:'){
+ const store=createSqliteCopEventStore(path);
  recordMandateDeclaration(store,{mandate_id:ref,version:'v2',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
    valid_until:'2027-11-06T00:00:00Z',
    scope:{allowed_actions:granted?['browser.chatgpt.turn']:['browser.hosted.inspect'],forbidden_actions:['gmail.send'],
@@ -131,4 +131,45 @@ test('JSON-RPC diagnostic codes survive John receipt projection without error me
    assert.equal(result.failure_code,/^(-32[0-6][0-9]{2}|-32700)$/.test(code)?code:undefined);
   }finally{store.close()}
  }
+});
+
+test('terminal receipt survives lost response and reopening, without executing or accounting twice',async()=>{
+ const {mkdtempSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const dir=mkdtempSync(join(tmpdir(),'john-browser-receipt-')),path=join(dir,'root.sqlite');let store=fixture(true,path),runs=0;
+ const req={...request,request_id:'lost-reply-ensure-tab',input:{arguments:{action:'ensure_tab'}}};
+ const result=[{type:'john.run.completed',data:{result:{text:JSON.stringify({tab_id:42,created:true,reused:false,editor_ready_observed:true,url:'private-url',last_answer:'private-output'})}}},{type:'john.accounting.settled',data:{observed_steps:2}}];
+ try{
+  // Deliberately discard the response as a disconnected HTTP caller would.
+  await executeJohnCanonicalChatgptTurn({store,auth,request:req,verifyIssuer:verifier,run:async()=>{runs++;return result;}});
+  store.close();store=createSqliteCopEventStore(path);
+  const r=inspectJohnCanonicalChatgptTurnReceipt({store,auth,request:req});assert.equal(r.verified,true,JSON.stringify(r));assert.equal(r.status,'completed');assert.deepEqual(r.observation,{tab_id:42,created:true,reused:false,editor_ready_observed:true});assert.equal(r.settled_steps,2);
+  assert.equal(inspectJohnCanonicalChatgptTurnReceipt({store,auth:{...auth},request:req}).ok,false,'copied authority is not authenticated');
+  assert.equal(inspectJohnCanonicalChatgptTurnReceipt({store,auth,request:{...req,input:{arguments:{action:'ensure_tab'},prompt:'different'}}}).ok,false);
+  const before=store.replay();const duplicate=await executeJohnCanonicalChatgptTurn({store,auth,request:req,verifyIssuer:verifier,run:async()=>{runs++;return result;}});assert.equal(duplicate.ok,false);assert.equal(runs,1);assert.deepEqual(store.replay(),before);assert.equal(inspectJohnCanonicalChatgptTurnReceipt({store,auth,request:req}).receipt_ref,r.receipt_ref);assert(store.auditCommitments().ok);
+  assert(!JSON.stringify(store.replay()).includes('private-output'));assert(!JSON.stringify(store.replay()).includes('private-url'));
+ }finally{store.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('receipt and budget settlement are atomic; missing receipt cannot become retry permission',async()=>{
+ const store=fixture(true);let runs=0;
+ try{
+  const req={...request,request_id:'receipt-commit-failure'};const proxy={...store,transaction:fn=>store.transaction(tx=>fn({...tx,append:e=>{
+   if(e.payload?.profile==='cop.john-browser-turn-terminal/v1')return {ok:false,error:'fixture_terminal_append_failure'};
+   return tx.append(e);
+  }}))};
+  const result=await executeJohnCanonicalChatgptTurn({store:proxy,auth,request:req,verifyIssuer:verifier,run:async()=>{runs++;return events;}});
+  assert.equal(result.error,'chatgpt_settlement_unconfirmed');assert.equal(result.executed,true);
+  const budget=createEventSourcedExecutionBudgetLedger({store,budget_id:'budget:'+ref,require_authority_grant:true}).snapshot();assert.equal(budget.reserved.max_steps,3);assert.equal(budget.settled.max_steps,0);
+  assert.equal(inspectJohnCanonicalChatgptTurnReceipt({store,auth,request:req}).status,'receipt_not_available');assert.equal((await executeJohnCanonicalChatgptTurn({store,auth,request:req,verifyIssuer:verifier,run:async()=>{runs++;return events;}})).ok,false);assert.equal(runs,1);assert(store.auditCommitments().ok);
+ }finally{store.close()}
+});
+
+test('durable failure and unconfirmed states are distinct; an observe result body is not retained',async()=>{
+ const store=fixture(true);try{
+  const go=async(req,run)=>{await executeJohnCanonicalChatgptTurn({store,auth,request:req,verifyIssuer:verifier,run});return inspectJohnCanonicalChatgptTurnReceipt({store,auth,request:req});};
+  const failed=await go({...request,request_id:'failed-stage'},async()=>[{type:'john.accounting.settled',data:{observed_steps:1}},{type:'john.run.failed',data:{data:{handler_error:{code:'composer_missing',message:'private-failure-detail'}}}}]);assert.equal(failed.status,'failed');assert.equal(failed.failure_code,'composer_missing');assert.equal(failed.observation,null);
+  const unknown=await go({...request,request_id:'unknown-stage'},async()=>{throw Error('private-error');});assert.equal(unknown.status,'unconfirmed');assert.equal(unknown.observation,null);
+  const observed=await go({...request,request_id:'observe-stage',input:{arguments:{action:'observe',tab_id:42}}},async()=>[{type:'john.accounting.settled',data:{observed_steps:1}},{type:'john.run.completed',data:{result:{text:'{"last_answer":"private-observation"}'}}}]);assert.equal(observed.status,'completed');assert.equal(observed.observation,null);
+  const journal=JSON.stringify(store.replay());for(const secret of ['private-failure-detail','private-error','private-observation'])assert(!journal.includes(secret));assert(store.auditCommitments().ok);
+ }finally{store.close()}
 });
