@@ -4,12 +4,12 @@ description: "Présentation à double lecture du projet 3Code : utilité publiqu
 author: "Jean Hugues Noël Robert (conception et témoignage)"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-11-12"
-last_modified_at: "2026-12-04"
+last_modified_at: "2026-12-05"
 license: "CC BY-SA 4.0"
 language: fr
 canonical_url: "https://github.com/JeanHuguesRobert/cogentia/blob/main/research/3code.md"
 status: "working-paper — présentation publique non validée"
-version: "0.1.1"
+version: "0.1.2"
 document_role: source
 document_kind: presentation
 visibility: public
@@ -65,7 +65,7 @@ L'adresse réelle peut changer. L'ambition est que **le 3Code reste le même**.
 
 ## Un usage sans cérémonie
 
-Une personne produit librement un code sur son appareil. Elle choisit ensuite, si elle souhaite rendre la référence retrouvable, un **registrar** participant : un service qui enregistre l'association entre le code et une ou plusieurs URL.
+Dans l’architecture fédérée visée, une personne pourra produire librement un code sur son appareil. Dans notre premier service, John reste l’unique source de nouveaux codes : les usagers les demandent, notamment par courriel, avec un crédit renouvelable de 20 codes non enregistrés. Elle choisit ensuite, si elle souhaite rendre la référence retrouvable, un **registrar** participant : un service qui enregistre l'association entre le code et une ou plusieurs URL.
 
 Pas besoin de demander l'attribution d'un numéro à une autorité mondiale.
 
@@ -188,11 +188,21 @@ Le **droit de modifier un enregistrement** ne découle jamais de la simple conna
 
 La [décision canonique](https://github.com/JeanHuguesRobert/barons-Mariani/blob/95725d36bac595c47e9359f10902d227924ce0a4/research/livre_vivant.md) attribue le 3Code d'une édition dès sa naissance en préparation. Le gel conserve ce code et crée un successeur distinct, doté d'un nouveau code. L'identité technique de l'édition ne se confond ni avec celle d'une révision ni avec celle d'un exemplaire. Dans le registrar maîtrisé, le régime initial rejette les collisions par nouveau tirage et réservation atomique ; cela ne change pas le protocole fédéré qui accepte les homonymies. Supabase de John est le registre opérationnel des Livres vivants. Le lien historique conserve son référent ; une destination dynamique de contribution est distincte. Implémentation à coordonner avec #323 et #353.
 
+### Régime opérationnel initial : attribution et crédit renouvelable (5 décembre 2026)
+
+Décision du concepteur : dans notre service initial, John est l'unique source de nouveaux 3Codes. Pas de génération autonome par les usagers pour l'instant. La liberté de génération du protocole fédéré reste une perspective distincte, non une capacité offerte par ce service.
+
+Chaque usager dispose par défaut d'un crédit renouvelable de **20 codes attribués mais non enregistrés**. Une réserve peut être générique ou affectée à une destination (par exemple un modèle de tract) ; les deux consomment le même crédit. L'affectation ne vaut pas enregistrement. Chaque attribution consomme une unité ; le premier enregistrement effectif ou la restitution définitive d'un code inutilisé la libère exactement une fois. Un code restitué n'est pas réattribué. Les exceptions au quota sont traitées manuellement, sans augmentation automatique. Le quota limite le stock en attente, non le nombre cumulé d'enregistrements.
+
+Dans le registre PostgreSQL/Supabase de John, contrôler le crédit et réserver les nouveaux codes dans une même transaction atomique, y compris pour les lots concurrents ; distinguer identité d'usager, code attribué, affectation facultative, enregistrement et restitution. Les demandes répétées doivent être idempotentes ; les doublons d'enregistrement ou de restitution ne libèrent aucun crédit supplémentaire. Un code attribué n'est ni un secret ni une preuve de l'existence matérielle d'un objet. L'attribution de codes internes d'édition est distincte du quota des usagers. Les règles exactes d'identification des usagers et de traitement des demandes partielles restent à préciser dans #323. Ce contrat n'atteste pas encore son implémentation.
+
 ## 4. Opérations conceptuelles
 
 | Opération | Effet |
 |---|---|
-| `generate()` | Création locale, hors ligne, sans autorité préalable |
+| `generate()` | Génération locale dans la cible fédérée ; réservée à John dans le régime initial |
+| `allocate(user, count, purpose?)` | Attribution par John, crédit contrôlé atomiquement |
+| `returnAllocation(allocationId)` | Restitution définitive autorisée, libération unique du crédit |
 | `register(code, links, metadata)` | Création d'un enregistrement chez un registrar |
 | `resolve(code, context?)` | Recherche et classement des enregistrements candidats |
 | `update(recordId, revision, authority)` | Modification autorisée d'un enregistrement |
