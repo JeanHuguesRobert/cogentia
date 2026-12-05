@@ -9,7 +9,7 @@ license: "CC BY-SA 4.0"
 language: fr
 canonical_url: "https://github.com/JeanHuguesRobert/cogentia/blob/main/research/3code.md"
 status: "working-paper — présentation publique non validée"
-version: "0.1.2"
+version: "0.1.3"
 document_role: source
 document_kind: presentation
 visibility: public
@@ -196,6 +196,14 @@ Chaque usager dispose par défaut d'un crédit renouvelable de **20 codes attrib
 
 Dans le registre PostgreSQL/Supabase de John, contrôler le crédit et réserver les nouveaux codes dans une même transaction atomique, y compris pour les lots concurrents ; distinguer identité d'usager, code attribué, affectation facultative, enregistrement et restitution. Les demandes répétées doivent être idempotentes ; les doublons d'enregistrement ou de restitution ne libèrent aucun crédit supplémentaire. Un code attribué n'est ni un secret ni une preuve de l'existence matérielle d'un objet. L'attribution de codes internes d'édition est distincte du quota des usagers. Les règles exactes d'identification des usagers et de traitement des demandes partielles restent à préciser dans #323. Ce contrat n'atteste pas encore son implémentation.
 
+### Enregistrement simplifié : Web et attribution directe par courriel (5 décembre 2026)
+
+Trois chemins convergent vers le même enregistrement pérenne : (1) enregistrement par courriel d'un 3Code déjà réservé ; (2) enregistrement Web d'un 3Code réservé, sans compte supplémentaire ni ressaisie de l'adresse email déjà connue de John ; (3) demande d'enregistrement par courriel sans 3Code préalablement réservé, auquel cas John attribue et enregistre le nouveau code dans une seule transaction. Ce dernier chemin ne laisse aucun crédit immobilisé et reste possible même si les 20 crédits sont occupés : le quota porte exclusivement sur les attributions non enregistrées.
+
+Pour le chemin Web, distinguer la référence publique du droit d'enregistrer : la connaissance d'un 3Code ne constitue pas un secret ni une authentification. Utiliser une preuve d'autorité liée à la réservation, par exemple un lien individuel d'enregistrement délivré avec le lot, sans imposer de connexion ou de nouveau courriel à l'usager. John peut adresser au titulaire une confirmation informative après enregistrement, avec une voie de contestation ; aucune validation supplémentaire obligatoire dans le parcours nominal. Ne pas exposer l'adresse du titulaire dans la résolution publique. Le mécanisme précis de preuve d'autorité reste à spécifier dans #323.
+
+Pour le chemin direct par courriel, John crée l'identité technique et son code, enregistre les associations et confirme le résultat au demandeur. Le registre conserve une clé d'idempotence de la demande : un retraitement du même message ne doit ni créer un autre code ni modifier deux fois les crédits. Les demandes de lots suivent la même logique. L'enregistrement d'une référence numérique n'atteste pas l'impression ou la circulation matérielle de l'objet. La réservation est une faculté et non un préalable obligatoire.
+
 ## 4. Opérations conceptuelles
 
 | Opération | Effet |
@@ -203,7 +211,8 @@ Dans le registre PostgreSQL/Supabase de John, contrôler le crédit et réserver
 | `generate()` | Génération locale dans la cible fédérée ; réservée à John dans le régime initial |
 | `allocate(user, count, purpose?)` | Attribution par John, crédit contrôlé atomiquement |
 | `returnAllocation(allocationId)` | Restitution définitive autorisée, libération unique du crédit |
-| `register(code, links, metadata)` | Création d'un enregistrement chez un registrar |
+| `register(code, links, metadata)` | Enregistrement d'un code réservé, par Web ou courriel, avec autorité appropriée |
+| `allocateAndRegister(user, links, metadata, requestId)` | Attribution et enregistrement atomiques sur demande par courriel, sans réservation préalable ni crédit durablement immobilisé |
 | `resolve(code, context?)` | Recherche et classement des enregistrements candidats |
 | `update(recordId, revision, authority)` | Modification autorisée d'un enregistrement |
 | `revoke(recordId, authority)` | Révocation attestée et propagée |
