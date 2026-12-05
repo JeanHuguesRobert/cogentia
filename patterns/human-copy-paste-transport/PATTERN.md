@@ -62,6 +62,12 @@ Follow the **Version-0 Progression**:
 2. **Version-1 (Agent-assisted extraction second)**: Agents format, validate, and emit citable packets to reduce copy/paste formatting errors.
 3. **Version-2 (Automation later)**: Wire direct APIs, MCP servers, ACP conduits, or background daemons only after the interaction semantics and payload schemas have proven stable and necessary.
 
+## Email Composer — specialization (Principal decision, 2026-12-05)
+
+A reusable, framework-independent component prepares an email from `{to, subject, body}`. It exposes a correctly encoded `mailto:` link and three independently copyable, readable and selectable fields: recipient, subject and message. The manual path remains complete if no mail handler is configured or clipboard access fails. The caller supplies the actual verified recipient and either free text or a structured payload. The component requires no backend, account or provider-specific integration and never sends mail itself. The human reviews and transmits the message using the mail client of their choice.
+
+This is a concrete implementation of operational freedom and Human Copy/Paste Transport: programmatic preparation, human transmission. Reuse across Inseme interfaces, static Living Book Factory sites, administrative correspondence, contributions and 3Code interactions. First Reality Case: reproduction of a Living Tract from its model or parent exemplar. Implementation and acceptance tests: [#364](https://github.com/JeanHuguesRobert/cogentia/issues/364). Test Unicode, reserved URI characters, multiline body, independent copying, manual selection, and absence of automatic sending. No implementation availability is asserted by this decision.
+
 ## Invariants
 
 - **Self-Description**: The transported payload must contain sufficient context, schema hints, and resumption instructions so the receiving environment can interpret it without pre-installed out-of-band state.
