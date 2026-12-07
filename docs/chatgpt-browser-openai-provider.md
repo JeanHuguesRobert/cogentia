@@ -510,10 +510,17 @@ réutilise pas le signal du tour expiré et exige son propre reçu. En cas de
 rupture ou de reçu de fermeture incertain, l’adaptateur ne recommence ni
 le clic ni la fermeture. La reprise reste une opération de rapprochement.
 
-Restent à fournir au processus résident : l’admission et le producteur
-COP, la lecture de journal restreinte et la capacité de fermeture dont
-l’autorité et la preuve de création sont vérifiées côté exécuteur. La
-fermeture doit recontrôler l’URL courante sous bail (racine ou navigation
-ChatGPT du même onglet) ; elle ne doit pas accepter un appelant qui
-présente seulement un identifiant numérique. Aucun geste sur un onglet
-réel n’est nécessaire aux tests de ce module.
+`createCanonicalChatgptMcpLifecycle` (dans `chatgpt-mcp-lifecycle-cop.mjs`)
+raccorde cette composition à l’admission ONA existante, au mandat et à
+son budget signés, au journal COP et au transport local John. La
+déclaration porte un mode spécifique à Magistral pour que le répartiteur
+ONA ne soumette pas une seconde fois le même tour. La lecture est
+limitée au sujet créé et contrôlée par l’engagement d’intégrité du
+journal. Les droits effectifs sont revérifiés avant la réservation.
+
+Reste à fournir au processus résident : l’autorité du canal récurrent
+et un transport de fermeture dont l’autorité et la preuve de création
+sont vérifiées côté exécuteur. La fermeture doit recontrôler l’URL
+courante sous bail (racine ou navigation ChatGPT du même onglet) ; elle
+ne doit pas accepter un appelant qui présente seulement un identifiant
+numérique. Aucun geste sur un onglet réel n’est nécessaire aux tests.

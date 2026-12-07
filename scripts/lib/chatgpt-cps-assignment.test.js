@@ -10,6 +10,9 @@ import {prepareAssignedChatgptCpsContinuation} from './chatgpt-cps-assignment.js
 import {createCpsDefaultAssignedWorker,createCpsDefaultNextWorker} from './chatgpt-cps-default-worker.js';
 import {runChatgptCpsResidentCycle} from '../ops/ona-chatgpt-cps-reconcile.mjs';
 import {listAssignedChatgptCpsContinuations,buildAssignedChatgptCpsPrompt} from './chatgpt-cps-assigned-dispatch.js';
+import {createCanonicalChatgptMcpLifecycle} from './chatgpt-mcp-lifecycle-cop.mjs';
+import {observeContinuationResult} from '../../../inseme/packages/cop-core/src/continuation-result.js';
+import {prepareMcpContinuationResult} from '../../../inseme/packages/cop-core/src/mcp-continuation-result.js';
 const REF='mandate:jhn:john-root';
 function signedStore(capability=true){
  const store=createSqliteCopEventStore(':memory:');
@@ -187,4 +190,60 @@ test('the current signed max-consecutive-turns boundary cannot be enlarged by th
   assert.equal(denied.error,'signed_chatgpt_turn_hop_limit');
   assert.deepEqual(listAssignedChatgptCpsContinuations(s),[]);
  }finally{s.close()}
+});
+
+test('canonical FIFO binding uses signed ledger, real COP schemas and sole dispatcher',async()=>{
+ const store=signedStore();
+ try{
+  const actions=[];
+  const requestId='local_'+'a'.repeat(32);
+  const browserInstanceId='fracta2-hosted';
+  const env={COGENTIA_CPS_BROWSER_DISPATCH_ENABLED:'1',
+    COGENTIA_CPS_BROWSER_DISPATCH_PERMITTED_CHANNELS:'chatgpt:browser',
+    COGENTIA_CPS_BROWSER_PROVIDER_PERMISSION_REF:'fixture:channel',
+    COGENTIA_MCP_JHN_TOKEN:'fixture:john'};
+  const verifyIssuer=()=>({verified:true,principal_ref:'principal:jhn',mandate_ref:REF});
+  const closeOwnedTab=async({ownership})=>({
+    closedTabId:ownership.tab.tabId,receiptRef:'fixture:authorised-close'});
+  assert.throws(()=>createCanonicalChatgptMcpLifecycle({browserInstanceId,store,verifyIssuer,env:{},closeOwnedTab}),
+    /admission_unavailable/);
+  const lifecycle=createCanonicalChatgptMcpLifecycle({browserInstanceId,store,verifyIssuer,
+    env,closeOwnedTab,fetchImpl:async(_url,{body})=>{
+      const req=JSON.parse(body).params.arguments.request;
+      const args=req.input.arguments;
+      actions.push(args.action);
+      let obs={tab_id:52};
+      if(args.action==='ensure_tab'){assert.equal(args.fresh_only,true);Object.assign(obs,{created:true,reused:false});}
+      if(args.action==='status')Object.assign(obs,{stable_composer:true,composer_blank:true,generating:false});
+      if(args.action==='submit'){
+        assert.ok(args.prompt.endsWith('fixture question'));
+        const submission=JSON.parse(args.prompt.split('\n').find(s=>s.startsWith('{')));
+        const id=submission.continuation_id;
+        const row=store.listTopic('continuation:'+id)[0];
+        const c=row.payload.continuation;
+        assert.equal(c.state.request_ref,requestId);
+        assert.equal(c.state.dispatch_mode,'magistral:mcp-fifo/v1');
+        assert.equal(listAssignedChatgptCpsContinuations(store).length,0);
+        submission.step_result.result.answer='fixture result';
+        const control={authenticated_actor:'agent:jhn',existing_submission:null,continuation:c,
+          channel_permitted:true,mandate_valid:true,budget_admitted:true,claim_valid:true};
+        const source=prepareMcpContinuationResult(submission,control);
+        assert.equal(source.ok,true,JSON.stringify(source));
+        const recognized=observeContinuationResult(source.event,{continuations:{[id]:c}});
+        assert.equal(recognized.progresses,true);
+        for(const e of [source.event,...recognized.proposed_events])assert.equal(store.append(e).ok,true);
+        Object.assign(obs,{submitted:true,delivery_state:'ui_click_dispatched_not_model_result'});
+      }
+      return {ok:true,json:async()=>({result:{structuredContent:{ok:true,
+        data:{ok:true,text:JSON.stringify(obs),canonical_accounting:{settled_steps:1}}}}})};
+    }});
+  const signal=new AbortController().signal;
+  let owned;
+  const r=await lifecycle.runTurn('fixture question',{requestId,browserInstanceId,signal,onTab:t=>{owned=t;}});
+  assert.equal(r.answer,'fixture result');
+  assert.equal(r.tab,owned);
+  assert.deepEqual(actions,['ensure_tab','status','submit']);
+  assert.deepEqual(await lifecycle.closeTab(owned,{requestId,signal,reason:'answered'}),
+    {closedTabId:52,receiptRef:'fixture:authorised-close'});
+ }finally{store.close();}
 });
