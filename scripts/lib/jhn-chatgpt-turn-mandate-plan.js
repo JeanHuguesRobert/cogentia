@@ -50,3 +50,30 @@ export function johnChatgptTurnMandatePlan({store,at_time=new Date()}={}){
     budget_snapshot_for_review:{budget_id:budget.budget_id,available:budget.available,limits:budget.limits},
     mandate_amended:false};
 }
+
+/** Prepare only an amendment to the existing action sub-scope. No new
+ * capability, budget, identity, domain or validity period is granted. */
+export function johnChatgptOwnedCloseMandatePlan({store,at_time=new Date()}={}){
+ if(typeof store?.replay!=='function'||typeof store?.listTopic!=='function')return fail('canonical_store_required');
+ const m=resolveMandate(store,REF),p=m?.scope?.chatgpt_turn_policy;
+ const now=+at_time;
+ if(!m||m.status!=='active'||!isMandateActive(store,REF)||
+    m.principal_ref!=='principal:jhn'||m.logical_agent_ref!=='agent:jhn'||
+    !/^v[1-9]\d*$/.test(m.version||'')||!Number.isFinite(now)||
+    (m.valid_from&&Date.parse(m.valid_from)>now)||(m.valid_until&&Date.parse(m.valid_until)<=now))
+   return fail('root_mandate_unavailable');
+ if(!m.scope?.allowed_actions?.includes(CAP)||m.scope.forbidden_actions?.includes(CAP)||
+    p?.origin!=='https://chatgpt.com'||p.browser_instance_id!=='fracta2-hosted'||
+    !Array.isArray(p.operations)||!p.operations.includes('submit_prompt')||
+    p.require_cop_result_receipt!==true)return fail('standing_chatgpt_turn_required');
+ if(p.operations.includes('close_owned_tab'))return {ok:true,already_authorized_in_scope:true,
+   mandate_ref:REF,version:m.version,mandate_amended:false};
+ const scope=structuredClone(m.scope);
+ scope.chatgpt_turn_policy.operations.push('close_owned_tab');
+ return {ok:true,requires_owner_consent:true,mandate_ref:REF,previous_version:m.version,
+   added_capabilities:[],added_operations:['close_owned_tab'],mandate_amended:false,
+   target_policy:scope.chatgpt_turn_policy,
+   mandate:{mandate_ref:REF,principal_ref:'principal:jhn',expected_version:m.version,scope,
+     valid_from:m.valid_from,valid_until:m.valid_until,
+     reason:'Permettre à John de fermer uniquement un onglet ChatGPT qu’il a créé sur Fracta2 pour la même continuation, avec preuve COP, preuve de session et bail. Aucun autre droit, budget ou allongement du mandat.'}};
+}

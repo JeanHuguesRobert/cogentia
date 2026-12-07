@@ -547,3 +547,11 @@ d’une session de test dédiée à la restitution native et d’un mandat
 admis, puis seulement qualifier le scénario réel 504 après envoi. Un
 pilotage ponctuel, une prévalidation locale ou une fusion GitHub ne
 sont pas la preuve d’une autorisation en service continu.
+
+Pour préparer l’amendement sans modifier le mandat, utiliser
+`node scripts/ops/jhn-chatgpt-turn-consent-cli.js --owned-close-plan`.
+Il n’ajoute que l’opération `close_owned_tab` au mandat existant.
+Le propriétaire peut générer un lien de décision avec
+`--owned-close-request` depuis sa session SSH, puis l’approuver dans
+son espace authentifié. Cela n’autorise pas à lui seul le canal du
+fournisseur et ne démarre aucun service.
