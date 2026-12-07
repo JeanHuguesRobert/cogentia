@@ -60,6 +60,11 @@ export function createPrimitiveContinuationStore(path){
   const event=db.prepare('INSERT INTO primitive_transitions(continuation_id,revision,verb,old_status,new_status,detail_json) VALUES(?,?,?,?,?,?)');
   const eventWithTime=db.prepare('INSERT INTO primitive_transitions(continuation_id,revision,verb,old_status,new_status,detail_json,created_at) VALUES(?,?,?,?,?,?,?)');
   const update=db.prepare('UPDATE primitive_continuations SET status=?,body_json=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?');
+  const oldestQueued=db.prepare(`SELECT c.id FROM primitive_continuations c
+    JOIN primitive_transitions t ON t.continuation_id=c.id AND t.revision=0
+    WHERE c.kind=? AND c.scope=? AND c.status='queued' ORDER BY t.seq LIMIT 1`);
+  const waitingCount=db.prepare(`SELECT count(*) AS total FROM primitive_continuations
+    WHERE kind=? AND scope=? AND status='queued'`);
   const blocker=db.prepare("SELECT id,status FROM primitive_continuations WHERE scope=? AND status IN ('running','uncertain') AND id<>? LIMIT 1");
   const slotSelect=db.prepare('SELECT input_hash,result_json FROM primitive_slots WHERE continuation_id=? AND slot=?');
   const slotInsert=db.prepare('INSERT OR IGNORE INTO primitive_slots(continuation_id,slot,input_hash,result_json) VALUES(?,?,?,?)');
@@ -87,7 +92,9 @@ export function createPrimitiveContinuationStore(path){
     event.run(id,expectedRevision+1,verb,old.status,nextStatus,json(detail));
     return {ok:true,row:get(id)};
   };
-  function create({id,kind='primitive',scope='local',idempotency_key=null,request_hash=null,status='suspended',body={},origin_ref=null}={}){
+  function create({id,kind='primitive',scope='local',idempotency_key=null,request_hash=null,status='suspended',body={},origin_ref=null,maxQueued=null}={}){
+    if(maxQueued!==null&&(!Number.isSafeInteger(maxQueued)||maxQueued<1||status!=='queued'))
+      throw Error('invalid_queue_capacity');
     if(!validId(id)||![kind,scope,status].every(validString)||
       (idempotency_key!==null&&!validString(idempotency_key))||
       (request_hash!==null&&!validString(request_hash)))throw Error('invalid_continuation');
@@ -101,6 +108,8 @@ export function createPrimitiveContinuationStore(path){
           row.origin_ref===origin_ref&&row.creation_hash===creationHash
           ?{ok:true,row,existing:true}:{ok:false,code:'continuation_identity_conflict',current:row};
       }
+      if(maxQueued!==null&&waitingCount.get(kind,scope).total>=maxQueued)
+        return {ok:false,code:'queue_full'};
       const inserted=insert.run(id,kind,scope,idempotency_key,request_hash,creationHash,status,json(body),origin_ref);
       if(inserted.changes!==1)return {ok:false,code:'continuation_identity_conflict'};
       event.run(id,0,'create',null,status,json({origin_ref}));
@@ -120,6 +129,17 @@ export function createPrimitiveContinuationStore(path){
       const blocked=blocker.get(row.scope,id);
       if(blocked&&busy.includes(blocked.status))return {ok:false,code:'resource_busy',blocking_ref:blocked.id,row};
       return transitionWithin(id,row.revision,{status:'running',verb:'claim',detail:{scope:row.scope}});
+    });
+  }
+  function claimNext({kind,scope}={}){
+    if(![kind,scope].every(validString))throw Error('invalid_queue_scope');
+    return transaction(()=>{
+      const next=oldestQueued.get(kind,scope);
+      if(!next)return {ok:false,code:'queue_empty'};
+      const blocked=blocker.get(scope,next.id);
+      if(blocked)return {ok:false,code:'resource_busy',blocking_ref:blocked.id};
+      const row=get(next.id);
+      return transitionWithin(row.id,row.revision,{status:'running',verb:'claim_fifo',detail:{scope}});
     });
   }
   function remember(id,slot,inputHash,result){
@@ -316,7 +336,7 @@ export function createPrimitiveContinuationStore(path){
     });
   }
   return {path:filename,get,getByKey:key=>unpack(byKey.get(key)),create,compareAndSwap,
-    claim,remember,snapshot,importSnapshot,reconcileSnapshot,recoverInterrupted,attachSource,sources,
+    claim,claimNext,remember,snapshot,importSnapshot,reconcileSnapshot,recoverInterrupted,attachSource,sources,
     events:id=>eventsFor.all(id).map(r=>({...r,detail:parse(r.detail_json)})),
     list({status=null,kind=null,limit=200}={}){
       const rows=db.prepare('SELECT * FROM primitive_continuations WHERE (? IS NULL OR status=?) AND (? IS NULL OR kind=?) ORDER BY created_at,id LIMIT ?')

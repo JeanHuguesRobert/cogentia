@@ -1016,3 +1016,20 @@ workspace remains to be proven with a transient owner-launched unit.
 Automatic inactivity-based stop remains future policy: it must
 distinguish agent leases and pending operations from human activity,
 and must not close a human's work on an idle estimate.
+
+### Fermer un onglet précisément identifié
+
+La recette `closeIdentifiedTab` de `scripts/lib/navigation-assistant/tab-close.js`
+prend une session du Navigation Assistant déjà autorisée, l’instance du
+navigateur, l’identifiant de l’onglet et son URL exacte. Elle prend un bail,
+vérifie l’identité de l’onglet juste avant l’appel `tabs.close`, et ne confirme
+la fermeture que si le reçu correspond à cet identifiant. Elle peut cibler un
+onglet inactif, n’en active aucun et ne ferme pas la fenêtre. Un résultat
+incertain se vérifie par inventaire, sans réessayer la fermeture.
+
+Dans un appel autorisé à `browser.hosted.interact`, préciser
+`action: close`, `browser_instance_id`, `tab_id` et `expected_url` pour utiliser
+cette recette. Elle ne donne pas de mandat supplémentaire ni d’accès au contenu
+de la page. Pour le pilote du 7 décembre, la même opération a été confirmée via
+un acte hôte normal accordé pour cet onglet seulement, avec une seconde
+vérification de sa disparition.

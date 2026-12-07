@@ -2,8 +2,8 @@
 import http from 'node:http';
 import {timingSafeEqual} from 'node:crypto';
 
-const writeJson=(res,status,body)=>{
-  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
+const writeJson=(res,status,body,headers={})=>{
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers});
   res.end(JSON.stringify(body));
 };
 function validBearer(header,secret){
@@ -64,7 +64,7 @@ export function createOpenAiConversationHttpServer({complete,key,maxInflight=4,l
         call_chain:req.headers['x-continuation-call-chain']||req.headers['x-cogentia-call-chain']});
       if(disconnected)return;
       if(completion.status===200&&body.stream===true&&!legacy)return emitSse(res,completion.body);
-      return writeJson(res,completion.status,completion.body);
+      return writeJson(res,completion.status,completion.body,completion.headers);
     }catch{return !disconnected&&writeJson(res,500,{error:{type:'server_error',code:'provider_internal_error'}});}
     finally{inflight--}
   });

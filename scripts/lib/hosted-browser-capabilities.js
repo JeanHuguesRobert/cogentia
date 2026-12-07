@@ -5,6 +5,7 @@ import {validElementTarget,ELEMENT_TARGET_SCHEMA,compileUidStructure,projectElem
 import {compileNonSecretFormFill} from "./browser-form-script.js";
 import { SAFE_DOM_STRUCTURE_CODE } from "./browser-safe-dom-structure.js";
 import { createGatewaySession } from "./navigation-assistant/gateway-session.js";
+import { closeIdentifiedTab } from "./navigation-assistant/tab-close.js";
 import {createHostedFrameTransport} from "./browser-frame-cdp-transport.js";
 import {createBrowserFileUploadCapability} from "./browser-file-upload.js";
 import {executeFrameEvaluate} from "./browser-frame-evaluate.js";
@@ -310,6 +311,18 @@ export function createHostedBrowserCapabilities(options = {}) {
       async execute(input = {}) {
         const action = String(input.action || "");
         const selected=await selectedBrowser(input);
+        // Keep the historical tab-ID-only operation for legacy callers. New
+        // close requests provide an exact URL and share the leased recipe.
+        if(action==="close" && input.expected_url!==undefined){
+          if(selected.managed&&!selected.methods.includes("tabs.close"))
+            throw capabilityError("BROWSER_ACTION_NOT_ALLOWED");
+          const tabId=positiveInt(input.tab_id,"tab_id");
+          const session=await createGatewaySession(gateway,{timeoutMs});
+          try{
+            return await closeIdentifiedTab(session,{browserInstanceId:selected.id,
+              tabId,expectedUrl:input.expected_url});
+          }finally{session.close()}
+        }
         if(selected.managed){
           const methods={open:'tabs.create',activate:'tabs.activate',close:'tabs.close',insert_text:'page.insertText'};
           const method=methods[action];
