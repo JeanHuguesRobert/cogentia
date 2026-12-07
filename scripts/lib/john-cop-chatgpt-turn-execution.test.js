@@ -5,15 +5,16 @@ import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/go
 import {recordExecutionBudgetGrant,createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {resolveCallerAuth} from './cogentia-mcp-auth.js';
 import {executeJohnCanonicalChatgptTurn,inspectJohnCanonicalChatgptTurnReceipt} from './john-cop-chatgpt-turn-execution.js';
+import {buildCpsJohnBrowserRequest} from './chatgpt-cps-john-dispatch.js';
 const ref='mandate:jhn:john-root';
-function fixture(granted=false,path=':memory:'){
+function fixture(granted=false,path=':memory:',ownedClose=false){
  const store=createSqliteCopEventStore(path);
  recordMandateDeclaration(store,{mandate_id:ref,version:'v2',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
    valid_until:'2027-11-06T00:00:00Z',
    scope:{allowed_actions:granted?['browser.chatgpt.turn']:['browser.hosted.inspect'],forbidden_actions:['gmail.send'],
      budget_ceiling:{max_steps:20},
      ...(granted?{chatgpt_turn_policy:{origin:'https://chatgpt.com',
-       browser_instance_id:'fracta2-hosted',operations:['submit_prompt','observe_result'],require_cop_result_receipt:true}}:{})}});
+       browser_instance_id:'fracta2-hosted',operations:['submit_prompt','observe_result',...(ownedClose?['close_owned_tab']:[])],require_cop_result_receipt:true}}:{})}});
  recordExecutionBudgetGrant(store,{budget_id:'budget:'+ref,mandate_ref:ref,principal_ref:'principal:jhn',limits:{max_steps:20}});
  return store;
 }
@@ -172,4 +173,36 @@ test('durable failure and unconfirmed states are distinct; an observe result bod
   const observed=await go({...request,request_id:'observe-stage',input:{arguments:{action:'observe',tab_id:42}}},async()=>[{type:'john.accounting.settled',data:{observed_steps:1}},{type:'john.run.completed',data:{result:{text:'{"last_answer":"private-observation"}'}}}]);assert.equal(observed.status,'completed');assert.equal(observed.observation,null);
   const journal=JSON.stringify(store.replay());for(const secret of ['private-failure-detail','private-error','private-observation'])assert(!journal.includes(secret));assert(store.auditCommitments().ok);
  }finally{store.close()}
+});
+
+test('owned close requires a distinct signed operation and the exact durable creation proof',async()=>{
+ const c='ctn_chatgpt_browser_'+'f'.repeat(32);
+ const ref='owned-tab:11111111-2222-4333-a444-555555555555';
+ const create=buildCpsJohnBrowserRequest('ensure_tab',c,{action:'ensure_tab',fresh_only:true});
+ const args={action:'close_owned_tab',tab_id:42,expected_continuation_id:c,ownership_ref:ref};
+ const close=args=>buildCpsJohnBrowserRequest('close_owned_tab',c,args);
+ const ack=obs=>[
+   {type:'john.run.completed',data:{result:{text:JSON.stringify(obs)}}},
+   {type:'john.accounting.settled',data:{observed_steps:2,internal_effects:1}},
+ ];
+ for(const permitted of [false,true]){
+   const store=fixture(true,':memory:',permitted);
+   let closes=0;
+   const run=(request,fn)=>executeJohnCanonicalChatgptTurn({store,auth,request,verifyIssuer:verifier,run:fn});
+   const remove=async()=>{closes++;return ack({tab_id:42,closed:true});};
+   try{
+     assert.equal((await run(close(args),remove)).executed,false);
+     assert.equal((await run(create,()=>ack({created:true,reused:false,tab_id:42,ownership_ref:ref}))).ok,true);
+     assert.equal((await run(close({...args,tab_id:43}),remove)).executed,false);
+     assert.equal((await run(close({...args,ownership_ref:'owned-tab:22222222-2222-4333-a444-555555555555'}),remove)).executed,false);
+     const verified=await run(close(args),remove);
+     assert.equal(verified.ok,permitted,JSON.stringify(verified));
+     assert.equal((await run(close(args),remove)).ok,false);
+     assert.equal(closes,permitted?1:0);
+     if(permitted){
+       assert.match(verified.receipt_ref,/^cop:event:/);
+       assert.equal(inspectJohnCanonicalChatgptTurnReceipt({store,auth,request:close(args)}).observation.closed,true);
+     }
+   }finally{store.close();}
+ }
 });

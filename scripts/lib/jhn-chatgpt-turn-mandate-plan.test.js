@@ -43,3 +43,25 @@ test('a native-only grant is not a second Step allocation',async()=>{
  recordExecutionBudgetGrant(store,{budget_id:'budget:other',mandate_ref:REF,principal_ref:'principal:jhn',limits:{max_steps:2}});
  assert.equal(johnChatgptTurnMandatePlan({store,at_time:new Date('2026-11-15')}).error,'canonical_budget_not_unique');
 });
+
+test('owned close planning changes exactly one scoped operation without granting consent',async()=>{
+ const {johnChatgptOwnedCloseMandatePlan}=await import('./jhn-chatgpt-turn-mandate-plan.js');
+ const store=fixture(['browser.chatgpt.turn']);
+ const scope={allowed_actions:['browser.chatgpt.turn'],forbidden_actions:['gmail.send'],
+   budget_ceiling:{max_steps:2048},chatgpt_turn_policy:{origin:'https://chatgpt.com',
+     browser_instance_id:'fracta2-hosted',operations:['submit_prompt','observe_result'],
+     require_cop_result_receipt:true}};
+ recordMandateDeclaration(store,{mandate_id:REF,version:'v3',principal_ref:'principal:jhn',
+   logical_agent_ref:'agent:jhn',valid_until:'2027-11-06T00:00:00Z',scope});
+ const count=store.replay().length;
+ const plan=johnChatgptOwnedCloseMandatePlan({store});
+ assert.equal(plan.ok,true,JSON.stringify(plan));
+ assert.deepEqual(plan.added_capabilities,[]);
+ assert.deepEqual(plan.added_operations,['close_owned_tab']);
+ const next=structuredClone(plan.mandate.scope);
+ assert.equal(next.chatgpt_turn_policy.operations.pop(),'close_owned_tab');
+ assert.deepEqual(next,scope);
+ assert.equal(plan.mandate.expected_version,'v3');
+ assert.equal(plan.mandate_amended,false);
+ assert.equal(store.replay().length,count);
+});

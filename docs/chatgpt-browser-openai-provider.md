@@ -518,9 +518,40 @@ ONA ne soumette pas une seconde fois le même tour. La lecture est
 limitée au sujet créé et contrôlée par l’engagement d’intégrité du
 journal. Les droits effectifs sont revérifiés avant la réservation.
 
-Reste à fournir au processus résident : l’autorité du canal récurrent
-et un transport de fermeture dont l’autorité et la preuve de création
-sont vérifiées côté exécuteur. La fermeture doit recontrôler l’URL
-courante sous bail (racine ou navigation ChatGPT du même onglet) ; elle
-ne doit pas accepter un appelant qui présente seulement un identifiant
-numérique. Aucun geste sur un onglet réel n’est nécessaire aux tests.
+### Fermeture gouvernée et activation explicite de Fracta2
+
+Le module `scripts/ops/chatgpt-mcp-fifo-fracta2.mjs` se charge via
+`CHATGPT_BROWSER_MCP_QUEUE_MODULE` avec son chemin absolu. Il refuse
+le démarrage en l’absence de `COGENTIA_MAGISTRAL_MCP_FIFO_ENABLE=1`,
+des paramètres de canal et de la référence de permission vérifiée,
+ou du mandat signé couvrant **séparément** `close_owned_tab`.
+Le mandat `submit_prompt` seul ne l’autorise pas. Le démarrage ne
+doit ni créer de mandat ni définir une permission fictive.
+
+L’extension Chromium 1.0.19 crée une preuve éphémère au moment où elle
+crée l’onglet. La preuve se perd à la reconnexion, au remplacement ou à la
+fermeture de l’onglet et expire après quinze minutes ; une fermeture
+ambiguë la consomme. La passerelle impose un bail pour la fermeture et
+les opérations liées à la preuve. L’extension contrôle la même preuve
+avant la saisie et le clic, et vérifie l’URL courante juste avant de
+fermer. L’API Chromium ne rend pas atomiques la lecture de l’URL et la
+fermeture ; l’identité de l’onglet est vérifiée séparément. John exige
+le reçu COP de création exact avant d’exécuter la fermeture, puis
+émet un reçu COP distinct à conserver dans la FIFO.
+
+Déployer une version cohérente de l’extension, de la passerelle et du
+MCP avant de configurer l’adaptateur. Vérifier ensemble les versions
+et le fonctionnement des routes existantes ; ne pas utiliser l’ancien
+script de déploiement épinglé à l’extension 1.0.18. Confirmer l’existence
+d’une session de test dédiée à la restitution native et d’un mandat
+admis, puis seulement qualifier le scénario réel 504 après envoi. Un
+pilotage ponctuel, une prévalidation locale ou une fusion GitHub ne
+sont pas la preuve d’une autorisation en service continu.
+
+Pour préparer l’amendement sans modifier le mandat, utiliser
+`node scripts/ops/jhn-chatgpt-turn-consent-cli.js --owned-close-plan`.
+Il n’ajoute que l’opération `close_owned_tab` au mandat existant.
+Le propriétaire peut générer un lien de décision avec
+`--owned-close-request` depuis sa session SSH, puis l’approuver dans
+son espace authentifié. Cela n’autorise pas à lui seul le canal du
+fournisseur et ne démarre aucun service.

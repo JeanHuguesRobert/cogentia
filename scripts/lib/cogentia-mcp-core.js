@@ -2689,7 +2689,7 @@ export function createMcpCore(env = process.env, extras = {}) {
               text:completed?.data?.result?.text||"",
               accounting:settled?.data||null,
               canonical_accounting:{mandate_ref:result.canonical_mandate_ref,
-                settled_steps:result.settled_steps},
+                settled_steps:result.settled_steps,receipt_ref:result.receipt_ref},
               events_count:e.length,events:e};
           }finally{canonicalStore.close()}
         }

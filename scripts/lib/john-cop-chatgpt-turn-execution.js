@@ -9,7 +9,8 @@ import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
 import {sshFingerprint} from './john-sshsig-approval.js';
 import {assessJohnCopAuthority} from './john-cop-authority-preflight.js';
-import {validateChatgptTurnRequest} from './browser-chatgpt-turn.js';
+import {validateChatgptTurnRequest,OWNED_TAB_REF} from './browser-chatgpt-turn.js';
+import {buildCpsJohnBrowserRequest} from './chatgpt-cps-john-dispatch.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 import {isResolvedCallerAuth} from './cogentia-mcp-auth.js';
 const REF='mandate:jhn:john-root';
@@ -26,15 +27,18 @@ function caller(auth){return isResolvedCallerAuth(auth)&&auth.auth==='jhn'&&auth
 // Retain only the non-extractive protocol fields needed by the CPS sender.
 // Never retain a prompt, model Output, URL, DOM, or general harness trace here.
 function projectTerminalObservation(action,complete){
- if(!['ensure_tab','status','submit','send_draft','clear_owned_draft'].includes(action))return null;
+ if(!['ensure_tab','status','submit','send_draft','clear_owned_draft','close_owned_tab'].includes(action))return null;
  let v;try{v=JSON.parse(complete?.data?.result?.text||'null');}catch{return null;}
  if(!v||typeof v!=='object'||Array.isArray(v))return null;
  const result={};
  if(Number.isSafeInteger(v.tab_id)&&v.tab_id>0)result.tab_id=v.tab_id;
- for(const field of ['created','reused','editor_ready_observed','stable_composer','composer_present','composer_blank','generating','submitted','cleared','originally_matched'])
+ for(const field of ['created','reused','editor_ready_observed','stable_composer','composer_present','composer_blank','generating','submitted','cleared','originally_matched','closed'])
    if(typeof v[field]==='boolean')result[field]=v[field];
  if(v.delivery_state==='ui_click_dispatched_not_model_result')result.delivery_state=v.delivery_state;
  if(action==='ensure_tab'&&!result.tab_id)return null;
+ if(action==='ensure_tab'&&v.created===true&&v.reused===false&&OWNED_TAB_REF.test(v.ownership_ref??''))
+   result.ownership_ref=v.ownership_ref;
+ if(action==='close_owned_tab'&&(!result.tab_id||result.closed!==true))return null;
  if(action==='status'&&['stable_composer','composer_blank','generating'].some(k=>typeof result[k]!=='boolean'))return null;
  if(['submit','send_draft'].includes(action)&&(result.submitted!==true||!result.delivery_state))return null;
  if(action==='clear_owned_draft'&&typeof result.cleared!=='boolean')return null;
@@ -104,7 +108,8 @@ export async function executeJohnCanonicalChatgptTurn({
  if(policy?.origin!=='https://chatgpt.com'||
    policy.browser_instance_id!=='fracta2-hosted'||
    !Array.isArray(policy.operations)||
-   !policy.operations.includes(args.action==='observe'?'observe_result':'submit_prompt')||
+   !policy.operations.includes(args.action==='observe'?'observe_result':
+     args.action==='close_owned_tab'?'close_owned_tab':'submit_prompt')||
    policy.require_cop_result_receipt!==true)
    return refuse('canonical_chatgpt_policy_not_signed');
  const ledger=createEventSourcedExecutionBudgetLedger({
@@ -114,6 +119,19 @@ export async function executeJohnCanonicalChatgptTurn({
    capability:'browser.chatgpt.turn',ledger,verifyIssuer,
    transport_mandate_label:'mandate:chatgpt-corpus-coding'});
  if(!admission.preflight_ok)return refuse(admission.error||'chatgpt_authority_denied');
+ if(args.ownership_ref){
+   const continuation=args.expected_continuation_id;
+   const source=buildCpsJohnBrowserRequest('ensure_tab',continuation,{action:'ensure_tab',fresh_only:true});
+   const expected=buildCpsJohnBrowserRequest(args.action,continuation,args);
+   if(request.request_id!==expected.request_id)
+     return refuse('chatgpt_owned_request_identity_invalid');
+   const created=inspectJohnCanonicalChatgptTurnReceipt({store,auth,request:source});
+   if(created?.verified!==true||created.status!=='completed'||
+      created.observation?.created!==true||created.observation.reused!==false||
+      created.observation.tab_id!==args.tab_id||created.observation.ownership_ref!==args.ownership_ref)
+     return refuse('chatgpt_owned_creation_receipt_required');
+ }
+
  const requestHash=hashPayload(request);
  const reserve=ledger.reserve({idempotency_key:'chatgpt-turn:'+request.request_id,
    expected_version:ledger.snapshot().version,demand:{max_steps:b.max_steps}});

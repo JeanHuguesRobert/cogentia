@@ -26,7 +26,7 @@ function setup({admitted=true,reused=false,events=()=>[source(),returned()],clos
    assert.equal(id,continuationId);assert.equal(signal,controller.signal);
    calls.push(action);
    if(action==='ensure_tab'){assert.deepEqual(args,{action,fresh_only:true});
-    return {ok:true,request_id:'fixture:create',observation:{created:!reused,reused,tab_id:29}};}
+    return {ok:true,request_id:'fixture:create',observation:{created:!reused,reused,tab_id:29,ownership_ref:'owned-tab:11111111-2222-4333-a444-555555555555'}};}
    assert.equal(tab?.tabId,29);assert.equal(args.tab_id,29);
    return {ok:true,request_id:'fixture:'+action,observation:action==='status'?
     {tab_id:29,stable_composer:true,composer_blank:true,generating:false}:
