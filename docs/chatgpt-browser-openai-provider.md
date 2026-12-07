@@ -487,3 +487,33 @@ avait restauré un ancien brouillon ; le délai n’a pas provoqué un renvoi.
    vérifier les routes préexistantes, arrêter l’adaptateur et conserver la
    base et les reçus pour réconciliation. Aucun redémarrage ne doit annuler
    un résultat ou un 504 déjà rendu.
+
+### Adaptateur de cycle de vie MCP
+
+`scripts/lib/chatgpt-mcp-lifecycle.mjs` assemble le producteur d’une
+continuation non assignée (la FIFO est le seul répartiteur de ces tours),
+la commande John gouvernée, la lecture restreinte du journal COP et la
+fermeture autorisée séparément. Il ne contient pas de raccordement
+opérationnel par défaut. La composition exige l’admission du canal, du
+mandat et du budget, puis les vérifie avant la préparation et tout appel
+navigateur. Ne pas utiliser une configuration de test comme attestation
+de permission.
+
+Le mode `ensure_tab` avec `fresh_only: true` crée un onglet inactif neuf
+à la racine ChatGPT. Un onglet vide déjà existant n’est ni sélectionné ni
+inspecté ni fermé. Après création attestée, la FIFO conserve l’identité
+de l’onglet, le numéro de continuation et la référence de création avant
+un unique appel `submit`. Aucun retour n’est déduit du clic : la projection
+exige un événement MCP natif lié causalement au reçu de retour, sur la
+même continuation, tentative et liaison d’exécution. La fermeture ne
+réutilise pas le signal du tour expiré et exige son propre reçu. En cas de
+rupture ou de reçu de fermeture incertain, l’adaptateur ne recommence ni
+le clic ni la fermeture. La reprise reste une opération de rapprochement.
+
+Restent à fournir au processus résident : l’admission et le producteur
+COP, la lecture de journal restreinte et la capacité de fermeture dont
+l’autorité et la preuve de création sont vérifiées côté exécuteur. La
+fermeture doit recontrôler l’URL courante sous bail (racine ou navigation
+ChatGPT du même onglet) ; elle ne doit pas accepter un appelant qui
+présente seulement un identifiant numérique. Aucun geste sur un onglet
+réel n’est nécessaire aux tests de ce module.

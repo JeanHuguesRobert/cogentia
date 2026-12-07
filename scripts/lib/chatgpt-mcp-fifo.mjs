@@ -63,7 +63,8 @@ export function createChatgptMcpFifo({path,browserInstanceId,runTurn,closeTab,
       const close=async(target,reason)=>{
         const closed=await within(closeTimeoutMs,notClosed,signal=>closeTab(target,{signal,requestId,reason}));
         if(closed?.closedTabId!==target.tabId)throw Error("close_unconfirmed");
-        return closed.closedTabId;
+        return {closedTabId:closed.closedTabId,
+          ...(isRef(closed.receiptRef)?{closeReceiptRef:closed.receiptRef}:{})};
       };
       try{
         const result=await within(timeoutMs,timedOut,signal=>runTurn(row.body.question,{
@@ -83,8 +84,8 @@ export function createChatgptMcpFifo({path,browserInstanceId,runTurn,closeTab,
           answer:result.answer,receiptRef:result.receiptRef,tab:target,
         });
         phase="close_unconfirmed";
-        const closedTabId=await close(target,"answered");
-        change(row,"done","tab_close_confirmed",{closedTabId});
+        const closed=await close(target,"answered");
+        change(row,"done","tab_close_confirmed",closed);
       }catch(e){
         let current=own(store.get(requestId));
         if(current?.status!=="running")return;
@@ -96,8 +97,8 @@ export function createChatgptMcpFifo({path,browserInstanceId,runTurn,closeTab,
             httpError:{status:504,code:"browser_turn_timeout",timeout_ms:timeoutMs}});
           if(current.body.tab){
             try{
-              const closedTabId=await close(current.body.tab,"timed_out");
-              change(current,"failed","timeout_tab_close_confirmed",{closedTabId});
+              const closed=await close(current.body.tab,"timed_out");
+              change(current,"failed","timeout_tab_close_confirmed",closed);
               continue;
             }catch{phase="timeout_close_unconfirmed";}
           }else phase="timeout_tab_unconfirmed";

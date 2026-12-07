@@ -26,6 +26,8 @@ export function canRecoverChatgptFailedDraft(observed={}){
 export function validateChatgptTurnRequest(input={}){
  if(!input||typeof input!=='object'||!['submit','observe','status','send_draft','ensure_tab','clear_owned_draft'].includes(input.action))
    return {ok:false,error:'chatgpt_action_invalid'};
+ if(input.fresh_only!==undefined&&(input.action!=='ensure_tab'||input.fresh_only!==true))
+   return {ok:false,error:'chatgpt_fresh_only_invalid'};
  if(input.action==='ensure_tab'){
    if(input.tab_id!==undefined||input.prompt!==undefined||
       input.expected_continuation_id!==undefined)
@@ -216,6 +218,7 @@ export function createChatgptTurnCapability({gateway=GATEWAY,browserId=BROWSER,t
    description:'Find or create an available ChatGPT tab, submit one prompt, or observe the response under signed COP authority.',
    inputSchema:{type:'object',properties:{
      action:{type:'string',enum:['ensure_tab','submit','observe','status','send_draft']},
+     fresh_only:{type:'boolean',enum:[true]},
      tab_id:{type:'integer',minimum:1},
      prompt:{type:'string',maxLength:6000},
      expected_continuation_id:{type:'string'},
@@ -234,7 +237,7 @@ export function createChatgptTurnCapability({gateway=GATEWAY,browserId=BROWSER,t
          // an ambiguous send: reuse only an UNMARKED blank-root tab,
          // otherwise create a fresh exact-origin tab. Existing drafts,
          // active generations and personal conversations stay untouched.
-         for(const candidate of listed.tabs){
+         for(const candidate of input.fresh_only?[]:listed.tabs){
            if(!Number.isSafeInteger(candidate.id)||candidate.id<1||
               !isChatgptTabUrl(candidate.url)||
               new URL(candidate.url).pathname!=='/'||
@@ -271,7 +274,9 @@ export function createChatgptTurnCapability({gateway=GATEWAY,browserId=BROWSER,t
            browser_instance_id:browserId,url:ORIGIN+'/',active:false,
          });
          const id=created?.tab?.id;
-         if(!Number.isSafeInteger(id)||id<1)deny('chatgpt_tab_creation_unconfirmed');
+         if(!Number.isSafeInteger(id)||id<1||
+            (input.fresh_only&&listed.tabs.some(x=>x?.id===id)))
+           deny('chatgpt_tab_creation_unconfirmed');
          // tabs.create acknowledges the browser tab before its navigation
          // completes. The first tabs.list can still expose about:blank.
          // Poll this EXACT newly created ID for at most 1.5s; never create
@@ -280,7 +285,7 @@ export function createChatgptTurnCapability({gateway=GATEWAY,browserId=BROWSER,t
          for(let attempt=0;attempt<6;attempt++){
            const fresh=await session.call('tabs.list',{browser_instance_id:browserId});
            const candidate=fresh?.tabs?.find(x=>x.id===id);
-           if(candidate&&isChatgptTabUrl(candidate.url)){
+           if(candidate&&(input.fresh_only?candidate.url===ORIGIN+'/':isChatgptTabUrl(candidate.url))){
              actual=candidate;break;
            }
            if(candidate?.url&&candidate.url!=='about:blank'&&

@@ -468,3 +468,27 @@ test('clear_owned_draft cannot edit an existing conversation or a mismatched dra
    expected_continuation_id:id,expected_prompt:expected}),/draft_mismatch/);
  assert.equal(probes,1);
 });
+
+test('fresh-only ensure_tab never inspects or reuses another blank root',async()=>{
+ const calls=[];
+ const session={
+   async call(method,args){
+     calls.push([method,args]);
+     if(method==='tabs.list')return {tabs:[{id:41,url:'https://chatgpt.com/'},
+       ...(calls.some(x=>x[0]==='tabs.create')?[{id:51,url:'https://chatgpt.com/'}]:[])]};
+     if(method==='tabs.create')return {tab:{id:51}};
+     if(method==='page.evaluate')return {value:{ok:true,composer_present:true,
+       composer_blank:true,generating:false}};
+     throw Error('unexpected '+method);
+   },
+   async withTabLease(_browser,id,fn){assert.equal(id,51);return fn(this);},
+   close(){}
+ };
+ const result=await createChatgptTurnCapability({sessionFactory:async()=>session})
+   .execute({action:'ensure_tab',fresh_only:true});
+ assert.equal(result.tab_id,51);
+ assert.equal(result.created,true);
+ assert.equal(calls.find(x=>x[0]==='tabs.create')[1].active,false);
+ assert.equal(validateChatgptTurnRequest({action:'status',tab_id:51,fresh_only:true}).ok,false);
+ assert.equal(validateChatgptTurnRequest({action:'ensure_tab',fresh_only:false}).ok,false);
+});
