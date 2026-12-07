@@ -373,3 +373,117 @@ Until the permission gate changes, #335 remains **source-tested and locally
 smoke-tested but blocked for live browser activation**. A separately permitted
 API or a provider-authorized integration is an alternative channel, not a
 silent substitution for the browser provider requested in this issue.
+
+## Pilote MCP corrélé : admission des appels concurrents
+
+Le 7 décembre, le pilote isolé a vérifié l’ouverture d’un onglet, la saisie
+et le clic automatiques, le retour par le MCP Cogentia et le HTTP 200 reçu
+sur le POST initial. L’onglet ciblé a ensuite été fermé sur reçu de
+Navigation Assistant et sa disparition vérifiée. Le mode de récupération
+différée (HTTP 202 puis HTTP 200 sur la même clé de requête) a également été
+vérifié avec un clic manuel. Aucun déploiement n’a été effectué.
+
+Décision pour la première mise en service : **une file FIFO persistante
+par instance de navigateur, avec une seule requête active**. Une nouvelle
+requête valide rejoint la file même si le navigateur est occupé ; les autres
+fournisseurs de Magistral ne sont pas bloqués. Attribuer l’ordre dans une
+transaction lors de l’admission, puis prendre le plus ancien élément
+éligible sous une réservation atomique partagée par les processus visant
+cette instance. Un bail sur un onglet seul ne protège pas contre deux
+ouvertures simultanées. Réserver avant de choisir ou d’ouvrir l’onglet ;
+libérer après le résultat corrélé et la fermeture confirmée. Un résultat
+déjà livré reste acquis si la fermeture échoue.
+
+Si le budget de la connexion synchrone ne permet pas l’attente complète,
+renvoyer `202` avec un identifiant de suivi, sans annuler ni remettre en
+queue le travail. La même clé et le même contenu rejoignent le travail
+existant (`202` en attente, `200` lorsque le résultat est disponible) ;
+la même clé avec un contenu modifié reçoit `409`. Ne pas répondre `429`
+pour une simple occupation : réserver ce code à une file effectivement
+pleine, avec indication de délai. Une demande imbriquée issue du même tour
+peut être différée dans la file mais ne doit jamais attendre
+synchroniquement son propre créneau. Après rupture ambiguë, ne pas renvoyer
+automatiquement : rapprocher reçu MCP, état du navigateur et trace de
+fermeture avant la reprise. La file et l’identité des requêtes survivent au
+redémarrage ; celui-ci ne recycle pas une tentative dont l’envoi reste
+incertain.
+
+L’implémentation `scripts/lib/chatgpt-mcp-fifo.mjs` réutilise le magasin
+SQLite des continuations primitives. Le mode opt-in du serveur est
+`CHATGPT_BROWSER_MCP_QUEUE_MODULE` : chemin absolu vers un module opérateur
+exposant `createMcpBrowserLifecycle({browserInstanceId})` avec `runTurn`
+(résultat et reçu MCP vérifié + onglet précis) et `closeTab` (reçu de
+fermeture). Ce mode n’utilise pas le lecteur de l’interface de l’ancien
+pont ; le module de cycle de vie, les permissions et le branchement du
+profil Magistral restent à installer pour une mise en service réelle.
+
+Tous les travailleurs d’une instance partagent **le même fichier SQLite**
+et l’identifiant explicite `COGENTIA_HOSTED_BROWSER_INSTANCE` ; deux
+fichiers indépendants ne constituent pas une exclusion. Une requête
+requiert `X-Client-Request-Id` stable. Les limites sont configurables par
+`COGENTIA_BROWSER_CHAT_QUEUE_LIMIT` (32 par défaut) et
+`COGENTIA_BROWSER_CHAT_HTTP_WAIT_MS` (65 secondes par défaut). Le délai
+d’exécution commence à la prise de la requête, pas à l’entrée dans la file :
+`COGENTIA_BROWSER_CHAT_TURN_TIMEOUT_MS` (60 secondes par défaut).
+Le client initial reçoit `504 browser_turn_timeout` avec le délai et la
+référence de la requête si la connexion attend toujours. Si elle a reçu
+`202`, le même POST et la même clé renvoient le même `504`, sans ouvrir
+d’onglet ni renvoyer le prompt. Sous Magistral, la route doit rester épinglée
+(`no_fallback_on_error`) afin de propager le statut et le corps.
+
+L’adaptateur enregistre l’onglet avec `onTab` avant tout clic et respecte
+le signal d’annulation. Le nettoyage dispose d’un délai distinct
+(`COGENTIA_BROWSER_CHAT_CLOSE_TIMEOUT_MS`, 10 secondes). Une fermeture
+confirmée libère la file. Si l’identité de l’onglet ou la fermeture ne
+peuvent pas être prouvées, seule cette instance reste en attente de
+rapprochement, sans renvoi aveugle ; les autres instances et fournisseurs
+continuent. Un résultat tardif ne renverse pas le `504` déjà livré.
+Pas de flux SSE dans ce mode.
+Un travail `running` interrompu ou `uncertain` bloque volontairement
+la file jusqu’au rapprochement des reçus par l’exécuteur ; un redémarrage
+ne requalifie pas automatiquement un clic en échec.
+
+Les tests du pont historique couvrent l’occupation, la réentrance, le conflit
+d’idempotence et l’issue inconnue après interruption. Les tests du nouveau trajet (`node --test scripts/test-chatgpt-mcp-fifo.mjs`)
+font aussi passer des POST HTTP concurrents par la file vers un adaptateur
+MCP/navigateur simulé : admission pendant la fermeture du premier onglet,
+ordre FIFO entre travailleurs, dédoublonnage par clé et sûreté au
+redémarrage. Le pilote isolé du 7 décembre a ensuite fait passer deux POST concurrents
+par le vrai Magistral et le vrai ChatGPT : HTTP 202 initial pour les deux,
+second travail en file, puis deux HTTP 200 avec deux reçus MCP distincts.
+Le premier a rendu ALPHA en 28,4 s après sa prise en charge ; le deuxième
+a rendu BETA en 38,0 s. Le journal vérifie l’ordre : clic et retour A,
+fermeture A, ouverture et clic B, retour et fermeture B. Pas de lecture
+de la réponse affichée ni de second clic pour récupérer le résultat.
+La tentative précédente avait expiré avant le clic parce que l’interface
+avait restauré un ancien brouillon ; le délai n’a pas provoqué un renvoi.
+
+### Mise en service et retour arrière (FIFO MCP)
+
+1. Conserver la déclaration du fournisseur hors du profil actif tant que le
+   module autonome n’a pas été qualifié. Épingler la révision applicative et
+   celle du profil. Vérifier séparément l’autorisation du canal, le mandat et
+   le budget, l’accès au MCP local, l’instance de navigateur et le volume
+   SQLite. Le pilote isolé n’est ni une autorisation du fournisseur ni un
+   déploiement récurrent.
+2. Démarrer l’adaptateur uniquement sur loopback, avec une clé lue depuis le
+   service et sans l’écrire dans le profil ou le journal. Le faire en parallèle
+   de la route existante : pas de modification des autres modèles. N’ajouter
+   la route épinglée, sans repli, qu’après vérification du catalogue, de
+   l’authentification et de l’accès au journal.
+3. Depuis le client Magistral, lancer deux POST simultanés avec des clés
+   distinctes, vérifier reçus corrélés et ordre, puis rejouer les mêmes clés
+   sans nouveau clic. Déclencher séparément un délai après envoi d’un tour :
+   vérifier le 504 au client, le reçu de fermeture ciblée, puis la prise du
+   travail suivant. Confirmer que le délai n’affecte pas les autres routes.
+4. Si une requête reçoit 202, reprendre avec le même POST et la même clé.
+   Si elle reçoit 504, ne pas recréer automatiquement le travail. Si la file
+   reste figée, retirer d’abord la route pour arrêter les admissions, puis
+   rapprocher l’état SQLite et le reçu MCP avec l’inventaire de l’instance.
+   Ne fermer qu’un onglet dont l’identité est encore vérifiable. Sans preuve
+   suffisante ou outil de réconciliation qualifié, laisser la file arrêtée ;
+   ne pas modifier la base pour forcer une reprise ou un renvoi.
+5. Pour revenir en arrière, restaurer le profil Magistral précédent et
+   vérifier les routes préexistantes, arrêter l’adaptateur et conserver la
+   base et les reçus pour réconciliation. Aucun redémarrage ne doit annuler
+   un résultat ou un 504 déjà rendu.

@@ -36,14 +36,40 @@ async function selectActionTransport(){
   const {createGovernedJohnBrowserAction}=await import('../lib/chatgpt-cps-john-dispatch.js');
   return {invoke:createGovernedJohnBrowserAction({token}),mode:'existing_john_browser_transport'};
 }
-const {invoke,mode}=await selectActionTransport();
-const store=createChatgptLocalStore(statePath);
-const runTurn=createChatgptBrowserTurnRunner({invoke});
-const complete=createChatgptOpenAiBridge({store,runTurn});
-const server=createChatgptOpenAiHttpServer({complete,key,localStatus:id=>store.get(id)});
+const queueModule=process.env.CHATGPT_BROWSER_MCP_QUEUE_MODULE||'';
+let mode,server,dispose;
+if(queueModule){
+  if(process.env.CHATGPT_BROWSER_ACTION_MODULE)
+    throw Error('mcp_queue_and_legacy_browser_transport_are_mutually_exclusive');
+  if(!isAbsolute(queueModule))throw Error('mcp_queue_module_must_be_absolute_local_file');
+  const browserInstanceId=process.env.COGENTIA_HOSTED_BROWSER_INSTANCE;
+  const adapter=await import(pathToFileURL(queueModule).href);
+  if(typeof adapter.createMcpBrowserLifecycle!=='function')
+    throw Error('mcp_queue_module_must_export_createMcpBrowserLifecycle');
+  const {runTurn,closeTab}=await adapter.createMcpBrowserLifecycle({browserInstanceId});
+  const {createChatgptMcpFifo}=await import('../lib/chatgpt-mcp-fifo.mjs');
+  const queue=createChatgptMcpFifo({path:statePath,browserInstanceId,runTurn,closeTab,
+    maxQueued:Number(process.env.COGENTIA_BROWSER_CHAT_QUEUE_LIMIT||32),
+    waitMs:Number(process.env.COGENTIA_BROWSER_CHAT_HTTP_WAIT_MS||65000),
+    timeoutMs:Number(process.env.COGENTIA_BROWSER_CHAT_TURN_TIMEOUT_MS||60000),
+    closeTimeoutMs:Number(process.env.COGENTIA_BROWSER_CHAT_CLOSE_TIMEOUT_MS||10000)});
+  queue.start();
+  server=createChatgptOpenAiHttpServer({complete:queue.complete,key,
+    localStatus:queue.status,maxInflight:Infinity});
+  mode='governed_mcp_fifo';
+  dispose=()=>queue.stop();
+}else{
+  const {invoke,mode:legacyMode}=await selectActionTransport();
+  const store=createChatgptLocalStore(statePath);
+  const runTurn=createChatgptBrowserTurnRunner({invoke});
+  const complete=createChatgptOpenAiBridge({store,runTurn});
+  server=createChatgptOpenAiHttpServer({complete,key,localStatus:id=>store.get(id)});
+  mode=legacyMode;
+  dispose=()=>store.close();
+}
 server.listen(port,'127.0.0.1',()=>console.log(JSON.stringify({
   status:'listening',service:'chatgpt-browser-openai-provider',host:'127.0.0.1',
   port,state:'local_sqlite',transport:mode,
 })));
-function close(){server.close(()=>{store.close();process.exit(0)});}
+function close(){server.close(async()=>{try{await dispose();process.exit(0);}catch{process.exit(1);}});}
 process.on('SIGINT',close);process.on('SIGTERM',close);
