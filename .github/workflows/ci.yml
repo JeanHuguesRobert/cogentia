@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: JeanHuguesRobert/inseme
-          ref: ef0965f27e55a7e3ff29d9c13fe233d2d40601fd
+          ref: d3c8d0a5a71ed51e2ec1f9e142727c003650ab13
           path: inseme
           persist-credentials: false
 
