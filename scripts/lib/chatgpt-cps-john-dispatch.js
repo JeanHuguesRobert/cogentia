@@ -43,15 +43,17 @@ export function createGovernedJohnBrowserAction({
   if(mcpUrl!==LOCAL_MCP||typeof token!=='string'||!token||
      typeof fetchImpl!=='function')
     throw new TypeError('authenticated_local_john_browser_transport_required');
-  async function invoke(action,continuation_id,argumentsValue,recovery_attempt=0){
+  async function invoke(action,continuation_id,argumentsValue,recovery_attempt=0,{signal}={}){
     if(![0,1,2].includes(recovery_attempt))return fail('invalid_recovery_attempt');
     let req;
     try{req=buildCpsJohnBrowserRequest(action,continuation_id,argumentsValue,recovery_attempt);}
     catch{return fail('invalid_browser_request_id')}
     const request_id=req.request_id;
     let response;
+    if(signal?.aborted)return fail('john_transport_aborted');
+    const deadline=AbortSignal.timeout(35000);
     try{response=await fetchImpl(LOCAL_MCP,{method:'POST',
-      signal:AbortSignal.timeout(35000),headers:{
+      signal:signal?AbortSignal.any([signal,deadline]):deadline,headers:{
         'Content-Type':'application/json',Authorization:'Bearer '+token,
         'X-Cogentia-Actor':'agent:jhn',
         'X-Cogentia-Mandate':'mandate:chatgpt-corpus-coding'},
