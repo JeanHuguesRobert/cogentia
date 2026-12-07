@@ -248,6 +248,16 @@ export function createNavigationGateway(options = {}) {
         // Fail closed while any lease exists for this browser; explicit targets
         // remain available through the owner or after release.
         const tabId = message.params?.tabId;
+        if (message.method === "tabs.createOwned" || message.method === "tabs.closeOwned" ||
+            message.params?.ownershipRef !== undefined) {
+          if (!targetId || target.browserInstanceId !== targetId) {
+            fail(ws,message.id,-32602,"explicit browser_instance_id required for tracked tab");return;
+          }
+          if (message.method !== "tabs.createOwned" &&
+              (!Number.isSafeInteger(tabId) || currentLease(leaseKey(targetId,tabId))?.owner !== ws)) {
+            fail(ws,message.id,-32026,"owned tab operation requires the current tab lease");return;
+          }
+        }
         const guardedMethods = ["page.evaluate", "page.frameTree", "page.insertText", "page.form.fill", "tabs.activate", "tabs.close"];
         if (guardedMethods.includes(message.method)) {
           if (!Number.isInteger(tabId)) {

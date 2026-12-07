@@ -1,12 +1,13 @@
 /** Server-side binding of the FIFO lifecycle to the existing signed John
  * admission, COP budget/claim ledger, event store and MCP turn transport.
- * The separately authorized close action is deliberately not substituted
- * with direct gateway access, shell execution or a broader credential.
+ * The separately authorized close action uses the same canonical John
+ * transport, never direct gateway access or shell execution.
  */
 import {createHash,randomUUID} from 'node:crypto';
 import {createCpsDefaultAssignedWorker} from './chatgpt-cps-default-worker.js';
 import {createGovernedJohnBrowserAction} from './chatgpt-cps-john-dispatch.js';
 import {createChatgptMcpLifecycle} from './chatgpt-mcp-lifecycle.mjs';
+import {resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {declaredContinuationRecord} from '../../../inseme/packages/cop-core/src/continuation-result.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {EventStorePacketClaimCoordinator} from '../../../inseme/packages/cop-kernel/src/packetCoordination.js';
@@ -18,8 +19,8 @@ const localRequest=/^local_[a-f0-9]{32}$/;
 const refuse=code=>{throw Error(code);};
 
 export function createCanonicalChatgptMcpLifecycle({browserInstanceId,store,verifyIssuer,
- env={},fetchImpl,closeOwnedTab,pollMs}={}){
- if(env.COGENTIA_CPS_BROWSER_TAB_ID||typeof closeOwnedTab!=='function'||
+ env={},fetchImpl,pollMs}={}){
+ if(env.COGENTIA_CPS_BROWSER_TAB_ID||
    typeof store?.auditTopicCommitment!=='function')
    refuse('mcp_lifecycle_requires_dedicated_tab_and_authorized_close');
  // Reuse the same provider permission, verified mandate lineage and budget
@@ -29,7 +30,14 @@ export function createCanonicalChatgptMcpLifecycle({browserInstanceId,store,veri
  const invoke=createGovernedJohnBrowserAction({token:env.COGENTIA_MCP_JHN_TOKEN,fetchImpl});
  async function admit(){
    const a=await worker.admit();
-   return a?.granted===true&&a.provider_permitted===true&&a.budget_admitted===true
+   const current=resolveMandate(store,root);
+   const closeAdmitted=current?.scope?.chatgpt_turn_policy?.operations?.includes('close_owned_tab')===true&&
+     a?.authorization_ref===root+'@'+current.version;
+   const available=closeAdmitted?createEventSourcedExecutionBudgetLedger({store,budget_id:budget,
+     require_authority_grant:true}).snapshot().available?.max_steps:0;
+   // One native-result reservation and four bounded John calls of up to 3 steps.
+   return a?.granted===true&&a.provider_permitted===true&&a.budget_admitted===true&&
+     closeAdmitted&&available>=13
      ?{granted:true,permissionRef:a.provider_permission_receipt_ref,
        mandateRef:a.authorization_ref,budgetRef:a.budget_authorization_ref}
      :{granted:false};
@@ -99,6 +107,15 @@ export function createCanonicalChatgptMcpLifecycle({browserInstanceId,store,veri
      throw error;
    }
    return {continuationId,attemptId,bindingRef,duplicate:false,prompt};
+ }
+ async function closeOwnedTab({ownership,signal}){
+   const {tab,continuationId}=ownership;
+   const closed=await invoke('close_owned_tab',continuationId,{action:'close_owned_tab',
+     tab_id:tab.tabId,ownership_ref:tab.ownershipRef,expected_continuation_id:continuationId},0,{signal});
+   if(closed?.ok!==true||closed.observation?.closed!==true||closed.observation.tab_id!==tab.tabId||
+      typeof closed.receipt_ref!=='string'||!closed.receipt_ref.startsWith('cop:event:'))
+     refuse('mcp_lifecycle_governed_close_unconfirmed');
+   return {closedTabId:tab.tabId,receiptRef:closed.receipt_ref};
  }
  return createChatgptMcpLifecycle({browserInstanceId,admit,prepare,invoke,closeOwnedTab,pollMs,
    readTopic(topic,{signal}){

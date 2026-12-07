@@ -29,6 +29,7 @@ export function buildCpsJohnBrowserRequest(action,continuation_id,argumentsValue
       handler:{id:'governed.step_reasoner',kind:'governed_reasoner',
         allowed_capabilities:['browser.chatgpt.turn']},
       input:{prompt:action==='submit'?argumentsValue.prompt:
+        action==='close_owned_tab'?'Fermer seulement l’onglet créé et lié à ce tour.':
         action==='clear_owned_draft'
           ?'Nettoyer seulement un brouillon Cogentia vérifié, sans envoyer de message.'
           :'Vérifier seulement le composeur ChatGPT, ne soumettre aucun message.',
@@ -72,7 +73,7 @@ export function createGovernedJohnBrowserAction({
     let observation;
     try{observation=JSON.parse(data.text||'{}')}
     catch{return fail('john_observation_unparseable')}
-    return {ok:true,request_id,observation};
+    return {ok:true,request_id,observation,receipt_ref:data.canonical_accounting.receipt_ref??null};
   }
   return invoke;
 }

@@ -7,6 +7,7 @@ import {createGatewaySession} from './navigation-assistant/gateway-session.js';
 import {setTimeout as sleep} from 'node:timers/promises';
 const ORIGIN='https://chatgpt.com';
 const BROWSER='fracta2-hosted';
+export const OWNED_TAB_REF=/^owned-tab:[a-f0-9-]{36}$/;
 // A visual guardrail for browser tabs used by automated Judgment handlers.
 // This does not rename the ChatGPT conversation in its account sidebar.
 export const JUDGMENT_TAB_MARKER='[COGENTIA JUDGMENT - NE PAS INTERAGIR]';
@@ -24,8 +25,13 @@ export function canRecoverChatgptFailedDraft(observed={}){
    observed.generating===false;
 }
 export function validateChatgptTurnRequest(input={}){
- if(!input||typeof input!=='object'||!['submit','observe','status','send_draft','ensure_tab','clear_owned_draft'].includes(input.action))
+ if(!input||typeof input!=='object'||!['submit','observe','status','send_draft','ensure_tab','clear_owned_draft','close_owned_tab'].includes(input.action))
    return {ok:false,error:'chatgpt_action_invalid'};
+ if(input.ownership_ref!==undefined&&
+    (!['close_owned_tab','submit','status'].includes(input.action)||
+     !OWNED_TAB_REF.test(input.ownership_ref)||
+     !/^ctn_chatgpt_browser_[a-f0-9]{32}$/.test(input.expected_continuation_id??'')))
+   return {ok:false,error:'chatgpt_owned_tab_binding_invalid'};
  if(input.fresh_only!==undefined&&(input.action!=='ensure_tab'||input.fresh_only!==true))
    return {ok:false,error:'chatgpt_fresh_only_invalid'};
  if(input.action==='ensure_tab'){
@@ -36,6 +42,13 @@ export function validateChatgptTurnRequest(input={}){
  }
  if(!Number.isSafeInteger(input.tab_id)||input.tab_id<1)
    return {ok:false,error:'chatgpt_target_tab_invalid'};
+ if(input.action==='close_owned_tab'){
+   if(Object.keys(input).some(k=>!['action','tab_id','ownership_ref','expected_continuation_id'].includes(k))||
+     !OWNED_TAB_REF.test(input.ownership_ref??'')||
+     !/^ctn_chatgpt_browser_[a-f0-9]{32}$/.test(input.expected_continuation_id??''))
+     return {ok:false,error:'chatgpt_owned_tab_binding_invalid'};
+   return {ok:true};
+ }
  if(input.action==='submit' &&
     (typeof input.prompt!=='string'||!input.prompt.trim()||input.prompt.length>6000))
    return {ok:false,error:'chatgpt_prompt_invalid'};
@@ -217,8 +230,9 @@ export function createChatgptTurnCapability({gateway=GATEWAY,browserId=BROWSER,t
    resultVisibility:'reasoner',costUnits:1,
    description:'Find or create an available ChatGPT tab, submit one prompt, or observe the response under signed COP authority.',
    inputSchema:{type:'object',properties:{
-     action:{type:'string',enum:['ensure_tab','submit','observe','status','send_draft']},
+     action:{type:'string',enum:['ensure_tab','submit','observe','status','send_draft','close_owned_tab']},
      fresh_only:{type:'boolean',enum:[true]},
+     ownership_ref:{type:'string',maxLength:46},
      tab_id:{type:'integer',minimum:1},
      prompt:{type:'string',maxLength:6000},
      expected_continuation_id:{type:'string'},
@@ -270,12 +284,12 @@ export function createChatgptTurnCapability({gateway=GATEWAY,browserId=BROWSER,t
          }
          // The extension already supports tabs.create. Keep the target
          // literal: no caller-controlled URL, generic tab creation or focus.
-         const created=await session.call('tabs.create',{
+         const created=await session.call(input.fresh_only?'tabs.createOwned':'tabs.create',{
            browser_instance_id:browserId,url:ORIGIN+'/',active:false,
          });
          const id=created?.tab?.id;
          if(!Number.isSafeInteger(id)||id<1||
-            (input.fresh_only&&listed.tabs.some(x=>x?.id===id)))
+            (input.fresh_only&&(!OWNED_TAB_REF.test(created?.ownershipRef??'')||listed.tabs.some(x=>x?.id===id))))
            deny('chatgpt_tab_creation_unconfirmed');
          // tabs.create acknowledges the browser tab before its navigation
          // completes. The first tabs.list can still expose about:blank.
@@ -317,7 +331,17 @@ export function createChatgptTurnCapability({gateway=GATEWAY,browserId=BROWSER,t
          }
          return {browser_instance_id:browserId,tab_id:id,
            origin:ORIGIN,action:'ensure_tab',created:true,reused:false,
-           editor_ready_observed:editor_ready,url:actual.url};
+           editor_ready_observed:editor_ready,url:actual.url,
+           ...(input.fresh_only?{ownership_ref:created.ownershipRef}:{})};
+       }
+       if(input.action==='close_owned_tab'){
+         if(browserId!==BROWSER)deny('chatgpt_owned_tab_browser_denied');
+         return await session.withTabLease(browserId,input.tab_id,async owner=>{
+           const result=await owner.call('tabs.closeOwned',{browser_instance_id:browserId,
+             tabId:input.tab_id,ownershipRef:input.ownership_ref});
+           if(result?.closedTabId!==input.tab_id)deny('chatgpt_owned_tab_close_unconfirmed');
+           return {action:'close_owned_tab',tab_id:input.tab_id,closed:true};
+         });
        }
        return await session.withTabLease(browserId,input.tab_id,async owner=>{
          const tabs=await owner.call('tabs.list',{browser_instance_id:browserId});
@@ -327,7 +351,8 @@ export function createChatgptTurnCapability({gateway=GATEWAY,browserId=BROWSER,t
            origin:ORIGIN};
          const rpc=async code=>value(await owner.call('page.evaluate',{
            browser_instance_id:browserId,tabId:input.tab_id,
-           expectedUrl:tab.url,code}));
+           expectedUrl:tab.url,code,
+           ...(input.ownership_ref?{ownershipRef:input.ownership_ref}:{})}));
          if(input.action==='clear_owned_draft'){
            if(new URL(tab.url).pathname!=='/'||
               String(tab.title||'').startsWith(JUDGMENT_TAB_MARKER))
@@ -390,7 +415,8 @@ export function createChatgptTurnCapability({gateway=GATEWAY,browserId=BROWSER,t
          if(!focus.ok)deny(focus.error||'chatgpt_composer_unavailable');
          const inserted=await owner.call('page.insertText',{
            browser_instance_id:browserId,tabId:input.tab_id,
-           expectedUrl:tab.url,text:input.prompt});
+           expectedUrl:tab.url,text:input.prompt,
+           ...(input.ownership_ref?{ownershipRef:input.ownership_ref}:{})});
          if(inserted?.insertedLength!==input.prompt.length||
             inserted?.tab?.id!==input.tab_id)deny('chatgpt_insert_not_confirmed');
          // React can enable the Send control slightly after insertText

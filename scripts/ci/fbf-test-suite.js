@@ -11,6 +11,7 @@ const commands=[
  ['node','--test','scripts/lib/mcp-apps/fractatest-ui-protocol.test.mjs'],
  ['node','--test','scripts/lib/proportionate-risk.test.js'],
  ['node','--test','scripts/lib/browser-element-target.test.js','scripts/lib/browser-frame-bidi-evaluate.test.js','scripts/lib/browser-bidi-native.test.js','scripts/lib/browser-file-upload.test.js','scripts/lib/john-cop-upload-execution.test.js','scripts/lib/navigation-assistant/bidi-provider.test.js','scripts/lib/john-cop-form-execution.test.js','scripts/lib/john-read-argument-gate.test.js'],
+ ['node','--test','browser-extension/owned-chatgpt-tabs.test.js','scripts/test-navigation-owned-close.mjs'],
  ['node','--test','scripts/lib/chatgpt-mcp-lifecycle.test.mjs','scripts/lib/chatgpt-cps-assignment.test.js','scripts/lib/browser-chatgpt-turn.test.js','scripts/lib/chatgpt-cps-john-dispatch.test.js','scripts/lib/john-cop-chatgpt-turn-execution.test.js'],
  ['node','--test','scripts/test-chatgpt-mcp-fifo.mjs','scripts/test-primitive-continuations.mjs','scripts/test-chatgpt-openai-provider.mjs','scripts/test-chatgpt-provider-bootstrap.mjs','scripts/test-conversation-adapters.mjs','scripts/lib/navigation-assistant/tab-close.test.js'],
  ['node','--test','scripts/lib/jhn-continuation-mandate-plan.test.js'],

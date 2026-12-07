@@ -475,8 +475,8 @@ test('fresh-only ensure_tab never inspects or reuses another blank root',async()
    async call(method,args){
      calls.push([method,args]);
      if(method==='tabs.list')return {tabs:[{id:41,url:'https://chatgpt.com/'},
-       ...(calls.some(x=>x[0]==='tabs.create')?[{id:51,url:'https://chatgpt.com/'}]:[])]};
-     if(method==='tabs.create')return {tab:{id:51}};
+       ...(calls.some(x=>x[0]==='tabs.createOwned')?[{id:51,url:'https://chatgpt.com/'}]:[])]};
+     if(method==='tabs.createOwned')return {tab:{id:51},ownershipRef:'owned-tab:11111111-2222-4333-a444-555555555555'};
      if(method==='page.evaluate')return {value:{ok:true,composer_present:true,
        composer_blank:true,generating:false}};
      throw Error('unexpected '+method);
@@ -488,7 +488,7 @@ test('fresh-only ensure_tab never inspects or reuses another blank root',async()
    .execute({action:'ensure_tab',fresh_only:true});
  assert.equal(result.tab_id,51);
  assert.equal(result.created,true);
- assert.equal(calls.find(x=>x[0]==='tabs.create')[1].active,false);
+ assert.equal(calls.find(x=>x[0]==='tabs.createOwned')[1].active,false);
  assert.equal(validateChatgptTurnRequest({action:'status',tab_id:51,fresh_only:true}).ok,false);
  assert.equal(validateChatgptTurnRequest({action:'ensure_tab',fresh_only:false}).ok,false);
 });

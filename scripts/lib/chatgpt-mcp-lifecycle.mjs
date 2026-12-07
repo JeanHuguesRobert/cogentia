@@ -8,6 +8,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 const root='https://chatgpt.com/';
 const continuation=/^ctn_chatgpt_browser_[a-f0-9]{32}$/;
 const localRequest=/^local_[a-f0-9]{32}$/;
+const ownedTabRef=/^owned-tab:[a-f0-9-]{36}$/;
 const nonempty=v=>typeof v==='string'&&v.trim().length>0;
 const reject=code=>{throw Error(code);};
 
@@ -70,18 +71,20 @@ export function createChatgptMcpLifecycle({browserInstanceId,admit,prepare,invok
    };
    const created=await call('ensure_tab',{fresh_only:true});
    const t=created.observation;
-   if(t.created!==true||t.reused!==false||!Number.isSafeInteger(t.tab_id)||t.tab_id<1)
+   if(t.created!==true||t.reused!==false||!Number.isSafeInteger(t.tab_id)||t.tab_id<1||
+     !ownedTabRef.test(t.ownership_ref??''))
      reject('mcp_lifecycle_new_tab_required');
    const tab=Object.freeze({browserInstanceId,tabId:t.tab_id,expectedUrl:root,
-     creationRef:created.request_id,continuationId:p.continuationId});
+     creationRef:created.request_id,continuationId:p.continuationId,ownershipRef:t.ownership_ref});
    const ownership=Object.freeze({tab,requestId,continuationId:p.continuationId,
      creationRef:created.request_id});
    onTab(tab);
    owned.set(requestId,ownership);
-   const ready=(await call('status',{tab_id:tab.tabId})).observation;
+   const bound={tab_id:tab.tabId,ownership_ref:tab.ownershipRef,expected_continuation_id:p.continuationId};
+   const ready=(await call('status',bound)).observation;
    if(ready.tab_id!==tab.tabId||ready.stable_composer!==true||ready.composer_blank!==true||
      ready.generating!==false)reject('mcp_lifecycle_composer_not_ready');
-   const sent=(await call('submit',{tab_id:tab.tabId,prompt:p.prompt})).observation;
+   const sent=(await call('submit',{...bound,prompt:p.prompt})).observation;
    if(sent.tab_id!==tab.tabId||sent.submitted!==true||
       sent.delivery_state!=='ui_click_dispatched_not_model_result')
      reject('mcp_lifecycle_submit_unconfirmed');
@@ -98,6 +101,7 @@ export function createChatgptMcpLifecycle({browserInstanceId,admit,prepare,invok
    if(!signal||!evidence||closing.has(requestId)||evidence.tab.tabId!==target?.tabId||
       target.browserInstanceId!==browserInstanceId||target.expectedUrl!==root||
       target.creationRef!==evidence.creationRef||target.continuationId!==evidence.continuationId||
+      target.ownershipRef!==evidence.tab.ownershipRef||
       !['answered','timed_out'].includes(reason))reject('mcp_lifecycle_close_not_owned');
    signal.throwIfAborted();
    // This transport must verify its own close authority and exact creation

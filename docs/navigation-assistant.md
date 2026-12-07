@@ -1033,3 +1033,15 @@ cette recette. Elle ne donne pas de mandat supplémentaire ni d’accès au cont
 de la page. Pour le pilote du 7 décembre, la même opération a été confirmée via
 un acte hôte normal accordé pour cet onglet seulement, avec une seconde
 vérification de sa disparition.
+
+### Onglets ChatGPT suivis par l’extension Chromium
+
+`tabs.createOwned` crée uniquement un nouvel onglet ChatGPT en arrière-plan.
+La preuve créée par l’extension est liée à l’identifiant et à la connexion
+qui l’a vu naître. Elle n’est pas un mandat, ne s’applique jamais à un
+onglet existant et ne survit pas à une reconnexion. La fermeture
+`tabs.closeOwned` combine cette preuve avec un bail explicite ; elle
+vérifie l’URL et consomme la preuve avant de tenter la fermeture.
+Dans Cogentia, John doit en plus vérifier le reçu COP de création
+et une autorisation distincte pour `close_owned_tab`. Les appels
+historiques `tabs.create` et `tabs.close` ne confèrent pas cette preuve.

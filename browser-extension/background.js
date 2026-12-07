@@ -1,3 +1,4 @@
+import { createOwnedChatgptTabs } from "./owned-chatgpt-tabs.js";
 import {safeFormFocusCode} from "./form-field-focus.js";
 import { selectTargetTab, ensureExpectedUrl } from "./tab-target.js";
 import { reconnectDelayMs, nextFailureCount, OPEN_TIMEOUT_MS } from "./reconnect-policy.js";
@@ -13,6 +14,7 @@ let connectTimeout = null;
 let openedAt = 0;
 let currentAttachedTabId = null;
 let desiredTabId = null;
+const ownedChatgptTabs = createOwnedChatgptTabs({tabs:chrome.tabs});
 
 async function ensureAttached(tabId) {
   desiredTabId = tabId;
@@ -43,6 +45,7 @@ async function ensureAttached(tabId) {
 
 async function ensureSameDocumentTarget(tab, params = {}) {
   const current = await chrome.tabs.get(tab.id);
+  if(params.ownershipRef!==undefined)ownedChatgptTabs.assertCurrent(tab.id,params.ownershipRef);
   ensureExpectedUrl(current, { expectedUrl: params.expectedUrl ?? tab.url });
   return current;
 }
@@ -79,6 +82,7 @@ function connect() {
   let ws;
   try { ws = new WebSocket(ENDPOINT); }
   catch { retry = nextFailureCount(retry, 0); scheduleReconnect(); return; }
+  ownedChatgptTabs.reset();
   socket = ws;
   openedAt = 0;
   connectTimeout = setTimeout(() => {
@@ -105,11 +109,13 @@ function connect() {
     heartbeatTimer = setInterval(() => emit({ jsonrpc: "2.0", method: "bridge.ping", params: {} }), 20000);
   };
   ws.onmessage = async (event) => {
+    if (socket !== ws) return;
     try { await handleCommand(JSON.parse(event.data)); }
     catch (error) { emit({ type: "bridge.error", message: error.message }); }
   };
   ws.onclose = () => {
     if (socket !== ws) return;
+    ownedChatgptTabs.reset();
     clearTimeout(connectTimeout);
     connectTimeout = null;
     clearInterval(heartbeatTimer);
@@ -145,6 +151,20 @@ async function handleCommand(message) {
       emit({ jsonrpc: "2.0", id: message.id, result: { tab: { id: active.id, title: active.title || "", url: active.url || "", windowId: active.windowId } } });
     } catch (error) {
       emit({ jsonrpc: "2.0", id: message.id, error: { code: -32010, message: error.message } });
+    }
+    return;
+  }
+  if (message.jsonrpc === "2.0" && message.id !== undefined &&
+      ["tabs.createOwned", "tabs.closeOwned"].includes(message.method)) {
+    const currentSocket = socket;
+    try {
+      const result = await (message.method === "tabs.createOwned"
+        ? ownedChatgptTabs.create(message.params)
+        : ownedChatgptTabs.close(message.params));
+      if (currentSocket === socket) emit({jsonrpc:"2.0",id:message.id,result});
+    } catch (error) {
+      if (currentSocket === socket) emit({jsonrpc:"2.0",id:message.id,
+        error:{code:-32028,message:error.message}});
     }
     return;
   }
@@ -192,6 +212,8 @@ async function handleCommand(message) {
     }
     try {
       trace("info", "evaluate-start", { id: message.id, tab: { id: tab.id, title: tab.title || "", url: tab.url || "" }, codeLength: message.params.code.length });
+      if(message.params.ownershipRef!==undefined)
+        ownedChatgptTabs.assertCurrent(tab.id,message.params.ownershipRef);
       await ensureAttached(tab.id);
       await ensureSameDocumentTarget(tab, message.params);
       const result = await chrome.debugger.sendCommand({ tabId: tab.id }, "Runtime.evaluate", { expression: message.params.code, returnByValue: true, awaitPromise: true });
@@ -256,6 +278,8 @@ async function handleCommand(message) {
       return;
     }
     try {
+      if(message.params.ownershipRef!==undefined)
+        ownedChatgptTabs.assertCurrent(tab.id,message.params.ownershipRef);
       await ensureAttached(tab.id);
       await ensureSameDocumentTarget(tab, message.params);
       await chrome.debugger.sendCommand({ tabId: tab.id }, "Input.insertText", { text: message.params.text });
@@ -300,7 +324,9 @@ chrome.tabs.onActivated.addListener(() => { announceActiveTab().catch((error) =>
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status) notify(`page.navigation${changeInfo.status === "loading" ? "Started" : "Completed"}`, { tab: { id: tabId, title: tab.title || "", url: tab.url || "" } });
 });
+chrome.tabs.onReplaced.addListener((_newTab,oldTab)=>ownedChatgptTabs.forget(oldTab));
 chrome.tabs.onRemoved.addListener((tabId) => {
+  ownedChatgptTabs.forget(tabId);
   if (tabId === currentAttachedTabId) currentAttachedTabId = null;
   if (tabId === desiredTabId) desiredTabId = null;
   notify("page.tabRemoved", { tabId, currentAttachedTabId, desiredTabId });

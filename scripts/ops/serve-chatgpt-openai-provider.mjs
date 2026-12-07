@@ -46,7 +46,7 @@ if(queueModule){
   const adapter=await import(pathToFileURL(queueModule).href);
   if(typeof adapter.createMcpBrowserLifecycle!=='function')
     throw Error('mcp_queue_module_must_export_createMcpBrowserLifecycle');
-  const {runTurn,closeTab}=await adapter.createMcpBrowserLifecycle({browserInstanceId});
+  const {runTurn,closeTab,dispose:disposeLifecycle}=await adapter.createMcpBrowserLifecycle({browserInstanceId});
   const {createChatgptMcpFifo}=await import('../lib/chatgpt-mcp-fifo.mjs');
   const queue=createChatgptMcpFifo({path:statePath,browserInstanceId,runTurn,closeTab,
     maxQueued:Number(process.env.COGENTIA_BROWSER_CHAT_QUEUE_LIMIT||32),
@@ -57,7 +57,7 @@ if(queueModule){
   server=createChatgptOpenAiHttpServer({complete:queue.complete,key,
     localStatus:queue.status,maxInflight:Infinity});
   mode='governed_mcp_fifo';
-  dispose=()=>queue.stop();
+  dispose=async()=>{try{await queue.stop();}finally{await disposeLifecycle?.();}};
 }else{
   const {invoke,mode:legacyMode}=await selectActionTransport();
   const store=createChatgptLocalStore(statePath);
