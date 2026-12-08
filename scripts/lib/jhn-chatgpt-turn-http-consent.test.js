@@ -6,7 +6,7 @@ import {recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/
 import {JHN_VAULT_INSTANCE_ID} from '../../../inseme/apps/platform/scripts/lib/vault-catalog.js';
 import {createJhnCanonicalConsentWorkflow} from './jhn-canonical-consent-workflow.js';
 import {createJhnConsentHttpHandler} from './jhn-consent-http-handler.js';
-import {johnChatgptTurnMandatePlan} from './jhn-chatgpt-turn-mandate-plan.js';
+import {johnChatgptTurnMandatePlan,johnChatgptOwnedCloseMandatePlan} from './jhn-chatgpt-turn-mandate-plan.js';
 const origin='https://jhn.baronsmariani.org',ref='mandate:jhn:john-root';
 const user='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:user}})}}}}}}};
@@ -50,5 +50,32 @@ test('standing browser consent applies exact signed v3, no more and no less',asy
  assert.equal(evaluateMandate(store,{mandate_ref:ref,version_pin:'v3',capability:'browser.chatgpt.turn'}).granted,true);
  assert.equal(evaluateMandate(store,{mandate_ref:ref,version_pin:'v3',capability:'gmail.send'}).granted,false);
  assert.equal((await post(url,'owner',approval)).status,409);
+ }finally{store.close()}
+});
+
+for(const priorApproval of [false,true])test(`owned-close link applies only the exact approved amendment (prior approval: ${priorApproval})`,async()=>{
+ const store=createSqliteCopEventStore(':memory:');
+ try{
+ const scope={allowed_actions:['browser.chatgpt.turn'],forbidden_actions:['gmail.send'],budget_ceiling:{max_steps:2048},chatgpt_turn_policy:{origin:'https://chatgpt.com',browser_instance_id:'fracta2-hosted',operations:['submit_prompt','observe_result'],require_cop_result_receipt:true}};
+ recordMandateDeclaration(store,{mandate_id:ref,version:'v9',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',valid_from:'2026-11-01T00:00:00Z',valid_until:'2027-11-06T00:00:00Z',scope});
+ const at_time=new Date('2026-11-15T06:00:00Z');
+ const workflow=createJhnCanonicalConsentWorkflow({store,adminClient,authClient,clock:()=>at_time});
+ const exact=()=>johnChatgptOwnedCloseMandatePlan({store,at_time});
+ const handler=createJhnConsentHttpHandler({workflow,origin,exactChatgptTurnAmendmentPlan:()=>johnChatgptTurnMandatePlan({store,at_time}),exactChatgptOwnedCloseAmendmentPlan:exact});
+ const c=workflow.request({mandate:exact().mandate,ttl_ms:600000});
+ assert.equal(c.ok,true,JSON.stringify(c));
+ const url=origin+'/api/cop/principal-consent/'+c.challenge_id;
+ const post=(token,hash=c.payload_hash)=>handler(new Request(url,{method:'POST',headers:{origin,authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({decision:'approve',payload_hash:hash,intent:'owned-close'})}));
+ if(priorApproval)assert.equal((await workflow.decide({challenge_id:c.challenge_id,payload_hash:c.payload_hash,session:{accessToken:'owner'},decision:'approve'})).ok,true);
+ assert.equal((await post('attacker')).status,403);
+ assert.notEqual((await post('owner','sha256:'+'0'.repeat(64))).status,200);
+ assert.equal(resolveMandate(store,ref).version,'v9');
+ const response=await post('owner');
+ assert.equal(response.status,200,await response.clone().text());
+ assert.equal((await response.json()).mandate_amendment_applied,true);
+ const m=resolveMandate(store,ref);assert.equal(m.version,'v10');
+ const next=structuredClone(m.scope);assert.equal(next.chatgpt_turn_policy.operations.pop(),'close_owned_tab');assert.deepEqual(next,scope);
+ assert.equal(workflow.inspect({challenge_id:c.challenge_id}).status,'consumed');
+ assert.notEqual((await post('owner')).status,200);
  }finally{store.close()}
 });

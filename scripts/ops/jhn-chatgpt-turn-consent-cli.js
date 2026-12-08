@@ -58,7 +58,8 @@ export async function runChatgptTurnConsentCli({
    return {ok:true,challenge_created:true,mandate_amended:false,execution:false,
      mandate_ref:REF,previous_version:plan.previous_version,
      added_capabilities:plan.added_capabilities,...(owned?{added_operations:plan.added_operations}:{}),
-     url:'https://jhn.baronsmariani.org/cop/consent/'+created.challenge_id,
+     url:'https://jhn.baronsmariani.org/cop/consent/'+created.challenge_id+
+       (owned?'?approve-owned-close='+encodeURIComponent(created.payload_hash):''),
      challenge_id:created.challenge_id,payload_hash:created.payload_hash,
      expires_at:created.expires_at,requires_supabase_principal_decision:true};
  }catch{return fail('canonical_consent_request_unavailable')}

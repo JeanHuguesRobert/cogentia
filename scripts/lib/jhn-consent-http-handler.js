@@ -27,7 +27,7 @@ function matchesExactMandatePlan(presented,expected) {
 
 export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,
   exactContinuationAmendmentPlan,requestExactContinuationConsent,
-  exactRepositoryAmendmentPlan,exactChatgptTurnAmendmentPlan,
+  exactRepositoryAmendmentPlan,exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,
   requestExactChatgptTurnConsent,exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null}={}) {
   if(!workflow||typeof workflow.inspect!=='function'||typeof workflow.decide!=='function'||typeof workflow.authenticate!=='function')
     throw Error('canonical_consent_workflow_required');
@@ -181,12 +181,19 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
       if(body.length>2048)return denied(413,'decision_body_too_large');
       data=JSON.parse(body);
     } catch{return denied(400,'invalid_decision_json');}
-    if(!data||Object.keys(data).some(k=>!['payload_hash','decision'].includes(k)))
+    if(!data||Object.keys(data).some(k=>!['payload_hash','decision','intent'].includes(k)))
       return denied(400,'invalid_decision_fields');
     // Fail closed unless the Principal approves the exact deterministic
     // current mandate delta computed from the canonical store.
-    const presented=workflow.inspect({challenge_id}).proposal;
-    const shouldApply=data.decision==='approve'&&(
+    const challenge=workflow.inspect({challenge_id});
+    const presented=challenge.proposal;
+    const ownedClose=typeof exactChatgptOwnedCloseAmendmentPlan==='function'&&
+      matchesExactMandatePlan(presented,exactChatgptOwnedCloseAmendmentPlan());
+    const explicitOwnedClose=data.intent==='owned-close';
+    if(Object.hasOwn(data,'intent')&&(!explicitOwnedClose||!ownedClose||
+       data.decision!=='approve'||data.payload_hash!==challenge.payload_hash))
+      return denied(409,'exact_owned_close_consent_required');
+    const shouldApply=data.decision==='approve'&&(ownedClose||
       (typeof exactAgentMailAmendmentPlan==='function'&&
        matchesExactMandatePlan(presented,exactAgentMailAmendmentPlan()))||
       (typeof exactContinuationAmendmentPlan==='function'&&
@@ -200,8 +207,13 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
        exactStandingAmendmentPlan()?.ready_for_issuance===true&&
        matchesExactMandatePlan(presented,exactStandingAmendmentPlan()))
     );
-    const result=await workflow.decide({challenge_id,payload_hash:data.payload_hash,
-      decision:data.decision,session});
+    // An authenticated owner can resume an already recorded exact approval.
+    // The existing workflow checks expiry, hash, version, issuer and one-use
+    // consumption; never fabricate a new approval event or skip the kernel.
+    const result=explicitOwnedClose&&ownedClose&&challenge.status==='approved'
+      ?{ok:true,decision:'approve',challenge_id,payload_hash:challenge.payload_hash}
+      :await workflow.decide({challenge_id,payload_hash:data.payload_hash,
+        decision:data.decision,session});
     if(!result.ok)return denied(result.error==='challenge_not_pending'?409:403,result.error||'decision_refused');
     if(!shouldApply)return reply(200,result);
     // Uses the same independently authenticated Supabase Principal session.

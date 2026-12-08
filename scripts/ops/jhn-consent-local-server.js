@@ -20,7 +20,7 @@ import {johnRepositoryMandatePlan} from '../lib/jhn-repository-mandate-plan.js';
 import {johnStandingMandatePlan} from '../lib/jhn-standing-mandate-plan.js';
 import {createJohnDailyNativePoolIssuer,johnNativeResourcePlan,nativeResourceAmendmentWorkClear} from '../lib/john-native-resource-policy.mjs';
 import {openExistingJohnCopStore} from '../lib/john-cop-existing-store.js';
-import {johnChatgptTurnMandatePlan} from '../lib/jhn-chatgpt-turn-mandate-plan.js';
+import {johnChatgptTurnMandatePlan,johnChatgptOwnedCloseMandatePlan} from '../lib/jhn-chatgpt-turn-mandate-plan.js';
 import {requestContinuationConsent} from './jhn-continuation-consent-cli.js';
 import {createWorkCommissionCatalog,openConfiguredExistingWork} from '../lib/john-commission-existing-work.js';
 import {createConfiguredStandingIssuerVerifier} from '../lib/cogentia-mcp-standing-mission-runtime.js';
@@ -42,10 +42,10 @@ function makeOptions(env) {
 }
 
 export function createLocalConsentServer({workflow,origin,enableDecision=false,exactAgentMailAmendmentPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
-  exactChatgptTurnAmendmentPlan,requestExactChatgptTurnConsent,
+  exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
   exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null}={}) {
  const api=createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
-    exactChatgptTurnAmendmentPlan,requestExactChatgptTurnConsent,
+    exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
     exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner,workObservation});
  const expectedHost=new URL(origin).host;
  return createServer(async(req,res)=>{
@@ -129,6 +129,7 @@ async function main(){
      }catch{return {ok:false,error:'native_resource_plan_unavailable'}}
    },
    exactChatgptTurnAmendmentPlan:()=>johnChatgptTurnMandatePlan({store}),
+   exactChatgptOwnedCloseAmendmentPlan:()=>johnChatgptOwnedCloseMandatePlan({store}),
    requestExactChatgptTurnConsent:()=>{
      const plan=johnChatgptTurnMandatePlan({store});
      if(!plan.ok||!plan.requires_owner_consent)return plan;
