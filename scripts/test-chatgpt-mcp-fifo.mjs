@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {once} from "node:events";
+import {createHash} from "node:crypto";
+import {createPrimitiveContinuationStore} from "./lib/primitive-continuations.mjs";
 import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -28,7 +30,7 @@ async function withStore(run){
     qs.push(q);
     return q;
   };
-  try{await run(make);}finally{
+  try{await run(make,join(dir,"queue.sqlite"));}finally{
     await Promise.allSettled(qs.map(q=>q.stop()));
     rmSync(dir,{recursive:true,force:true});
   }
@@ -171,4 +173,38 @@ test("timeout with an unconfirmed tab keeps a single uncertain slot, but still a
   const queued=await q.complete(body("B"),{client_request_id:"b"});
   assert.equal(queued.status,202);
   assert.equal(queued.body.state,"queued");
+}));
+
+test("colon-bearing request IDs are isolated by browser, even with a legacy colliding row",()=>withStore(async(make,path)=>{
+  const old=createPrimitiveContinuationStore(path);
+  const oldBrowser="browser:a", legacyRequest="b";
+  const requestHash=createHash("sha256").update(JSON.stringify({body:{messages:[{content:"original",role:"user"}],model},legacy:false})).digest("hex");
+  const saved=old.create({id:"old-complete",kind:"chatgpt_mcp_turn",
+    scope:"chatgpt-mcp-fifo:"+oldBrowser,idempotency_key:"chatgpt-mcp-fifo:browser:a:b",
+    request_hash:requestHash,status:"done",body:{answer:"original result",receiptRef:"test:old"}});
+  assert.equal(saved.ok,true);
+  old.close();
+  const runs=[];
+  const makeBrowser=id=>make({browserInstanceId:id,
+    runTurn:async()=>{runs.push(id);return {...turn(id),tab:{...turn(id).tab,browserInstanceId:id}};},
+    closeTab:async tab=>({closedTabId:tab.tabId})});
+  const first=makeBrowser(oldBrowser),second=makeBrowser("browser");
+  const oldPoll=()=>first.complete(body("original"),{client_request_id:legacyRequest});
+  const newPoll=()=>second.complete(body("new"),{client_request_id:"a:b"});
+  const [a,b]=await Promise.all([oldPoll(),until(newPoll,x=>x.status!==202)]);
+  assert.equal(a.status,200);
+  assert.equal(a.body._provider.request_id,"old-complete");
+  assert.equal(b.status,200);
+  assert.notEqual(b.body._provider.request_id,"old-complete");
+  assert.deepEqual(await newPoll(),b);
+  assert.equal((await second.complete(body("different"),{client_request_id:"a:b"})).status,409);
+  assert.deepEqual(runs,["browser"]);
+  // The same old-join collision between two entirely new admissions.
+  const [c,d]=await Promise.all([
+    until(()=>first.complete(body("first"),{client_request_id:"new"}),x=>x.status!==202),
+    until(()=>second.complete(body("second"),{client_request_id:"a:new"}),x=>x.status!==202),
+  ]);
+  assert.equal(c.status,200);
+  assert.equal(d.status,200);
+  assert.notEqual(c.body._provider.request_id,d.body._provider.request_id);
 }));

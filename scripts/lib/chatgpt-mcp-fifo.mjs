@@ -135,8 +135,12 @@ export function createChatgptMcpFifo({path,browserInstanceId,runTurn,closeTab,
     const n=normalizeConversationRequest(body,{legacy,model});
     if(!n.ok)return error(n.error==="browser_prompt_too_long"?413:422,n.error);
     const hash=createHash("sha256").update(JSON.stringify(canonical({legacy,body}))).digest("hex");
-    const idempotency_key="chatgpt-mcp-fifo:"+browserInstanceId+":"+key;
-    const existing=own(store.getByKey(idempotency_key));
+    // Encode the pair, not a delimiter join: each ID may contain colons.
+    // The new prefix cannot overlap a legacy key. Old rows remain replayable
+    // only in their original scope; never accept an unrelated legacy row.
+    const idempotency_key="chatgpt-mcp-fifo/v2:"+JSON.stringify([browserInstanceId,key]);
+    const oldKey="chatgpt-mcp-fifo:"+browserInstanceId+":"+key;
+    const existing=own(store.getByKey(idempotency_key))??own(store.getByKey(oldKey));
     let row=existing;
     if(!row){
       const put=store.create({id:"local_"+randomUUID().replaceAll("-",""),kind,scope,
