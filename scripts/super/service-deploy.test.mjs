@@ -232,3 +232,55 @@ test('consent deployment is independently delegated and hardens legacy slot',asy
  const f=fixture({service});const r=await executeServiceDeploy({...request(),service},f.adapter);
  assert.equal(r.ok,true);assert.equal(safeUnit(f.inspect(),b,{hardened:true,service}),true);
 });
+
+test('explicit restart does not prepare a release or rewrite systemd',async()=>{
+  const {executeServiceRestart}=await import('./service-deploy.mjs');
+  const f=fixture({oldHardened:true});
+  const r={op:'service.restart',service:SERVICE,request_id:'restart-0001'};
+  f.adapter.verify=dir=>{f.calls.push('health:'+dir);return true;};
+  const first=await executeServiceRestart(r,f.adapter);
+  assert.equal(first.ok,true);assert.equal(first.new_pid,'124');
+  assert.deepEqual(f.calls,['restart','health:'+dir(a)]);
+  assert.equal((await executeServiceRestart(r,f.adapter)).duplicate,true);
+  assert.equal(f.calls.length,2);
+  assert.equal((await executeServiceRestart({...r,command:'id'},f.adapter)).ok,false);
+});
+test('explicit restart denies absent delegation and unsafe execution identity',async()=>{
+  const {executeServiceRestart}=await import('./service-deploy.mjs');
+  const r={op:'service.restart',service:SERVICE,request_id:'restart-0002'};
+  for(const options of [{allow:false},{unsafe:true},{privilegedExec:true}]){
+    const f=fixture({oldHardened:true,...options});assert.equal((await executeServiceRestart(r,f.adapter)).ok,false);assert.deepEqual(f.calls,[]);
+  }
+});
+
+
+test('explicit restart retains lock for ambiguous process state and never repeats the ticket',async()=>{
+  const {executeServiceRestart}=await import('./service-deploy.mjs');
+  const f=fixture({oldHardened:true,failureKnown:false});
+  f.adapter.verify=()=>false;
+  const r={op:'service.restart',service:SERVICE,request_id:'restart-0003'};
+  const result=await executeServiceRestart(r,f.adapter);
+  assert.equal(result.state,'attention_required');assert.equal(f.locked(),true);
+  assert.equal((await executeServiceRestart(r,f.adapter)).duplicate,true);
+  assert.equal((await executeServiceRestart({...r,request_id:'restart-0004'},f.adapter)).ok,false);
+  assert.deepEqual(f.calls,['restart']);
+});
+test('explicit restart distinguishes known failed health from unobserved restart',async()=>{
+  const {executeServiceRestart}=await import('./service-deploy.mjs');
+  const r={op:'service.restart',service:SERVICE,request_id:'restart-0005'};
+  const failed=fixture({oldHardened:true});failed.adapter.verify=()=>false;
+  assert.equal((await executeServiceRestart(r,failed.adapter)).state,'forward_repair_required');
+  assert.equal(failed.locked(),false);
+  const unchanged=fixture({oldHardened:true});unchanged.adapter.restart=()=>{};unchanged.adapter.verify=()=>true;
+  assert.equal((await executeServiceRestart(r,unchanged.adapter)).state,'attention_required');
+  assert.equal(unchanged.locked(),true);
+});
+test('explicit restart refuses an unprepared release or unexpected drop-in',async()=>{
+  const {executeServiceRestart}=await import('./service-deploy.mjs');
+  const r={op:'service.restart',service:SERVICE,request_id:'restart-0006'};
+  const missing=fixture({oldHardened:true});missing.adapter.releaseValid=()=>false;
+  assert.equal((await executeServiceRestart(r,missing.adapter)).error,'release_not_prepared');
+  const altered=fixture({oldHardened:true});altered.adapter.readConfig=()=> 'unexpected';
+  assert.equal((await executeServiceRestart(r,altered.adapter)).error,'unexpected_release_dropin');
+  assert.deepEqual(missing.calls,[]);assert.deepEqual(altered.calls,[]);
+});

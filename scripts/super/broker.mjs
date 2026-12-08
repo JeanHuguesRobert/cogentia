@@ -70,7 +70,7 @@ function execute(script,timeout){
   });
 }
 export async function handle(r){
-  if(r?.op==='service.deploy'){
+  if(r?.op==='service.deploy'||r?.op==='service.restart'){
     if(process.geteuid?.()!==0)return fail('protected_deploy_executor_required');
     const {deployFromProtectedBroker}=await import('./service-deploy.mjs');
     return deployFromProtectedBroker(r);

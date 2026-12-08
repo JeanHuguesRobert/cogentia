@@ -1,7 +1,7 @@
 ---
 title: "Service deployment: bounded FractaNode owner delegation"
 date: 2026-11-26
-last_modified_at: 2026-11-27
+last_modified_at: 2026-12-08
 document_role: operational
 document_kind: runbook
 visibility: public
@@ -9,6 +9,19 @@ lifecycle_state: active
 language: en
 license: CC BY-SA 4.0
 update_policy: UP-DEFAULT-REVIEWED
+author: unknown
+affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
+status: working-paper — operational runbook; restart source checkpoint
+canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/docs/service-deploy.md
+provenance:
+  origin_type: repository
+  origin_repository: JeanHuguesRobert/cogentia
+  origin_ref: aed3efbe9f0aaf8f73c351e70893986a55c88790
+  origin_date: '2026-11-26'
+  derived_from: []
+review:
+  status: unreviewed
+  reviewed_by: []
 ---
 
 # service.deploy — bounded service descriptors on Fracta2
@@ -192,3 +205,23 @@ from verified root-private staging using `--enable-local-ubuntu-role` followed
 by the inspected installed module SHA256. This restarts only the broker;
 it does not restart consent, change the mandate, or enable the native pool.
 The native pool environment configuration remains a separate owner operation.
+
+
+## Explicit restart without a new release (source checkpoint, 2026-12-08)
+
+The typed `service.restart` operation reuses the fixed service descriptors,
+protected broker, per-service owner policy, receipt store and exclusive lock.
+The request contains only `op`, `service` and `request_id`; it neither prepares
+a release nor rewrites the systemd drop-in. Restart is disabled unless the
+existing protected policy for the selected service explicitly sets
+`restart_enabled` to true. A deployment delegation alone is insufficient.
+
+The broker checks the prepared revision, exact hardened unit and drop-in,
+then rechecks delegation before dispatch. It verifies the effective process,
+health and changed PID before reporting a verified restart. A known unhealthy
+state permits forward repair; an uncertain effect retains the lock and the
+receipt for reconciliation. Repeating the original ticket never restarts twice.
+
+The client is `scripts/super/service-restart-client.mjs SERVICE REQUEST_ID`.
+This checkpoint does not install the root-owned module, enable any policy,
+or perform a live restart. Those remain distinct owner-controlled operations.

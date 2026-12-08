@@ -47,6 +47,59 @@ const cwd=(revision,d)=>d.base+'/'+revision+'/'+d.repo;
 const legacyConfig=(revision,d)=>'[Service]\nWorkingDirectory='+cwd(revision,d)+'\nExecStart=\nExecStart='+NODE+' '+cwd(revision,d)+'/'+d.entry+'\n';
 export const deploymentConfig=(revision,service=SERVICE)=>legacyConfig(revision,serviceDescriptor(service))+'NoNewPrivileges=yes\nCapabilityBoundingSet=\nAmbientCapabilities=\n';
 
+// Explicit restart is independent of Git. The owner must explicitly enable
+// restart on the existing per-service protected policy before use.
+export function validateRestartRequest(r){
+  return !!r&&typeof r==='object'&&!Array.isArray(r)&&r.op==='service.restart'&&
+    Object.keys(r).every(k=>['op','service','request_id'].includes(k))&&
+    !!serviceDescriptor(r.service)&&typeof r.request_id==='string'&&ID.test(r.request_id);
+}
+export function restartUnitIdentity(state,service){
+  const d=serviceDescriptor(service);if(!d)return null;
+  const dir=state?.WorkingDirectory;
+  const revision=revisionOf(dir,d);
+  if(revision&&safeUnit(state,revision,{hardened:true,service}))return dir;
+  return null;
+}
+export async function executeServiceRestart(r,a){
+  if(!validateRestartRequest(r))return fail('invalid_restart_request');
+  if(!await a.authorized())return fail('owner_restart_delegation_required');
+  const match=p=>p?.schema==='cogentia.service-restart.receipt/v1'&&p.service===r.service;
+  const prior=await a.readReceipt(r.request_id);
+  if(prior)return match(prior)?{...prior,duplicate:true}:fail('restart_request_id_conflict');
+  if(!await a.lock(r.request_id))return fail('deployment_busy_or_reconciliation_required');
+  let retain=false,dispatched=false;
+  let receipt={schema:'cogentia.service-restart.receipt/v1',request_id:r.request_id,service:r.service,
+    authority:'node-owner-local-role',at:new Date().toISOString(),state:'prepared',ok:false,executed:false};
+  try{
+    const existing=await a.readReceipt(r.request_id);
+    if(existing)return match(existing)?{...existing,duplicate:true}:fail('restart_request_id_conflict');
+    const before=await a.inspect(),directory=restartUnitIdentity(before,r.service);
+    if(!directory)return fail('unexpected_service_configuration');
+    const revision=revisionOf(directory,serviceDescriptor(r.service));
+    if(!await a.releaseValid(revision))return fail('release_not_prepared');
+    if(await a.readConfig()!==deploymentConfig(revision,r.service))return fail('unexpected_release_dropin');
+    if(!await a.authorized())return fail('owner_restart_delegation_required');
+    receipt={...receipt,directory,previous_pid:before.MainPID,state:'executing',executed:true};
+    await a.saveReceipt(receipt);dispatched=true;
+    await a.restart();
+    const verified=await a.verify(directory);
+    const observed=await a.inspect();
+    if(restartUnitIdentity(observed,r.service)!==directory||
+       await a.readConfig()!==deploymentConfig(revision,r.service)||
+       !await a.failureStateKnown(observed,revision))throw Error('restart_state_uncertain');
+    if(verified&&(observed.ActiveState!=='active'||!(Number(observed.MainPID)>0)||
+       observed.MainPID===before.MainPID))throw Error('restart_state_uncertain');
+    receipt={...receipt,new_pid:observed.MainPID,observed_active_state:observed.ActiveState,
+      state:verified?'verified':'forward_repair_required',ok:verified};
+    await a.saveReceipt(receipt);return receipt;
+  }catch{
+    retain=dispatched;
+    receipt={...receipt,executed:dispatched,state:dispatched?'attention_required':'failed_before_change',error:'restart_failed',effect_state:dispatched?'uncertain':'not_dispatched'};
+    await a.saveReceipt(receipt);return receipt;
+  }finally{if(!retain)await a.unlock(r.request_id);}
+}
+
 export function validateDeployRequest(r){
   if(!r||typeof r!=='object'||Array.isArray(r)||r.op!=='service.deploy'||
      Object.keys(r).some(k=>!['op','service','revision','request_id'].includes(k))||
@@ -195,7 +248,7 @@ export function releaseValid(revision,d){
     }finally{fs.closeSync(fd);}
   }catch{return false;}
 }
-function authorized(d,service){
+function authorized(d,service,restart=false){
   try{
     if(!protectedFile(d.policy))return false;
     const socket=fs.lstatSync(SOCKET);
@@ -203,22 +256,23 @@ function authorized(d,service){
     if(!socket.isSocket()||socket.uid!==0||(socket.mode&0o777)!==0o660||
        !parent.isDirectory()||parent.uid!==0||parent.gid!==socket.gid||(parent.mode&0o777)!==0o750)return false;
     const p=JSON.parse(fs.readFileSync(d.policy,'utf8'));
-    return validateOwnerPolicy(p,socket.gid,service);
+    return validateOwnerPolicy(p,socket.gid,service)&&(!restart||p.restart_enabled===true);
   }catch{return false;}
 }
 export async function deployFromProtectedBroker(r){
   if(process.geteuid?.()!==0||!protectedFile(fileURLToPath(import.meta.url)))return fail('protected_deploy_executor_required');
-  if(!validateDeployRequest(r))return fail('invalid_deployment_request');
+  const restart=r?.op==='service.restart';
+  if(!(restart?validateRestartRequest(r):validateDeployRequest(r)))return fail('invalid_deployment_request');
   const service=r.service,d=serviceDescriptor(service);
-  if(!authorized(d,service))return fail('owner_delegation_required');
+  if(!authorized(d,service,restart))return fail('owner_delegation_required');
   if(!protectedDir(RECEIPTS)||!protectedFile(d.drop))return fail('protected_deployment_state_required');
   const {stdout:uidText}=await runFile('/usr/bin/id',['-u','ubuntu'],{encoding:'utf8',timeout:2000});
   const uid=Number(uidText.trim());
   if(!Number.isSafeInteger(uid)||uid<=0)return fail('service_identity_unavailable');
   const receiptPath=id=>path.join(RECEIPTS,id+'.json');
   const lock=path.join(RECEIPTS,'active.lock');
-  return executeServiceDeploy(r,{
-    authorized:()=>authorized(d,service),inspect:()=>inspect(service),releaseValid:revision=>releaseValid(revision,d),
+  const adapter={
+    authorized:()=>authorized(d,service,restart),inspect:()=>inspect(service),releaseValid:revision=>releaseValid(revision,d),
     readConfig:()=>fs.readFileSync(d.drop,'utf8'),
     writeConfig:content=>atomic(d.drop,content,0o644),
     reload:()=>systemctl('daemon-reload'),restart:()=>systemctl('restart',service),
@@ -233,7 +287,9 @@ export async function deployFromProtectedBroker(r){
           runtimeHardened(fs.readFileSync('/proc/'+state.MainPID+'/status','utf8'),uid);
       }catch{return false;}
     },
-    async verify(revision){
+    async verify(value){
+      const revision=restart?revisionOf(value,d):value;
+      if(!revision)return false;
       for(let i=0;i<20;i++){
         try{
           const state=await inspect(service);
@@ -264,5 +320,6 @@ export async function deployFromProtectedBroker(r){
       }catch(e){if(e.code==='EEXIST')return false;throw e;}
     },
     unlock:id=>{if(fs.readFileSync(lock,'utf8')===id+'\n')fs.unlinkSync(lock);}
-  });
+  };
+  return restart?executeServiceRestart(r,adapter):executeServiceDeploy(r,adapter);
 }
