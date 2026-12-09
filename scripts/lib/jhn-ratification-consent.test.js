@@ -45,3 +45,18 @@ test('ratification creates no new grant or mandate even if refused',async()=>{
   assert.equal(events.filter(e=>e.payload?.kind==='PrincipalConsentRefused').length,1);
  }finally{store.close()}
 });
+
+
+test('ratification refuses revocation during asynchronous Supabase authentication',async()=>{
+ const {store,state}=create();try{
+  const flow=createJhnCanonicalConsentWorkflow({store,adminClient,clock:()=>state.time,
+   authClient:{auth:{getUser:async token=>{
+    assert.equal(recordMandateControl(store,{principal_ref:'principal:jhn',mandate_ref,action:'revoke',reason:'fixture concurrent revocation'}).ok,true);
+    return authClient.auth.getUser(token);
+   }}}});
+  const r=flow.requestRatification({mandate_ref});assert.equal(r.ok,true);
+  const result=await flow.decide({challenge_id:r.challenge_id,payload_hash:r.payload_hash,decision:'approve',session:{accessToken:'AUTH'}});
+  assert.equal(result.error,'ratification_mandate_changed');
+  assert.equal(store.replay().filter(e=>e.payload?.kind==='PrincipalConsentApproved').length,0);
+ }finally{store.close()}
+});

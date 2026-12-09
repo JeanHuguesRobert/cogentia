@@ -203,17 +203,17 @@ export function createJhnCanonicalConsentWorkflow({store,adminClient,authClient,
       const current=this.inspect({challenge_id});
       if(!current.ok||current.status!=='pending')return deny('challenge_not_pending');
       if(current.payload_hash!==payload_hash)return deny('proposal_hash_mismatch');
-      if(current.proposal?.kind==='cop.mandate-ratification.proposal/v1') {
-        // Deny consent to a previously shown scope if its mandate was
-        // superseded, expired, revoked or otherwise changed in the meantime.
-        const events=store.replay().filter(e=>e.payload?.kind==='MandateDeclaration'&&
+      const ratification=current.proposal?.kind==='cop.mandate-ratification.proposal/v1';
+      const stillCurrent=source=>{
+        const events=source.replay().filter(e=>e.payload?.kind==='MandateDeclaration'&&
           e.payload?.mandate_id===current.proposal.mandate_ref);
-        const latest=events.at(-1);
-        if(!latest||latest.event_id!==current.proposal.mandate_event_id||
-          !isMandateActive(store,current.proposal.mandate_ref)||
-          (latest.payload.valid_until&&Date.parse(latest.payload.valid_until)<=+clock()))
-          return deny('ratification_mandate_changed');
-      }
+        const latest=events.at(-1), row=latest?.payload;
+        return !!row&&latest.event_id===current.proposal.mandate_event_id&&row.status==='active'&&
+          isMandateActive(source,current.proposal.mandate_ref)&&
+          (!row.valid_from||Date.parse(row.valid_from)<=+clock())&&
+          (!row.valid_until||Date.parse(row.valid_until)>+clock());
+      };
+      if(ratification&&!stillCurrent(store))return deny('ratification_mandate_changed');
       // Reverify the live human session and the stored JHN principal_id at the
       // moment of the decision; the technical MCP bearer never enters here.
       const identity=await approval.inspect({session});
@@ -221,11 +221,31 @@ export function createJhnCanonicalConsentWorkflow({store,adminClient,authClient,
         return deny('principal_session_unverified');
       if(this.inspect({challenge_id}).status!=='pending')return deny('challenge_not_pending');
       const name=decision==='approve'?'PrincipalConsentApproved':'PrincipalConsentRefused';
-      const committed=append(store,challenge_id,2,name,{
-        principal_ref:'principal:jhn',payload_hash,
-        request_event_id:store.listTopic(topic(challenge_id))[0].event_id,
-        channel:'supabase-auth-session',decision
-      });
+      const recordDecision=source=>{
+        const history=source.listTopic(topic(challenge_id));
+        const request=history[0];
+        if(history.length!==1||kind(request)!=='PrincipalConsentRequested'||
+          request.payload.payload_hash!==payload_hash||request.payload.expires_at<=clock().toISOString())
+          throw Error('challenge_not_pending');
+        if(ratification&&!stillCurrent(source))throw Error('ratification_mandate_changed');
+        const saved=append(source,challenge_id,2,name,{
+          principal_ref:'principal:jhn',payload_hash,request_event_id:request.event_id,
+          channel:'supabase-auth-session',decision
+        });
+        if(!saved)throw Error('consent_conflict_or_replay');
+        return saved;
+      };
+      let committed;
+      if(ratification){
+        // The asynchronous Supabase check is over. Check and append under
+        // the canonical SQLite transaction, not against a stale read.
+        if(typeof store.transaction!=='function')return deny('ratification_transaction_required');
+        const result=store.transaction(recordDecision);
+        if(!result.ok)return deny(['challenge_not_pending','ratification_mandate_changed'].includes(result.error)?result.error:'consent_conflict_or_replay');
+        committed=result.value;
+      }else{
+        try{committed=recordDecision(store);}catch{return deny('consent_conflict_or_replay');}
+      }
       if(!committed)return deny('consent_conflict_or_replay');
       return {ok:true,schema:'cogentia.cop_consent_decision.v1',
         challenge_id,payload_hash,decision,confirmation_event_id:committed.event.event_id,
