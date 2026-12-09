@@ -5,7 +5,7 @@ affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-06-03'
 license: CC BY-SA 4.0
 language: fr
-status: published
+status: stable — published note; future foundation orientations remain proposals
 corpus_role: source
 keywords: Cogentia, C.O.R.S.I.C.A., Institut Mariani, PrivAI, séparation institutionnelle
 summary: Note de clarification institutionnelle reliant Cogentia, C.O.R.S.I.C.A., l’Institut Mariani et PrivAI sans confusion juridique ou politique.
