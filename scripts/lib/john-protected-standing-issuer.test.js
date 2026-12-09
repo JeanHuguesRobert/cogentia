@@ -53,3 +53,14 @@ test('a control change while reading the evidence invalidates the proof',()=>{co
  }});
  assert.equal(verify(f.request()).verified,false);
  }finally{f.close()}});
+
+
+test('a separate mandate-control topic appearing after the authority evaluation invalidates the proof',()=>{const f=fixture();try{
+ const original=f.live.auditTopicCommitment;let reads=0;
+ const live={...f.live,auditTopicCommitment:topic=>{
+  if(topic==='mandate:'+ref&&++reads===2)assert.equal(recordMandateControl(f.live,{principal_ref:'principal:jhn',mandate_ref:ref,action:'revoke',reason:'fixture late revoke'}).ok,true);
+  return original(topic);
+ }};
+ const verify=createProtectedStandingIssuerVerifier(f.options);
+ assert.equal(verify({...f.request(),store:live}).reason,'standing_controls_changed_during_read');
+ }finally{f.close()}});

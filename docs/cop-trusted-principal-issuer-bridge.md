@@ -110,3 +110,25 @@ budget du paquet, le claim protégé et l'unique writer du registre de grants
 du broker. Tester révocation/version/rejeu avant l'effet diagnostic, puis le
 Musée. Aucune réactivation automatique ni changement de mandat n'est livré
 par cette tranche.
+
+### Reality Test propriétaire — registre protégé, 9 décembre
+
+La lecture SQLite `mode=ro` exécutée par le Principal via son SSH/sudo a
+retourné zéro événement pour `john-root` dans le registre root, et un unique
+événement de déclaration `maintenance` v1, expiré le 7 décembre à
+08:50:19.445 UTC. Le registre normal contient bien `john-root` v10, actif
+jusqu'au 6 novembre 2027. La lignée normale est vérifiée et les huit topics
+de consentement Supabase sont cohérents. Il ne faut pas réactiver maintenance.
+
+Le nouvel outil de revue, `node scripts/ops/jhn-standing-authority-report.mjs`,
+produit en lecture seule les empreintes exactes de la déclaration, de la
+portée et des preuves de consentement. Il ne contient pas les jetons ni les
+signatures et ne peut pas être utilisé comme grant ou preuve de garde root.
+Le lecteur protégé compare aussi les événements de contrôle, stockés dans
+des topics distincts des déclarations ; une divergence de révocation ou
+une modification pendant la lecture est refusée.
+
+Le rapport de revue n'est pas un format d'importation. Il prépare le
+raccordement de la preuve existante avec le propriétaire via le canal
+indépendamment authentifié, sans réémettre le mandat. Aucun bootstrap de
+garde ni émetteur opérationnel n'a été livré à ce stade.

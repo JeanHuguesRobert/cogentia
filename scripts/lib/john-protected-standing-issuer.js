@@ -9,6 +9,14 @@ import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envel
 const REF='mandate:jhn:john-root';
 const TOPIC='mandate:'+REF;
 const refuse=reason=>({verified:false,reason,principal_ref:null,mandate_ref:null});
+function controlFingerprint(store){
+ // Inseme records revocation in mandate-control:<ref>, not in the
+ // declaration topic. Include the actual control events from all topics.
+ const controls=store.replay().filter(e=>e.payload?.kind==='MandateControl'&&
+   (e.payload.mandate_ref===REF||e.mandate_ref===REF));
+ for(const topic of new Set(controls.map(e=>e.topic.id)))if(store.auditTopicCommitment(topic)?.ok!==true)throw Error('control_history_unverified');
+ return hashPayload(controls);
+}
 function currentDeclaration(store){
  const events=store.listTopic(TOPIC);
  return events.filter(e=>e.payload?.kind==='MandateDeclaration'&&e.payload.mandate_id===REF).at(-1);
@@ -25,6 +33,8 @@ export function createProtectedStandingIssuerVerifier({readProtectedAuthority,ve
    const protectedAudit=independent.auditTopicCommitment(TOPIC),localAudit=store.auditTopicCommitment(TOPIC);
    if(protectedAudit?.ok!==true||localAudit?.ok!==true||!protectedAudit.head||!localAudit.head)return refuse('standing_authority_history_unverified');
    if(protectedAudit.head!==localAudit.head)return refuse('standing_authority_not_synchronized');
+   const protectedControls=controlFingerprint(independent),localControls=controlFingerprint(store);
+   if(protectedControls!==localControls)return refuse('standing_controls_not_synchronized');
    const local=currentDeclaration(store),trusted=currentDeclaration(independent);
    const latest=resolveMandate(store,REF),anchor=resolveMandate(independent,REF);
    if(!local||!trusted||!latest||!anchor||local.event_id!==trusted.event_id||hashPayload(local)!==hashPayload(trusted)||hashPayload(latest)!==hashPayload(mandate)||hashPayload(anchor)!==hashPayload(mandate))return refuse('standing_authority_not_synchronized');
@@ -41,6 +51,7 @@ export function createProtectedStandingIssuerVerifier({readProtectedAuthority,ve
    // still need a fresh authority check at issuance and consumption time.
    const lastProtected=independent.auditTopicCommitment(TOPIC),lastLocal=store.auditTopicCommitment(TOPIC);
    if(lastProtected?.ok!==true||lastLocal?.ok!==true||lastProtected.head!==protectedAudit.head||lastLocal.head!==localAudit.head)return refuse('standing_authority_changed_during_read');
+   if(controlFingerprint(independent)!==protectedControls||controlFingerprint(store)!==localControls)return refuse('standing_controls_changed_during_read');
    return {verified:true,principal_ref:'principal:jhn',mandate_ref:REF,mandate_version:mandate.version,declaration_event_id:trusted.event_id,declaration_sha256:hashPayload(trusted),grants_authority:false};
   }catch{return refuse('independent_authority_unavailable');}
   finally{try{protectedSource?.close?.();}catch{}}
