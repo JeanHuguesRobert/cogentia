@@ -15,7 +15,8 @@ import {
   clientSupportsMcpTasks, isMcpTasksAdapterReady, formatMcpTask, validateMcpTaskId,
 } from "./mcp-tasks-2026-contract.mjs";
 import {bindJohnTransportClaims} from "./john-transport-binding.js";
-import { resolveOAuthIdentity, resolveVerifiedOAuthContext } from "./mcp-oauth-identity.js";
+import { resolveOAuthIdentity } from "./mcp-oauth-identity.js";
+import { resolveMcpOAuthRequestContext } from "./mcp-oauth-admission.js";
 import { isVerifiedMcpOAuthToken } from "./mcp-oauth-token.js";
 import { listAgentSkills, getAgentSkill, exportSkillAsMethodPackage, resolveRepoRoot } from "./cogentia-agent-skills.js";
 import {
@@ -2051,7 +2052,7 @@ export function createMcpCore(env = process.env, extras = {}) {
             return jsonRpcResult(message.id,result);
           }
           const data = await callTool(name, args, { correlation, auth,
-            oauthIdentityToken: transport.oauthIdentityToken });
+            oauthIdentityToken: transport.oauthIdentityToken, oauthIdentityAdmission: transport.oauthIdentityAdmission });
           const envelope = wrapToolResult(name, data, ctx);
           if (auth.auth === "jhn") {
             envelope.actor = auth.actor;
@@ -2151,8 +2152,8 @@ export function createMcpCore(env = process.env, extras = {}) {
         return createDependencyExplorationCapability({ root }).execute(args);
       }
       case "cogentia_identity":
-        return resolveVerifiedOAuthContext(callOpts.oauthIdentityToken,
-          env.COGENTIA_MCP_OAUTH_IDENTITY_BINDINGS) ||
+        return resolveMcpOAuthRequestContext({env,token:callOpts.oauthIdentityToken,
+          admission:callOpts.oauthIdentityAdmission}) ||
           { authenticated: false, principal_ref: null, mandate_ref: null, grants_authority: false };
       case "cogentia_agent_start":
         return daemonGet("/api/agent/start", {});

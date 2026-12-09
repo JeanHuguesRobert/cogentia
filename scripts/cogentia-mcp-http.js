@@ -8,7 +8,7 @@
 import http from "node:http";
 import { verifyMcpOAuthToken } from "./lib/mcp-oauth-token.js";
 import { verifySupabaseWorkDeliveryToken } from "./lib/work-delivery-access.js";
-import { resolveVerifiedOAuthContext } from "./lib/mcp-oauth-identity.js";
+import { admitSupabaseMcpSession, resolveMcpOAuthRequestContext } from "./lib/mcp-oauth-admission.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -820,6 +820,10 @@ async function handleMcpPost(req, res) {
           // Only identity evidence: do not enter the legacy private-read path.
           transport.oauthIdentityToken = await verifySupabaseWorkDeliveryToken(
             match[1], { issuer, audience, jwksUrl });
+          if(process.env.COGENTIA_MCP_OAUTH_ADMISSION_SOURCE==="instance_config"){
+            transport.oauthIdentityAdmission=await admitSupabaseMcpSession(transport.oauthIdentityToken);
+            if(!transport.oauthIdentityAdmission.ok)delete transport.oauthIdentityToken;
+          }
         } else {
           transport.oauthPrincipal = await verifyMcpOAuthToken(match[1], {
             issuer, audience, jwksUrl, requiredScopes: ["cogentia.private.read"],
@@ -835,9 +839,14 @@ async function handleMcpPost(req, res) {
   if (requests.some(m => m?.method === "tools/call" && m?.params?.name === "cogentia_identity")) {
     res.setHeader("Cache-Control", "no-store");
     if (process.env.COGENTIA_MCP_OAUTH_PROFILE === "supabase" && issuer && audience && jwksUrl) {
-      const identity = resolveVerifiedOAuthContext(transport.oauthIdentityToken,
-        process.env.COGENTIA_MCP_OAUTH_IDENTITY_BINDINGS);
+      const identity = resolveMcpOAuthRequestContext({token:transport.oauthIdentityToken,
+        admission:transport.oauthIdentityAdmission});
       if (!identity) {
+        const reason=transport.oauthIdentityAdmission?.reason;
+        if(reason==="oauth_admission_unavailable")
+          return sendJson(res,503,{error:reason});
+        if(reason==="oauth_session_revoked")
+          return sendJson(res,403,{error:reason});
         const metadata = new URL("/.well-known/oauth-protected-resource/mcp", audience).href;
         res.setHeader("WWW-Authenticate", `Bearer resource_metadata="${metadata}", scope="openid"`);
         return sendJson(res, 401, { error: "principal_authentication_required" });

@@ -923,3 +923,59 @@ with the separately derived digest of an actual Supabase session row,
 then observe repeated calls across refresh. No provider account or
 Supabase configuration is modified by this increment. A fresh session
 admission check and actual revocation tests remain separate work.
+
+### Current admission of personal OAuth connections (#368)
+
+The initial environment binding was an alpha bootstrap. The optional
+`COGENTIA_MCP_OAUTH_ADMISSION_SOURCE=instance_config` mode uses the
+existing Supabase personal Twin directory and per-instance Vault, not a
+second identity registry. For each native Supabase MCP request bearing a
+verified token, the adapter resolves exactly one claimed/active/autonomous
+personal living-person instance by its authenticated Principal UUID.
+It reads the exact server-only `mcp_oauth_admission` Vault row for that
+instance, requiring is_secret=true, is_public=false, a valid version and
+the schema cogentia.mcp-oauth-admission/v1. The policy has explicit
+principal, twin_root_ref, client_ids, client_profiles and
+revoked_session_refs. The TwinRoot must match the instance registry;
+the Principal and logical agent are not inferred from a name.
+
+There is no cache of current admission, no fallback to the environment
+binding in this mode, and no authority derived from the service credential.
+The adapter passes process-local admission evidence tied to the verified
+token; a copied result or the token alone is insufficient. A signed
+session ID is required. The result includes oauth_admission and
+oauth_admission_version, in addition to the opaque session reference.
+The existing legacy scoped OAuth and separately attested MCP paths are
+unchanged. This mode does not silently enable any delivery or mutation.
+
+A Principal's authorized Vault administrator can deny one session by
+appending its exact oauth_session_ref to revoked_session_refs in the
+current policy, with an optimistic version check and incremented version.
+Remove a client and its corresponding profile to deny every session of
+that client. Empty client lists disable all native connections of that
+instance. Do not edit the existing consent or remove a Principal or Twin
+to revoke a connection. Changes take effect at the next request admission
+without process restart, even if the old access token is still signed and
+unexpired. Missing or invalid policy denies admission; unavailable backend
+is not treated as a successful login. No public MCP policy writer is
+provided; operator control uses the existing private Vault boundary.
+
+This is Cogentia-side session admission/revocation. It does not revoke
+Supabase tokens, assert that the issuer session row still exists, cancel
+already admitted work, or prevent a new explicitly consented session.
+Provider-side revocation, per-operation fresh checks for future sensitive
+effects, and the Principal's human consent interface remain separate work.
+The session deny list must not be automatically cleared or restored from
+a stale environment cache. A new enrollment uses a new signed session
+rather than removing an old revocation.
+
+Reality Test preparation: the existing JHN binding was imported with
+the existing Vault Core, verifying the Principal UUID against the
+personal instance. One client, no revoked sessions, version 1, no new
+grants or changes to auth tables. The Vault policy classification lives
+in Inseme. The actual Claude session has refreshed once (07:38:29 UTC).
+The signed fixture test exercises two sessions of the same client,
+renewal of a denied session, another client, client removal, ambiguity,
+private row metadata, backend failure and attempted admission forgery.
+No real session was revoked. A subsequent actual Claude identity call
+must qualify the live admission source.
