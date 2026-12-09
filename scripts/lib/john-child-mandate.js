@@ -1,10 +1,10 @@
-/** First-depth, Principal-ratified John delegation over the existing COP
- * MandateDeclaration and LogicalAgent journals. No new key, ledger or
- * implicit grant. The portable signature is one bootstrap of a child
- * mandate, not one approval per commissioned work. A future independently
- * trusted John issuer can implement the same exact-proposal proof contract.
+/** First-depth John delegation over existing COP MandateDeclaration and
+ * LogicalAgent journals. The Principal may ratify an exact child or bind
+ * an independent John signing identity once for the current parent.
+ * Neither path creates budget or an implicit grant. The host supplies
+ * custody and the signer; importing this module opens no issuing surface.
  */
-import {verify} from 'node:crypto';
+import {createPublicKey,verify} from 'node:crypto';
 import {canonicalProposalBytes,proposalHash,publicKeyFingerprint} from './john-root-mandate.js';
 import {verifyRawSshSignature} from './john-mandate-amendment-proof.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
@@ -17,6 +17,10 @@ import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envel
 export const CHILD_KIND='cop.mandate-delegation.proposal/v1';
 export const CHILD_PROOF='cogentia.principal-ratified-delegation/v1';
 export const CHILD_SSH_NAMESPACE='cogentia-john-child-mandate-v1';
+export const ISSUER_BINDING_KIND='cogentia.john-delegation-issuer-binding/v1';
+export const ISSUER_BINDING_PROOF='cogentia.principal-issuer-binding-proof/v1';
+export const ISSUER_BINDING_NAMESPACE='cogentia-john-delegation-issuer-v1';
+export const DELEGATED_CHILD_PROOF='cogentia.john-delegated-child-proof/v1';
 const ROOT='mandate:jhn:john-root',PRINCIPAL='principal:jhn',JOHN='agent:jhn',TWIN='twin:jhn';
 const RETURN='cogentia.continuation.result.submit';
 const supported=new Set([RETURN,'host.process.run','browser.navigation.instances']);
@@ -103,8 +107,8 @@ export function prepareJohnChildMandate({store,verifyIssuer,mandate_id,logical_a
  }catch{return deny('child_proposal_unavailable')}
 }
 
-function verifyProof(p,a,keys){
- if(!a||a.kind!==CHILD_PROOF||a.proposal_hash!==proposalHash(p))return false;
+function verifyPrincipalSignature(p,a,keys,kind,namespace){
+ if(!a||a.kind!==kind||a.proposal_hash!==proposalHash(p))return false;
  try{
   if(a.signature_scheme==='ed25519'&&keys.trustedPublicKeyPem&&
      exactKeys(a,['kind','proposal_hash','issuer_fingerprint','signature_scheme','signature_base64'])&&
@@ -117,9 +121,100 @@ function verifyProof(p,a,keys){
      exactKeys(a,['kind','proposal_hash','issuer_fingerprint','signature_scheme','signature']))
     return verifyRawSshSignature({bytes:canonicalProposalBytes(p),signature:a.signature,
       trustedPublicKey:keys.trustedSshPublicKey,expectedFingerprint:keys.expectedSshFingerprint,
-      namespace:CHILD_SSH_NAMESPACE});
+      namespace});
  }catch{}
  return false;
+}
+// This binding authenticates a John issuer, not a second mandate. The
+// independently pinned Principal signs its exact public key once for the
+// current parent declaration; actual child scope still comes from COP.
+function publicEd25519(pem){
+ if(typeof pem!=='string'||pem.length>256||!pem.startsWith('-----BEGIN PUBLIC KEY-----'))return null;
+ try{
+  const k=createPublicKey(pem);
+  return k.asymmetricKeyType==='ed25519'&&k.export({type:'spki',format:'pem'})===pem?k:null;
+ }catch{return null}
+}
+function validBinding(b,root,declaration,now){
+ return exactKeys(b,['kind','principal_ref','issuer_agent_ref','twin_root_ref',
+  'parent_mandate_ref','parent_mandate_version','parent_declaration_ref','public_key_pem',
+  'valid_from','valid_until'])&&b.kind===ISSUER_BINDING_KIND&&
+  b.principal_ref===PRINCIPAL&&b.issuer_agent_ref===JOHN&&b.twin_root_ref===TWIN&&
+  b.parent_mandate_ref===ROOT&&b.parent_mandate_version===root.version&&
+  b.parent_declaration_ref===declaration.event_id&&!!publicEd25519(b.public_key_pem)&&
+  iso(b.valid_from)&&iso(b.valid_until)&&Date.parse(b.valid_from)>=Date.parse(root.valid_from)&&
+  Date.parse(b.valid_until)<=Date.parse(root.valid_until)&&Date.parse(b.valid_from)<=+now&&
+  Date.parse(b.valid_until)>+now;
+}
+export function prepareJohnIssuerBinding({store,verifyIssuer,public_key_pem,valid_from,
+ valid_until,now=new Date()}={}){
+ try{
+  const parent=parentContext(store,verifyIssuer);
+  if(!parent||!Number.isFinite(+now))return deny('parent_delegation_unverified');
+  const {root,declaration}=parent;
+  const binding={kind:ISSUER_BINDING_KIND,principal_ref:PRINCIPAL,issuer_agent_ref:JOHN,
+   twin_root_ref:TWIN,parent_mandate_ref:ROOT,parent_mandate_version:root.version,
+   parent_declaration_ref:declaration.event_id,public_key_pem,valid_from,valid_until};
+  if(!validBinding(binding,root,declaration,now))return deny('invalid_issuer_binding');
+  // A root with all actions revoked must not produce an active binding.
+  if(!root.scope.allowed_actions.some(capability=>supported.has(capability)&&evaluateMandate(store,{
+   mandate_ref:ROOT,version_pin:root.version,expected_principal_ref:PRINCIPAL,
+   expected_actor_ref:JOHN,capability,at_time:now}).granted))return deny('parent_mandate_denied');
+  return {ok:true,binding,proposal_hash:proposalHash(binding),
+   signing_namespace:ISSUER_BINDING_NAMESPACE,grants_authority:false};
+ }catch{return deny('issuer_binding_unavailable')}
+}
+function verifyBinding(store,b,proof,keys,verifyIssuer,now){
+ const parent=parentContext(store,verifyIssuer);
+ return !!parent&&validBinding(b,parent.root,parent.declaration,now)&&
+   verifyPrincipalSignature(b,proof,keys,ISSUER_BINDING_PROOF,ISSUER_BINDING_NAMESPACE);
+}
+function verifyProof(p,a,keys,store,verifyIssuer,now){
+ if(a?.kind===CHILD_PROOF)return verifyPrincipalSignature(p,a,keys,CHILD_PROOF,CHILD_SSH_NAMESPACE);
+ if(!exactKeys(a,['kind','proposal_hash','issuer_fingerprint','signature_scheme','signature_base64',
+   'issuer_binding','issuer_binding_proof'])||a.kind!==DELEGATED_CHILD_PROOF||
+   a.signature_scheme!=='ed25519'||a.proposal_hash!==proposalHash(p)||
+   typeof a.signature_base64!=='string'||a.signature_base64.length!==88)return false;
+ const b=a.issuer_binding;
+ if(!verifyBinding(store,b,a.issuer_binding_proof,keys,verifyIssuer,now)||
+   Date.parse(p.valid_from)<Date.parse(b.valid_from)||Date.parse(p.valid_until)>Date.parse(b.valid_until))
+   return false;
+ try{
+  const k=publicEd25519(b.public_key_pem),raw=Buffer.from(a.signature_base64,'base64');
+  return a.issuer_fingerprint===publicKeyFingerprint(b.public_key_pem)&&raw.length===64&&
+   verify(null,canonicalProposalBytes(p),k,raw);
+ }catch{return false}
+}
+
+/** Internal host composition. The signer is a trusted host dependency, never
+ * an MCP argument. A proof is checked again inside the existing append
+ * transaction, so revocation during signing cannot create a child. */
+export function createJohnChildIssuer({store,verifyIssuer,binding,bindingProof,signChild,
+ now=()=>new Date(),...keys}={}){
+ if(typeof signChild!=='function'||typeof verifyIssuer!=='function')throw TypeError('trusted_child_issuer_required');
+ // Isolate the trusted binding from mutable caller/closure data.
+ const b=structuredClone(binding),bp=structuredClone(bindingProof);
+ return async function issue(proposal){
+  try{
+   const p=structuredClone(proposal),at=now();
+   if(!inspectProposal(store,p,verifyIssuer,at).ok||
+      !verifyBinding(store,b,bp,keys,verifyIssuer,at)||
+      Date.parse(p.valid_from)<Date.parse(b.valid_from)||Date.parse(p.valid_until)>Date.parse(b.valid_until))
+     return deny('delegated_child_not_admitted');
+   const prior=resolveMandate(store,p.mandate_id);
+   if(prior){
+     const verified=createJohnDelegatedIssuerVerifier({verifyIssuer,...keys,now})({
+       store,mandate:prior,mandate_ref:p.mandate_id});
+     if(!verified.verified||!same(prior.metadata?.delegation?.proposal,p))return deny('existing_child_mandate_conflict');
+     return {ok:true,duplicate:true,mandate_ref:p.mandate_id,version:p.version,budget_funded:false};
+   }
+   const signature=await signChild(canonicalProposalBytes(p));
+   const proof={kind:DELEGATED_CHILD_PROOF,proposal_hash:proposalHash(p),
+     issuer_fingerprint:publicKeyFingerprint(b.public_key_pem),signature_scheme:'ed25519',
+     signature_base64:Buffer.from(signature).toString('base64'),issuer_binding:b,issuer_binding_proof:bp};
+   return issueVerifiedJohnChild({store,proposal:p,proof,verifyIssuer,...keys,now:now()});
+  }catch{return deny('delegated_child_issuance_failed')}
+ };
 }
 function declaration(p,proof){
  return {mandate_id:p.mandate_id,version:p.version,principal_ref:p.principal_ref,
@@ -128,15 +223,15 @@ function declaration(p,proof){
    metadata:{delegation:{proposal:p,proof},max_delegation_depth:0}};
 }
 
-/** Import exact Principal-signed child once; membership bootstrap is also
+/** Import exact independently verified child once; membership bootstrap is also
  * signed if requested. No budget is granted here: commission allocates
  * from an existing funded parent work. All records or none.
  */
 export function issueVerifiedJohnChild({store,proposal,proof,verifyIssuer,now=new Date(),...keys}={}){
  if(store?.kind!=='sqlite'||typeof store.transaction!=='function')return deny('canonical_atomic_store_required');
  try{
-  if(!verifyProof(proposal,proof,keys))return deny('child_signature_unverified');
   const r=store.transaction(tx=>{
+    if(!verifyProof(proposal,proof,keys,tx,verifyIssuer,now))throw Error('child_signature_unverified');
     const checked=inspectProposal(tx,proposal,verifyIssuer,now);
     if(!checked.ok)throw Error(checked.error);
     const previous=resolveMandate(tx,proposal.mandate_id);
@@ -154,11 +249,11 @@ export function issueVerifiedJohnChild({store,proposal,proof,verifyIssuer,now=ne
       const nested={...tx,transaction:fn=>({ok:true,value:fn(tx)})};
       const d=declareLogicalAgent(nested,{agent_ref:proposal.logical_agent_ref,
        twin_root_ref:TWIN,profile_ref:proposal.enrollment.profile_ref,member_of:[],
-       reports_to:JOHN,spawned_by:JOHN,issued_by_ref:PRINCIPAL,
+       reports_to:JOHN,spawned_by:JOHN,issued_by_ref:proof.kind===DELEGATED_CHILD_PROOF?JOHN:PRINCIPAL,
        declaration_id:'delegation-'+proposalHash(proposal).slice(7,39)});
       if(!d.ok)throw Error(d.status);
       const a=transitionLogicalAgent(nested,{agent_ref:proposal.logical_agent_ref,to_status:'available',
-       expected_revision:1,issued_by_ref:PRINCIPAL,operation_id:'delegation-'+proposalHash(proposal).slice(7,39)});
+       expected_revision:1,issued_by_ref:proof.kind===DELEGATED_CHILD_PROOF?JOHN:PRINCIPAL,operation_id:'delegation-'+proposalHash(proposal).slice(7,39)});
       if(!a.ok)throw Error(a.status);
     }
     const result=recordMandateDeclaration(tx,declaration(proposal,proof));
@@ -187,7 +282,8 @@ export function createJohnDelegatedIssuerVerifier({verifyIssuer,now=()=>new Date
    if(!mandate||mandate.version!=='v1'||mandate.mandate_id!==mandate_ref||
       !same(resolveMandate(store,mandate_ref),mandate))return fail();
    const {proposal:p,proof}=mandate.metadata?.delegation||{};
-   if(!p||!verifyProof(p,proof,keys)||!inspectProposal(store,p,rootVerifier,now()).ok)return fail();
+   const at=now();
+   if(!p||!verifyProof(p,proof,keys,store,rootVerifier,at)||!inspectProposal(store,p,rootVerifier,at).ok)return fail();
    const d=declaration(p,proof);
    for(const k of Object.keys(d))if(!same(d[k],mandate[k]))return fail();
    if(mandate.status!=='active'||mandate.principal_subject_id!==p.principal_ref||
@@ -198,7 +294,8 @@ export function createJohnDelegatedIssuerVerifier({verifyIssuer,now=()=>new Date
       expected_actor_ref:p.logical_agent_ref,capability,at_time:now()}).granted)return fail();
    return {verified:true,principal_ref:PRINCIPAL,mandate_ref,issuer_agent_ref:JOHN,
      parent_mandate_ref:ROOT,parent_mandate_version:p.parent_mandate_version,delegation_depth:1,
-     attestation_principal_ref:PRINCIPAL,scheme:CHILD_PROOF,proposal_hash:proposalHash(p)};
+     attestation_principal_ref:PRINCIPAL,scheme:proof.kind,proposal_hash:proposalHash(p),
+     ...(proof.kind===DELEGATED_CHILD_PROOF?{signing_agent_ref:JOHN,issuer_binding_hash:proposalHash(proof.issuer_binding)}:{})};
   }catch{return fail()}
  };
 }

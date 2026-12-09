@@ -12,7 +12,7 @@ import {issueVerifiedJohnRoot} from './john-root-issuance.js';
 import {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,proposalHash,publicKeyFingerprint} from './john-root-mandate.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
 import {sshFingerprint,SSHSIG_NAMESPACE} from './john-sshsig-approval.js';
-import {CHILD_PROOF,CHILD_SSH_NAMESPACE,prepareJohnChildMandate,issueVerifiedJohnChild,createJohnDelegatedIssuerVerifier} from './john-child-mandate.js';
+import {CHILD_PROOF,CHILD_SSH_NAMESPACE,prepareJohnChildMandate,issueVerifiedJohnChild,createJohnDelegatedIssuerVerifier,prepareJohnIssuerBinding,createJohnChildIssuer,ISSUER_BINDING_PROOF,ISSUER_BINDING_NAMESPACE,DELEGATED_CHILD_PROOF} from './john-child-mandate.js';
 const ROOT='mandate:jhn:john-root',CHILD='mandate:jhn:reviewer-test',AGENT='agent:jhn:claude',RETURN='cogentia.continuation.result.submit';
 const now=new Date('2026-12-09T12:00:00.000Z');
 function fixture({depth=1}={}){
@@ -92,7 +92,7 @@ test('enrollment and child declaration are atomic; unsigned local declaration is
   assert.equal(f.verifyChild().verified,false);
  }finally{f.close()}
 });
-test('actual SSHSIG signature uses the existing Principal key and distinct exact child namespace',()=>{
+test('actual SSHSIG signatures support direct ratification and reusable John issuer binding',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'child-sshsig-'));const store=createSqliteCopEventStore(':memory:');
  try{
   const key=join(dir,'key');execFileSync('ssh-keygen',['-q','-t','rsa','-b','2048','-N','','-f',key]);
@@ -117,6 +117,97 @@ test('actual SSHSIG signature uses the existing Principal key and distinct exact
   assert.equal(issueVerifiedJohnChild({store,verifyIssuer,now,...keys,proposal:p.proposal,proof:{...proof,
     signature:signAt(p.proposal,SSHSIG_NAMESPACE,'wrong')}}).ok,false);
   assert.equal(issueVerifiedJohnChild({store,verifyIssuer,now,...keys,proposal:p.proposal,proof}).ok,true);
-  assert.equal(createJohnDelegatedIssuerVerifier({...keys,verifyIssuer,now:()=>now})({store,mandate:resolveMandate(store,CHILD),mandate_ref:CHILD}).verified,true);
+  const verifier=createJohnDelegatedIssuerVerifier({...keys,verifyIssuer,now:()=>now});
+  assert.equal(verifier({store,mandate:resolveMandate(store,CHILD),mandate_ref:CHILD}).verified,true);
+  const john=generateKeyPairSync('ed25519');
+  const binding=prepareJohnIssuerBinding({store,verifyIssuer,now,public_key_pem:john.publicKey.export({type:'spki',format:'pem'}),
+    valid_from:root.valid_from,valid_until:root.valid_until});
+  assert.equal(binding.ok,true,JSON.stringify(binding));
+  const bp={kind:ISSUER_BINDING_PROOF,proposal_hash:binding.proposal_hash,issuer_fingerprint:fingerprint,
+    signature_scheme:'sshsig',signature:signAt(binding.binding,ISSUER_BINDING_NAMESPACE,'issuer')};
+  const options={store,verifyIssuer,...keys,binding:binding.binding,bindingProof:bp,
+    now:()=>now,signChild:async bytes=>sign(null,bytes,john.privateKey)};
+  const second=prepareJohnChildMandate({store,verifyIssuer,now,mandate_id:'mandate:jhn:second-agent-test',
+    logical_agent_ref:'agent:jhn:second-agent',capabilities:[RETURN],max_steps:1,
+    valid_from:root.valid_from,valid_until:root.valid_until,enrollment:{profile_ref:'profile:conversational-agent'}});
+  assert.equal(second.ok,true,JSON.stringify(second));
+  assert.equal((await createJohnChildIssuer({...options,bindingProof:{...bp,
+    signature:signAt(binding.binding,CHILD_SSH_NAMESPACE,'wrong-issuer-namespace')}})(second.proposal)).ok,false);
+  assert.equal((await createJohnChildIssuer(options)(second.proposal)).ok,true);
+  assert.equal(verifier({store,mandate:resolveMandate(store,second.proposal.mandate_id),
+    mandate_ref:second.proposal.mandate_id}).signing_agent_ref,'agent:jhn');
  }finally{store.close();rmSync(dir,{recursive:true,force:true})}
+});
+
+function delegatedFixture(f,{signer=generateKeyPairSync('ed25519'),clock=()=>now,onSign}={}){
+ const b=prepareJohnIssuerBinding({...f.args,public_key_pem:signer.publicKey.export({type:'spki',format:'pem'}),
+  valid_from:'2026-11-01T00:00:00.000Z',valid_until:'2027-01-01T00:00:00.000Z'});
+ assert.equal(b.ok,true,JSON.stringify(b));
+ assert.equal(b.grants_authority,false);
+ const bindingProof={...f.proof(b.binding),kind:ISSUER_BINDING_PROOF};
+ let calls=0;
+ const {now:ignored,...args}=f.args;
+ const options={...args,binding:b.binding,bindingProof,now:clock,
+  signChild:async bytes=>{calls++;await onSign?.();return sign(null,bytes,signer.privateKey)}};
+ return {b,bindingProof,options,issue:createJohnChildIssuer(options),calls:()=>calls,signer};
+}
+test('one independent issuer binding permits multiple attenuated children with no per-child Principal signature',async()=>{
+ const f=fixture();try{
+  const before=f.store.replay(),d=delegatedFixture(f);
+  assert.deepEqual(f.store.replay(),before);
+  const a=f.plan({enrollment:{profile_ref:'profile:conversational-agent'}});
+  const b=f.plan({mandate_id:'mandate:jhn:mistral-test',logical_agent_ref:'agent:jhn:mistral',
+   enrollment:{profile_ref:'profile:conversational-agent'}});
+  for(const p of [a,b]){
+   assert.equal(p.ok,true);
+   const r=await d.issue(p.proposal);assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.budget_funded,false);
+   const child=resolveMandate(f.store,p.proposal.mandate_id);
+   const v=f.verifier({store:f.store,mandate:child,mandate_ref:child.mandate_id});
+   assert.equal(v.verified,true);assert.equal(v.signing_agent_ref,'agent:jhn');
+   assert.equal(v.scheme,DELEGATED_CHILD_PROOF);assert.equal(v.issuer_binding_hash,d.b.proposal_hash);
+   assert.equal(projectLogicalAgent(f.store,{agent_ref:p.proposal.logical_agent_ref}).profile_ref,'profile:conversational-agent');
+   assert.equal(projectLogicalAgent(f.store,{agent_ref:p.proposal.logical_agent_ref}).issued_by_ref,'agent:jhn');
+   assert.equal(f.store.listTopic('execution-budget:budget:'+child.mandate_id).length,0);
+  }
+  assert.equal(d.calls(),2);
+  assert.equal((await d.issue(a.proposal)).duplicate,true);assert.equal(d.calls(),2);
+  assert.equal((await d.issue({...a.proposal,scope:{...a.proposal.scope,budget_ceiling:{max_steps:3}}})).ok,false);
+  assert.equal(d.calls(),2);
+  const replay=f.store.replay();
+  assert.equal((await createJohnChildIssuer({...d.options,bindingProof:{...d.bindingProof,kind:CHILD_PROOF}})(a.proposal)).ok,false);
+  assert.deepEqual(f.store.replay(),replay);
+ }finally{f.close()}
+});
+test('issuer binding cannot be transplanted, self-endorsed, expired or used to widen authority',async()=>{
+ const f=fixture();try{
+  const d=delegatedFixture(f),p=f.plan().proposal,baseline=f.store.replay();
+  const other=generateKeyPairSync('ed25519');
+  for(const binding of [{...d.b.binding,parent_mandate_version:'v2'},
+   {...d.b.binding,parent_declaration_ref:'another-event'},
+   {...d.b.binding,public_key_pem:other.publicKey.export({type:'spki',format:'pem'})},
+   {...d.b.binding,valid_until:'2026-12-10T00:00:00.000Z'},
+   {...d.b.binding,principal_ref:'principal:other'}]){
+   assert.equal((await createJohnChildIssuer({...d.options,binding})(p)).ok,false);
+  }
+  const self={...d.bindingProof,issuer_fingerprint:publicKeyFingerprint(d.b.binding.public_key_pem),
+   signature_base64:sign(null,canonicalProposalBytes(d.b.binding),d.signer.privateKey).toString('base64')};
+  assert.equal((await createJohnChildIssuer({...d.options,bindingProof:self})(p)).ok,false);
+  for(const altered of [{...p,delegation_depth:2},{...p,max_delegation_depth:1},
+   {...p,scope:{...p.scope,allowed_actions:[RETURN,'gmail.send']}}])
+   assert.equal((await d.issue(altered)).ok,false);
+  assert.equal((await createJohnChildIssuer({...d.options,signChild:async bytes=>sign(null,bytes,other.privateKey)})(p)).ok,false);
+  assert.equal((await createJohnChildIssuer({...d.options,now:()=>new Date('2027-01-02')})(p)).ok,false);
+  assert.equal(d.calls(),0);assert.deepEqual(f.store.replay(),baseline);
+ }finally{f.close()}
+});
+test('parent revocation while independent signer is executing leaves no child or membership',async()=>{
+ const f=fixture();try{
+  const d=delegatedFixture(f,{onSign:()=>{
+   assert.equal(recordMandateControl(f.store,{principal_ref:'principal:jhn',mandate_ref:ROOT,action:'revoke'}).ok,true);
+  }});
+  const p=f.plan().proposal,r=await d.issue(p);
+  assert.equal(r.ok,false);assert.equal(d.calls(),1);
+  assert.equal(resolveMandate(f.store,CHILD),null);
+  assert.equal(projectLogicalAgent(f.store,{agent_ref:AGENT}).exists,false);
+ }finally{f.close()}
 });

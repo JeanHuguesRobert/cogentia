@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-/** First-depth portable delegation, using the existing Principal SSH key.
- * prepare reads the exact canonical root and writes only proposal bytes to
- * stdout. apply requires an actual external signature over those bytes.
+/** First-depth portable delegation, using the existing Principal trust anchor.
+ * prepare / prepare-issuer read the exact canonical root and output only
+ * canonical bytes. apply / apply-delegated verify external signatures.
  * No signing key access, no implicit budget grant, no remote dispatch.
  */
 import {readFileSync,realpathSync,statSync} from 'node:fs';
 import {canonicalProposalBytes,proposalHash} from '../lib/john-root-mandate.js';
 import {sshFingerprint} from '../lib/john-sshsig-approval.js';
 import {createOfflineJohnIssuerVerifier} from '../lib/john-offline-issuer-verifier.js';
-import {prepareJohnChildMandate,issueVerifiedJohnChild,CHILD_PROOF} from '../lib/john-child-mandate.js';
+import {prepareJohnChildMandate,prepareJohnIssuerBinding,issueVerifiedJohnChild,CHILD_PROOF,DELEGATED_CHILD_PROOF} from '../lib/john-child-mandate.js';
 import {openExistingJohnCopStore} from '../lib/john-cop-existing-store.js';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 const DB='/var/lib/cogentia/cop/john-root-v1.sqlite';
@@ -18,9 +18,10 @@ function readBounded(path,limit){
 }
 try{
  const [action,file,sig,...extra]=process.argv.slice(2);
- if(extra.length||!['prepare','apply'].includes(action)||
-    (action==='prepare'&&(file||sig))||(action==='apply'&&(!file||!sig)))
-   throw Error('usage: john-child-mandate.mjs prepare < request.json | apply proposal.json proposal.json.sig');
+ const preparing=['prepare','prepare-issuer'].includes(action);
+ if(extra.length||(!preparing&&!['apply','apply-delegated'].includes(action))||
+    (preparing&&(file||sig))||(!preparing&&(!file||!sig)))
+   throw Error('usage: john-child-mandate.mjs prepare|prepare-issuer < request.json | apply proposal.json proposal.json.sig | apply-delegated proposal.json proof.json');
  const db=process.env.COGENTIA_JHN_CANONICAL_STORE_PATH||DB;
  if(realpathSync(db)!==DB||!statSync(db).isFile())throw Error('canonical_store_identity_mismatch');
  const keyFile=process.env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS||'/home/ubuntu/.ssh/authorized_keys';
@@ -30,22 +31,26 @@ try{
  if(!key)throw Error('trusted_issuer_key_missing');
  const keys={trustedSshPublicKey:key,expectedSshFingerprint:FP};
  const verifyIssuer=createOfflineJohnIssuerVerifier(keys);
- if(action==='prepare'){
+ if(preparing){
   const request=JSON.parse(readBounded(0,16384).toString());
-  const fields=['mandate_id','logical_agent_ref','capabilities','routes','max_steps','valid_from','valid_until','enrollment'];
+  const fields=action==='prepare-issuer'?['public_key_pem','valid_from','valid_until']:
+   ['mandate_id','logical_agent_ref','capabilities','routes','max_steps','valid_from','valid_until','enrollment'];
   if(Object.keys(request).some(k=>!fields.includes(k)))throw Error('unexpected_request_field');
   const opened=openExistingJohnCopStore(db);
   if(!opened.ok)throw Error(opened.error);
   try{
-   const plan=prepareJohnChildMandate({...request,store:opened.store,verifyIssuer});
+   const plan=(action==='prepare-issuer'?prepareJohnIssuerBinding:prepareJohnChildMandate)(
+    {...request,store:opened.store,verifyIssuer});
    if(!plan.ok)throw Error(plan.error);
-   process.stdout.write(canonicalProposalBytes(plan.proposal));
+   process.stdout.write(canonicalProposalBytes(plan.proposal||plan.binding));
   }finally{opened.close()}
  }else{
   const bytes=readBounded(file,32768),proposal=JSON.parse(bytes.toString());
   if(!bytes.equals(canonicalProposalBytes(proposal)))throw Error('proposal_bytes_not_canonical');
-  const proof={kind:CHILD_PROOF,proposal_hash:proposalHash(proposal),issuer_fingerprint:FP,
+  const proof=action==='apply-delegated'?JSON.parse(readBounded(sig,32768).toString()):
+   {kind:CHILD_PROOF,proposal_hash:proposalHash(proposal),issuer_fingerprint:FP,
     signature_scheme:'sshsig',signature:readBounded(sig,8192).toString()};
+  if(action==='apply-delegated'&&proof?.kind!==DELEGATED_CHILD_PROOF)throw Error('delegated_proof_required');
   // The actual independently signed proposal is verified before any
   // normative append inside issueVerifiedJohnChild.
   const store=createSqliteCopEventStore(db);

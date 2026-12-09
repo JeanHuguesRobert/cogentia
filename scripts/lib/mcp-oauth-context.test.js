@@ -256,7 +256,7 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  const {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,proposalHash,publicKeyFingerprint}=await import('./john-root-mandate.js');
  const {issueVerifiedJohnRoot}=await import('./john-root-issuance.js');
  const {createOfflineJohnIssuerVerifier}=await import('./john-offline-issuer-verifier.js');
- const {prepareJohnChildMandate,issueVerifiedJohnChild,createJohnDelegatedIssuerVerifier,CHILD_PROOF}=await import('./john-child-mandate.js');
+ const {prepareJohnChildMandate,prepareJohnIssuerBinding,createJohnChildIssuer,createJohnDelegatedIssuerVerifier,ISSUER_BINDING_PROOF}=await import('./john-child-mandate.js');
  const signer=generateKeyPairSync('ed25519'),pem=signer.publicKey.export({type:'spki',format:'pem'});
  const root={kind:ROOT_MANDATE_KIND,mandate_id:parentRef,version:'v1',principal_ref:principal,logical_agent_ref:'agent:jhn',
   valid_from:new Date(now-60000).toISOString(),valid_until:new Date(now+3600000).toISOString(),
@@ -266,21 +266,27 @@ test('native OAuth returns only its commissioned COP result with authenticated t
   approval:{kind:'cogentia.principal-signature/v1',principal_ref:principal,payload_hash:proposalHash(root),
    key_fingerprint:publicKeyFingerprint(pem),signature_base64:signProposal(root)}}).ok,true);
  const rootVerifier=createOfflineJohnIssuerVerifier({trustedPublicKeyPem:pem});
+ const johnKey=generateKeyPairSync('ed25519');
+ const binding=prepareJohnIssuerBinding({store,verifyIssuer:rootVerifier,
+  public_key_pem:johnKey.publicKey.export({type:'spki',format:'pem'}),
+  valid_from:root.valid_from,valid_until:root.valid_until});
+ assert.equal(binding.ok,true,JSON.stringify(binding));
+ const issue=createJohnChildIssuer({store,verifyIssuer:rootVerifier,trustedPublicKeyPem:pem,
+  binding:binding.binding,bindingProof:{kind:ISSUER_BINDING_PROOF,proposal_hash:binding.proposal_hash,
+  issuer_fingerprint:publicKeyFingerprint(pem),signature_scheme:'ed25519',signature_base64:signProposal(binding.binding)},
+  signChild:async bytes=>sign(null,bytes,johnKey.privateKey)});
+
  const child=prepareJohnChildMandate({store,verifyIssuer:rootVerifier,mandate_id:mandateRef,logical_agent_ref:actor,
-  capabilities:[capability],max_steps:2,valid_from:root.valid_from,valid_until:root.valid_until,enrollment:{profile_ref:'profile:reviewer'}});
+  capabilities:[capability],max_steps:2,valid_from:root.valid_from,valid_until:root.valid_until,enrollment:{profile_ref:'profile:conversational-agent'}});
  assert.equal(child.ok,true,JSON.stringify(child));
- assert.equal(issueVerifiedJohnChild({store,proposal:child.proposal,verifyIssuer:rootVerifier,trustedPublicKeyPem:pem,
-  proof:{kind:CHILD_PROOF,proposal_hash:child.proposal_hash,issuer_fingerprint:publicKeyFingerprint(pem),
-   signature_scheme:'ed25519',signature_base64:signProposal(child.proposal)}}).ok,true);
+ assert.equal((await issue(child.proposal)).ok,true);
  const mistralIdentity=readAdmittedMcpOAuthContext(mm,m);
  const mistralMandate='mandate:jhn:mistral-reviewer-fixture',mistralBudget='budget:fixture:mistral';
  const mchild=prepareJohnChildMandate({store,verifyIssuer:rootVerifier,mandate_id:mistralMandate,
   logical_agent_ref:mistralIdentity.logical_agent_ref,capabilities:[capability],max_steps:1,
-  valid_from:root.valid_from,valid_until:root.valid_until,enrollment:{profile_ref:'profile:reviewer'}});
+  valid_from:root.valid_from,valid_until:root.valid_until,enrollment:{profile_ref:'profile:conversational-agent'}});
  assert.equal(mchild.ok,true,JSON.stringify(mchild));
- assert.equal(issueVerifiedJohnChild({store,proposal:mchild.proposal,verifyIssuer:rootVerifier,trustedPublicKeyPem:pem,
-  proof:{kind:CHILD_PROOF,proposal_hash:mchild.proposal_hash,issuer_fingerprint:publicKeyFingerprint(pem),
-   signature_scheme:'ed25519',signature_base64:signProposal(mchild.proposal)}}).ok,true);
+ assert.equal((await issue(mchild.proposal)).ok,true);
  const delegatedVerifier=createJohnDelegatedIssuerVerifier({verifyIssuer:rootVerifier,trustedPublicKeyPem:pem});
  let permit=true,issuerOK=true,reads=0,denyAtRead=Infinity;
  const verifyIssuer=args=>issuerOK?delegatedVerifier(args):{verified:false};

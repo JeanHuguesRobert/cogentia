@@ -11,7 +11,7 @@ import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-c
 import {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,proposalHash,publicKeyFingerprint} from './john-root-mandate.js';
 import {issueVerifiedJohnRoot} from './john-root-issuance.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
-import {prepareJohnChildMandate,issueVerifiedJohnChild,createJohnDelegatedIssuerVerifier,CHILD_PROOF} from './john-child-mandate.js';
+import {prepareJohnChildMandate,prepareJohnIssuerBinding,createJohnChildIssuer,createJohnDelegatedIssuerVerifier,ISSUER_BINDING_PROOF} from './john-child-mandate.js';
 import {resolveCallerAuth} from './cogentia-mcp-auth.js';
 import {createWorkCommissioner,createCommissionedWorkDispatcher} from './john-commission-existing-work.js';
 import {createJohnSubworkCommissioner,verifiedJohnDelegationDepth} from './john-subwork-commissioning.js';
@@ -46,11 +46,17 @@ async function fixture({depth=1,child=true}={}){
      mandate_id:CHILD,logical_agent_ref:AGENT,capabilities:[route.capability],routes:[route],
      max_steps:3,valid_from:proposal.valid_from,valid_until:proposal.valid_until});
    assert.equal(planned.ok,true,JSON.stringify(planned));
-   const proof={kind:CHILD_PROOF,proposal_hash:planned.proposal_hash,
+   const john=generateKeyPairSync('ed25519');
+   const binding=prepareJohnIssuerBinding({store:rootStore,verifyIssuer,now,
+     public_key_pem:john.publicKey.export({type:'spki',format:'pem'}),
+     valid_from:proposal.valid_from,valid_until:proposal.valid_until});
+   assert.equal(binding.ok,true,JSON.stringify(binding));
+   const proof={kind:ISSUER_BINDING_PROOF,proposal_hash:binding.proposal_hash,
      issuer_fingerprint:publicKeyFingerprint(pem),signature_scheme:'ed25519',
-     signature_base64:sign(null,canonicalProposalBytes(planned.proposal),key.privateKey).toString('base64')};
-   const issued=issueVerifiedJohnChild({store:rootStore,proposal:planned.proposal,proof,verifyIssuer,
-     trustedPublicKeyPem:pem,now});
+     signature_base64:sign(null,canonicalProposalBytes(binding.binding),key.privateKey).toString('base64')};
+   const issue=createJohnChildIssuer({store:rootStore,verifyIssuer,trustedPublicKeyPem:pem,now:()=>now,
+     binding:binding.binding,bindingProof:proof,signChild:async bytes=>sign(null,bytes,john.privateKey)});
+   const issued=await issue(planned.proposal);
    assert.equal(issued.ok,true,JSON.stringify(issued));
  }
  const verifyChildIssuer=createJohnDelegatedIssuerVerifier({verifyIssuer,trustedPublicKeyPem:pem,now:()=>now});

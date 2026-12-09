@@ -6,12 +6,13 @@ affiliation: unknown
 date: null
 license: unknown
 status: working-paper
-last_modified_at: 2026-11-23
+last_modified_at: 2026-12-09
 language: fr
 visibility: public
 document_role: source
 document_kind: technical-note
 update_policy: UP-DEFAULT-REVIEWED
+canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/docs/mcp-tasks-cop-bridge.md
 provenance:
   origin_type: unknown
   origin_repository: unknown
@@ -1131,3 +1132,51 @@ and asynchronous dispatch/receipt assimilation through the canonical join
 remain separate; the supervisor must not retrieve credentials from a browser
 or invent identity evidence to pre-assign an external session. No live
 native channel or child mandate is activated by this source increment.
+
+### Émetteur John réutilisable (#285, #368) — 9 décembre 2026
+
+Le mandat signé de John contient déjà une profondeur de délégation de 1.
+Le rattachement de la clé publique Ed25519 d'un émetteur John au Principal,
+au Twin et à la déclaration parent exacte authentifie cet émetteur ;
+il ne constitue pas un second mandat ni une allocation. Une fois ce
+rattachement signé par le Principal (preuve portable Ed25519 ou SSHSIG
+dans l'espace cogentia-john-delegation-issuer-v1), John peut signer
+plusieurs propositions enfants sans ratification individuelle.
+Ce profil n'est pas lié au fournisseur ni au rôle de Reviewer.
+
+Le rattachement est limité à la déclaration et à la version parent
+courantes ainsi qu'à une période contenue dans celle du parent. Un
+changement de version du parent invalide ce rattachement et requiert
+son renouvellement ; ce choix conservateur n'est pas une exigence de
+signature par travail. La révocation du parent ou d'un enfant est
+réévaluée par le vérificateur de mandat existant. La révocation spécifique
+d'une clé d'émetteur sans changement de version n'est pas encore implémentée.
+
+createJohnChildIssuer reçoit le signataire comme dépendance interne
+de l'hôte de confiance, jamais comme entrée MCP. La signature enfant,
+le rattachement et sa preuve sont conservés dans la déclaration COP
+existante. Le même vérificateur vérifie les signatures directes
+du Principal et les signatures de John ; dans le second cas il attribue
+explicitement la signature et l'enrôlement à John. Le contrôle
+transactionnel refuse une révocation ou une modification intervenue
+pendant la signature. Aucun budget n'est créé par l'émission.
+
+Le CLI existant john-child-mandate.mjs offre prepare-issuer en lecture
+seule, et apply-delegated pour importer une proposition et sa preuve
+externe exacte. Il ne génère ni ne lit de clé privée. Les tests emploient
+des clés distinctes Principal/John, une véritable signature SSHSIG de
+rattachement, des sessions OAuth signées et des budgets COP réels de
+test. Le registre de production a permis une préparation en lecture
+seule avec une clé éphémère non enrôlée. La proposition Claude
+non émise a été reformulée sous mandate:jhn:claude et
+profile:conversational-agent ; l'affectation de Reviewer restera
+au travail, pas dans le profil.
+
+L'émetteur de production et la preuve de sa garde restent à qualifier
+avec le chantier commun #285. Aucun signataire réel n'a été enrôlé.
+La signature portable est un format de preuve disponible, pas une
+obligation de refaire une cérémonie SSH par travail. Le parcours de
+consentement Supabase souhaité devra produire une preuve de rattachement
+indépendamment vérifiable, sans assimiler un événement auto-déclaré du
+journal normal à cette preuve. Aucune nouvelle surface d'émission MCP,
+aucune activation de canal ni modification d'autorité n'est réalisée ici.
