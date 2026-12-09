@@ -58,93 +58,55 @@ mandate is claimed by this design note.
 
 ---
 
-## 🏛️ Architecture Overview
+## FBF and asynchronous review delegation — 2026-12-09
 
-```mermaid
-flowchart TD
-    Trigger["Target Document<br>(e.g. louis_pouzin_datagram_pioneer.md)"] --> Router["Multi-Agent Review Dispatcher<br>(node scripts/run-decorrelated-reviews.js)"]
-    
-    Router --> Mode1["Tier 1: Magistral AI Router<br>(HTTP API http://127.0.0.1:8880)"]
-    Router --> Mode2["Tier 2: Headless Local CLI Subprocesses<br>(grok.bat, kimi.bat, claude-anthropic.bat)"]
-    Router --> Mode3["Tier 3: Standalone Decorrelated Engine<br>(review_protocol.md Audit Format)"]
-    
-    Mode1 --> ModelGrok["Grok-4.5 / Grok-3<br>(Adversarial Risk & Symmetry)"]
-    Mode1 --> ModelClaude["Claude 3.7 Sonnet<br>(Structural Epistemic & Logic)"]
-    Mode1 --> ModelKimi["Kimi-K3 / ChatGPT<br>(Historical OSINT & 1M-Token Context)"]
-    
-    Mode2 --> ModelGrok
-    Mode2 --> ModelClaude
-    Mode2 --> ModelKimi
-    
-    ModelGrok --> RevGrok["research/reviews/review_grok_*.md"]
-    ModelClaude --> RevClaude["research/reviews/review_claude_*.md"]
-    ModelKimi --> RevKimi["research/reviews/review_chatgpt_*.md"]
-    
-    RevGrok --> IntegrationReport["research/reviews/integration_report_*.md"]
-    RevClaude --> IntegrationReport
-    RevKimi --> IntegrationReport
-    
-    IntegrationReport --> HumanAuthor["Human Author Arbitration<br>(Jean-Hugues Robert)"]
-```
+The historical runner could manufacture an offline review labelled with a
+provider name, including conclusions unrelated to the requested document.
+It also invoked the router with a mismatched request shape. Those generated
+texts are not evidence of provider inference. The runner is now a
+preparation-only interface: it emits two independently addressed requests
+against the same immutable Git revision and file hashes, defaults to Claude
+and Mistral as candidate reviewers, never makes provider calls, and leaves
+the integration findings empty. The old implicit synchronous invocation and
+offline/CLI fallback are retired. Existing historical review artifacts are
+not silently rewritten; their provenance must be checked before using them
+as independent evidence.
 
----
+The next execution owner is #330 (CPS/ONA and hosted-browser adapters),
+using #335 as the ChatGPT instance and #342/#325/#368 for MCP identity and
+return. The following is the target workflow, not a claim of deployment:
 
-## 📋 4-Phase Implementation Breakdown
+1. ChatGPT prepares an exact work checkpoint and bounded review requests.
+2. The canonical dispatcher resolves each candidate against a qualified,
+   authorized provider/channel, assigns separate continuations and reserves
+   the applicable budgets.
+3. Independent reviewers receive the same evidence, without the other review.
+4. The reviewers return their results via the canonical correlated MCP/COP
+   channel; existing CPS validates receipts, settles and wakes the parent.
+5. The producer confronts the reviews, records dispositions, corrects and
+   verifies. Human arbitration remains for decisions requiring it.
 
-### Phase 1: Review Protocol Enforcement & Artifact Separation
-- **Objective**: Ensure that papers remain pure source documents (`source.md`) and that critiques are generated as separate, un-merged standalone files.
-- **Deliverables**:
-  - `barons-Mariani/research/reviews/review_grok_<doc>.md`
-  - `barons-Mariani/research/reviews/review_claude_<doc>.md`
-  - `barons-Mariani/research/reviews/review_chatgpt_<doc>.md`
-  - `barons-Mariani/research/reviews/integration_report_<doc>.md`
+The preparer does not mint a claim, continuation, mandate or provider
+identity. A candidate task_ref is a stable correlation key, not an actual
+assigned continuation. The two requests must stay pending until a trusted
+dispatcher qualifies and assigns them. No automatic fallback after an
+ambiguous submission. No provider name inferred from the requested model.
 
----
+### Preparation CLI
 
-### Phase 2: Local CLI Launcher Interoperability
-- **Objective**: Enable non-interactive execution of local AI command-line launchers installed on the workstation.
-- **Launcher Suite**:
-  - 🤖 `grok.bat` (`xai/grok-4.5`)
-  - 🌙 `kimi.bat` (`moonshotai/Kimi-K3` - 1M token context)
-  - 🧠 `claude-anthropic.bat` / `claude-zai.bat` (`anthropic/claude-3-7-sonnet`)
-  - ♊ `gemini.bat` (`google/gemini-1.5-pro`)
-  - 🔮 `glm.bat` / `muse.bat`
-- **Execution Mechanism**: Non-interactive `execFileSync` wrapper passing review prompts with proper stdin handling to avoid TTY raw mode errors.
-
----
-
-### Phase 3: Magistral AI Router Boundary Integration
-- **Objective**: Connect to the Magistral AI Router (`http://127.0.0.1:8880`) when active, leveraging unified OpenAI-compatible chat completion endpoints (`/v1/chat/completions`).
-- **Features**: Zero-secret header sanitization, model capability routing, and automatic RAG context packing fallback.
-
----
-
-### Phase 4: Rossignol Test & Human Decision Integration
-- **Objective**: Enforce the Rossignol Test (*Pas de stabilisateur sans Rossignol*) and present an un-biased Integration Table to the human author.
-- **Rules**:
-  - The AI agents are non-decision-making reviewers.
-  - Final plateau status (`release_candidate` / `published`) belongs exclusively to the human author (**Jean-Hugues Robert**).
-  - Rossignol execution test scripts (`scripts/test-cognitive-datagram.js`) must validate empirical grounding.
-
----
-
-## 🛠️ CLI & MCP Interface
-
-### CLI Command
 ```bash
-node scripts/run-decorrelated-reviews.js [--file <path>] [--use-local-launchers] [--router-url http://127.0.0.1:8880]
+node scripts/run-decorrelated-reviews.js \
+  --repo . --repository https://github.com/JeanHuguesRobert/cogentia \
+  --revision "$(git rev-parse HEAD)" \
+  --work-ref https://github.com/JeanHuguesRobert/cogentia/issues/72 \
+  --file scripts/run-decorrelated-reviews.js \
+  --file test/decorrelated-review.test.js
 ```
 
-### MCP Tool Integration
-Expose `cogentia_run_decorrelated_review` in `scripts/lib/cogentia-mcp-core.js` so any MCP client agent can trigger multi-agent decorrelated reviews!
-
----
-
-## 🧪 Verification Matrix
-
-| Step | Verification Criteria | Expected Outcome |
-|---|---|---|
-| **1. Artifact Separation** | File system check under `research/reviews/` | 3 separate review files + 1 integration report |
-| **2. Local CLI Launchers** | `execFileSync` on local `.bat` launchers | Clean non-interactive model execution |
-| **3. Magistral Router** | HTTP check on `http://127.0.0.1:8880` | Clean chat completions with zero secret leaks |
-| **4. Human Arbitration** | `integration_report_*.md` generation | Unfilled decision table reserved for human author |
+The JSON result has status prepared_not_dispatched, two awaiting_assignment
+requests and an empty integration report. Source material is referenced by
+commit and hash, not copied into a prompt. The source repository must match
+the local Git origin; this alone is not proof of permission to disclose.
+Run `node --test test/decorrelated-review.test.js` for the local regression
+tests. #357 owns the end-to-end Reality Test, including actual provider
+identity, independent results, dispositions and verification.
