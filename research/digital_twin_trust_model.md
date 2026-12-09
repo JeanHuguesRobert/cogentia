@@ -8,7 +8,7 @@ author: Jean Hugues Noël Robert
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 license: CC BY-SA 4.0
 language: en
-last_modified_at: "2026-11-07"
+last_modified_at: "2026-12-09"
 repository: cogentia
 canonical_path: cogentia/research/digital_twin_trust_model.md
 tags:
@@ -143,6 +143,27 @@ Operational translation:
 ```text
 Capability must match maturity.
 ```
+
+---
+
+### 2.1 Coming of age is not a maturity score (2026-12-09)
+
+The Principal recalls a distinct coming-of-age milestone for hosted Twins:
+acquiring resources under their own Principal's control, typically their
+own Supabase project and GitHub account/repository. The first transition
+of an experimental hosted Twin has not yet occurred. The earlier analogy
+`autonomy = age of majority` is therefore refined, not used as a single
+maturity scale. A Twin can be mature in a particular task and still be
+hosted; it can also control independent infrastructure while remaining
+cognitively immature. The host supplies capacity, not the other human
+Principal's authority. Claim, resource control, emancipation, domain
+maturity, and delegation are distinct dimensions.
+
+The proposed vocabulary, event criteria and continuity requirements are
+specified in [Provisional Twins & Fractal Multi-Instance Architecture](https://github.com/JeanHuguesRobert/inseme/blob/main/docs/provisional-twins-multi-instance.md#7-majority-emancipation-and-hosting--9-december-2026).
+The event should attest effective control and continuity, not confer new
+powers to act for the person. The Principal retains the choice to remain
+hosted, change hosts, or become independently operational.
 
 ---
 
