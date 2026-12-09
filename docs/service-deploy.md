@@ -225,3 +225,23 @@ receipt for reconciliation. Repeating the original ticket never restarts twice.
 The client is `scripts/super/service-restart-client.mjs SERVICE REQUEST_ID`.
 This checkpoint does not install the root-owned module, enable any policy,
 or perform a live restart. Those remain distinct owner-controlled operations.
+
+### MCP sibling release lock (2026-12-09)
+
+The existing service deployment contract identifies a release by the
+published Cogentia commit. Its root mcp-release-dependencies.json now
+binds the exact Inox, Inseme and Operium source revisions and the SHA-256
+of the narrow Inseme runtime npm lock under deploy/mcp-inseme-runtime.
+The initial lock reuses the already installed runtime package versions;
+no credential or local path is embedded. The worker in Operium
+archives changed exact sibling trees from published branch ancestry,
+rebuilds the Inseme workspace links locally, and preserves unchanged
+runtime dependencies only when their locks match. It must not retarget
+an active release. The application-owned scripts/ops/check-mcp-release.js
+checks the actual candidate, including the Inseme receipt authority
+guard and the child-mandate/OAuth integration tests. A dependency-only
+update is a normal new Cogentia lock commit, so the existing broker
+needs no composite-identity or authority change. Upstream changes do not
+silently rewrite the pins. Prepare before publishing when coordinating
+with an older convergence worker; deployment is only from the published
+mainline. Existing release paths remain immutable by convention.
