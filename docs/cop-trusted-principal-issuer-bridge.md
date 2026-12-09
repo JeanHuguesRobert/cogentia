@@ -227,3 +227,38 @@ La recette finale devra vérifier l'identité effective de l'exécuteur,
 l'admission de l'acte exact, la révocation et l'absence de double règlement.
 Les droits en production, les anciens registres et le broker restent
 inchangés tant que cette étape indépendante n'est pas réalisée.
+
+### Tranche 4 — audit de garde et cohérence transactionnelle du consentement
+
+Le service JHN réel tourne sous ubuntu avec `NoNewPrivileges=yes`, mais
+son release et le fichier de configuration Inseme appartiennent à ubuntu.
+Le déployeur de service existant exige explicitement cette identité Unix
+(`safeUnit`), et dispose d'une délégation distincte pour les mises à jour.
+Un changement d'UID seul ne rendrait donc pas l'issuer indépendant : il
+faut examiner ensemble identité, garde du code, configuration, droit de
+mise à jour et journal. Ne pas traiter la route de déploiement actuelle
+comme une autorisation de changer la frontière d'autorité. Ne pas donner
+à l'agent le pouvoir de ratifier sa propre autorité administrative.
+
+Audit du workflow : la voie directe authentifie le Principal puis écrivait
+l'intention et la déclaration en deux append distincts. Correction FBF :
+les deux écritures sont atomiques dans la transaction SQLite existante,
+avec revalidation de la proposition après authentification. Le format des
+événements et les conditions de preuve ne changent pas. Une erreur de
+persistance annule les deux écritures ; une révocation pendant l'attente
+Supabase ne produit aucune intention. Les tests emploient uniquement des
+mandats de recette et des sessions simulées. La voie de challenge historique
+conserve pour l'instant sa consommation séparée (frontière à examiner).
+
+Décision de garde à soumettre au propriétaire avant tout déploiement de
+cette frontière : conserver le service JHN de consentement comme gardien
+canonique, avec une identité et une installation administrées indépendamment
+par le propriétaire ; les exécuteurs en consultent les décisions, sans
+modifier le code d'issuer, la preuve de consentement ou le contrôle de
+révocation. Ce choix n'impose ni deuxième mandat ni nouvel émetteur. Une
+alternative est de garder l'autorité auprès d'un service externe déjà
+indépendamment administré ; elle impose d'établir sa véritable garde, et
+non de supposer qu'un jeton Supabase de service disponible à ubuntu suffit.
+Aucune nouvelle autorité, migration, configuration ou permission de
+production n'est créée par cette tranche. Les modifications d'autorité
+restent sous contrôle indépendant du Principal.

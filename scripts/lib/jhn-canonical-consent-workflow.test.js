@@ -82,3 +82,29 @@ test('Principal ratification links use the same 12h expiration',()=>{
   assert.equal(w.inspect({challenge_id:r.challenge_id}).status,'expired');
  }finally{s.close()}
 });
+
+
+test('direct consent is atomic: a failed declaration rolls back its authenticated intent',async()=>{
+ const {s,state}=make();try{
+  const before=s.replay();
+  const failing={...s,transaction:fn=>s.transaction(tx=>fn({...tx,append:event=>
+    event.payload?.kind==='MandateDeclaration'?{ok:false,error:'fixture_write_failure'}:tx.append(event)}))};
+  const w=createJhnCanonicalConsentWorkflow({store:failing,adminClient,authClient,clock:()=>state.now});
+  const r=await w.applyAuthenticated({session:{accessToken:'owner-session'},mandate});
+  assert.equal(r.ok,false);assert.equal(r.grants_mandate_authority,false);
+  assert.deepEqual(s.replay(),before);
+  const retry=await createJhnCanonicalConsentWorkflow({store:s,adminClient,authClient,clock:()=>state.now}).applyAuthenticated({session:{accessToken:'owner-session'},mandate});
+  assert.equal(retry.ok,true);assert.equal(retry.mandate_version,'v2');
+  const history=s.replay();assert.equal(history.filter(e=>e.payload?.kind==='PrincipalAuthenticatedMandateIntent').length,1);
+  assert.equal(history.filter(e=>e.payload?.kind==='MandateDeclaration').at(-1).payload.metadata.amendment.approval_evidence_ref,retry.approval_evidence_ref);
+ }finally{s.close()}
+});
+test('direct consent refuses a revocation during authentication without recording intent',async()=>{
+ const {s,state}=make();try{
+  const w=createJhnCanonicalConsentWorkflow({store:s,adminClient,clock:()=>state.now,
+   authClient:{auth:{getUser:async token=>{recordMandateControl(s,{principal_ref:'principal:jhn',mandate_ref:mandate.mandate_ref,action:'revoke'});return authClient.auth.getUser(token)}}}});
+  const result=await w.applyAuthenticated({session:{accessToken:'owner-session'},mandate});
+  assert.equal(result.ok,false);assert.equal(result.error,'mandate_proposal_invalid_or_inactive');
+  assert.equal(s.replay().filter(e=>e.payload?.kind==='PrincipalAuthenticatedMandateIntent').length,0);
+ }finally{s.close()}
+});
