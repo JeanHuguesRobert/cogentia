@@ -36,7 +36,7 @@ export function scaffoldLivingBook(manifest, targetDir, options = {}) {
     let output = normalized;
     if (relPath.endsWith('.md')) {
       const parsed = extractFrontmatter(normalized);
-      if (!parsed.present || parsed.error) throw new Error(`Invalid scaffold frontmatter: ${relPath}`);
+      if (!parsed.present || parsed.error) throw new Error(`Invalid scaffold frontmatter: ${relPath}: ${parsed.error || "missing metadata"}`);
       const data = {
         author: editorial_director,
         affiliation: `${research_unit} / ${publisher}`,
@@ -138,7 +138,7 @@ export function scaffoldLivingBook(manifest, targetDir, options = {}) {
   writeFile('README.md', `---
 title: "${title}"
 subtitle: "${subtitle}"
-description: "${description}"
+description: ${JSON.stringify(description)}
 author: "${editorial_director}"
 affiliation: "${research_unit} / ${publisher}"
 date: "${new Date().toISOString().split('T')[0]}"

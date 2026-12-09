@@ -37,7 +37,7 @@ try {
       title: 'Test Living Book',
       canonical_host: 'test.acorsica.org',
       language: 'fr',
-      description: 'A test book for Factory validation'
+      description: 'A test book for Factory validation with a \"quoted phrase\" and a folded YAML trailing newline\n'
     },
     institution: {
       publisher: 'C.O.R.S.I.C.A.',
@@ -103,6 +103,7 @@ try {
     assert.equal(result.data.provenance.origin_type, 'generated');
     assert.equal(result.data.review.status, 'unreviewed');
     assert.equal(result.data.generated_by, 'Cogentia Living Book Factory');
+    if (rel === 'README.md') assert.equal(result.data.description, validManifest.book.description, 'Preserve arbitrary YAML scalar content exactly');
   }
 
   assert.ok(fs.existsSync(path.join(bookDir, 'README.md')), 'README.md must exist');
