@@ -12,6 +12,7 @@
  * Do not replace general execution with task-specific effect tools.
  */
 import { randomUUID } from "node:crypto";
+import {reserveStandingStep,finishStandingStep} from './john-standing-step-accounting.js';
 import { createEventSourcedExecutionBudgetLedger } from
   "../../../inseme/packages/cop-core/src/execution-budget.js";
 import { resolveMandate } from "../../../inseme/packages/cop-core/src/governed-act.js";
@@ -59,24 +60,6 @@ function activeStandingOperation(scope, request) {
       matchesStandingOperation(scope,STANDING_GENERAL_HOST_PROFILE,request))return true;
   return DIAGNOSTIC_COMMANDS.has(request.command)&&
     matchesStandingOperation(scope,STANDING_DIAGNOSTIC_PROFILE,request);
-}
-
-function updateBudget(ledger, method, reservationId, evidence) {
-  for (let attempt=0; attempt<4; attempt++) {
-    const snapshot=ledger.snapshot();
-    const input={
-      reservation_id:reservationId, expected_version:snapshot.version,
-      idempotency_key:method+":"+reservationId,
-      ...(method==="settle" ? {usage:{max_steps:1}, evidence} : {}),
-    };
-    const result=ledger[method](input);
-    if (result?.ok) return result;
-    if (result?.error !== "budget_version_conflict")
-      throw Object.assign(new Error(result?.error || "standing_budget_finalize_failed"),
-        {error_class:result?.error || "standing_budget_finalize_failed"});
-  }
-  throw Object.assign(new Error("standing_budget_cas_exhausted"),
-    {error_class:"standing_budget_cas_exhausted"});
 }
 
 export function createCanonicalStandingMissionResolver({
@@ -159,18 +142,8 @@ export function createCanonicalStandingMissionResolver({
     // One hard-budget unit per actual technical invocation. A new event
     // reservation is required for *every* effect, not a new human mandate.
     const reservationKey="standing:"+randomUUID();
-    let reserved;
-    for (let attempt=0; attempt<4; attempt++) {
-      const snapshot=ledger.snapshot();
-      const result=ledger.reserve({
-        expected_version:snapshot.version,
-        idempotency_key:reservationKey,demand:{max_steps:1},
-      });
-      if (result?.ok) {reserved=result;break;}
-      if (result?.error!=="budget_version_conflict")
-        return denied(result?.error || "standing_budget_denied");
-    }
-    if (!reserved?.ok) return denied("standing_budget_cas_exhausted");
+    const reserved=reserveStandingStep(ledger,{idempotency_key:reservationKey});
+    if (!reserved?.ok) return denied(reserved?.error || "standing_budget_denied");
     const reservationId=reserved.reservation.reservation_id;
     let finished=false;
     return {
@@ -212,14 +185,16 @@ export function createCanonicalStandingMissionResolver({
         // A dispatch that was started consumes its step even if the provider
         // fails/its ACK is lost. Pre-dispatch failures release the reservation.
         const method=attempted ? "settle" : "release";
-        const outcome=updateBudget(ledger,method,reservationId,
-          attempted ? {outcome:ok ? "success" : "failed_or_uncertain",
+        const outcome=finishStandingStep(ledger,{reservation_id:reservationId,attempted,
+          evidence:attempted ? {outcome:ok ? "success" : "failed_or_uncertain",
             payload_hash:request.payload_hash,
             ...accountingContext,
             ...(receipt?.status ? {status:receipt.status} : {}),
             ...(/^(?:hct|sct)_[0-9a-f-]{36}$/.test(receipt?.trace_id||"")?{trace_id:receipt.trace_id}:{}),
             ...(/^sha256:[a-f0-9]{64}$/.test(receipt?.receipt_hash||"")?{provider_receipt_hash:receipt.receipt_hash,
-              output_truncated:receipt.output_truncated===true}:{})} : null);
+              output_truncated:receipt.output_truncated===true}:{})} : null});
+        if(!outcome?.ok)throw Object.assign(new Error(outcome?.error||"standing_budget_finalize_failed"),
+          {error_class:outcome?.error||"standing_budget_finalize_failed"});
         finished=true;
         return {ok:outcome.ok,canonical_cop:true,
           budget_action:method,reservation_id:reservationId,

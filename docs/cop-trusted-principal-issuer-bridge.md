@@ -170,3 +170,16 @@ faire une recette sur l'identité réellement exécutée, les refus et les
 reçus, puis la publication du Musée. Retirer les routes historiques
 uniquement après la recette. Voir #285 (travail principal), #348 (recette
 publication), #274 (Factory). Ce texte ne constitue aucun nouvel octroi.
+
+### Tranche 2 — comptabilité commune des actes
+
+`john-standing-step-accounting.js` mutualise la réservation d'un pas et son
+règlement/libération, en réutilisant le ledger COP existant. Le résolveur
+normal et les transactions locales de préparation/résultat super emploient
+les mêmes primitives. L'acte tenté consomme son pas même en cas d'échec ;
+un acte non dispatché libère sa réservation. Les identifiants historiques,
+les preuves, les frontières transactionnelles et le budget choisi par
+l'appelant restent inchangés. Une version épinglée ne déclenche jamais une
+nouvelle tentative sur une version différente ; sans version épinglée, seules
+les collisions de version sont reprises, avec la même clé d'idempotence.
+Cette extraction ne crée ni budget ni admission et ne raccorde pas le broker.

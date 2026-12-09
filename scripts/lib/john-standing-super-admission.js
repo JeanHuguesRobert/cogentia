@@ -4,6 +4,7 @@
  * A writable agent journal is NOT protected administrative authority.
  * The host supplies independently verified custody, caller and judgment.
  */
+import {reserveStandingStep} from './john-standing-step-accounting.js';
 import {createFractalogActRecord} from '../../../inseme/packages/cop-core/src/fractalog.js';
 import {resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
@@ -130,8 +131,8 @@ export function claimStandingSuperEffect(options={}){
    if(history.some(e=>e.idempotency_key===key))
      throw Error('administrative_request_already_reserved');
    const ledger=localLedger(tx,pre.budget_id);
-   const reservation=ledger.reserve({idempotency_key:key,expected_version:pre.budget_version,
-     demand:{max_steps:1},forecasts:[{kind:'effect_intent',payload_hash:pre.payload_hash}]});
+   const reservation=reserveStandingStep(ledger,{idempotency_key:key,expected_version:pre.budget_version,
+     forecasts:[{kind:'effect_intent',payload_hash:pre.payload_hash}]});
    if(!reservation?.ok||reservation.duplicate)
      throw Error(reservation?.duplicate?'administrative_request_already_reserved':reservation?.error||'administrative_reservation_failed');
    const id=reservation.reservation.reservation_id,previous=history.at(-1);

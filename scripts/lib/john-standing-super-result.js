@@ -4,6 +4,7 @@
  * claimed success flag or packet history can prove a protected broker effect.
  * Recording a past outcome never issues authority or dispatches a command.
  */
+import {finishStandingStep} from './john-standing-step-accounting.js';
 import {createFractalogActRecord,validateFractalogActRecord} from '../../../inseme/packages/cop-core/src/fractalog.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
@@ -79,8 +80,8 @@ export function recordStandingSuperResult({resolvePacketContext,verifyBrokerRece
      if(prior.payload?.effect?.receipt_hash!==digest)throw Error('administrative_receipt_conflict');
    }else{
      const ledger=createEventSourcedExecutionBudgetLedger({store:tx,budget_id:c.budget_id,require_authority_grant:true});
-     const settlement=ledger.settle({reservation_id:r.budget_reservation_id,
-       expected_version:ledger.snapshot().version,usage:{max_steps:1},
+     const settlement=finishStandingStep(ledger,{reservation_id:r.budget_reservation_id,attempted:true,
+       expected_version:ledger.snapshot().version,
        idempotency_key:key,evidence});
      if(!settlement?.ok||settlement.duplicate)throw Error('packet_budget_settlement_failed');
      const parents=[...new Set([packet_claim_event_id,local.at(-1)?.event_id].filter(Boolean))];
