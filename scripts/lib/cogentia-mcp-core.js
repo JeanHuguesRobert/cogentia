@@ -1189,7 +1189,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_host_process_run",
-    description: "Run a bounded host command via Cogentia semantic host.process.run. Private mutate tool, target/provider routed by the core, requires mandate and a payload-bound side_effect_authorization. Never available anonymously.",
+    description: "Run a bounded host command via Cogentia semantic host.process.run. Private mutate; requires a verified standing mission or an exact payload-bound effect grant. For an authenticated standing mission in normal mode, omit mandate and side_effect_authorization so the server resolves the caller mandate and canonical COP budget. Super requires its own independently authorized privileged effect. Never available anonymously.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1205,8 +1205,8 @@ export const TOOLS = [
         execution_mode: { type: "string", enum: ["normal", "super"], description: "Super requires a separately authorized privileged executor; never implied by a grant for normal." },
         target: { type: "string", description: "Target host node id" },
         provider: { type: "string", description: "Provider id (e.g. unix-process)" },
-        mandate: { type: "string" },
-        side_effect_authorization: { type: "object" },
+        mandate: { type: "string", description: "Normally omit: the authenticated transport mandate is resolved by the server. If supplied, use the caller transport label, not the canonical COP root mandate reference." },
+        side_effect_authorization: { type: "object", description: "Omit for a verified standing mission in normal mode. Otherwise transmit the complete minted authorization object verbatim; do not reconstruct it from selected fields." },
       },
       required: [],
       additionalProperties: false,

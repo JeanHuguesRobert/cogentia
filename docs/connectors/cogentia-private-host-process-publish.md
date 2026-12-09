@@ -52,3 +52,22 @@ Current OpenAI guidance for a custom MCP connection: go to ChatGPT **Plugins**, 
 - https://developers.openai.com/api/docs/guides/secure-mcp-tunnels
 
 After Refresh, verify that the actual **ChatGPT-connected** `cogentia_host_process_prepare` and `cogentia_host_process_run` both expose the optional `execution_mode` argument; this validation must happen on the client, not from the repo. Then test a harmless super EXPOSE proposal with no execution. COP-verified issuer, effect-bound grant and budget remain independent prerequisites for any privileged `run`.
+
+## Standing mission and exact-grant invocation — 2026-12-09
+
+Reality test during the Cogentia launch dogfooding (#285, #356): the normal
+host-process surface successfully admitted both a full minted effect grant
+passed programmatically without reconstruction and a standing mission
+without a per-effect grant. In the standing case, omit both the optional
+`mandate` and `side_effect_authorization` arguments: the authenticated
+transport resolves its own mandate label and the server verifies the
+canonical signed JHN root mandate and settles its COP budget. The root
+mandate reference is not the transport label. When an individual effect
+grant is required, pass the returned complete grant object unchanged,
+including its packet and accounting fields. Do not copy only selected
+fields or rebuild it from prose.
+
+The DNS readback for cogentia.acorsica.org succeeded on the standing
+route, reported UNCHANGED, and settled the v10 canonical budget. The
+privileged super path remains independently governed. This clarification
+changes discovery metadata only; it does not weaken any admission check.

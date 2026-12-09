@@ -40,6 +40,9 @@ test('governed surface admits new bounds without public execution', async () => 
   const run = core.tools.find(t => t.name === 'cogentia_host_process_run');
   assert.equal(run.inputSchema.properties.command.maxLength, 32768);
   assert.equal(run.inputSchema.properties.timeout_ms.maximum, 120000);
+  assert.match(run.description, /verified standing mission or an exact payload-bound effect grant/);
+  assert.match(run.inputSchema.properties.mandate.description, /Normally omit/);
+  assert.match(run.inputSchema.properties.side_effect_authorization.description, /complete minted authorization object verbatim/);
   const anonymous = createMcpCore({COGENTIA_MCP_VIEW:'public'});
   assert.ok(!anonymous.tools.some(t=>t.name==='cogentia_host_process_run'));
 });
