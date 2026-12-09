@@ -4,6 +4,7 @@ author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-06-03'
 license: CC BY-SA 4.0
+language: fr
 status: published
 corpus_role: source
 keywords: Cogentia, C.O.R.S.I.C.A., Institut Mariani, PrivAI, séparation institutionnelle
