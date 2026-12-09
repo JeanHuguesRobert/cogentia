@@ -22,14 +22,15 @@ body {
 
 .skip {
   position: absolute;
-  top: -40px;
+  top: 0;
+  transform: translateY(-100%);
   left: 0;
   background: var(--accent);
   color: white;
   padding: 8px;
   z-index: 100;
 }
-.skip:focus { top: 0; }
+.skip:focus { transform: translateY(0); }
 
 header.site {
   border-bottom: 1px solid var(--border);
