@@ -9,23 +9,11 @@ import {resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {assessJohnCopAuthority} from './john-cop-authority-preflight.js';
 import {canonicalPayloadHash,buildEffectPayload} from './side-effect-authorization.js';
-import {STANDING_MANDATE_REF,STANDING_BUDGET_ID,STANDING_TRANSPORT_LABEL} from './john-standing-mission-authority.js';
-import {STANDING_ADMIN_PROFILE} from './jhn-standing-mandate-plan.js';
+import {STANDING_MANDATE_REF,STANDING_BUDGET_ID,STANDING_TRANSPORT_LABEL,
+ ADMIN_EFFECT_CLASSES,matchesStandingAdministrativePolicy} from './john-standing-host-policy.js';
 
 const deny=error=>({ok:false,error,grant:null,executed:false});
 const hash=/^sha256:[a-f0-9]{64}$/;
-const classes=['operating_system_and_packages','service_installation_configuration_and_deployment',
- 'local_network_and_system_configuration','resource_management','security_policy_maintenance'];
-const excluded=['self_authorization_or_mandate_change','issuer_or_audit_integrity_change',
- 'credential_or_secret_disclosure','third_party_commitment','irreversible_destructive_action',
- 'other_principals_resources_without_delegation'];
-const requiredAuthority=['independent_principal_ratification','active_version_recheck',
- 'per_act_exact_payload_grant','protected_issuer','no_per_act_human_signature_within_scope',
- 'revocation_recheck','budget_reservation_required'];
-const traceFields=['principal_ref','actor_ref','mandate_ref','mandate_version','target',
- 'execution_mode','purpose','payload_hash','authorization_id','reservation_id','before_state',
- 'after_state','effect_receipt','budget_settlement','recovery_ref'];
-const equalSet=(a,b)=>Array.isArray(a)&&a.length===b.length&&b.every(x=>a.includes(x));
 const text=(v,max=256)=>typeof v==='string'&&v.trim().length>0&&v.length<=max;
 export function assessStandingSuperEffect({store,auth,verifyIssuer,verifyProtectedCustody,
  verifyIntent,resolvePacketContext,request,at_time=new Date()}={}){
@@ -41,7 +29,7 @@ export function assessStandingSuperEffect({store,auth,verifyIssuer,verifyProtect
   q.actor_ref!=='agent:jhn'||q.principal_ref!=='principal:jhn'||
   !/^v[1-9]\d*$/.test(q.mandate_version||'')||
   !/^[-\w:.]{1,120}$/.test(q.packet_ref||'')||!/^[-\w:.]{1,120}$/.test(q.request_id||'')||!text(q.purpose,512)||!text(q.recovery_ref)||
-  !hash.test(q.before_state_hash||'')||!classes.includes(q.effect_class)||
+  !hash.test(q.before_state_hash||'')||!ADMIN_EFFECT_CLASSES.includes(q.effect_class)||
   !text(q.command,32768)||Buffer.byteLength(q.command)>32768||
   !Number.isSafeInteger(q.timeout_ms)||q.timeout_ms<1||q.timeout_ms>120000)
   return deny('administrative_effect_invalid');
@@ -57,14 +45,7 @@ export function assessStandingSuperEffect({store,auth,verifyIssuer,verifyProtect
   ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:STANDING_BUDGET_ID,require_authority_grant:true});
  }catch{return deny('canonical_authority_unavailable')}
  const p=m?.scope?.administrative_policy;
- const operations=m?.scope?.standing_operations;
- if(!m||m.version!==q.mandate_version||Number(m.version.slice(1))<8||
-  !Array.isArray(operations)||!operations.some(o=>Object.keys(STANDING_ADMIN_PROFILE).every(k=>o[k]===STANDING_ADMIN_PROFILE[k]))||
-  p?.kind!=='cop.host-administration-policy/v1'||p.target!==q.target||p.execution_mode!=='super'||
-  !equalSet(p.included_classes,classes)||!equalSet(p.excluded_classes,excluded)||
-  !requiredAuthority.every(k=>p.authority?.[k]===true)||
-  p.trace?.required!==true||p.trace.protect_audit_integrity!==true||
-  p.trace.exclude_secret_values!==true||!equalSet(p.trace.fields,traceFields))
+ if(!matchesStandingAdministrativePolicy(m,q))
   return deny('administrative_scope_not_ratified');
  const preflight=assessJohnCopAuthority({store,auth,verifyIssuer,mandate_ref:STANDING_MANDATE_REF,
   version_pin:q.mandate_version,capability:q.capability,ledger,at_time,

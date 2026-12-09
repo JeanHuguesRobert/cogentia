@@ -20,11 +20,10 @@ import { isResolvedCallerAuth } from "./cogentia-mcp-auth.js";
 import {inspectCommissionedPacketAllocation} from "./commissioned-packet-allocation.js";
 import {BROWSER_INSTANCES,routeInSignedScope} from "./commissioned-work-routes.js";
 
-export const STANDING_DIAGNOSTIC_PROFILE = "host.readonly-diagnostics/v1";
-export const STANDING_GENERAL_HOST_PROFILE = "host.process-general/v1";
-export const STANDING_MANDATE_REF = "mandate:jhn:john-root";
-export const STANDING_TRANSPORT_LABEL = "mandate:chatgpt-corpus-coding";
-export const STANDING_BUDGET_ID = "budget:mandate:jhn:john-root";
+import {STANDING_DIAGNOSTIC_PROFILE,STANDING_GENERAL_HOST_PROFILE,STANDING_MANDATE_REF,
+  STANDING_TRANSPORT_LABEL,STANDING_BUDGET_ID,matchesStandingOperation} from './john-standing-host-policy.js';
+export {STANDING_DIAGNOSTIC_PROFILE,STANDING_GENERAL_HOST_PROFILE,STANDING_MANDATE_REF,
+  STANDING_TRANSPORT_LABEL,STANDING_BUDGET_ID} from './john-standing-host-policy.js';
 
 // Exact strings only: no shell separators, command interpolation, paths,
 // agent-selected command-line arguments or side-effecting command chains.
@@ -57,19 +56,9 @@ function activeStandingOperation(scope, request) {
   // capability or a hardcoded recipe. No v4 diagnostic permit is widened.
   if (typeof request.command==="string" && request.command.trim() &&
       request.command.length<=32768 &&
-      operations.some(item=>item && typeof item==="object" &&
-        item.profile===STANDING_GENERAL_HOST_PROFILE &&
-        item.capability===request.capability &&
-        item.target===request.target &&
-        item.provider===request.provider &&
-        item.execution_mode==="normal"))return true;
-  return operations.some((item) => item && typeof item === "object" &&
-    item.profile === STANDING_DIAGNOSTIC_PROFILE &&
-    DIAGNOSTIC_COMMANDS.has(request.command) &&
-    item.capability === request.capability &&
-    item.target === request.target &&
-    item.provider === request.provider &&
-    item.execution_mode === "normal");
+      matchesStandingOperation(scope,STANDING_GENERAL_HOST_PROFILE,request))return true;
+  return DIAGNOSTIC_COMMANDS.has(request.command)&&
+    matchesStandingOperation(scope,STANDING_DIAGNOSTIC_PROFILE,request);
 }
 
 function updateBudget(ledger, method, reservationId, evidence) {

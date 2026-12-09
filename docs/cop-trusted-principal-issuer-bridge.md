@@ -1,9 +1,10 @@
 ---
 title: "COP — Pont de confiance Principal, signature et émission privilégiée"
 author: "Institut Mariani / C.O.R.S.I.C.A."
+affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: "2026-11-07"
-last_modified_at: "2026-11-07"
-version: "0.3"
+last_modified_at: "2026-12-09"
+version: "0.4"
 status: "working-paper"
 language: "fr"
 license: "CC BY-SA 4.0"
@@ -20,8 +21,11 @@ provenance:
   origin_type: "conversation"
   origin_repository: "JeanHuguesRobert/cogentia"
   origin_date: "2026-11-07"
+  origin_ref: "da90be8c17e25789389c4adefc947ff5fba58aed"
+  derived_from: []
 review:
   status: "unreviewed"
+  reviewed_by: []
 ---
 
 > **Archéologie — 8 novembre 2026 :** la voie d'enrôlement d'un mandat de maintenance du propriétaire (`enroll` et `restart_mcp`) est abandonnée et retirée des sources du broker. Ce document conserve l'historique de l'émission de mandats **pour les délégations distinctes**, mais ne prescrit plus d'émettre un mandat pour l'administration SSH/sudo de `fracta2` par son propriétaire. Voir [décision active](fractanode-owner-administration-2026-11-08.md).
@@ -132,3 +136,37 @@ Le rapport de revue n'est pas un format d'importation. Il prépare le
 raccordement de la preuve existante avec le propriétaire via le canal
 indépendamment authentifié, sans réémettre le mandat. Aucun bootstrap de
 garde ni émetteur opérationnel n'a été livré à ce stade.
+
+## Décision de simplification — 9 décembre 2026 (#285)
+
+Le Principal valide la convergence vers une autorité canonique unique :
+`john-root`, avec ses consentements et contrôles au Principal, budget et
+intention au paquet, reçu d'exécution au nœud et jugement au paquet. Normal
+et super sont des routes d'un même acte `host.process.run`. Le broker est
+un exécuteur et conservateur des reçus, non une seconde source de mandat.
+Éviter une synchronisation permanente de deux registres faisant autorité.
+Conserver les archives de `maintenance` sans renouveler ce mandat expiré.
+
+La simplification ne modifie pas les droits ratifiés : preuve indépendante,
+portée exacte, réservation, révocation, autorisation dérivée et observation
+restent applicables. Aucune signature humaine répétée pour les actes déjà
+couverts. Les privilèges Unix effectifs sont une question distincte : le
+broker actuel lance les commandes comme `ubuntu`, même en mode super.
+
+Première tranche : `john-standing-host-policy.js` devient la source commune
+pour les profils, les classes d'administration et les obligations du mandat.
+Le planificateur, le résolveur normal et l'admission super préexistante
+réutilisent ses prédicats. Le format historique de la proposition v8 est
+préservé ; le planificateur réel reconnaît toujours v10 sans amendement.
+Aucun chemin d'admission nouveau n'est ouvert : les vérifications de garde,
+d'identité, de jugement, de budget et d'effet exact restent dans les
+adaptateurs existants. Cette tranche ne résout pas la garde canonique ni
+l'émission effective du broker.
+
+Suite : mutualiser l'admission et la comptabilité sans déplacer la localité
+primaire du paquet ; définir une garde canonique commune pour les preuves
+et leur révocation, avec un raccordement authentifié au broker existant ;
+faire une recette sur l'identité réellement exécutée, les refus et les
+reçus, puis la publication du Musée. Retirer les routes historiques
+uniquement après la recette. Voir #285 (travail principal), #348 (recette
+publication), #274 (Factory). Ce texte ne constitue aucun nouvel octroi.

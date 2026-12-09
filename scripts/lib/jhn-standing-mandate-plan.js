@@ -14,7 +14,8 @@ import {JHN_VAULT_INSTANCE_ID} from
   "../../../inseme/apps/platform/scripts/lib/vault-catalog.js";
 import {johnBrowserUploadMandatePlan,BROWSER_UPLOAD_CAPABILITY,BROWSER_UPLOAD_POLICY} from "./jhn-browser-upload-mandate-plan.js";
 import {STANDING_DIAGNOSTIC_PROFILE,STANDING_GENERAL_HOST_PROFILE,
-  STANDING_MANDATE_REF} from "./john-standing-mission-authority.js";
+  STANDING_MANDATE_REF,STANDING_ADMIN_PROFILE,administrativePolicy} from "./john-standing-host-policy.js";
+export {STANDING_ADMIN_PROFILE} from './john-standing-host-policy.js';
 const REF=STANDING_MANDATE_REF;
 export const STANDING_CAPABILITIES=Object.freeze([
   "github.write","github.commit","github.push","git.commit","git.push",
@@ -44,64 +45,6 @@ const forbid=Object.freeze([
   "private.disclose","purchase.execute","security.credentials.change",
   "irreversible.delete",
 ]);
-// v8 ratification only. This policy does NOT implement a privileged executor
-// or authorize any effect. The existing super broker remains fail-closed.
-export const STANDING_ADMIN_PROFILE=Object.freeze({
-  profile:STANDING_GENERAL_HOST_PROFILE,capability:"host.process.run",
-  target:"node:fracta2",provider:"unix-process",execution_mode:"super"
-});
-const administrativePolicy=()=>({
-  "kind": "cop.host-administration-policy/v1",
-  "target": "node:fracta2",
-  "execution_mode": "super",
-  "purpose": "Administration technique du FractaNode appartenant au Principal, nécessaire aux travaux mandatés",
-  "included_classes": [
-    "operating_system_and_packages",
-    "service_installation_configuration_and_deployment",
-    "local_network_and_system_configuration",
-    "resource_management",
-    "security_policy_maintenance"
-  ],
-  "excluded_classes": [
-    "self_authorization_or_mandate_change",
-    "issuer_or_audit_integrity_change",
-    "credential_or_secret_disclosure",
-    "third_party_commitment",
-    "irreversible_destructive_action",
-    "other_principals_resources_without_delegation"
-  ],
-  "authority": {
-    "independent_principal_ratification": true,
-    "active_version_recheck": true,
-    "per_act_exact_payload_grant": true,
-    "protected_issuer": true,
-    "no_per_act_human_signature_within_scope": true,
-    "revocation_recheck": true,
-    "budget_reservation_required": true
-  },
-  "trace": {
-    "required": true,
-    "fields": [
-      "principal_ref",
-      "actor_ref",
-      "mandate_ref",
-      "mandate_version",
-      "target",
-      "execution_mode",
-      "purpose",
-      "payload_hash",
-      "authorization_id",
-      "reservation_id",
-      "before_state",
-      "after_state",
-      "effect_receipt",
-      "budget_settlement",
-      "recovery_ref"
-    ],
-    "protect_audit_integrity": true,
-    "exclude_secret_values": true
-  }
-});
 const ADMIN_REASON="Décision du Principal du 26 novembre 2026 : distinguer usage ordinaire du FractaNode et administration ; autoriser le franchissement administratif explicite sur Fracta2 dans une portée générale, par acte COP dérivé et reçu renforcé, sans intervention humaine par opération. Les interdictions, dates et plafonds existants restent inchangés.";
 const expectedNormalOperations=[
   {profile:STANDING_GENERAL_HOST_PROFILE,capability:"host.process.run",
