@@ -3,10 +3,11 @@
  * get_lines / health must not walk the full markdown inventory.
  */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import net from "node:net";
 import fs from "node:fs";
 import os from "node:os";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,6 +31,33 @@ for (const repo of [publicRepo, privateRepo, scopeRepo]) {
   ]) fs.writeFileSync(path.join(repo, "prompts", name + ".md"), "---\n" + metadata + "\n---\n# Fixture\n");
   fs.symlinkSync("allowed.md", path.join(repo, "prompts", "alias.md"));
 }
+// Synthetic canonical branch history: two published revisions and one
+// local-only commit. A dirty working file must never be labelled as a blob.
+const git=(cwd,...args)=>execFileSync("git",args,{cwd,encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+const gitFixture=repo=>{
+  git(repo,"init","-b","main");
+  git(repo,"config","user.name","Fixture");
+  git(repo,"config","user.email","fixture@example.invalid");
+  git(repo,"config","commit.gpgsign","false");
+};
+gitFixture(publicRepo);
+fs.appendFileSync(path.join(publicRepo,".cogentia-index.yaml"),"  - source.js\n  - alias.js\n");
+const firstSource=Buffer.from("const value = 1;\n");
+fs.writeFileSync(path.join(publicRepo,"source.js"),firstSource);
+fs.writeFileSync(path.join(publicRepo,"unlisted.js"),"not allowed");
+fs.writeFileSync(path.join(publicRepo,"history.md"),"---\nvisibility: private\n---\nPrivate history\n");
+fs.symlinkSync("source.js",path.join(publicRepo,"alias.js"));
+git(publicRepo,"add",".");git(publicRepo,"commit","-m","first");
+const firstRevision=git(publicRepo,"rev-parse","HEAD");
+fs.writeFileSync(path.join(publicRepo,"source.js"),"const value = 2;\n");
+fs.writeFileSync(path.join(publicRepo,"history.md"),"---\nvisibility: public\n---\nPublic current\n");
+git(publicRepo,"commit","-am","second");
+const secondRevision=git(publicRepo,"rev-parse","HEAD");
+git(publicRepo,"update-ref","refs/remotes/origin/main",secondRevision);
+fs.writeFileSync(path.join(publicRepo,"source.js"),"const value = 3;\n");
+git(publicRepo,"commit","-am","local only");
+const localRevision=git(publicRepo,"rev-parse","HEAD");
+fs.writeFileSync(path.join(publicRepo,"source.js"),"dirty worktree");
 const registry = path.join(fixture, ".cogentia.json");
 fs.writeFileSync(registry, JSON.stringify({ repos: [
   {name:"cogentia",path:root},
@@ -45,7 +73,7 @@ const daemon = spawn(process.execPath, ["scripts/cogentia.js", "daemon", "--host
     ...process.env,
     COGENTIA_DAEMON_VIEW: "public",
     COGENTIA_REGISTRY: registry,
-    COGENTIA_RATE_LIMIT_MAX: "40",
+    COGENTIA_RATE_LIMIT_MAX: "100",
     COGENTIA_AI_ROUTER_URL: "http://127.0.0.1:9",
     COGENTIA_AI_ROUTER_TIMEOUT_MS: "1000",
   },
@@ -93,6 +121,40 @@ try {
     }
   }
 
+  const revUrl=(ref,revision)=>"/api/context/lines?ref="+encodeURIComponent(ref)+"&start=1&end=8&revision="+encodeURIComponent(revision);
+  const oldCode=(await timedJson(revUrl("fixture-public:source.js",firstRevision))).body;
+  const newCode=(await timedJson(revUrl("fixture-public:source.js",secondRevision))).body;
+  assert.equal(oldCode.text,"const value = 1;\n");
+  assert.equal(newCode.text,"const value = 2;\n");
+  assert.equal(oldCode.revision,firstRevision);
+  assert.equal(oldCode.blob_id,git(publicRepo,"rev-parse",firstRevision+":source.js"));
+  assert.equal(oldCode.content_sha256,createHash("sha256").update(firstSource).digest("hex"));
+  assert.equal(oldCode.source_kind,"published_git_blob");
+  assert.notEqual(oldCode.source_id,newCode.source_id);
+  assert.match(oldCode.github_url,new RegExp("/blob/"+firstRevision+"/"));
+  assert.equal(lines.body.source_kind,"working_tree");
+  assert.equal(lines.body.revision,undefined);
+  const currentHistory=(await timedJson(revUrl("fixture-public:history.md",secondRevision))).body;
+  assert.match(currentHistory.text,/Public current/);
+  const pinnedPrompt=(await timedJson(revUrl("fixture-public:prompts/allowed.md",firstRevision))).body;
+  assert.match(pinnedPrompt.text,/Fixture/);
+  for(const [ref,revision] of [
+    ["fixture-public:source.js",localRevision],
+    ["fixture-public:unlisted.js",firstRevision],
+    ["fixture-public:alias.js",firstRevision],
+    ["fixture-public:history.md",firstRevision],
+    ["fixture-public:prompts/private.md",firstRevision],
+    ["fixture-public:prompts/unlisted.md",firstRevision],
+    ["fixture-public:../fixture-private/prompts/allowed.md",firstRevision],
+    ["registre-mariani:prompts/allowed.md",firstRevision],
+    ["fixture-public:source.js","0".repeat(40)],
+    ["fixture-public:source.js",git(publicRepo,"rev-parse",firstRevision+":source.js")],
+  ]){
+    const denied=await fetch(base+revUrl(ref,revision));
+    assert.equal(denied.status,404,ref+" "+revision);
+    assert.equal((await denied.json()).error,"document_not_found");
+  }
+  assert.equal((await fetch(base+revUrl("fixture-public:source.js","main"))).status,400);
   const escapeRes = await fetch(`${base}/api/context/lines?ref=${encodeURIComponent("cogentia:../FractaVolta/README.md")}&start=1&end=2`);
   const escapeBody = await escapeRes.json();
   assert.equal(escapeRes.status, 404);

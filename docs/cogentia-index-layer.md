@@ -183,7 +183,32 @@ unpublished, aliased and scope-excluded documents are not admitted by
 this exception. The list does not alter search indexing, navigation,
 publication inventory or access to other ignored documents. Registry-level
 and estimator override lists cannot expand this direct-read permission.
-Initially only the public Reviewer prompt contract is listed in Cogentia.
+The public Reviewer prompt contract is listed in Cogentia.
+
+### Immutable review reads (2026-12-09, #368)
+
+The same `cogentia_get_lines` and `cogentia_docs_snippet` tools accept an
+optional `revision` parameter: a full Git commit ID, not a branch or tag.
+The reader returns a bounded interval from a regular Git blob, verifies
+its object digest, and emits `source_kind: published_git_blob`, `revision`,
+`blob_id`, the SHA-256 of the entire file's original bytes, a line count,
+a commit-qualified source_id and an immutable GitHub link. No checkout,
+remote fetch, or write occurs. Admission requires ancestry of the locally
+observed canonical origin branch, not merely an object present locally.
+The API does not assert a fresh remote visibility check at each read.
+Markdown must satisfy both current and historical visibility constraints;
+private, hidden and scope-excluded documents stay unavailable. Non-Markdown
+source paths must be explicitly named in the current repository-local
+`public_direct_read` list, and cannot be ignored or symlinked at the
+requested revision. The initial code paths are the two OAuth verifier and
+identity modules. This does not open arbitrary code or private history.
+The historical blobs on the listed public source paths are intentionally
+admitted from the observed published branch. A full revision request
+never falls back to mutable working-tree text, including when a new MCP
+adapter meets an old daemon. Without a revision, the existing Markdown
+reader remains compatible and explicitly labels the working-tree source
+and its content hash, without attributing it to a Git commit. A pinned
+source_id is not an index search result ID.
 
 The estimator loads policy files in this order:
 

@@ -70,3 +70,5 @@ metadata_only:
 # Explicit direct reference reading; no inclusion in the retrieval index.
 public_direct_read:
   - prompts/reviewer.md
+  - scripts/lib/mcp-oauth-identity.js
+  - scripts/lib/mcp-oauth-token.js

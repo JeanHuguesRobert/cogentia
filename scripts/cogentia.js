@@ -33,6 +33,7 @@ import { createGunzip, createGzip } from "node:zlib";
 import * as js_yaml from "js-yaml";
 import { DAEMON_PLUGINS, DAEMON_PLUGIN_ROUTES, loadDaemonPlugins, dispatchPluginRoute } from "./daemon_plugins/registry.js";
 import { buildIssueGraph, renderIssueGraph } from "./lib/issue-graph.js";
+import { readPublishedFileAtRevision } from "./lib/corpus-sleep-cycle/published-corpus.js";
 import { runIssuesTaxonomy } from "./ops/issues-taxonomy-cli.js";
 import {
   LATENT_SOVEREIGN_KIND,
@@ -5033,6 +5034,7 @@ async function handleDaemonRequest(req, res) {
     const result = contextLines(effectiveCtx, url.searchParams.get("ref") || "", {
       start: url.searchParams.get("start"),
       end: url.searchParams.get("end"),
+      revision: url.searchParams.get("revision"),
       view,
     });
     return daemonJson(res, result.ok ? 200 : contextErrorStatus(result), result);
@@ -5738,7 +5740,7 @@ function boundedInteger(value, fallback, min, max) {
 }
 
 function contextErrorStatus(result) {
-  if (["missing_query", "missing_ref", "invalid_range", "invalid_mode"].includes(result.error)) return 400;
+  if (["missing_query", "missing_ref", "invalid_range", "invalid_mode", "invalid_revision"].includes(result.error)) return 400;
   if (["document_not_found", "result_not_found"].includes(result.error)) return 404;
   if (["forbidden_document", "full_view_not_authorized"].includes(result.error)) return 403;
   if (result.error === "semantic_continuation_required") return result.continuation_emitted ? 202 : 409;
@@ -15396,7 +15398,10 @@ function openContextDocument(ctx, ref) {
     return null;
   }
   const relPath = rel(repo.path, full);
-  const raw = readFileIfExists(full);
+  let bytes;
+  try { bytes = fs.readFileSync(full); }
+  catch { return null; }
+  const raw = bytes.toString("utf8");
   const fm = parseFrontmatter(raw);
   const ignoreInfo = documentIgnoredForOpen(repo, relPath);
   const visibility = documentVisibility(repo, relPath, fm.data);
@@ -15433,7 +15438,7 @@ function openContextDocument(ctx, ref) {
     },
   };
   lastInventoryAccess = { cache: "direct", ms: Date.now() - t0, docs: 1 };
-  return { repo, doc };
+  return { repo, doc, raw, content_sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
 // Direct reference access is independent of search and publication indexing.
@@ -15467,6 +15472,57 @@ function contextDocument(ctx, ref, view = PUBLIC_VIEW) {
   return { ok: true, view, ref: `${doc.repo}:${doc.rel}`, document };
 }
 
+// Pinned review reads return only verified Git blobs from the already
+// observed canonical branch history. Never label worktree bytes as a commit.
+// Markdown retains current and historical visibility checks. Other source
+// paths require exact repository-local publication opt-in.
+function contextRevisionLines(ctx, ref, revision, start, end, view) {
+  const absent = () => ({ ok: false, error: "document_not_found", ref });
+  if (!/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(revision))
+    return { ok: false, error: "invalid_revision" };
+  const parsed = parseContextDocRef(ref);
+  if (!parsed || !/^[a-zA-Z0-9_.\/-]+$/.test(parsed.rel) ||
+      parsed.rel.split("/").some(part => !part || part === "." || part === "..")) return absent();
+  const repo = ctx.repos.find(item => item.name === parsed.repo);
+  if (!repo || repoVisibility(repo) !== "public" || repoPublicPresence(repo) !== "full") return absent();
+  const markdown = /\.md$/i.test(parsed.rel);
+  const ignoreInfo = documentIgnoredForOpen(repo, parsed.rel);
+  if (ignoreInfo.ignored_reason === "policy:default_scope=research") return absent();
+  if (markdown) {
+    const opened = openContextDocument(ctx, ref);
+    if (!opened || !canReadContextDocument(repo, opened.doc) ||
+        opened.doc.frontmatter?.public === false || opened.doc.frontmatter?.published === false) return absent();
+  } else {
+    if (ignoreInfo.ignored ||
+        !loadIndexPolicyFile(path.join(repo.path, INDEX_POLICY_FILE), "repo").public_direct_read.includes(parsed.rel))
+      return absent();
+  }
+  let source;
+  try { source = readPublishedFileAtRevision(repo, revision, parsed.rel); }
+  catch { return absent(); }
+  let raw;
+  try { raw = new TextDecoder("utf-8", {fatal:true,ignoreBOM:true}).decode(source.bytes); }
+  catch { return absent(); }
+  if (raw.includes("\0")) return absent();
+  if (markdown) {
+    const fm = parseFrontmatter(raw).data;
+    const visibility = documentVisibility(repo, parsed.rel, fm);
+    if (visibility.level !== "public" || visibility.public_presence !== "full" ||
+        fm.public === false || fm.published === false) return absent();
+  }
+  const lines = raw.split(/\r?\n/);
+  if (start > lines.length) return { ok: false, error: "invalid_range", line_count: lines.length };
+  const actualEnd = Math.min(end, lines.length);
+  const canonicalRef = repo.name + ":" + parsed.rel;
+  const fullName = repo.github_full_name || repo.policy?.github || repo.policy?.github_repo || "JeanHuguesRobert/" + repo.name;
+  return { ok:true, view, ref:canonicalRef, source_kind:"published_git_blob",
+    revision:source.revision, blob_id:source.blob, content_sha256:createHash("sha256").update(source.bytes).digest("hex"),
+    source_id:canonicalRef+"@"+revision+"#L"+start+"-L"+actualEnd,
+    start_line:start,end_line:actualEnd,line_count:lines.length,
+    text:lines.slice(start-1,actualEnd).join("\n"),
+    github_url:"https://github.com/"+fullName+"/blob/"+revision+"/"+parsed.rel+"#L"+start+"-L"+actualEnd };
+}
+
 function contextLines(ctx, ref, options = {}) {
   if (!ref) return { ok: false, error: "missing_ref" };
   const start = Number.parseInt(options.start, 10);
@@ -15475,6 +15531,8 @@ function contextLines(ctx, ref, options = {}) {
     return { ok: false, error: "invalid_range", max_lines: MAX_CONTEXT_LINES };
   }
   const view = normalizeDaemonView(options.view) === FULL_VIEW ? FULL_VIEW : PUBLIC_VIEW;
+  if (options.revision !== undefined && options.revision !== null)
+    return contextRevisionLines(ctx, ref, options.revision, start, end, view);
   const opened = openContextDocument(ctx, ref);
   if (!opened) return { ok: false, error: "document_not_found", ref };
   const { repo, doc } = opened;
@@ -15482,7 +15540,8 @@ function contextLines(ctx, ref, options = {}) {
     return { ok: false, error: "document_not_found", ref };
   }
   if (!repo || !isInside(repo.path, doc.full_path)) return { ok: false, error: "forbidden_document", ref };
-  const lines = readFileIfExists(doc.full_path).split(/\r?\n/);
+  const raw = opened.raw;
+  const lines = raw.split(/\r?\n/);
   if (start > lines.length) return { ok: false, error: "invalid_range", line_count: lines.length };
   const actualEnd = Math.min(end, lines.length);
   const sourceId = `${doc.repo}:${doc.rel}#L${start}-L${actualEnd}`;
@@ -15491,6 +15550,9 @@ function contextLines(ctx, ref, options = {}) {
     view,
     ref: `${doc.repo}:${doc.rel}`,
     source_id: sourceId,
+    source_kind: "working_tree",
+    content_sha256: opened.content_sha256,
+    line_count: lines.length,
     start_line: start,
     end_line: actualEnd,
     text: lines.slice(start - 1, actualEnd).join("\n"),

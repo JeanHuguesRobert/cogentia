@@ -5,6 +5,7 @@ import {createMcpCore} from './cogentia-mcp-core.js';
 
 test('MCP snippet reuses the view-aware bounded line reader, not the keyword search', async()=>{
   const calls=[];
+  let oldDaemon=false;
   const server=createServer((req,res)=>{
     const u=new URL(req.url,'http://fixture');
     const args=Object.fromEntries(u.searchParams);
@@ -13,7 +14,11 @@ test('MCP snippet reuses the view-aware bounded line reader, not the keyword sea
     if(u.pathname!=='/api/context/lines'||args.view!=='public'||args.ref==='fixture:private.md'){
       res.statusCode=404;res.end(JSON.stringify({ok:false,error:'document_not_found'}));return;
     }
-    res.end(JSON.stringify({ok:true,view:'public',source_id:args.ref+'#L'+args.start+'-L'+args.end,text:'fixture text'}));
+    const pinned=args.revision&&!oldDaemon;
+    res.end(JSON.stringify({ok:true,view:'public',
+      source_id:args.ref+(pinned?'@'+args.revision:'')+'#L'+args.start+'-L'+args.end,
+      text:'fixture text',...(pinned?{revision:args.revision,source_kind:'published_git_blob',
+        content_sha256:'b'.repeat(64),blob_id:'c'.repeat(40)}:{})}));
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   try{
@@ -27,6 +32,18 @@ test('MCP snippet reuses the view-aware bounded line reader, not the keyword sea
     const a=await core.callTool('cogentia_get_lines',{ref,start:2,end:6});
     const b=await core.callTool('cogentia_docs_snippet',{ref,start:2,end:6});
     assert.deepEqual(a,b);
+    const revision="a".repeat(40);
+    await core.callTool('cogentia_get_lines',{ref,start:2,end:6,revision});
+    assert.equal(calls.at(-1).args.revision,revision);
+    await core.callTool('cogentia_docs_snippet',{ref,start:2,end:6,revision});
+    assert.equal(calls.at(-1).args.revision,revision);
+    oldDaemon=true;
+    for(const name of ['cogentia_get_lines','cogentia_docs_snippet'])
+      await assert.rejects(core.callTool(name,{ref,start:2,end:6,revision}),/revision_evidence_missing_or_mismatched/);
+    const beforeInvalid=calls.length;
+    for(const revision of ['','main',null])
+      await assert.rejects(core.callTool('cogentia_get_lines',{ref,start:2,end:6,revision}),/invalid_revision/);
+    assert.equal(calls.length,beforeInvalid);
     await assert.rejects(core.callTool('cogentia_docs_snippet',{ref:'fixture:private.md'}),/document_not_found/);
     const count=calls.length;
     await assert.rejects(core.callTool('cogentia_docs_snippet',{ref,start:0}),/integer/);

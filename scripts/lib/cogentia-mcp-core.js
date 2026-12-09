@@ -530,13 +530,14 @@ export const TOOLS = [
   },
   {
     name: "cogentia_get_lines",
-    description: "Retrieve a bounded, citable line interval from an allowed corpus document.",
+    description: "Retrieve a bounded, citable line interval. Optional full Git commit revision reads immutable published sources, including explicitly enabled code paths; omit for current Markdown working-tree text.",
     inputSchema: {
       type: "object",
       properties: {
         ref: { type: "string", minLength: 1, description: "Document reference in repo:path form." },
         start: { type: "integer", minimum: 1 },
         end: { type: "integer", minimum: 1 },
+        revision: { type: "string", pattern: "^[a-f0-9]{40}([a-f0-9]{24})?$", description: "Exact published Git commit ID; never a branch name." },
       },
       required: ["ref", "start", "end"],
       additionalProperties: false,
@@ -962,13 +963,14 @@ export const TOOLS = [
   },
   {
     name: "cogentia_docs_snippet",
-    description: "Retrieve a bounded, citable documentation snippet by ref and line interval. Defaults to the first 40 lines (or 40 lines beginning at start). Same access boundary as cogentia_get_lines.",
+    description: "Retrieve a bounded, citable documentation snippet by ref and line interval. Defaults to the first 40 lines (or 40 lines beginning at start). Optional full Git commit revision; same access boundary as cogentia_get_lines.",
     inputSchema: {
       type: "object",
       properties: {
         ref: { type: "string", minLength: 1 },
         start: { type: "integer", minimum: 1 },
         end: { type: "integer", minimum: 1 },
+        revision: { type: "string", pattern: "^[a-f0-9]{40}([a-f0-9]{24})?$", description: "Exact published Git commit ID; never a branch name." },
       },
       required: ["ref"],
       additionalProperties: false,
@@ -2270,10 +2272,11 @@ export function createMcpCore(env = process.env, extras = {}) {
         });
       case "cogentia_get_lines":
         requireString(args.ref, "ref");
-        return daemonGet("/api/context/lines", {
+        return daemonReadLines({
           ref: args.ref,
           start: boundedRequired(args.start, 1, Number.MAX_SAFE_INTEGER, "start"),
           end: boundedRequired(args.end, 1, Number.MAX_SAFE_INTEGER, "end"),
+          revision: args.revision,
         });
       case "cogentia_explain":
         requireString(args.result_id, "result_id");
@@ -2935,7 +2938,7 @@ export function createMcpCore(env = process.env, extras = {}) {
         const start = boundedOptional(args.start, 1, Number.MAX_SAFE_INTEGER) ?? 1;
         const end = boundedOptional(args.end, 1, Number.MAX_SAFE_INTEGER)
           ?? Math.min(Number.MAX_SAFE_INTEGER, start + 39);
-        return daemonGet("/api/context/lines", { ref: args.ref, start, end });
+        return daemonReadLines({ ref: args.ref, start, end, revision: args.revision });
       }
       case "cogentia_get_doc":
         requireString(args.ref, "ref");
@@ -3191,6 +3194,22 @@ export function createMcpCore(env = process.env, extras = {}) {
       limit: boundedOptional(args.limit, 1, 50),
       mode: enumOptional(args.mode, ["keyword", "hybrid", "semantic"], "mode"),
     });
+  }
+
+  async function daemonReadLines(args) {
+    const revision = args.revision;
+    if (revision !== undefined && (typeof revision !== "string" ||
+        !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(revision)))
+      throw new Error("invalid_revision: full Git commit ID required");
+    const result = await daemonGet("/api/context/lines", args);
+    if (revision !== undefined &&
+        (result?.ok !== true || result.revision !== revision ||
+         result.source_kind !== "published_git_blob" ||
+         !/^[a-f0-9]{64}$/.test(result.content_sha256 || "") ||
+         !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(result.blob_id || "") ||
+         !result.source_id?.includes("@" + revision + "#L")))
+      throw new Error("revision_evidence_missing_or_mismatched");
+    return result;
   }
 
   async function daemonGet(route, params, options = {}) {

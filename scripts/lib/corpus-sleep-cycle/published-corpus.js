@@ -7,12 +7,12 @@ import {loadWeeklyRegistry} from "../registry-context.js";
 import {filterReposForView, repoVisibility} from "../privacy-views.js";
 
 const sha = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
-function git(repo,args,{deadline=Infinity,input,maxBuffer=64*1024*1024,noLazy=false}={}) {
+function git(repo,args,{deadline=Infinity,input,maxBuffer=64*1024*1024,noLazy=false,localOnly=false}={}) {
   const remaining=deadline-Date.now();
   if(remaining<=0) throw Object.assign(Error("published_corpus_deadline"),{code:"AUDIT_DEADLINE"});
   const result=spawnSync("git",["-C",repo.path,...args],{
     input,maxBuffer,timeout:Number.isFinite(remaining)?Math.max(1,remaining):60000,
-    env:{...process.env,GIT_OPTIONAL_LOCKS:"0",GIT_TERMINAL_PROMPT:"0",...(noLazy?{GIT_NO_LAZY_FETCH:"1"}:{})}
+    env:{...process.env,GIT_OPTIONAL_LOCKS:"0",GIT_TERMINAL_PROMPT:"0",...(localOnly?{GIT_NO_REPLACE_OBJECTS:"1",GIT_ALLOW_PROTOCOL:""}:{}),...(noLazy?{GIT_NO_LAZY_FETCH:"1"}:{})}
   });
   if(result.error?.code==="ETIMEDOUT" && Date.now()>=deadline)
     throw Object.assign(Error("published_corpus_deadline"),{code:"AUDIT_DEADLINE"});
@@ -150,4 +150,32 @@ export function readAuditDocument(doc,deadline=Infinity){
   if(!doc.gitSource)return null;
   const {entry,blob,size}=doc.gitSource;
   return readPublishedBlobs(entry,[{blob,size}],deadline)[0];
+}
+
+// Bounded interactive reader. Unlike audit prefetch this never fetches a
+// caller-selected object; a local origin branch must already attest ancestry.
+// The caller applies repository and document visibility before returning bytes.
+export function readPublishedFileAtRevision(repo,revision,file,{deadline=Date.now()+4000,maxBytes=1024*1024}={}){
+  if(typeof revision!=="string"||!sha.test(revision)||
+     typeof file!=="string"||file.split("/").some(part=>!part||part==="."||part==="..")||
+     /[\\\x00-\x1f\x7f]/.test(file))throw Error("published_file_ref_invalid");
+  const opts={deadline,noLazy:true,localOnly:true,maxBuffer:maxBytes+4096};
+  if(git(repo,["cat-file","-t",revision],opts).toString().trim()!=="commit")
+    throw Error("published_revision_not_commit");
+  git(repo,["merge-base","--is-ancestor",revision,remoteRef(repo)],opts);
+  const tree=git(repo,["--literal-pathspecs","ls-tree","-z",revision,"--",file],opts).toString("utf8");
+  const entries=tree.split("\0").filter(Boolean);
+  if(entries.length!==1)throw Error("published_file_not_found");
+  const tab=entries[0].indexOf("\t");
+  const [mode,type,blob]=entries[0].slice(0,tab).split(" ");
+  if(entries[0].slice(tab+1)!==file||type!=="blob"||!/^100(644|755)$/.test(mode)||!sha.test(blob))
+    throw Error("published_file_not_regular");
+  const size=Number(git(repo,["cat-file","-s",blob],opts).toString().trim());
+  if(!Number.isSafeInteger(size)||size<0||size>maxBytes)throw Error("published_file_too_large");
+  const bytes=git(repo,["cat-file","blob",blob],opts);
+  if(bytes.length!==size)throw Error("published_file_size_mismatch");
+  const format=blob.length===40?"sha1":"sha256";
+  if(createHash(format).update("blob "+size+"\0").update(bytes).digest("hex")!==blob)
+    throw Error("published_file_digest_mismatch");
+  return {bytes,blob,revision};
 }
