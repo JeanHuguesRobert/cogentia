@@ -1,5 +1,5 @@
 import {rootStepBudgetId} from './john-root-step-budget.mjs';
-import {matchesJohnNativeResourcePolicy} from './john-native-resource-policy.mjs';
+import {matchesJohnNativeResourcePolicy} from './john-native-resource-scope.mjs';
 /**
  * #299/#285 — ONE permanent JHN delegation amendment, not one mandate per
  * command/record/commit. Proposal only. The existing JHN Supabase Principal

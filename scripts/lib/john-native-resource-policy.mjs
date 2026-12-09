@@ -7,28 +7,14 @@ import {resolveMandate,evaluateMandate} from '../../../inseme/packages/cop-core/
 import {recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {encodeNativeBudgetQuantity} from '../../../inseme/packages/cop-core/src/native-budget-dimension.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
+import {JOHN_NATIVE_RESOURCE_POLICY as POLICY} from './john-native-resource-scope.mjs';
 import {cloudflareDailyPoolRef,cloudflareQuantity,resolveCloudflareDailyPool} from './cloudflare-native-pool.mjs';
 import {STANDING_MANDATE_REF,STANDING_GENERAL_HOST_PROFILE} from './john-standing-mission-authority.js';
 
 const REF=STANDING_MANDATE_REF;
-const POLICY=Object.freeze({
- kind:'cop.native-resource-allowance/v1',
- resource_type:'compute/cloudflare_neurons',
- provider:'cloudflare_workers_free',
- account_ref:'jhn-vault:cloudflare_account_id',
- unit:'neurons',scale:4,window:'utc-day',ceiling:'10000',
- maximum_billable_usd:'0',
- consumers:Object.freeze(['embedding','judgment']),
- source_visibility:'public',
- capability:'host.process.run',
- target:'node:fracta2',execution_mode:'normal',
- require_verified_provider_plan:true,
- require_independent_admission:true,
- require_durable_reservation_and_settlement:true,
-});
 const deny=error=>({ok:false,error,mandate_amended:false});
 const equal=(a,b)=>hashPayload(a)===hashPayload(b);
-export const matchesJohnNativeResourcePolicy=scope=>equal(scope?.native_resource_allowance,POLICY);
+export {matchesJohnNativeResourcePolicy} from './john-native-resource-scope.mjs';
 function checkedMandate(store,verifyIssuer,now){
  try{
    if(store.auditTopicCommitment('mandate:'+REF)?.ok!==true)return null;
