@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {generateKeyPairSync,sign,verify} from 'node:crypto';
+import {generateKeyPairSync,sign} from 'node:crypto';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
-import {recordMandateDeclaration,recordMandateControl,resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {recordMandateControl} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {declareLogicalAgent,transitionLogicalAgent} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
 import {projectPacketWorkAssignment} from '../../../inseme/packages/cop-core/src/packet-work-assignment.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
@@ -11,6 +11,7 @@ import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-c
 import {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,proposalHash,publicKeyFingerprint} from './john-root-mandate.js';
 import {issueVerifiedJohnRoot} from './john-root-issuance.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
+import {prepareJohnChildMandate,issueVerifiedJohnChild,createJohnDelegatedIssuerVerifier,CHILD_PROOF} from './john-child-mandate.js';
 import {resolveCallerAuth} from './cogentia-mcp-auth.js';
 import {createWorkCommissioner,createCommissionedWorkDispatcher} from './john-commission-existing-work.js';
 import {createJohnSubworkCommissioner,verifiedJohnDelegationDepth} from './john-subwork-commissioning.js';
@@ -38,20 +39,21 @@ async function fixture({depth=1,child=true}={}){
  member_of:[],reports_to:'agent:jhn',spawned_by:'agent:jhn',issued_by_ref:'agent:jhn',declaration_id:'member'}).ok,true);
  assert.equal(transitionLogicalAgent(rootStore,{agent_ref:AGENT,to_status:'available',expected_revision:1,
  operation_id:'activate',issued_by_ref:'agent:jhn'}).ok,true);
- // An independent child-issuer fixture, not production issuance or a
- // caller-supplied verified flag. Its signature binds the exact declaration.
- const issuer=generateKeyPairSync('ed25519');let proof=null;
- if(child){
-   recordMandateDeclaration(rootStore,{mandate_id:CHILD,version:'v1',principal_ref:'principal:jhn',
-     logical_agent_ref:AGENT,parent_mandate_ref:ROOT,valid_from:proposal.valid_from,
-     valid_until:proposal.valid_until,scope:{allowed_actions:[route.capability],forbidden_actions:[...RESERVED_ACTIONS],
-       standing_operations:scope.standing_operations,budget_ceiling:{max_steps:3}}});
-   proof=sign(null,Buffer.from(hashPayload(resolveMandate(rootStore,CHILD))),issuer.privateKey);
+ // The actual portable child issuer, with independent test Principal key.
+ // No production signing or owner grant occurs in this test.
+ if(child&&depth>0){
+   const planned=prepareJohnChildMandate({store:rootStore,verifyIssuer,now,
+     mandate_id:CHILD,logical_agent_ref:AGENT,capabilities:[route.capability],routes:[route],
+     max_steps:3,valid_from:proposal.valid_from,valid_until:proposal.valid_until});
+   assert.equal(planned.ok,true,JSON.stringify(planned));
+   const proof={kind:CHILD_PROOF,proposal_hash:planned.proposal_hash,
+     issuer_fingerprint:publicKeyFingerprint(pem),signature_scheme:'ed25519',
+     signature_base64:sign(null,canonicalProposalBytes(planned.proposal),key.privateKey).toString('base64')};
+   const issued=issueVerifiedJohnChild({store:rootStore,proposal:planned.proposal,proof,verifyIssuer,
+     trustedPublicKeyPem:pem,now});
+   assert.equal(issued.ok,true,JSON.stringify(issued));
  }
- const verifyChildIssuer=({mandate,mandate_ref,parent_mandate})=>({
-   verified:!!proof&&verify(null,Buffer.from(hashPayload(mandate)),issuer.publicKey,proof),
-   principal_ref:'principal:jhn',mandate_ref,issuer_agent_ref:'agent:jhn',
-   parent_mandate_ref:parent_mandate.mandate_id,parent_mandate_version:parent_mandate.version,delegation_depth:1});
+ const verifyChildIssuer=createJohnDelegatedIssuerVerifier({verifyIssuer,trustedPublicKeyPem:pem,now:()=>now});
  const request={work_ref:'https://github.com/example/repo/issues/285',source_issue_id:'fixture',
  purpose:'Parent',completion:'Done',routes:[route,nav],turn_policy:{kind:'agent_selected_normal/v1',valid_until:'2026-11-28T14:00:00.000Z'}};
  const plan={request,intent:{submission_key:'parent',request_hash:hashPayload(request),principal_ref:'principal:jhn',

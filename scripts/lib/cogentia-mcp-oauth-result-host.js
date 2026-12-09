@@ -8,7 +8,11 @@ import {RESULT_RETURN_CAPABILITY} from './cogentia-mcp-judgment-result-host.js';
 import {evaluateMandate,resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {continuationContextFromRecords} from '../../../inseme/packages/cop-core/src/continuation-result.js';
-import {createSqliteMcpResultReceiptStore,MCP_RESULT_RECEIPT_AUTHORITY_GUARD_VERSION} from '../../../inseme/packages/cop-core/src/sqlite-mcp-result-receipt-store.js';
+import * as receiptAdapter from '../../../inseme/packages/cop-core/src/sqlite-mcp-result-receipt-store.js';
+// Older deployed Inseme releases can still serve the legacy ingress.
+// Native OAuth may be composed only with the versioned transaction guard.
+export const hasOAuthResultAuthorityGuard=()=>receiptAdapter.MCP_RESULT_RECEIPT_AUTHORITY_GUARD_VERSION===1;
+const {createSqliteMcpResultReceiptStore}=receiptAdapter;
 import {projectPacketCoordination,validateCurrentPacketClaim} from '../../../inseme/packages/cop-core/src/packet-coordination.js';
 import {createCopEventEnvelope,hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 
@@ -37,7 +41,7 @@ function activeReservation(store,budgetId,reservationId){
  */
 export function createCanonicalOAuthMcpResultHost({store,verifyIssuer,channelPermission,
     freshAdmission=admitSupabaseMcpSession}={}){
-  if(MCP_RESULT_RECEIPT_AUTHORITY_GUARD_VERSION!==1||store?.kind!=='sqlite'||typeof store.transaction!=='function'||
+  if(!hasOAuthResultAuthorityGuard()||store?.kind!=='sqlite'||typeof store.transaction!=='function'||
       [verifyIssuer,channelPermission,freshAdmission].some(f=>typeof f!=='function'))
     throw TypeError('oauth_result_host_dependencies_required');
 

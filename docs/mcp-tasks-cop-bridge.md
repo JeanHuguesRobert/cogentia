@@ -1037,3 +1037,54 @@ issuer. Do not enable the OAuth host merely by mapping Claude to John.
 Next: reuse the existing #285 child-issuer/commissioning work to provide
 an independently verifiable bounded authority and budget; then compose
 the host and perform one real user-mediated native MCP return.
+
+### First-depth delegated mandate issuance (2026-12-09, #285/#368)
+
+The signed John root v10 has a signed initial maximum delegation depth of
+one and includes the result-return capability. The actual canonical
+read-only inspection found neither a Claude LogicalAgent declaration nor
+a Claude mandate. The existing root verifier and the subwork commissioner
+now share a first-depth, Principal-ratified child issuer and verifier:
+john-child-mandate.js. The first bootstrap reuses the already pinned
+Principal key and exact canonical proposal signatures; no new signing key
+or authorization store is created. This is a Principal attestation of an
+exact delegation from John, not evidence that John independently signed
+it. A future autonomous child issuer requires independently trusted
+issuer custody; no ordinary MCP bearer or journal flag substitutes.
+
+The proposal binds the current parent declaration event and version,
+Principal, child identity, Twin, validity, explicit supported capability
+subset, inherited denials, scoped normal routes where applicable, and
+budget ceiling. No grandchildren. Parent updates or revocation require
+fresh evaluation and this first-depth profile pins the exact parent
+version. The optional initial LogicalAgent enrollment is also signed;
+the declaration, availability transition and mandate are committed in
+one existing COP transaction. Issuance does not grant a budget. A
+commission allocates from an existing funded parent work and independently
+admits the claim. The child verifier is now used by the actual subwork
+and OAuth receipt integration tests, including the parent-to-child
+budget allocation.
+
+The existing pinned SSH key can ratify one child via
+scripts/ops/john-child-mandate.mjs prepare/apply. Signing namespace:
+cogentia-john-child-mandate-v1. The prepare path is read-only and returns
+exact bytes. Apply requires their real independent signature. A
+return-only Claude reviewer proposal was prepared against v10 with one
+step ceiling per allocation and validity no later than its parent
+(2027-11-06); no existing authority was changed. This does not require
+another signature for every review under the active child mandate.
+
+Runtime composition uses the existing result host's explicitly reviewed
+provider/channel list. It activates native ingress only for configured
+native MCP channels, with instance_config admission and the versioned
+Inseme transaction guard. Live channel list still contains only
+local-fixture:mcp and chatgpt:browser. The actual deployed Inseme
+dependency reports revision 12598f0102840702d6b5d4bd525889dcad1dd818,
+older than guard v1 (4ec109f). Namespace import and explicit guard
+detection preserve legacy startup with that dependency; tested against
+the real deployed dependency in a temporary directory, removed after
+test. Native ingress stays disabled if the guard is missing. Operium
+mainline convergence currently reuses the previous Inseme release;
+upgrading that pinned dependency and qualifying the native channel
+remain required before live Claude result admission. No configuration,
+service, authority, user consent, or session was changed by this increment.

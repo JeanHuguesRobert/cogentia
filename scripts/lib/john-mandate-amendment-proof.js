@@ -15,7 +15,7 @@ export const AMENDMENT_SSH_NAMESPACE = "cogentia-john-mandate-amendment-v1";
 const refuse = code => ({ verified:false, reason:code });
 const nonempty = value => typeof value === "string" && value.length > 0;
 
-function verifyRawSshSignature({ bytes, signature, trustedPublicKey, expectedFingerprint }) {
+export function verifyRawSshSignature({ bytes, signature, trustedPublicKey, expectedFingerprint, namespace = AMENDMENT_SSH_NAMESPACE }) {
   if (!trustedPublicKey || !expectedFingerprint || !nonempty(signature) ||
       !signature.startsWith("-----BEGIN SSH SIGNATURE-----") ||
       signature.length > 8192) return false;
@@ -28,7 +28,7 @@ function verifyRawSshSignature({ bytes, signature, trustedPublicKey, expectedFin
     writeFileSync(allowed, "principal:jhn " + trustedPublicKey.trim() + "\n", { mode:0o600 });
     const r = spawnSync("ssh-keygen", [
       "-Y", "verify", "-f", allowed, "-I", "principal:jhn",
-      "-n", AMENDMENT_SSH_NAMESPACE, "-s", sig,
+      "-n", namespace, "-s", sig,
     ], { input:bytes, timeout:5000, stdio:["pipe","ignore","ignore"] });
     return r.status === 0;
   } finally { rmSync(dir, { recursive:true, force:true }); }

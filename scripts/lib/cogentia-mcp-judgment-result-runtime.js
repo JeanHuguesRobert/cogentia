@@ -11,6 +11,8 @@ import { sshFingerprint } from "./john-sshsig-approval.js";
 import { createOfflineJohnIssuerVerifier } from "./john-offline-issuer-verifier.js";
 import { createCanonicalMcpJudgmentResultHost } from "./cogentia-mcp-judgment-result-host.js";
 import {createJohnPacketTurnContinuity} from "./john-packet-turn-continuity.js";
+import {createJohnDelegatedIssuerVerifier} from "./john-child-mandate.js";
+import {createCanonicalOAuthMcpResultHost,hasOAuthResultAuthorityGuard} from "./cogentia-mcp-oauth-result-host.js";
 
 const PINNED_STORE = "/var/lib/cogentia/cop/john-root-v1.sqlite";
 const PINNED_ISSUER = "SHA256:lG9BC3fIjurrBccYLO1w7VQpmc9ZMr8MvM1o3zJ6L3c";
@@ -67,8 +69,25 @@ export function createMcpJudgmentResultRuntime(env = process.env,{
       channelPermission: ({ provider, channel }) =>
         allowedChannels.has(String(provider || "") + ":" + String(channel || "")),
     });
+    // Native OAuth result admission remains distinct from the existing
+    // legacy JHN channel. Only explicitly reviewed native MCP routes are
+    // eligible; this composition does not grant or issue a child mandate.
+    const nativeEnabled = env.COGENTIA_MCP_OAUTH_PROFILE === "supabase" &&
+      env.COGENTIA_MCP_OAUTH_ADMISSION_SOURCE === "instance_config" &&
+      [...allowedChannels].some(x => x.endsWith(":mcp") && x !== "local-fixture:mcp");
+    const nativeReady = nativeEnabled && hasOAuthResultAuthorityGuard();
+    if (nativeEnabled && !nativeReady)
+      console.error("Native OAuth result ingress disabled: Inseme receipt authority guard v1 required");
+    const oauthHost = nativeReady ? createCanonicalOAuthMcpResultHost({
+      store,
+      verifyIssuer: createJohnDelegatedIssuerVerifier({verifyIssuer,
+        trustedSshPublicKey:sshKey,expectedSshFingerprint:PINNED_ISSUER}),
+      channelPermission: ({provider,channel}) => channel === "mcp" &&
+        provider !== "local-fixture" && allowedChannels.has(provider+":"+channel),
+    }) : null;
     return {
       enabled: true, extras: { mcpContinuationResultHost: provider,
+        ...(oauthHost ? {mcpOAuthContinuationResultHost:oauthHost} : {}),
         packetTurnContinuity: createJohnPacketTurnContinuity({store}) },
       // Internal source handle for a separately governed COP projection,
       // not a credential, MCP API or a duplicated central journal.

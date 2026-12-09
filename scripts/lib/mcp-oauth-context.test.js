@@ -222,12 +222,11 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  const {admitSupabaseMcpSession,readAdmittedMcpOAuthContext,ADMISSION_SCHEMA,ADMISSION_KEY}=await import('./mcp-oauth-admission.js');
  const {createCanonicalOAuthMcpResultHost}=await import('./cogentia-mcp-oauth-result-host.js');
  const {createSqliteCopEventStore}=await import('../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js');
- const {recordMandateDeclaration,resolveMandate,recordMandateControl}=await import('../../../inseme/packages/cop-core/src/governed-act.js');
- const {recordExecutionBudgetGrant,createEventSourcedExecutionBudgetLedger}=await import('../../../inseme/packages/cop-core/src/execution-budget.js');
+ const {recordMandateControl}=await import('../../../inseme/packages/cop-core/src/governed-act.js');
+ const {createEventSourcedExecutionBudgetLedger}=await import('../../../inseme/packages/cop-core/src/execution-budget.js');
  const {declaredContinuationRecord}=await import('../../../inseme/packages/cop-core/src/continuation-result.js');
  const {EventStorePacketClaimCoordinator}=await import('../../../inseme/packages/cop-kernel/src/packetCoordination.js');
  const {hashPayload}=await import('../../../inseme/packages/cop-core/src/cop-event-envelope.js');
- const {verify}=await import('node:crypto');
  const {mkdtempSync,rmSync}=await import('node:fs');
  const {tmpdir}=await import('node:os');
  const {join}=await import('node:path');
@@ -251,36 +250,37 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  const identity=readAdmittedMcpOAuthContext(aa,a);
  const actor=identity.logical_agent_ref,principal=identity.principal_ref;
  const capability='cogentia.continuation.result.submit';
- const parentRef='mandate:fixture:parent',mandateRef='mandate:fixture:reviewer',budgetId='budget:fixture:reviewer';
+ const parentRef='mandate:jhn:john-root',mandateRef='mandate:jhn:reviewer-fixture',budgetId='budget:fixture:reviewer';
  const limits={max_steps:2};
  const now=Date.now();
- for(const [id,agent,parent] of [[parentRef,'agent:jhn',null],[mandateRef,actor,parentRef]]){
-  recordMandateDeclaration(store,{mandate_id:id,version:'v1',principal_ref:principal,logical_agent_ref:agent,
-    parent_mandate_ref:parent,valid_from:new Date(now-60000).toISOString(),
-    valid_until:new Date(now+3600000).toISOString(),scope:{allowed_actions:[capability],forbidden_actions:[],budget_ceiling:limits}});
- }
- // Independent fixture signatures over canonical declarations. Not a
- // production child-mandate issuer or an owner authorization.
- const signer=generateKeyPairSync('ed25519'),signatures=new Map();
- const authorityBody=(mandate,parent)=>({mandate,delegation_depth:parent?1:0,
-   parent_mandate_ref:parent?.mandate_id||null,parent_mandate_version:parent?.version||null,
-   issuer_agent_ref:parent?.logical_agent_ref||null});
- for(const id of [parentRef,mandateRef]){
-  const m=resolveMandate(store,id),parent=m.parent_mandate_ref?resolveMandate(store,m.parent_mandate_ref):null;
-  const body=authorityBody(m,parent);
-  signatures.set(id,{body,signature:sign(null,Buffer.from(hashPayload(body)),signer.privateKey)});
- }
+ const {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,proposalHash,publicKeyFingerprint}=await import('./john-root-mandate.js');
+ const {issueVerifiedJohnRoot}=await import('./john-root-issuance.js');
+ const {createOfflineJohnIssuerVerifier}=await import('./john-offline-issuer-verifier.js');
+ const {prepareJohnChildMandate,issueVerifiedJohnChild,createJohnDelegatedIssuerVerifier,CHILD_PROOF}=await import('./john-child-mandate.js');
+ const signer=generateKeyPairSync('ed25519'),pem=signer.publicKey.export({type:'spki',format:'pem'});
+ const root={kind:ROOT_MANDATE_KIND,mandate_id:parentRef,version:'v1',principal_ref:principal,logical_agent_ref:'agent:jhn',
+  valid_from:new Date(now-60000).toISOString(),valid_until:new Date(now+3600000).toISOString(),
+  scope:{allowed_actions:[capability],forbidden_actions:[...RESERVED_ACTIONS]},max_delegation_depth:1,budget_limits:limits};
+ const signProposal=p=>sign(null,canonicalProposalBytes(p),signer.privateKey).toString('base64');
+ assert.equal(issueVerifiedJohnRoot({store,proposal:root,trustedPublicKeyPem:pem,now:new Date(now),
+  approval:{kind:'cogentia.principal-signature/v1',principal_ref:principal,payload_hash:proposalHash(root),
+   key_fingerprint:publicKeyFingerprint(pem),signature_base64:signProposal(root)}}).ok,true);
+ const rootVerifier=createOfflineJohnIssuerVerifier({trustedPublicKeyPem:pem});
+ const child=prepareJohnChildMandate({store,verifyIssuer:rootVerifier,mandate_id:mandateRef,logical_agent_ref:actor,
+  capabilities:[capability],max_steps:2,valid_from:root.valid_from,valid_until:root.valid_until,enrollment:{profile_ref:'profile:reviewer'}});
+ assert.equal(child.ok,true,JSON.stringify(child));
+ assert.equal(issueVerifiedJohnChild({store,proposal:child.proposal,verifyIssuer:rootVerifier,trustedPublicKeyPem:pem,
+  proof:{kind:CHILD_PROOF,proposal_hash:child.proposal_hash,issuer_fingerprint:publicKeyFingerprint(pem),
+   signature_scheme:'ed25519',signature_base64:signProposal(child.proposal)}}).ok,true);
+ const delegatedVerifier=createJohnDelegatedIssuerVerifier({verifyIssuer:rootVerifier,trustedPublicKeyPem:pem});
  let permit=true,issuerOK=true,reads=0,denyAtRead=Infinity;
- const verifyIssuer=({mandate,mandate_ref,parent_mandate})=>{
-  const record=signatures.get(mandate_ref);
-  return {verified:issuerOK&&!!record&&hashPayload(record.body)===hashPayload(authorityBody(mandate,parent_mandate))&&
-    verify(null,Buffer.from(hashPayload(record.body)),signer.publicKey,record.signature),
-    principal_ref:principal,mandate_ref,delegation_depth:record?.body.delegation_depth,
-    parent_mandate_ref:record?.body.parent_mandate_ref,parent_mandate_version:record?.body.parent_mandate_version,
-    issuer_agent_ref:record?.body.issuer_agent_ref};
- };
- recordExecutionBudgetGrant(store,{budget_id:budgetId,mandate_ref:mandateRef,principal_ref:principal,limits});
- const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:budgetId,require_authority_grant:true});
+ const verifyIssuer=args=>issuerOK?delegatedVerifier(args):{verified:false};
+ const {reserveEventSourcedDelegatedBudget}=await import('../../../inseme/packages/cop-core/src/delegated-budget.js');
+ const parentLedger=createEventSourcedExecutionBudgetLedger({store,budget_id:'budget:'+parentRef,require_authority_grant:true});
+ const allocated=reserveEventSourcedDelegatedBudget({store,parent_ledger:parentLedger,child_budget_id:budgetId,
+  child_mandate_ref:mandateRef,principal_ref:principal,allocation:limits,idempotency_key:'review-fixture'});
+ assert.equal(allocated.ok,true,JSON.stringify(allocated));
+ const ledger=allocated.child_ledger;
  const coordinator=new EventStorePacketClaimCoordinator({store});
  async function commission(id){
   const reserved=ledger.reserve({idempotency_key:'reserve:'+id,expected_version:ledger.snapshot().version,demand:{max_steps:1}});

@@ -1,0 +1,204 @@
+/** First-depth, Principal-ratified John delegation over the existing COP
+ * MandateDeclaration and LogicalAgent journals. No new key, ledger or
+ * implicit grant. The portable signature is one bootstrap of a child
+ * mandate, not one approval per commissioned work. A future independently
+ * trusted John issuer can implement the same exact-proposal proof contract.
+ */
+import {verify} from 'node:crypto';
+import {canonicalProposalBytes,proposalHash,publicKeyFingerprint} from './john-root-mandate.js';
+import {verifyRawSshSignature} from './john-mandate-amendment-proof.js';
+import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
+import {verifiedJohnDelegationDepth} from './john-subwork-commissioning.js';
+import {routeInSignedScope,validNormalWorkRoute,exactKeys} from './commissioned-work-routes.js';
+import {resolveMandate,evaluateMandate,recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {projectLogicalAgent,declareLogicalAgent,transitionLogicalAgent} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
+import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
+
+export const CHILD_KIND='cop.mandate-delegation.proposal/v1';
+export const CHILD_PROOF='cogentia.principal-ratified-delegation/v1';
+export const CHILD_SSH_NAMESPACE='cogentia-john-child-mandate-v1';
+const ROOT='mandate:jhn:john-root',PRINCIPAL='principal:jhn',JOHN='agent:jhn',TWIN='twin:jhn';
+const RETURN='cogentia.continuation.result.submit';
+const supported=new Set([RETURN,'host.process.run','browser.navigation.instances']);
+const deny=error=>({ok:false,error,grants_authority:false});
+const ref=(x,p)=>typeof x==='string'&&x.startsWith(p)&&/^[A-Za-z0-9_.:/-]{1,200}$/.test(x);
+const iso=x=>typeof x==='string'&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
+const unique=a=>new Set(a).size===a.length;
+const same=(a,b)=>hashPayload(a)===hashPayload(b);
+
+function parentContext(store,verifyIssuer){
+ const root=resolveMandate(store,ROOT);
+ const declaration=store.listTopic('mandate:'+ROOT).filter(e=>e.payload?.kind==='MandateDeclaration').at(-1);
+ const depth=verifiedJohnDelegationDepth({store,verifyIssuer});
+ if(!root||!declaration||!same(root,declaration.payload)||!depth.ok||depth.max_delegation_depth<1||
+    root.principal_ref!==PRINCIPAL||root.logical_agent_ref!==JOHN)return null;
+ return {root,declaration};
+}
+function scopeFor(root,capabilities,routes,maxSteps){
+ if(!Array.isArray(capabilities)||!capabilities.length||!unique(capabilities)||
+    !capabilities.every(c=>supported.has(c)&&root.scope?.allowed_actions?.includes(c)&&
+      !root.scope?.forbidden_actions?.includes(c))||
+    !Array.isArray(root.scope?.forbidden_actions)||!Number.isSafeInteger(maxSteps)||maxSteps<1||
+    !Number.isSafeInteger(root.scope?.budget_ceiling?.max_steps)||maxSteps>root.scope.budget_ceiling.max_steps||
+    !Array.isArray(routes)||routes.length>16||!unique(routes.map(hashPayload))||
+    !routes.every(r=>validNormalWorkRoute(r)&&capabilities.includes(r.capability)&&routeInSignedScope(root.scope,r))||
+    capabilities.some(c=>c!==RETURN&&!routes.some(r=>r.capability===c)))return null;
+ const standing=(root.scope.standing_operations||[]).filter(op=>routes.some(r=>
+    r.capability===op.capability&&r.target===op.target&&r.provider===op.provider&&
+    r.execution_mode===op.execution_mode&&op.profile==='host.process-general/v1'));
+ // A normal-host child must not drop any additional signed parent
+ // policy constraints. Result-only children receive no host policy.
+ const inherited=capabilities.includes('host.process.run')?structuredClone(root.scope):{};
+ delete inherited.standing_operations;
+ return {...inherited,allowed_actions:[...capabilities],forbidden_actions:[...root.scope.forbidden_actions],
+   budget_ceiling:{max_steps:maxSteps},...(standing.length?{standing_operations:standing}:{})};
+}
+function inspectProposal(store,p,verifyIssuer,now){
+ if(!exactKeys(p,['kind','mandate_id','version','principal_ref','logical_agent_ref','twin_root_ref',
+   'parent_mandate_ref','parent_mandate_version','parent_declaration_ref','issuer_agent_ref',
+   'delegation_depth','max_delegation_depth','valid_from','valid_until','scope','routes','enrollment'])||
+    p.kind!==CHILD_KIND||p.version!=='v1'||p.principal_ref!==PRINCIPAL||p.twin_root_ref!==TWIN||
+    p.parent_mandate_ref!==ROOT||p.issuer_agent_ref!==JOHN||p.delegation_depth!==1||p.max_delegation_depth!==0||
+    !ref(p.mandate_id,'mandate:jhn:')||p.mandate_id===ROOT||!ref(p.logical_agent_ref,'agent:')||
+    p.logical_agent_ref===JOHN||!iso(p.valid_from)||!iso(p.valid_until)||
+    Date.parse(p.valid_from)>+now||Date.parse(p.valid_until)<=+now||
+    Date.parse(p.valid_from)>=Date.parse(p.valid_until))return deny('invalid_child_proposal');
+ const parent=parentContext(store,verifyIssuer);
+ if(!parent)return deny('parent_delegation_unverified');
+ const {root,declaration}=parent;
+ if(p.parent_mandate_version!==root.version||p.parent_declaration_ref!==declaration.event_id||
+    Date.parse(p.valid_from)<Date.parse(root.valid_from)||Date.parse(p.valid_until)>Date.parse(root.valid_until))
+   return deny('parent_version_or_validity_changed');
+ const scope=scopeFor(root,p.scope?.allowed_actions,p.routes,p.scope?.budget_ceiling?.max_steps);
+ if(!scope||!same(scope,p.scope))return deny('child_scope_not_attenuated');
+ for(const capability of scope.allowed_actions){
+  const grant=evaluateMandate(store,{mandate_ref:ROOT,version_pin:root.version,
+    expected_principal_ref:PRINCIPAL,expected_actor_ref:JOHN,capability,
+    demand:scope.budget_ceiling,at_time:now});
+  if(!grant.granted)return deny(grant.error||'parent_mandate_denied');
+ }
+ if(p.enrollment!==null&&(!exactKeys(p.enrollment,['profile_ref'])||!ref(p.enrollment.profile_ref,'profile:')))
+  return deny('invalid_child_enrollment');
+ const member=projectLogicalAgent(store,{agent_ref:p.logical_agent_ref});
+ if(!member.ok||(!member.exists&&!p.enrollment)||
+    (member.exists&&(member.status!=='available'||member.reports_to!==JOHN||member.twin_root_ref!==TWIN||
+      (p.enrollment&&member.profile_ref!==p.enrollment.profile_ref))))return deny('child_member_unavailable');
+ return {ok:true,member,root};
+}
+
+export function prepareJohnChildMandate({store,verifyIssuer,mandate_id,logical_agent_ref,
+ capabilities,routes=[],max_steps,valid_from,valid_until,enrollment=null,now=new Date()}={}){
+ try{
+  const parent=parentContext(store,verifyIssuer);
+  if(!parent)return deny('parent_delegation_unverified');
+  const scope=scopeFor(parent.root,capabilities,routes,max_steps);
+  if(!scope)return deny('child_scope_not_attenuated');
+  const proposal={kind:CHILD_KIND,mandate_id,version:'v1',principal_ref:PRINCIPAL,logical_agent_ref,
+   twin_root_ref:TWIN,parent_mandate_ref:ROOT,parent_mandate_version:parent.root.version,
+   parent_declaration_ref:parent.declaration.event_id,issuer_agent_ref:JOHN,
+   delegation_depth:1,max_delegation_depth:0,valid_from,valid_until,scope,routes,enrollment};
+  const checked=inspectProposal(store,proposal,verifyIssuer,now);
+  return checked.ok?{ok:true,proposal,proposal_hash:proposalHash(proposal),
+    signing_namespace:CHILD_SSH_NAMESPACE,grants_authority:false}:checked;
+ }catch{return deny('child_proposal_unavailable')}
+}
+
+function verifyProof(p,a,keys){
+ if(!a||a.kind!==CHILD_PROOF||a.proposal_hash!==proposalHash(p))return false;
+ try{
+  if(a.signature_scheme==='ed25519'&&keys.trustedPublicKeyPem&&
+     exactKeys(a,['kind','proposal_hash','issuer_fingerprint','signature_scheme','signature_base64'])&&
+     typeof a.signature_base64==='string'&&a.signature_base64.length===88){
+    const raw=Buffer.from(a.signature_base64||'','base64');
+    return a.issuer_fingerprint===publicKeyFingerprint(keys.trustedPublicKeyPem)&&raw.length===64&&
+      verify(null,canonicalProposalBytes(p),keys.trustedPublicKeyPem,raw);
+  }
+  if(a.signature_scheme==='sshsig'&&a.issuer_fingerprint===keys.expectedSshFingerprint&&
+     exactKeys(a,['kind','proposal_hash','issuer_fingerprint','signature_scheme','signature']))
+    return verifyRawSshSignature({bytes:canonicalProposalBytes(p),signature:a.signature,
+      trustedPublicKey:keys.trustedSshPublicKey,expectedFingerprint:keys.expectedSshFingerprint,
+      namespace:CHILD_SSH_NAMESPACE});
+ }catch{}
+ return false;
+}
+function declaration(p,proof){
+ return {mandate_id:p.mandate_id,version:p.version,principal_ref:p.principal_ref,
+   logical_agent_ref:p.logical_agent_ref,parent_mandate_ref:p.parent_mandate_ref,
+   valid_from:p.valid_from,valid_until:p.valid_until,scope:p.scope,
+   metadata:{delegation:{proposal:p,proof},max_delegation_depth:0}};
+}
+
+/** Import exact Principal-signed child once; membership bootstrap is also
+ * signed if requested. No budget is granted here: commission allocates
+ * from an existing funded parent work. All records or none.
+ */
+export function issueVerifiedJohnChild({store,proposal,proof,verifyIssuer,now=new Date(),...keys}={}){
+ if(store?.kind!=='sqlite'||typeof store.transaction!=='function')return deny('canonical_atomic_store_required');
+ try{
+  if(!verifyProof(proposal,proof,keys))return deny('child_signature_unverified');
+  const r=store.transaction(tx=>{
+    const checked=inspectProposal(tx,proposal,verifyIssuer,now);
+    if(!checked.ok)throw Error(checked.error);
+    const previous=resolveMandate(tx,proposal.mandate_id);
+    if(previous){
+      if(!same(previous.metadata?.delegation?.proposal,proposal)||
+         !same(previous.metadata?.delegation?.proof,proof)||
+         !createJohnDelegatedIssuerVerifier({verifyIssuer,...keys,now:()=>now})({
+           store:tx,mandate:previous,mandate_ref:proposal.mandate_id}).verified)
+        throw Error('existing_child_mandate_conflict');
+      return {ok:true,duplicate:true,mandate_ref:proposal.mandate_id,version:'v1',budget_funded:false};
+    }
+    if(!checked.member.exists){
+      // These existing helpers each take a transaction. Use the already
+      // held synchronous transaction rather than creating a nested DB lock.
+      const nested={...tx,transaction:fn=>({ok:true,value:fn(tx)})};
+      const d=declareLogicalAgent(nested,{agent_ref:proposal.logical_agent_ref,
+       twin_root_ref:TWIN,profile_ref:proposal.enrollment.profile_ref,member_of:[],
+       reports_to:JOHN,spawned_by:JOHN,issued_by_ref:PRINCIPAL,
+       declaration_id:'delegation-'+proposalHash(proposal).slice(7,39)});
+      if(!d.ok)throw Error(d.status);
+      const a=transitionLogicalAgent(nested,{agent_ref:proposal.logical_agent_ref,to_status:'available',
+       expected_revision:1,issued_by_ref:PRINCIPAL,operation_id:'delegation-'+proposalHash(proposal).slice(7,39)});
+      if(!a.ok)throw Error(a.status);
+    }
+    const result=recordMandateDeclaration(tx,declaration(proposal,proof));
+    if(!result.ok)throw Error('child_declaration_failed');
+    return {ok:true,duplicate:false,mandate_ref:proposal.mandate_id,version:'v1',budget_funded:false,
+      proposal_hash:proposalHash(proposal),receipt:result.receipt};
+  });
+  return r.ok?r.value:deny(r.error||'child_issuance_failed');
+ }catch{return deny('child_issuance_failed')}
+}
+
+/** One verifier for the existing subwork commissioner and OAuth receipt host.
+ * Root proof is unchanged. For the bootstrap the Principal ratifies the
+ * exact parent-agent delegation; issuer_agent_ref is the delegated chain,
+ * not a claim that John possessed the signing key.
+ */
+export function createJohnDelegatedIssuerVerifier({verifyIssuer,now=()=>new Date(),...keys}={}){
+ const rootVerifier=verifyIssuer||createOfflineJohnIssuerVerifier({...keys,now});
+ return function verifyChild({store,mandate,mandate_ref,parent_mandate}={}){
+  const fail=()=>({verified:false});
+  try{
+   if(mandate_ref===ROOT){
+    const r=rootVerifier({store,mandate,mandate_ref});
+    return r?.verified===true?{...r,delegation_depth:0}:fail();
+   }
+   if(!mandate||mandate.version!=='v1'||mandate.mandate_id!==mandate_ref||
+      !same(resolveMandate(store,mandate_ref),mandate))return fail();
+   const {proposal:p,proof}=mandate.metadata?.delegation||{};
+   if(!p||!verifyProof(p,proof,keys)||!inspectProposal(store,p,rootVerifier,now()).ok)return fail();
+   const d=declaration(p,proof);
+   for(const k of Object.keys(d))if(!same(d[k],mandate[k]))return fail();
+   if(mandate.status!=='active'||mandate.principal_subject_id!==p.principal_ref||
+      mandate.representative_subject_id!==p.logical_agent_ref||mandate.representative_kind!=='agent'||
+      mandate_ref!==p.mandate_id||(parent_mandate&&!same(parent_mandate,resolveMandate(store,ROOT))))return fail();
+   for(const capability of p.scope.allowed_actions)
+    if(!evaluateMandate(store,{mandate_ref,version_pin:'v1',expected_principal_ref:PRINCIPAL,
+      expected_actor_ref:p.logical_agent_ref,capability,at_time:now()}).granted)return fail();
+   return {verified:true,principal_ref:PRINCIPAL,mandate_ref,issuer_agent_ref:JOHN,
+     parent_mandate_ref:ROOT,parent_mandate_version:p.parent_mandate_version,delegation_depth:1,
+     attestation_principal_ref:PRINCIPAL,scheme:CHILD_PROOF,proposal_hash:proposalHash(p)};
+  }catch{return fail()}
+ };
+}
