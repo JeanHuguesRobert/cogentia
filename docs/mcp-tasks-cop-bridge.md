@@ -900,3 +900,26 @@ Dispositions (Reviewer item IDs):
 - R3/R6/R7 and strong attribution: open. A hash can identify review
   bytes, not prove their author. Use a governed receipt binding the
   actual authenticated agent and commissioned review checkpoint.
+
+### Signed session correlation (#368)
+
+The Supabase documentation defines session_id as a signed UUID identifying
+an auth.sessions row, with the same session renewed by access/refresh
+tokens. The verifier retains this claim in its frozen verified evidence.
+The conversational identity projection optionally returns an opaque
+oauth_session_ref: SHA-256 over the versioned JSON tuple of issuer,
+subject, client_id and canonical lowercase session UUID. No raw UUID,
+bearer or refresh token is returned. The reference is absent (null) if
+the signed claim is missing or not a UUID. Other providers may need a
+different verified session profile; no client-supplied label substitutes
+for issuer evidence.
+
+This is a correlation reference, not a proof of current session status,
+physical installation, independent revocability, or grant of authority.
+installation_ref remains null. Synthetic signed tests distinguish
+sessions of one client, the same session across renewed tokens, and
+different clients. The production exercise can compare this reference
+with the separately derived digest of an actual Supabase session row,
+then observe repeated calls across refresh. No provider account or
+Supabase configuration is modified by this increment. A fresh session
+admission check and actual revocation tests remain separate work.

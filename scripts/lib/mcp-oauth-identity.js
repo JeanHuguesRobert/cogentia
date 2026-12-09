@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isVerifiedMcpOAuthToken } from "./mcp-oauth-token.js";
 /**
  * Provider-neutral OAuth identity binding.
@@ -64,9 +65,18 @@ export function resolveVerifiedOAuthContext(token, bindingsJson, nowMs = Date.no
         !ref(profile.logical_agent_ref, "agent:") ||
         !ref(binding.twin_root_ref, "twin:")) return null;
   }
+  // Supabase supplies a signed UUID session_id. Project an opaque,
+  // issuer/subject/client-bound correlation reference, not an installation
+  // or a claim that the session still exists in the issuer database.
+  const sessionId = token.claims.session_id;
+  const sessionRef = typeof sessionId === "string" &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(sessionId)
+    ? "oauth-session:sha256:" + createHash("sha256").update(JSON.stringify([
+      "cogentia.oauth.session/v1", identity.issuer, identity.subject, clientId, sessionId.toLowerCase()
+    ])).digest("hex") : null;
   return Object.freeze({ authenticated: true, principal_ref: identity.principal,
     authentication: "oauth", oauth_client_id: clientId,
     ...(profile ? { client_ref: profile.client_ref, logical_agent_ref: profile.logical_agent_ref,
       twin_root_ref: binding.twin_root_ref } : {}),
-    installation_ref: null, mandate_ref: null, grants_authority: false });
+    oauth_session_ref: sessionRef, installation_ref: null, mandate_ref: null, grants_authority: false });
 }

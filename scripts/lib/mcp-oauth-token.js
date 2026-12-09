@@ -92,6 +92,7 @@ export async function verifyMcpOAuthToken(token, options = {}) {
     scopes:Object.freeze([...scopes]), claims:Object.freeze({sub:claims.sub,iss:claims.iss,
       aud:Array.isArray(claims.aud)?Object.freeze([...claims.aud]):claims.aud,exp:claims.exp,
       ...(typeof claims.client_id==='string'?{client_id:claims.client_id}:{}),
+      ...(typeof claims.session_id==='string'&&claims.session_id.length<=256?{session_id:claims.session_id}:{}),
       ...(typeof claims.role==='string'?{role:claims.role}:{}),
       ...(typeof claims.is_anonymous==='boolean'?{is_anonymous:claims.is_anonymous}:{})}) });
   verifiedTokens.add(result);

@@ -45,7 +45,7 @@ test('three explicitly bound signed clients resolve one Twin with distinct agent
    const c=await identity({oauthIdentityToken:a,headers:{}});
    assert.deepEqual(c,{authenticated:true,principal_ref:'principal:jhn',authentication:'oauth',
     oauth_client_id:client_id,client_ref,logical_agent_ref,twin_root_ref:'twin:jhn',
-    installation_ref:null,mandate_ref:null,grants_authority:false});
+    oauth_session_ref:null,installation_ref:null,mandate_ref:null,grants_authority:false});
    const list=(await rpc('tools/list',{}, {oauthIdentityToken:a,headers:{}})).result;
    assert.equal(list._cogentia.allowMutate,false);
    assert.equal(list.tools.some(t=>t.name==='cogentia_host_process_run'),false);
@@ -81,7 +81,7 @@ test('legacy allowlist identifies only the OAuth registration, not an installati
  assert.deepEqual(resolveVerifiedOAuthContext(a,JSON.stringify([{issuer,subject,
   principal:'principal:jhn',client_ids:[clientA]}])),{
   authenticated:true,principal_ref:'principal:jhn',authentication:'oauth',
-  oauth_client_id:clientA,installation_ref:null,mandate_ref:null,grants_authority:false});
+  oauth_client_id:clientA,oauth_session_ref:null,installation_ref:null,mandate_ref:null,grants_authority:false});
 });
 test('configured profiles fail closed on ambiguity, absence, invalid references, and removal',async()=>{
  const a=await proof();
@@ -120,4 +120,22 @@ test('shared resolver requires verifier provenance, current expiry and declared 
  const legacy=JSON.stringify([{issuer,subject,principal:'principal:other'}]);
  assert.equal(resolveOAuthIdentity(a,legacy).principal,'principal:other');
  assert.equal(resolveVerifiedOAuthContext(a,legacy),null);
+});
+
+test('signed session evidence correlates refresh without equating a session with an installation',async()=>{
+ const session_id='88888888-8888-4888-8888-888888888888';
+ const json=JSON.stringify(bindings);
+ const a=await proof({session_id}), b=await proof({session_id,exp:Math.floor(Date.now()/1000)+1200});
+ const first=resolveVerifiedOAuthContext(a,json), refreshed=resolveVerifiedOAuthContext(b,json);
+ assert.match(first.oauth_session_ref,/^oauth-session:sha256:[a-f0-9]{64}$/);
+ assert.equal(first.oauth_session_ref,refreshed.oauth_session_ref);
+ assert.equal(first.installation_ref,null);
+ assert.equal(first.grants_authority,false);
+ assert.equal(JSON.stringify(first).includes(session_id),false);
+ for(const other of [{session_id:'99999999-9999-4999-8999-999999999999'},{session_id,client_id:clientB}]){
+   assert.notEqual(resolveVerifiedOAuthContext(await proof(other),json).oauth_session_ref,first.oauth_session_ref);
+ }
+ for(const invalid of [undefined,'not-a-uuid','a'.repeat(257)])
+   assert.equal(resolveVerifiedOAuthContext(await proof({session_id:invalid}),json).oauth_session_ref,null);
+ assert.equal(resolveVerifiedOAuthContext({...a},json),null);
 });
