@@ -1,0 +1,20 @@
+{
+  "schema": "living-book.biography-references/v1",
+  "book_id": "cogentia",
+  "events": [
+    {
+      "id": "site-common-factory",
+      "kind": "editorial.source-published",
+      "date": "2026-12-09",
+      "summary": "Les surfaces de contribution et les mentions du Livre Cogentia utilisent le moteur commun ; l’accueil de lancement est conservé.",
+      "source_url": "https://github.com/JeanHuguesRobert/cogentia/commit/850af90d8ce848e32eedbc6b89c2c881edd9c74c"
+    },
+    {
+      "id": "tract-model-first",
+      "kind": "model.prepared",
+      "date": "2026-12-09",
+      "summary": "Un modèle de tract générique de contribution a été fabriqué et testé, sans attribution de code d’exemplaire.",
+      "source_url": "https://github.com/JeanHuguesRobert/cogentia/issues/353#issuecomment-7550231394"
+    }
+  ]
+}

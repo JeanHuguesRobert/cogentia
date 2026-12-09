@@ -521,6 +521,8 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
     const inputFiles = [manifestPath, selection.selectionFile, ...inputs.map(i => i.absolute)];
     if (selection.editionIdentityFile) inputFiles.push(selection.editionIdentityFile);
     if (tractConfig?.profileFile) inputFiles.push(tractConfig.profileFile);
+    const biographyFile=path.join(projectDir,'projections','biography-references.json');
+    if (tractConfig && fs.existsSync(biographyFile)) inputFiles.push(biographyFile);
     const index = path.join(siteRoot, 'index.html');
     if (fs.existsSync(index)) inputFiles.push(index);
     const inputsByPath = Object.fromEntries(inputFiles.map(file => [relative(file), sha(fs.readFileSync(file))]).sort(([a],[b]) => a.localeCompare(b)));

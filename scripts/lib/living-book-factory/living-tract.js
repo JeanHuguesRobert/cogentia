@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
+import { loadBookBiography, publicBiography, biographyHtml } from './book-biography.js';
 import { SimplePdfDocument } from '../living-book-press/pdf-renderer.js';
 
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -43,7 +44,9 @@ export function loadLivingTract(project, manifest, editionIdentity) {
   if (fs.existsSync(file) && !fs.realpathSync(file).startsWith(fs.realpathSync(project)+path.sep))
     throw new Error('Back cover profile outside project');
   const profile=fs.existsSync(file) ? JSON.parse(fs.readFileSync(file,'utf8')) : undefined;
-  return {tract:makeLivingTract(manifest,{profile,editionIdentity}),profileFile:profile ? file : null};
+  const tract=makeLivingTract(manifest,{profile,editionIdentity});
+  tract.biography=loadBookBiography(project,manifest.book.id);
+  return {tract,profileFile:profile ? file : null};
 }
 
 export function qrSvg(tract) {
@@ -141,17 +144,21 @@ h1,h2{line-height:1.2}img{max-width:100%;height:auto}.qr{width:128px}
 <img class="qr" src="tract-qr.svg" alt="QR vers la contribution au Livre"></section>
 <section class="card"><h2>3. Reproduire et transmettre</h2><p>Imprimez le PDF à 100 %, en noir et blanc ou en couleur. Vous pouvez en remettre une copie à une autre personne. Les champs du cartouche restent vierges tant que la copie n'est pas singularisée.</p><p>Vous pouvez aussi transmettre le lien de cette page.</p></section>
 <section class="card"><h2>4. Singulariser un exemplaire</h2><p>Le raccordement à John pour demander et enregistrer un 3Code d'exemplaire est en préparation. Le modèle actuel ne crée ni code ni enregistrement. Le code de l'édition, s'il existe, n'est pas celui d'une copie.</p><p>Quand un code manuscrit a été régulièrement attribué et inscrit, il prévaut sur le code imprimé d'origine. Le QR générique reste une invitation à contribuer.</p></section>
+<section class="card"><h2>La biographie contributive</h2><p>Suivre les jalons publics du Livre, les contributions et les transmissions documentées.</p><p><a class="action" href="biographie.html">Consulter la biographie</a></p></section>
 </main><footer><p>Modèle non singularisé · aucune déclaration de fabrication, de détention ou d'acceptation de mission.</p></footer></body></html>`;
 }
 
 export function detachedTract(tract) {
   const doc=new SimplePdfDocument({format:'A4'});
   addTractPage(doc,tract);
+  const biography=tract.biography || publicBiography(tract.model.book_id);
   const files={
     'tract.html':Buffer.from('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'+esc(tract.model.title)+' — Tract vivant</title><style>body{font:16px/1.5 system-ui;max-width:180mm;margin:12mm auto;padding:0 6mm}@media print{body{margin:0}.living-back-cover{break-before:auto!important}}</style></head><body>'+tractHtml(tract)+'</body></html>'),
     'tract.pdf':doc.build(),
     'tract-qr.svg':Buffer.from(qrSvg(tract)),
-    'index.html':Buffer.from(participationPage(tract))
+    'index.html':Buffer.from(participationPage(tract)),
+    'biographie.html':Buffer.from(biographyHtml(tract,biography)),
+    'biographie.json':Buffer.from(JSON.stringify(biography,null,2)+'\n')
   };
   const manifest={...tract.model,model_sha256:sha(JSON.stringify(tract.model)),files:Object.fromEntries(Object.entries(files).map(([name,data])=>[name,{sha256:sha(data),size:data.length}]))};
   files['tract.json']=Buffer.from(JSON.stringify(manifest,null,2)+'\n');
