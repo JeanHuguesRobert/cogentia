@@ -224,7 +224,6 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  const {createSqliteCopEventStore}=await import('../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js');
  const {recordMandateControl}=await import('../../../inseme/packages/cop-core/src/governed-act.js');
  const {createEventSourcedExecutionBudgetLedger}=await import('../../../inseme/packages/cop-core/src/execution-budget.js');
- const {declaredContinuationRecord}=await import('../../../inseme/packages/cop-core/src/continuation-result.js');
  const {EventStorePacketClaimCoordinator}=await import('../../../inseme/packages/cop-kernel/src/packetCoordination.js');
  const {hashPayload}=await import('../../../inseme/packages/cop-core/src/cop-event-envelope.js');
  const {mkdtempSync,rmSync}=await import('node:fs');
@@ -239,14 +238,15 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  const instanceId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  const session_id='88888888-8888-4888-8888-888888888888';
  const a=await proof({session_id}),b=await proof({session_id,client_id:clientB}),
-  other=await proof({session_id:'99999999-9999-4999-8999-999999999999'});
+  other=await proof({session_id:'99999999-9999-4999-8999-999999999999'}),
+  m=await proof({session_id,client_id:clientC});
  const policy={schema:ADMISSION_SCHEMA,principal:'principal:jhn',twin_root_ref:'twin:jhn',
-  client_ids:[clientA,clientB],client_profiles:profiles.slice(0,2),revoked_session_refs:[]};
+  client_ids:[clientA,clientB,clientC],client_profiles:profiles,revoked_session_refs:[]};
  const fetchFn=async url=>({ok:true,json:async()=>url.pathname.endsWith('/instances')?
   [{id:instanceId,principal_id:subject,subject_root_ref:'twin:jhn',subject_kind:'living_person',deployment_kind:'personal',status:'autonomous'}]:
   [{instance_id:instanceId,key:ADMISSION_KEY,value:JSON.stringify(policy),version:1,is_secret:true,is_public:false}]});
  const admission=t=>admitSupabaseMcpSession(t,{env:config,fetchFn});
- const aa=await admission(a),bb=await admission(b),oo=await admission(other);
+ const aa=await admission(a),bb=await admission(b),oo=await admission(other),mm=await admission(m);
  const identity=readAdmittedMcpOAuthContext(aa,a);
  const actor=identity.logical_agent_ref,principal=identity.principal_ref;
  const capability='cogentia.continuation.result.submit';
@@ -260,7 +260,7 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  const signer=generateKeyPairSync('ed25519'),pem=signer.publicKey.export({type:'spki',format:'pem'});
  const root={kind:ROOT_MANDATE_KIND,mandate_id:parentRef,version:'v1',principal_ref:principal,logical_agent_ref:'agent:jhn',
   valid_from:new Date(now-60000).toISOString(),valid_until:new Date(now+3600000).toISOString(),
-  scope:{allowed_actions:[capability],forbidden_actions:[...RESERVED_ACTIONS]},max_delegation_depth:1,budget_limits:limits};
+  scope:{allowed_actions:[capability],forbidden_actions:[...RESERVED_ACTIONS]},max_delegation_depth:1,budget_limits:{max_steps:3}};
  const signProposal=p=>sign(null,canonicalProposalBytes(p),signer.privateKey).toString('base64');
  assert.equal(issueVerifiedJohnRoot({store,proposal:root,trustedPublicKeyPem:pem,now:new Date(now),
   approval:{kind:'cogentia.principal-signature/v1',principal_ref:principal,payload_hash:proposalHash(root),
@@ -272,6 +272,15 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  assert.equal(issueVerifiedJohnChild({store,proposal:child.proposal,verifyIssuer:rootVerifier,trustedPublicKeyPem:pem,
   proof:{kind:CHILD_PROOF,proposal_hash:child.proposal_hash,issuer_fingerprint:publicKeyFingerprint(pem),
    signature_scheme:'ed25519',signature_base64:signProposal(child.proposal)}}).ok,true);
+ const mistralIdentity=readAdmittedMcpOAuthContext(mm,m);
+ const mistralMandate='mandate:jhn:mistral-reviewer-fixture',mistralBudget='budget:fixture:mistral';
+ const mchild=prepareJohnChildMandate({store,verifyIssuer:rootVerifier,mandate_id:mistralMandate,
+  logical_agent_ref:mistralIdentity.logical_agent_ref,capabilities:[capability],max_steps:1,
+  valid_from:root.valid_from,valid_until:root.valid_until,enrollment:{profile_ref:'profile:reviewer'}});
+ assert.equal(mchild.ok,true,JSON.stringify(mchild));
+ assert.equal(issueVerifiedJohnChild({store,proposal:mchild.proposal,verifyIssuer:rootVerifier,trustedPublicKeyPem:pem,
+  proof:{kind:CHILD_PROOF,proposal_hash:mchild.proposal_hash,issuer_fingerprint:publicKeyFingerprint(pem),
+   signature_scheme:'ed25519',signature_base64:signProposal(mchild.proposal)}}).ok,true);
  const delegatedVerifier=createJohnDelegatedIssuerVerifier({verifyIssuer:rootVerifier,trustedPublicKeyPem:pem});
  let permit=true,issuerOK=true,reads=0,denyAtRead=Infinity;
  const verifyIssuer=args=>issuerOK?delegatedVerifier(args):{verified:false};
@@ -282,27 +291,73 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  assert.equal(allocated.ok,true,JSON.stringify(allocated));
  const ledger=allocated.child_ledger;
  const coordinator=new EventStorePacketClaimCoordinator({store});
- async function commission(id){
-  const reserved=ledger.reserve({idempotency_key:'reserve:'+id,expected_version:ledger.snapshot().version,demand:{max_steps:1}});
+ const {createOAuthCpsAssignmentPreparer,oauthCpsAssignmentId,oauthCpsReservationKey}=await import('./oauth-cps-assignment.js');
+ const prepare=createOAuthCpsAssignmentPreparer({store,verifyIssuer,
+  channelPermission:({provider,channel})=>permit&&['claude','mistral'].includes(provider)&&channel==='mcp',
+  freshAdmission:admission});
+ async function commission(label){
+  const assignment_ref='review:'+label;
+  const id=oauthCpsAssignmentId({provider:'claude',assignment_ref});
+  const reserved=ledger.reserve({idempotency_key:oauthCpsReservationKey(id),
+   expected_version:ledger.snapshot().version,demand:{max_steps:1}});
   assert.equal(reserved.ok,true,JSON.stringify(reserved));
   const packet='packet:'+id,claim=await coordinator.tryClaim({packetRef:packet,handlerRef:actor,ttlMs:60000});
   assert.equal(claim.ok,true);
-  const a={schema:'cogentia.oauth-result-assignment/v1',...Object.fromEntries(
-   ['principal_ref','twin_root_ref','logical_agent_ref','client_ref','oauth_client_id','oauth_session_ref'].map(k=>[k,identity[k]])),
-   assignment_ref:'review:'+id,scope_sha256:hashPayload({revision:'fixture'}).slice(7),idempotency_key:id+':final'};
-  const c={continuation_id:id,packet_ref:packet,version:1,attempt_id:'a1',execution_binding_ref:'binding:'+id,
-   lifecycle:'suspended',provider:'claude',channel:'mcp',mandate_ref:mandateRef,version_pin:'v1',budget_id:budgetId,
-   budget_reservation_id:reserved.reservation.reservation_id,correlation:{challenge:'challenge:'+id},
-   claim:{claim_id:claim.claim.claim_id,epoch:claim.claim.epoch,expected_generation:coordinator.inspect(packet).generation},
-   expected_result:{schema:'cogentia.step_result/v1'},state:{oauth_result_assignment:a}};
-  assert.equal(store.append(declaredContinuationRecord(c)).ok,true);
-  return {protocol:'cop.continuation-result-submit/v0',continuation_id:id,attempt_id:'a1',execution_binding_ref:c.execution_binding_ref,
-   continuation_version:'1',idempotency_key:a.idempotency_key,step_result:{protocol:'cogentia.step_result/v1',continuation_id:id,
-    challenge:c.correlation.challenge,status:'answered',result:{answer:'Independent observation'}}};
+  const request={provider:'claude',assignment_ref,scope_sha256:hashPayload({revision:'fixture'}).slice(7),
+   question:'Review the immutable fixture revision',mandate_ref:mandateRef,version_pin:'v1',
+   budget_id:budgetId,budget_reservation_id:reserved.reservation.reservation_id};
+  const run=(r=request,token=a,admitted=aa)=>prepare({token,admission:admitted,env:config,request:r});
+  assert.equal((await run(request,a,{...aa})).error,'oauth_assignment_identity_required');
+  assert.equal((await run(request,b,bb)).error,'oauth_assignment_provider_mismatch');
+  assert.equal((await run({...request,budget_reservation_id:'reservation:missing'})).error,'oauth_assignment_reservation_not_bound');
+  permit=false;assert.equal((await run()).error,'oauth_assignment_authority_unavailable');permit=true;
+  issuerOK=false;assert.equal((await run()).error,'oauth_assignment_authority_unavailable');issuerOK=true;
+  policy.revoked_session_refs=[identity.oauth_session_ref];
+  assert.equal((await run()).error,'oauth_assignment_admission_changed');policy.revoked_session_refs=[];
+  assert.equal(store.listTopic('continuation:'+id).length,0);
+  const result=await run();
+  assert.equal(result.ok,true,JSON.stringify(result));
+  assert.equal(result.status,'assigned_not_dispatched');
+  assert.equal(result.duplicate,false);
+  const replay=await run();
+  assert.equal(replay.duplicate,true);
+  assert.equal(replay.status,'assignment_already_declared');
+  assert.deepEqual(replay.submission,result.submission);
+  assert.equal((await run({...request,question:'Different task'})).error,'oauth_assignment_declaration_conflict');
+  assert.equal((await run({...request,scope_sha256:'a'.repeat(64)})).error,'oauth_assignment_declaration_conflict');
+  assert.equal((await run(request,other,oo)).error,'oauth_assignment_declaration_conflict');
+  assert.equal(store.listTopic('continuation:'+id).length,1);
+  return {...result.submission,step_result:{...result.submission.step_result,result:{answer:'Independent observation'}}};
  }
  const sub=await commission('ctn_review_fixture');
+ const mAllocated=reserveEventSourcedDelegatedBudget({store,parent_ledger:parentLedger,
+  child_budget_id:mistralBudget,child_mandate_ref:mistralMandate,principal_ref:principal,
+  allocation:{max_steps:1},idempotency_key:'review-mistral-fixture'});
+ assert.equal(mAllocated.ok,true);
+ const mRequest={provider:'mistral',assignment_ref:'review:ctn_review_fixture',
+  scope_sha256:hashPayload({revision:'fixture'}).slice(7),question:'Review the immutable fixture revision',
+  mandate_ref:mistralMandate,version_pin:'v1',budget_id:mistralBudget};
+ const mid=oauthCpsAssignmentId(mRequest);
+ assert.notEqual(mid,sub.continuation_id);
+ const mr=mAllocated.child_ledger.reserve({idempotency_key:oauthCpsReservationKey(mid),
+  expected_version:mAllocated.child_ledger.snapshot().version,demand:{max_steps:1}});
+ assert.equal(mr.ok,true);
+ mRequest.budget_reservation_id=mr.reservation.reservation_id;
+ const mPrepare=(request=mRequest,token=m,admitted=mm)=>prepare({token,admission:admitted,env:config,request});
+ assert.equal((await mPrepare()).error,'oauth_assignment_claim_unavailable');
+ assert.equal((await coordinator.tryClaim({packetRef:'packet:'+mid,handlerRef:mistralIdentity.logical_agent_ref,ttlMs:60000})).ok,true);
+ assert.equal((await mPrepare({...mRequest,mandate_ref:mandateRef})).error,'oauth_assignment_authority_unavailable');
+ const mAssigned=await mPrepare();
+ assert.equal(mAssigned.ok,true,JSON.stringify(mAssigned));
+ const mSub={...mAssigned.submission,step_result:{...mAssigned.submission.step_result,result:{answer:'Independent Mistral fixture observation'}}};
+ const storedM=store.listTopic('continuation:'+mid)[0].payload.continuation;
+ const storedC=store.listTopic('continuation:'+sub.continuation_id)[0].payload.continuation;
+ assert.equal(storedM.state.oauth_result_assignment.scope_sha256,storedC.state.oauth_result_assignment.scope_sha256);
+ assert.equal(storedM.state.question,storedC.state.question);
+ assert.notEqual(storedM.state.oauth_result_assignment.logical_agent_ref,storedC.state.oauth_result_assignment.logical_agent_ref);
+
  const factory=()=>createCanonicalOAuthMcpResultHost({store,verifyIssuer,
-  channelPermission:({provider,channel})=>permit&&provider==='claude'&&channel==='mcp',
+  channelPermission:({provider,channel})=>permit&&['claude','mistral'].includes(provider)&&channel==='mcp',
   freshAdmission:async t=>{
    if(++reads===denyAtRead){policy.revoked_session_refs=[identity.oauth_session_ref];}
    return admission(t);
@@ -323,6 +378,13 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  await assert.rejects(dyn.callTool('cogentia_host_process_run',{}, {oauthIdentityToken:a,oauthIdentityAdmission:aa}),/tier_forbidden/);
  await assert.rejects(dyn.callTool(tool,sub,{oauthIdentityToken:a,oauthIdentityAdmission:{...aa}}),/tier_forbidden/);
  assert.equal((await submit(sub,b,bb)).reason,'unauthenticated_actor');
+ assert.equal((await submit(sub,m,mm)).reason,'unauthenticated_actor');
+ assert.equal((await submit(mSub,a,aa)).reason,'unauthenticated_actor');
+ const mReceipt=await submit(mSub,m,mm);
+ assert.equal(mReceipt.ok,true,JSON.stringify(mReceipt));
+ assert.equal(store.listTopic('continuation:'+mid)[1].actor_ref,mistralIdentity.logical_agent_ref);
+ assert.equal((await mPrepare()).error,'oauth_assignment_already_has_result_or_terminal_event');
+
  assert.equal((await submit(sub,other,oo)).reason,'unauthenticated_actor');
  for(const bad of [{...sub,idempotency_key:'other-key'},{...sub,continuation_version:'2'},
     {...sub,execution_binding_ref:'other'},{...sub,step_result:{...sub.step_result,challenge:'other'}}])
@@ -344,7 +406,7 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  assert.equal(observed.mandate_ref,mandateRef);
  assert.equal(observed.payload.authenticated_transport.oauth_session_ref,identity.oauth_session_ref);
  assert.equal(observed.payload.authenticated_transport.oauth_admission_version,1);
- assert.equal(observed.payload.authenticated_transport.assignment_ref,'review:'+sub.continuation_id);
+ assert.equal(observed.payload.authenticated_transport.assignment_ref,'review:ctn_review_fixture');
  assert.equal(JSON.stringify(observed).includes(session_id),false);
  assert.equal(JSON.stringify(observed).includes('fixture-server-only'),false);
  assert.equal(observed.meta.producer_verification,'not_inferred');

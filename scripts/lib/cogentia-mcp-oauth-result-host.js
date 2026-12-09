@@ -16,8 +16,9 @@ const {createSqliteMcpResultReceiptStore}=receiptAdapter;
 import {projectPacketCoordination,validateCurrentPacketClaim} from '../../../inseme/packages/cop-core/src/packet-coordination.js';
 import {createCopEventEnvelope,hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 
-const ASSIGNMENT='cogentia.oauth-result-assignment/v1';
-const identityFields=['principal_ref','twin_root_ref','logical_agent_ref','client_ref','oauth_client_id','oauth_session_ref'];
+export const OAUTH_RESULT_ASSIGNMENT='cogentia.oauth-result-assignment/v1';
+export const OAUTH_ASSIGNMENT_IDENTITY_FIELDS=Object.freeze(['principal_ref','twin_root_ref','logical_agent_ref','client_ref','oauth_client_id','oauth_session_ref']);
+const identityFields=OAUTH_ASSIGNMENT_IDENTITY_FIELDS;
 const text=x=>typeof x==='string'&&x.length>0&&x.length<=512;
 const sameIdentity=(a,b)=>a&&b&&identityFields.every(k=>text(a[k])&&a[k]===b[k]);
 
@@ -32,6 +33,65 @@ function activeReservation(store,budgetId,reservationId){
     if(event.event_type==='ExecutionBudgetSeal')active=null;
   }
   return active;
+}
+
+/** Shared authority check for an already funded, claimed declaration.
+ * It does not allocate or issue authority. Only trusted server composition
+ * may supply the verifier and the reviewed channel policy.
+ */
+export function inspectOAuthCpsAuthority(source,c,context,{verifyIssuer,channelPermission}){
+  // The commission and exact target are durable. No submitted metadata can
+  // change the actor, provider, session, mandate, budget, or assignment.
+  const actor=context.logical_agent_ref;
+  const permitted=channelPermission({provider:c.provider,channel:c.channel,continuation:c,context})===true;
+  const mandate=resolveMandate(source,c.mandate_ref);
+  let valid=false,funded=false;
+  if(mandate&&mandate.version===c.version_pin&&mandate.principal_ref===context.principal_ref&&
+    mandate.logical_agent_ref===actor){
+    const reservation=activeReservation(source,c.budget_id,c.budget_reservation_id);
+    const demand=reservation?.demand;
+    let current=mandate,seen=new Set(),depth=null;
+    valid=true;
+    while(current){
+      if(seen.has(current.mandate_id)||seen.size>=16||current.principal_ref!==context.principal_ref){
+        valid=false;break;
+      }
+      seen.add(current.mandate_id);
+      const parent=current.parent_mandate_ref?resolveMandate(source,current.parent_mandate_ref):null;
+      const proof=verifyIssuer({store:source,mandate:current,mandate_ref:current.mandate_id,parent_mandate:parent});
+      const grant=evaluateMandate(source,{mandate_ref:current.mandate_id,version_pin:current.version,
+        expected_principal_ref:context.principal_ref,expected_actor_ref:current.logical_agent_ref,
+        capability:RESULT_RETURN_CAPABILITY,...(demand?{demand}:{})});
+      if(depth===null)depth=proof?.delegation_depth;
+      const expectedDepth=Number.isSafeInteger(depth)?depth-seen.size+1:null;
+      if(!Number.isSafeInteger(expectedDepth)||expectedDepth<0||
+        proof?.delegation_depth!==expectedDepth||(parent?expectedDepth<1:expectedDepth!==0)||
+        proof?.verified!==true||proof.principal_ref!==context.principal_ref||
+        proof.mandate_ref!==current.mandate_id||grant.granted!==true||
+        (current.parent_mandate_ref&&(!parent||proof.parent_mandate_ref!==parent.mandate_id||
+          proof.parent_mandate_version!==parent.version||proof.issuer_agent_ref!==parent.logical_agent_ref))){
+        valid=false;break;
+      }
+      current=parent;
+    }
+    const balance=createEventSourcedExecutionBudgetLedger({store:source,budget_id:c.budget_id,
+      require_authority_grant:true}).snapshot();
+    const ceiling=mandate.scope?.budget_ceiling;
+    funded=valid&&balance.has_grant===true&&balance.mandate_ref===c.mandate_ref&&
+      !!reservation&&Number.isSafeInteger(demand?.max_steps)&&demand.max_steps>0&&
+      !!ceiling&&Object.entries(balance.limits||{}).every(([k,v])=>v===0||
+        (Number.isSafeInteger(ceiling[k])&&v<=ceiling[k]));
+  }
+  const projection=projectPacketCoordination(source.listTopic('packet-coordination:'+c.packet_ref)
+    .map(e=>e.payload?.packet_coordination_event).filter(Boolean));
+  const witness=c.claim;
+  const claimValid=!!witness&&projection.generation===witness.expected_generation&&
+    validateCurrentPacketClaim(projection,{claimId:witness.claim_id,handlerRef:actor,
+      epoch:witness.epoch,now:new Date()}).ok;
+  return {authenticated_actor:actor,receipt_read_authorized:permitted,channel_permitted:permitted,
+    mandate_valid:valid,budget_admitted:funded,claim_valid:claimValid,continuation:c,
+    claim:claimValid?{packet_ref:c.packet_ref,claim_id:witness.claim_id,handler_ref:actor,
+      epoch:witness.epoch,expected_generation:witness.expected_generation}:null};
 }
 
 /** verifyIssuer is a trusted synchronous verifier of the complete applicable
@@ -54,7 +114,7 @@ export function createCanonicalOAuthMcpResultHost({store,verifyIssuer,channelPer
     const c=continuationContextFromRecords(declarations,
       records.filter(e=>e.payload?.profile==='cop.continuation-result/v1')).continuations[id];
     const a=c?.state?.oauth_result_assignment;
-    if(!c||a?.schema!==ASSIGNMENT||c.channel!=='mcp'||!text(c.provider)||
+    if(!c||a?.schema!==OAUTH_RESULT_ASSIGNMENT||c.channel!=='mcp'||!text(c.provider)||
       !sameIdentity(a,context)||!text(c.packet_ref)||!text(c.mandate_ref)||
       !text(c.version_pin)||!text(c.budget_id)||!text(c.budget_reservation_id)||
       !text(a.assignment_ref)||!/^[a-f0-9]{64}$/.test(a.scope_sha256||'')||
@@ -63,58 +123,7 @@ export function createCanonicalOAuthMcpResultHost({store,verifyIssuer,channelPer
       c.attempt_id!==submission.attempt_id||c.execution_binding_ref!==submission.execution_binding_ref||
       !text(c.correlation?.challenge)||c.correlation.challenge!==submission.step_result?.challenge)
       return null;
-    // The commission and exact target are durable. No submitted metadata can
-    // change the actor, provider, session, mandate, budget, or assignment.
-    const actor=context.logical_agent_ref;
-    const permitted=channelPermission({provider:c.provider,channel:c.channel,continuation:c,context})===true;
-    const mandate=resolveMandate(source,c.mandate_ref);
-    let valid=false,funded=false;
-    if(mandate&&mandate.version===c.version_pin&&mandate.principal_ref===context.principal_ref&&
-      mandate.logical_agent_ref===actor){
-      const reservation=activeReservation(source,c.budget_id,c.budget_reservation_id);
-      const demand=reservation?.demand;
-      let current=mandate,seen=new Set(),depth=null;
-      valid=true;
-      while(current){
-        if(seen.has(current.mandate_id)||seen.size>=16||current.principal_ref!==context.principal_ref){
-          valid=false;break;
-        }
-        seen.add(current.mandate_id);
-        const parent=current.parent_mandate_ref?resolveMandate(source,current.parent_mandate_ref):null;
-        const proof=verifyIssuer({store:source,mandate:current,mandate_ref:current.mandate_id,parent_mandate:parent});
-        const grant=evaluateMandate(source,{mandate_ref:current.mandate_id,version_pin:current.version,
-          expected_principal_ref:context.principal_ref,expected_actor_ref:current.logical_agent_ref,
-          capability:RESULT_RETURN_CAPABILITY,...(demand?{demand}:{})});
-        if(depth===null)depth=proof?.delegation_depth;
-        const expectedDepth=Number.isSafeInteger(depth)?depth-seen.size+1:null;
-        if(!Number.isSafeInteger(expectedDepth)||expectedDepth<0||
-          proof?.delegation_depth!==expectedDepth||(parent?expectedDepth<1:expectedDepth!==0)||
-          proof?.verified!==true||proof.principal_ref!==context.principal_ref||
-          proof.mandate_ref!==current.mandate_id||grant.granted!==true||
-          (current.parent_mandate_ref&&(!parent||proof.parent_mandate_ref!==parent.mandate_id||
-            proof.parent_mandate_version!==parent.version||proof.issuer_agent_ref!==parent.logical_agent_ref))){
-          valid=false;break;
-        }
-        current=parent;
-      }
-      const balance=createEventSourcedExecutionBudgetLedger({store:source,budget_id:c.budget_id,
-        require_authority_grant:true}).snapshot();
-      const ceiling=mandate.scope?.budget_ceiling;
-      funded=valid&&balance.has_grant===true&&balance.mandate_ref===c.mandate_ref&&
-        !!reservation&&Number.isSafeInteger(demand?.max_steps)&&demand.max_steps>0&&
-        !!ceiling&&Object.entries(balance.limits||{}).every(([k,v])=>v===0||
-          (Number.isSafeInteger(ceiling[k])&&v<=ceiling[k]));
-    }
-    const projection=projectPacketCoordination(source.listTopic('packet-coordination:'+c.packet_ref)
-      .map(e=>e.payload?.packet_coordination_event).filter(Boolean));
-    const witness=c.claim;
-    const claimValid=!!witness&&projection.generation===witness.expected_generation&&
-      validateCurrentPacketClaim(projection,{claimId:witness.claim_id,handlerRef:actor,
-        epoch:witness.epoch,now:new Date()}).ok;
-    return {authenticated_actor:actor,receipt_read_authorized:permitted,channel_permitted:permitted,
-      mandate_valid:valid,budget_admitted:funded,claim_valid:claimValid,continuation:c,
-      claim:claimValid?{packet_ref:c.packet_ref,claim_id:witness.claim_id,handler_ref:actor,
-        epoch:witness.epoch,expected_generation:witness.expected_generation}:null};
+    return inspectOAuthCpsAuthority(source,c,context,{verifyIssuer,channelPermission});
   }
 
   return async function resultHost({token,admission,env}={}){

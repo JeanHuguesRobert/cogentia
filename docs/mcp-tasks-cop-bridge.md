@@ -1088,3 +1088,46 @@ mainline convergence currently reuses the previous Inseme release;
 upgrading that pinned dependency and qualifying the native channel
 remain required before live Claude result admission. No configuration,
 service, authority, user consent, or session was changed by this increment.
+
+### OAuth-bound assignment preparation (#330, #72, #368)
+
+The internal `oauth-cps-assignment.js` preparer declares the return target
+for an already commissioned, funded and claimed task. It does not expose
+a new MCP tool or create authority, reserve funds, acquire claims, deliver
+browser prompts or resume the parent. A trusted supervisor must provide the
+reviewed task reference, immutable scope hash and question, exact child
+mandate version and a reservation from its existing budget. Its caller must
+possess the actual independently verified token and request admission for
+the intended reviewer. In particular, a browser session name or a guessed
+OAuth client id cannot substitute for that evidence.
+
+`oauthCpsAssignmentId` derives a stable continuation identity from provider
+and task reference. The step reservation must use
+`oauthCpsReservationKey(id)` and the existing exclusive claim must target
+`packet:` followed by that id and belong to the authenticated reviewer.
+The first profile convention is the server-defined `client:<provider>`.
+Admission is refreshed before the synchronous SQLite transaction, and
+the current child/ancestor mandate proofs, channel permission, active
+reservation, budget ceiling and claim are rechecked inside that transaction
+using the same authority predicate as the native return host. The remote
+admission and local transaction remain distinct boundaries.
+
+Exact replays return the original declaration, not a second assignment
+or permission to send; changed session, task, scope or mandate conflicts.
+A recorded result prevents issuing another delivery template. The returned
+submission template is restricted to the assigned session and is not
+authority. The native receipt remains an observation, not assimilation.
+
+The signed-fixture tests commission distinct Claude and Mistral identities
+against the same question and scope, obtain separate durable MCP receipts,
+reject cross-client/session returns, copied admission, wrong reservation,
+missing claim, changed scope and revoked authority. They use actual COP
+SQLite primitives and test keys, not live provider inference.
+
+Remaining composition: from an authenticated reviewer request obtain
+server-side admission evidence, bind a separately authorized and funded
+review work to it, and deliver only the exact assignment. Browser initiation
+and asynchronous dispatch/receipt assimilation through the canonical join
+remain separate; the supervisor must not retrieve credentials from a browser
+or invent identity evidence to pre-assign an external session. No live
+native channel or child mandate is activated by this source increment.
