@@ -6,7 +6,6 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-core/src/delegated-budget.js';
 import {validateFractalogActRecord} from '../../../inseme/packages/cop-core/src/fractalog.js';
-import {createPacketWithInitialContinuation} from '../../../inseme/packages/cop-kernel/src/Cop-kerneltasks.js';
 import {recordMandateDeclaration,recordMandateControl} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {recordExecutionBudgetGrant,createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {JHN_VAULT_INSTANCE_ID} from '../../../inseme/apps/platform/scripts/lib/vault-catalog.js';
@@ -43,14 +42,12 @@ async function fixture({amend=true,steps=2}={}){
  const packet_ref='pkt-fixture-administration';
  const primary_store_id='sqlite:fixture-packet';
  const budget_id='budget:'+packet_ref;
- const {packet,continuation}=await createPacketWithInitialContinuation({
-   packetId:packet_ref,packetKind:'work',
-   placements:[{store_id:primary_store_id,store_kind:'sqlite',
-     locator:primary_store_id+'#'+packet_ref,is_primary:true}],
-   resumeTo:'handler:fixture',resumeIntent:'test local administration',emit:false
- });
+ // This test exercises the packet-local COP accounting and admission
+ // contract, not the scheduler or continuation creation machinery.
+ const packet={packet_id:packet_ref,placements:[{store_id:primary_store_id,
+   store_kind:'sqlite',locator:primary_store_id+'#'+packet_ref,is_primary:true}]};
  assert.equal(packetStore.append({topic_id:'packet:'+packet_ref,packet_id:packet_ref,
-   payload:{packet,continuation}}).ok,true);
+   payload:{packet}}).ok,true);
  const parent_ledger=createEventSourcedExecutionBudgetLedger({
    store,budget_id:'budget:'+ref,require_authority_grant:true});
  const delegation=reserveEventSourcedDelegatedBudget({store,child_store:packetStore,

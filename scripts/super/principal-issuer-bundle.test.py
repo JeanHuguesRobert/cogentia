@@ -26,6 +26,7 @@ class BundleChecks(unittest.TestCase):
             self.assertIn('issuer/repos/cogentia/scripts/super/root-bounded-mcp-restart.mjs',trusted['members'])
             self.assertIn('issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/fractalog.js',trusted['members'])
+            self.assertIn('issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',trusted['members'])
             self.assertTrue(install.verify_bundle(a,digest)['ok'])
             corrupt=bytearray(a.read_bytes());corrupt[len(corrupt)//2]^=1
             a.write_bytes(corrupt)
@@ -39,6 +40,7 @@ class BundleChecks(unittest.TestCase):
                 members={m.name:tar.extractfile(m).read() for m in tar if m.isfile()}
             manifest=json.loads(members['issuer/manifest.json'])
             for removed in [
+                'issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',
                 'issuer/repos/cogentia/scripts/super/root-bounded-mcp-restart.mjs',
                 'issuer/repos/inseme/packages/cop-core/src/fractalog.js',
             ]:
