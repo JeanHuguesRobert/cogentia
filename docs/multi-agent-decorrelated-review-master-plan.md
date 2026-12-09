@@ -16,6 +16,48 @@ classification_confidence: "medium"
 
 ---
 
+## Extension to ongoing Twin work — Principal direction, 2026-12-09
+
+The Principal wants to connect their own Claude account (Anthropic) to John
+soon, alongside their existing ChatGPT interface. The initial preferred
+role of Claude is to **comment on work primarily carried out with ChatGPT**.
+This extends the Redactor/Reviewer method from documents to research,
+architecture, implementation, operational evidence and other governed work.
+It is a role allocation within the same Personal Twin, not a second Twin,
+not a permanent model-specific capability restriction and not a requirement
+for every act to be approved by two models.
+
+Initial proposal for the workflow: the primary working agent records a
+versioned result or checkpoint; the Reviewer receives a bounded, attributable
+review packet referencing the objective, relevant sources, change and actual
+evidence. It returns independently reasoned findings, questions, alternative
+approaches or no findings. The working agent assimilates actionable critique,
+records dispositions and verifies corrections. The Principal arbitrates
+substantive decisions that require human authority. The Reviewer role itself
+confers no authority to alter the reviewed source or execute external effects.
+Different model families may improve decorrelation; actual independence and
+useful review yield must be evaluated rather than assumed. Do not make
+routine reviews a blocking gate or produce comments merely to fill a report.
+
+The first Reality Test should be the Principal's own Claude conversational
+account independently enrolled through the unified MCP identity path, then
+one useful review of a real, versioned work checkpoint. The two interfaces
+resolve to the same Principal and TwinRoot, with independently attributable
+connection and agent identities and applicable mandates. Reuse the existing
+Reviewer contract (`prompts/reviewer.md`), COP continuations and review
+artifacts; do not create a parallel memory or orchestration system. The
+first review may be initiated manually from Claude; autonomous dispatch and
+recurring review are later extensions, not implied by connecting the account.
+
+OAuth integration belongs to [#325](https://github.com/JeanHuguesRobert/cogentia/issues/325)
+and independently authenticated installations to [#368](https://github.com/JeanHuguesRobert/cogentia/issues/368),
+with the multi-agent Twin gateway in [#342](https://github.com/JeanHuguesRobert/cogentia/issues/342).
+The 4 December checkpoint records a Claude OAuth client candidate but not
+verified live enrollment. No Claude connection, review execution or expanded
+mandate is claimed by this design note.
+
+---
+
 ## 🏛️ Architecture Overview
 
 ```mermaid
