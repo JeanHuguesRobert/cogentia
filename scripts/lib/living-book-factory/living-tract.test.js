@@ -37,6 +37,12 @@ test('detached A4 model and integrated book use the exact same final PDF page',(
   const tract=makeLivingTract(manifest,{editionIdentity:identity});
   const a=detachedTract(tract),b=detachedTract(tract);
   assert.deepEqual(a.files,b.files);
+  const portal=a.files['index.html'].toString();
+  for(const marker of ['Faire vivre ce Livre','https://fixture.example/contribuer.html','href="tract.pdf"','href="tract.html"','href="tract.json"','en préparation'])
+    assert(portal.includes(marker), marker);
+  assert(!/<form|<script|mailto:/.test(portal));
+  assert.equal(a.manifest.files['index.html'].size,a.files['index.html'].length);
+
   assert.equal(streams(a.files['tract.pdf']).length,1);
   const meta={id:'fixture',title:'Fixture',date:'2026-12-09',tract,editionIdentity:identity};
   const chapter={title:'Document',rawBody:'Texte',htmlBody:'<p>Texte</p>'};

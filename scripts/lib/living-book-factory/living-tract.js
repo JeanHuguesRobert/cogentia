@@ -116,13 +116,42 @@ export function addTractPage(doc,tract) {
   return page;
 }
 
+/** Public distribution surface; no registration or communication side effect. */
+export function participationPage(tract) {
+  const m=tract.model;
+  return `<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(m.title)} — Faire vivre ce Livre</title>
+<link rel="canonical" href="${esc(m.canonical_url)}tract/index.html">
+<style>
+body{font:17px/1.6 system-ui,sans-serif;color:#222;background:#faf9f6;max-width:780px;margin:2rem auto;padding:0 1rem}
+a{color:#174c85}a:focus-visible{outline:3px solid #174c85;outline-offset:3px}
+.card{background:white;border:1px solid #ddd;border-radius:8px;padding:1.25rem;margin:1rem 0}
+.action{display:inline-block;background:#174c85;color:white;padding:.65rem 1rem;border-radius:5px;text-decoration:none;font-weight:600}
+h1,h2{line-height:1.2}img{max-width:100%;height:auto}.qr{width:128px}
+</style></head><body>
+<header><a href="${esc(m.canonical_url)}">Retour au Livre Vivant</a></header>
+<main id="contenu"><h1>Faire vivre ce Livre</h1><p>${esc(m.title)}</p>
+<p><strong>${esc(m.mission.text)}</strong></p>
+<section class="card"><h2>1. Contribuer</h2><p>Une question, une source, une correction, un témoignage ou une proposition peuvent enrichir la prochaine édition.</p>
+<a class="action" href="${esc(m.contribution_url)}">Contribuer au Livre</a></section>
+<section class="card"><h2>2. Obtenir le tract</h2><p>Un modèle A4 à imprimer, photocopier ou transmettre. La mission reste la même.</p>
+<p><a class="action" href="tract.pdf" download>Télécharger le tract PDF</a></p>
+<p><a href="tract.html">Lire le tract</a> · <a href="tract-qr.svg">QR générique</a> · <a href="tract.json">Fiche du modèle</a></p>
+<img class="qr" src="tract-qr.svg" alt="QR vers la contribution au Livre"></section>
+<section class="card"><h2>3. Reproduire et transmettre</h2><p>Imprimez le PDF à 100 %, en noir et blanc ou en couleur. Vous pouvez en remettre une copie à une autre personne. Les champs du cartouche restent vierges tant que la copie n'est pas singularisée.</p><p>Vous pouvez aussi transmettre le lien de cette page.</p></section>
+<section class="card"><h2>4. Singulariser un exemplaire</h2><p>Le raccordement à John pour demander et enregistrer un 3Code d'exemplaire est en préparation. Le modèle actuel ne crée ni code ni enregistrement. Le code de l'édition, s'il existe, n'est pas celui d'une copie.</p><p>Quand un code manuscrit a été régulièrement attribué et inscrit, il prévaut sur le code imprimé d'origine. Le QR générique reste une invitation à contribuer.</p></section>
+</main><footer><p>Modèle non singularisé · aucune déclaration de fabrication, de détention ou d'acceptation de mission.</p></footer></body></html>`;
+}
+
 export function detachedTract(tract) {
   const doc=new SimplePdfDocument({format:'A4'});
   addTractPage(doc,tract);
   const files={
     'tract.html':Buffer.from('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'+esc(tract.model.title)+' — Tract vivant</title><style>body{font:16px/1.5 system-ui;max-width:180mm;margin:12mm auto;padding:0 6mm}@media print{body{margin:0}.living-back-cover{break-before:auto!important}}</style></head><body>'+tractHtml(tract)+'</body></html>'),
     'tract.pdf':doc.build(),
-    'tract-qr.svg':Buffer.from(qrSvg(tract))
+    'tract-qr.svg':Buffer.from(qrSvg(tract)),
+    'index.html':Buffer.from(participationPage(tract))
   };
   const manifest={...tract.model,model_sha256:sha(JSON.stringify(tract.model)),files:Object.fromEntries(Object.entries(files).map(([name,data])=>[name,{sha256:sha(data),size:data.length}]))};
   files['tract.json']=Buffer.from(JSON.stringify(manifest,null,2)+'\n');
