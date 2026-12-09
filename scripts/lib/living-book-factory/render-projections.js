@@ -9,6 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import * as jsYaml from 'js-yaml';
+import { marked, Renderer } from 'marked';
 import { loadManifest } from './manifest.js';
 import { renderLivingBookPdf } from './pdf-book-renderer.js';
 import { renderLivingBookEpub } from './epub-renderer.js';
@@ -129,6 +130,27 @@ function markdownToSimpleHtml(md, resolveLink = href => href) {
   return html;
 }
 
+// EPUB requires well-formed XHTML, not merely browser-tolerated HTML.
+// Keep raw Markdown HTML inert, and reuse the canonical source-link resolver.
+function markdownToPublicXhtml(md, resolveLink) {
+  const escape = value => String(value).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const renderer = new Renderer();
+  renderer.html = token => escape(token.text);
+  renderer.link = function(token) {
+    const label = this.parser.parseInline(token.tokens);
+    const href = resolveLink(token.href);
+    return /^(https?:\/\/|mailto:|#)/i.test(href) ? '<a href="' + escape(href) + '">' + label + '</a>' : label;
+  };
+  renderer.image = token => escape(token.text);
+  renderer.br = () => '<br/>';
+  renderer.hr = () => '<hr/>';
+  // Marked emits void inputs for task-list checkboxes. Keep them textual in
+  // the portable document instead of introducing a form control in EPUB.
+  renderer.checkbox = token => token.checked ? '[x] ' : '[ ] ';
+  return marked.parse(md, { renderer, async: false });
+}
+
 function renderTableHtml(lines) {
   if (lines.length < 2) return lines.join('\n');
   const header = lines[0].split('|').slice(1, -1).map(c => `<th>${c.trim()}</th>`).join('');
@@ -178,6 +200,17 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
   }
 
   const { manifest } = loadManifest(manifestPath);
+  const isolated = options.out !== undefined;
+  let out;
+  if (isolated) {
+    if (typeof options.out !== 'string' || typeof options.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(options.date) || !Number.isFinite(Date.parse(options.date)) || new Date(options.date).toISOString().slice(0, 10) !== options.date) throw new Error('Isolated render requires --out <new_dir> and --date YYYY-MM-DD');
+    out = path.resolve(options.out);
+    if (fs.existsSync(out) || !fs.existsSync(path.dirname(out))) throw new Error('Isolated render output must be a new directory with existing parent');
+    out = path.join(fs.realpathSync(path.dirname(out)), path.basename(out));
+    const source = fs.realpathSync(projectDir);
+    if (out === source || out.startsWith(source + path.sep)) throw new Error('Isolated render output must be outside source');
+  }
+
 
   const bookMeta = {
     id: manifest.book?.id || 'living-book',
@@ -186,11 +219,12 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
     author: manifest.institution?.editorial_director || 'Jean Hugues Noël Robert, baron Mariani',
     publisher: `${manifest.institution?.research_unit || 'Institut Mariani'} / ${manifest.institution?.publisher || 'C.O.R.S.I.C.A.'}`,
     language: manifest.book?.language || 'fr',
-    date: new Date().toISOString().split('T')[0]
+    date: isolated ? options.date : new Date().toISOString().split('T')[0]
   };
 
   // 1. Prefer a declared editorial selection, preserving the legacy default.
   const selection = loadWorkingSelection(projectDir, manifest);
+  if (isolated && !selection) throw new Error('Isolated public render requires an explicit working selection');
   const linkWarnings = [];
   const repoContext = repositoryContext(projectDir);
   const siteRoot = path.join(projectDir, 'site');
@@ -245,7 +279,8 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
     const baseTitle = frontmatter.title || f.replace(/^\d+-/, '').replace(/\.md$/, '').replace(/-/g, ' ');
     const title = source.part === 'Livre' ? baseTitle : source.part + ' — ' + baseTitle;
     const subtitle = frontmatter.subtitle || '';
-    const htmlBody = markdownToSimpleHtml(body,
+    if (isolated && frontmatter.visibility !== 'public') throw new Error('Selected chapter requires explicit public visibility: ' + source.declaredPath);
+    const htmlBody = (isolated ? markdownToPublicXhtml : markdownToSimpleHtml)(body,
       href => resolveSourceLink(href, fullPath, siteRoot, repoContext, linkWarnings));
     chapters.push({
       file: source.declaredPath,
@@ -256,8 +291,9 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
   }
 
   // Ensure directories
-  const projDir = path.join(projectDir, 'projections');
-  const siteDir = path.join(projectDir, 'site');
+  if (isolated) fs.mkdirSync(out);
+  const projDir = path.join(isolated ? out : projectDir, 'projections');
+  const siteDir = path.join(isolated ? out : projectDir, 'site');
   if (!fs.existsSync(projDir)) fs.mkdirSync(projDir, { recursive: true });
   if (!fs.existsSync(siteDir)) fs.mkdirSync(siteDir, { recursive: true });
 
@@ -357,7 +393,7 @@ ${chaptersHtml}
   fs.writeFileSync(htmlProjPath, fullHtml, 'utf8');
   const htmlSha = crypto.createHash('sha256').update(fullHtml).digest('hex');
 
-  const sourceSiteHeader = existingSiteNavigation(siteDir);
+  const sourceSiteHeader = existingSiteNavigation(siteRoot);
 
   // 5. Update site/book.html with embedded reading view
   const siteBookPath = path.join(siteDir, 'book.html');
@@ -431,7 +467,7 @@ ${chaptersHtml}
     book_id: bookMeta.id,
     status: 'working',
     frozen: false,
-    generated_at: new Date().toISOString(),
+    ...(isolated ? { projection_date: bookMeta.date } : { generated_at: new Date().toISOString() }),
     formats: {
       html: {
         path: 'projections/preview.html',

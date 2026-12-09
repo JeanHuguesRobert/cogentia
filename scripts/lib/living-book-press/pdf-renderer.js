@@ -10,7 +10,12 @@ import crypto from 'node:crypto';
  */
 function escapePdfText(str) {
   if (!str) return '';
-  return String(str)
+  // The standard Type 1 fonts use WinAnsi, not UTF-8. Encode before
+  // writing PDF literal strings; keep punctuation and French ligatures.
+  const winAnsi = new Map(Array.from('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ').map((c, i) =>
+    [c, [128,130,131,132,133,134,135,136,137,138,139,140,142,145,146,147,148,149,150,151,152,153,154,155,156,158,159][i]]));
+  return Array.from(String(str), c => winAnsi.has(c) ? String.fromCharCode(winAnsi.get(c)) :
+    c.codePointAt(0) <= 255 ? c : '?').join('')
     .replace(/\\/g, '\\\\')
     .replace(/\(/g, '\\(')
     .replace(/\)/g, '\\)');
@@ -119,7 +124,7 @@ export class SimplePdfDocument {
 
       // Stream content
       const streamBody = page.commands.join('');
-      const streamLen = Buffer.byteLength(streamBody, 'utf8');
+      const streamLen = Buffer.byteLength(streamBody, 'latin1');
 
       // Page Object
       offsets[pageId] = currentOffset;
@@ -132,13 +137,13 @@ export class SimplePdfDocument {
 
     // Fonts: F1 = Helvetica, F2 = Helvetica-Bold, F3 = Courier
     offsets[font1Id] = currentOffset;
-    addChunk(`${font1Id} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n`);
+    addChunk(`${font1Id} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n`);
 
     offsets[font2Id] = currentOffset;
-    addChunk(`${font2Id} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n`);
+    addChunk(`${font2Id} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n`);
 
     offsets[font3Id] = currentOffset;
-    addChunk(`${font3Id} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n`);
+    addChunk(`${font3Id} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n`);
 
     // XRef Table
     const startXref = currentOffset;

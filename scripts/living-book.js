@@ -41,7 +41,8 @@ Commands:
   render <manifest_or_dir>          Generate working projections in preparation (HTML, PDF, EPUB).
 
 Options:
-  --out <dir>                       Output directory for scaffolding (defaults to manifest dir).
+  --out <dir>                       Output directory for scaffolding or isolated working render.
+  --date YYYY-MM-DD                 Required explicit projection date for isolated public render.
   --force                           Overwrite existing generated files during scaffolding.
   --json                            Emit output as JSON.
   --target <manifest_or_dir>        Target Living Book for syndication.

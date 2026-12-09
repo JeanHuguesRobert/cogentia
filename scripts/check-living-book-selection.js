@@ -88,6 +88,22 @@ try {
   run(['render', book, '--json']);
   assert.deepEqual(initialHashes, ['html', 'pdf', 'epub'].map(x => digest(path.join(book, 'projections/preview.' + x))),
     'working outputs must be byte-identical for unchanged sources and projection date');
+  // Public isolated render: no source-tree writes; identical fixed-date bytes;
+  // private or unclassified selected sources fail before creating output.
+  const before = digest(siteBook);
+  const a = path.join(tmp, 'isolated-a'), b = path.join(tmp, 'isolated-b');
+  run(['render', book, '--out', a, '--date', '2026-11-16', '--json'], 1);
+  assert.ok(!fs.existsSync(a));
+  for (const f of ['manuscript/01-origines.md', 'magazine/2026-11-16-echo.md', 'annexes/notes.md']) {
+    write(book, f, '---\nvisibility: public\n---\n' + fs.readFileSync(path.join(book, f), 'utf8') + '\n- Élément\n- L’Orta — cœur\n\n## Titre\n');
+  }
+  for (const out of [a, b]) run(['render', book, '--out', out, '--date', '2026-11-16', '--json']);
+  for (const f of ['site/book.html','site/book.pdf','site/book.epub','projections/preview.yml']) assert.equal(digest(path.join(a,f)),digest(path.join(b,f)));
+  assert.equal(digest(siteBook), before);
+  const pdf = fs.readFileSync(path.join(a,'site/book.pdf')).toString('latin1');
+  assert.ok(pdf.includes('/Encoding /WinAnsiEncoding'));
+  for (const m of pdf.matchAll(/<< \/Length (\d+) >>\nstream\n([\s\S]*?)\nendstream/g)) assert.equal(Number(m[1]),m[2].length);
+  run(['render', book, '--out', a, '--date', '2026-11-16'], 1);
   const originalSiteHash = digest(siteBook);
   for (const bad of [
     selection.replace('magazine/2026-11-16-echo.md', '../../../../etc/passwd'),
