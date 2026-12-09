@@ -3,7 +3,7 @@ title: Cogentia
 author: unknown
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-07-15'
-last_modified_at: '2026-12-04'
+last_modified_at: '2026-12-09'
 license: CC BY-SA 4.0
 language: en
 document_role: source
@@ -36,6 +36,8 @@ classification_confidence: "strong"
 ## Quick Orientation
 
 - **Public web service:** [Cogentia Guide](https://cogentia.fractavolta.com/guide) (page d'accueil vérifiée le 13 novembre 2026). La route historique `/docs` retourne actuellement 404 ; suivi [#40](https://github.com/JeanHuguesRobert/cogentia/issues/40).
+
+- [Magistral conversational adapters — current experimental status](docs/chatgpt-browser-openai-provider.md) — architecture, verified pilot and remaining production gates.
 
 - [`AGENTS.md`](AGENTS.md) — **read before modifying this repository**; when working across repositories, also read the target repository's local `AGENTS.md`
 - [`research/agentic_commit_transparency.md`](research/agentic_commit_transparency.md) — rule for AI-agent-assisted commits: mandate, provenance, human review, reversibility

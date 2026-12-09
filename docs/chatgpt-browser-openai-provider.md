@@ -1,16 +1,52 @@
 ---
 title: Conversational adapters — primitive SQLite continuations and ChatGPT OpenAI provider
 date: 2026-11-16
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-09
 document_role: operational
 document_kind: runbook
 visibility: public
 lifecycle_state: working
 update_policy: UP-DEFAULT-REVIEWED
-status: experimental — unit and mock-transport tests verified; no real hosted-browser delivery
+status: experimental — isolated MCP-return pilot verified; continuous production provider not enabled
 ---
 
 # OpenAI-compatible conversation adapters and primitive continuations
+
+## Current status — 9 December 2026
+
+The public source and documentation describe an experimental provider, not
+an available public ChatGPT API. An isolated pilot demonstrated two
+concurrent client requests, serial dispatch and correlated native MCP
+returns on 7 December. The integrated HTTP/FIFO/lifecycle test subsequently
+verified timeout propagation, late-result isolation and ordered recovery
+using fixtures. The local consent path for the exact owned-tab operation
+has also been exercised successfully in production. These are separate
+pieces of evidence, not proof of continuous provider availability.
+
+| Surface | Verified state at this checkpoint |
+| --- | --- |
+| Public Git repositories and documentation | Source published; GitHub Pages built |
+| JHN owner consent interface | Deployed; authenticated consent application verified |
+| Cogentia MCP | Production service updated |
+| Hosted navigation gateway | New release prepared and fixture-tested; previous release still active |
+| Chromium extension | Version 1.0.19 source published; deployment not verified |
+| Magistral browser provider | Not enabled as a resident production route |
+| Real post-submission timeout | Still to be qualified on an independently permitted channel |
+
+Public documentation, software distribution, an authenticated service
+facade and provider access are different publication surfaces. Keep the
+private provider, browser control, credentials, personal sessions and
+canonical mandate/budget journal outside public ingress. No public model
+availability claim is made for this adapter. Public Guide operation is
+independent of this experimental route.
+
+Production readiness requires a coherent gateway and extension release,
+operator-controlled deployment and observation, verified channel permission,
+mandate and budget, and real end-to-end acceptance of idempotence, timeout,
+closure and recovery. The [Cogentia–Magistral boundary](cogentia-magistral-boundary.md)
+remains the operational contract; [#335](https://github.com/JeanHuguesRobert/cogentia/issues/335)
+tracks the remaining work. Later dated checkpoints supersede historical
+status statements below, but preserve their evidence.
 
 ## Architectural boundary
 
