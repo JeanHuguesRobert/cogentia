@@ -60,3 +60,20 @@ test('expired unsigned reservation can be released; a claimed reservation cannot
   }finally{store.close();}
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('expired legacy maintenance mandate cannot reserve or issue another effect',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'cop-expired-maintenance-'));
+ try {
+  const store=createSqliteCopEventStore(join(dir,'cop.sqlite'));
+  try {
+   const ref='mandate:jhn:maintenance', budget_id='budget:'+ref;
+   recordMandateDeclaration(store,{mandate_id:ref,version:'v1',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',valid_from:'2026-11-06T00:00:00Z',valid_until:'2026-12-07T08:00:00Z',scope:{allowed_actions:['host.process.run'],execution_mode:'super',target:'node:fracta2'}});
+   recordExecutionBudgetGrant(store,{budget_id,mandate_ref:ref,principal_ref:'principal:jhn',limits:{max_steps:3}});
+   const before=store.replay();
+   const r=reserveProposedSuperEffect({store,command:'sudo -n /usr/bin/id -u',recovery_ref:'fixture:diagnostic-only',now:new Date('2026-12-09T04:30:00Z')});
+   assert.equal(r.error,'mandate_expired'); assert.equal(r.grants_authority,false);
+   assert.deepEqual(store.replay(),before);
+  } finally {store.close();}
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});

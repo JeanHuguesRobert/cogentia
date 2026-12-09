@@ -31,7 +31,7 @@ function fixture({funded=true}={}) {
     valid_from:"2026-11-06T00:00:00Z",valid_until:"2027-11-06T00:00:00Z",
     scope:{allowed_actions:initial,forbidden_actions:[...RESERVED_ACTIONS],
       budget_ceiling:{max_steps:2048},
-      chatgpt_turn_policy:{max_consecutive_turns:8}}
+      chatgpt_turn_policy:{origin:"https://chatgpt.com",browser_instance_id:"fracta2-hosted",operations:["submit_prompt","observe_result"],require_cop_result_receipt:true,max_consecutive_turns:8}}
   });
   assert.equal(declared.ok,true);
   if(funded)assert.equal(recordExecutionBudgetGrant(store,{
@@ -270,7 +270,7 @@ test("Supabase-linked Principal activates standing mandate in one authenticated 
 test('native daily grants do not replace or duplicate the root Step budget',async()=>{
  const {johnNativeResourcePlan,createJohnDailyNativePoolIssuer}=await import('./john-native-resource-policy.mjs');
  const {johnBrowserUploadMandatePlan}=await import('./jhn-browser-upload-mandate-plan.js');
- const {johnChatgptTurnMandatePlan}=await import('./jhn-chatgpt-turn-mandate-plan.js');
+ const {johnChatgptTurnMandatePlan,johnChatgptOwnedCloseMandatePlan}=await import('./jhn-chatgpt-turn-mandate-plan.js');
  const f=fixture();try{
    for(let i=0;i<5;i++)assert.equal((await f.workflow.applyAuthenticated({
      session:{accessToken:'owner-session'},mandate:f.plan().mandate})).ok,true);
@@ -286,6 +286,10 @@ test('native daily grants do not replace or duplicate the root Step budget',asyn
    assert.equal(f.plan().version,'v9');
    assert.equal(johnBrowserUploadMandatePlan({store:f.store,at_time:NOW}).already_authorized_in_scope,true);
    assert.equal(johnChatgptTurnMandatePlan({store:f.store,at_time:NOW}).already_authorized_in_scope,true);
+   const closePlan=johnChatgptOwnedCloseMandatePlan({store:f.store,at_time:NOW});
+   assert.equal(closePlan.requires_owner_consent,true);
+   assert.equal((await f.workflow.applyAuthenticated({session:{accessToken:'owner-session'},mandate:closePlan.mandate})).ok,true);
+   const v10=f.plan(); assert.equal(v10.version,'v10'); assert.equal(v10.already_authorized_in_scope,true); assert.equal(v10.mandate_amended,false);
    const before=f.store.replay().length;
    assert.equal((await f.http('/api/cop/principal-consent/standing-apply','owner-session',{})).status,200);
    assert.equal(f.store.replay().length,before);
