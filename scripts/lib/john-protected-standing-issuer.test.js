@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
+import {recordMandateDeclaration,recordMandateControl,resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {createProtectedStandingIssuerVerifier} from './john-protected-standing-issuer.js';
+const ref='mandate:jhn:john-root',topic='mandate:'+ref,now=()=>new Date('2026-12-09T05:00:00Z');
+function fixture(){
+ const live=createSqliteCopEventStore(':memory:'),protectedStore=createSqliteCopEventStore(':memory:');
+ const declaration={mandate_id:ref,version:'v10',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',valid_from:'2026-11-06T00:00:00Z',valid_until:'2027-11-06T00:00:00Z',scope:{allowed_actions:['host.process.run']}};
+ assert.equal(recordMandateDeclaration(protectedStore,declaration).ok,true);
+ for(const event of protectedStore.listTopic(topic))assert.equal(live.append(event).ok,true);
+ const source={store:protectedStore};
+ // Deliberately synthetic trusted host dependencies, not production authority.
+ const options={readProtectedAuthority:()=>source,verifyProtectedCustody:s=>s===source,verifyProtectedIssuer:()=>({verified:true,principal_ref:'principal:jhn',mandate_ref:ref}),now};
+ const request=()=>({store:live,mandate:resolveMandate(live,ref),mandate_ref:ref});
+ return {live,protectedStore,options,request,close(){live.close();protectedStore.close()}};
+}
+test('requires independent custody and does not infer a grant',()=>{const f=fixture();try{
+ const before=f.live.replay(),other=f.protectedStore.replay();
+ const verify=createProtectedStandingIssuerVerifier(f.options),r=verify(f.request());
+ assert.equal(r.verified,true,JSON.stringify(r));assert.equal(r.mandate_version,'v10');assert.equal(r.grants_authority,false);
+ assert.equal(createProtectedStandingIssuerVerifier({})(f.request()).verified,false);
+ assert.equal(createProtectedStandingIssuerVerifier({...f.options,readProtectedAuthority:()=>({store:f.live}),verifyProtectedCustody:()=>true})(f.request()).verified,false);
+ assert.equal(createProtectedStandingIssuerVerifier({...f.options,verifyProtectedCustody:()=>false})(f.request()).verified,false);
+ assert.equal(createProtectedStandingIssuerVerifier({...f.options,verifyProtectedIssuer:()=>({verified:false})})(f.request()).verified,false);
+ assert.deepEqual(f.live.replay(),before);assert.deepEqual(f.protectedStore.replay(),other);
+ }finally{f.close()}});
+test('local edits and protected revocation cannot authorize',()=>{const f=fixture();try{
+ const verify=createProtectedStandingIssuerVerifier(f.options);
+ const q=f.request();assert.equal(verify({...q,mandate:{...q.mandate,scope:{allowed_actions:['host.process.run','gmail.send']}}}).verified,false);
+ assert.equal(recordMandateControl(f.protectedStore,{principal_ref:'principal:jhn',mandate_ref:ref,action:'revoke',reason:'fixture'}).ok,true);
+ assert.equal(verify(f.request()).verified,false);
+ }finally{f.close()}});
+test('live revocation and expiry fail closed',()=>{const f=fixture();try{
+ assert.equal(createProtectedStandingIssuerVerifier({...f.options,now:()=>new Date('2028-01-01')})(f.request()).verified,false);
+ assert.equal(recordMandateControl(f.live,{principal_ref:'principal:jhn',mandate_ref:ref,action:'revoke',reason:'fixture'}).ok,true);
+ assert.equal(createProtectedStandingIssuerVerifier(f.options)(f.request()).verified,false);
+ }finally{f.close()}});
+
+
+test('a newer declaration in the live journal requires the same independently held lineage',()=>{const f=fixture();try{
+ const m=resolveMandate(f.live,ref);
+ assert.equal(recordMandateDeclaration(f.live,{...m,version:'v11'}).ok,true);
+ const verify=createProtectedStandingIssuerVerifier(f.options);
+ assert.equal(verify(f.request()).reason,'standing_authority_not_synchronized');
+ }finally{f.close()}});
+
+
+test('a control change while reading the evidence invalidates the proof',()=>{const f=fixture();try{
+ const verify=createProtectedStandingIssuerVerifier({...f.options,verifyProtectedIssuer:()=>{
+  assert.equal(recordMandateControl(f.live,{principal_ref:'principal:jhn',mandate_ref:ref,action:'revoke',reason:'fixture concurrent control'}).ok,true);
+  return {verified:true,principal_ref:'principal:jhn',mandate_ref:ref};
+ }});
+ assert.equal(verify(f.request()).verified,false);
+ }finally{f.close()}});

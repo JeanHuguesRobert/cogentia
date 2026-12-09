@@ -63,3 +63,50 @@ Les tests locaux prouvent une signature SSH réelle, un enrôlement canonique da
 5. Préparer une procédure d'installation unique, inspectable et indépendante du MCP que l'on redémarre, à exécuter depuis le ThinkPad. Aucune commande de bootstrap ne doit être demandée tant que sa portée et sa récupération ne sont pas prouvées.
 
 Ce lot établit **l'admission préparatoire réelle** ; il n'achève pas l'émission sécurisée en production. On ne doit pas assimiler `grants_authority=false` à une activation et il est interdit d'élargir la liste des origines acceptées par le courtier pour masquer l'absence d'émetteur vérifié.
+
+## 9 décembre 2026 — Raccordement du mandat permanent : lecture de preuve indépendante
+
+Le Reality Test Musée (#348) a distingué le vrai défaut de l'ancien chemin :
+le broker root répond, mais `root-super-prepare` est lié à `maintenance`,
+désormais expiré. `john-root` v10 est actif et contient le profil `super`
+ratifié depuis v8. Il ne faut ni prolonger `maintenance`, ni faire approuver
+chaque commande une seconde fois.
+
+Le vérificateur de lignée Supabase existant contrôle la cohérence des événements
+dans un journal sous la garde de l'issuer au moment du consentement. Il ne
+produit pas une signature Supabase exportable. Sur Fracta2, le fichier
+`john-root-v1.sqlite` appartient actuellement à `ubuntu`, comme le service de
+consentement. Une copie de ce journal, ou un booléen transmis par le client,
+n'est donc pas une preuve indépendante pour le broker root. L'accès normal
+MCP et ses preuves ne sont pas modifiés par ce constat.
+
+`scripts/lib/john-protected-standing-issuer.js` compose le lecteur de preuve
+indépendant avec l'évaluateur canonique Inseme. Il exige une garde vérifiée,
+la même déclaration (identifiant et empreinte), le même engagement de tête
+du topic de mandat, la lignée vérifiée côté source protégée et l'activité
+courante dans les deux vues. Un changement de version, une révocation ou une
+divergence pendant la lecture interrompt la prévalidation. Le résultat ne
+constitue ni un grant, ni une réservation de budget. Il ne remplace pas la
+revérification au moment de l'émission et de la consommation.
+
+`scripts/super/root-standing-authority-reader.mjs` constitue le lecteur
+local prévu pour le broker existant : contexte root, code et fichiers
+protégés, chemin fixe du registre déjà existant, clé du Principal épinglée.
+Aucun chemin, callback ou attribut de confiance ne provient d'un appel MCP.
+Ce module ne crée aucun fichier d'autorité, n'importe pas le journal agent
+et n'ouvre aucune route. **Il est en source, non installé.** Sa fermeture de
+sources devra être empaquetée dans le mécanisme de déploiement protégé
+existant avant toute utilisation réelle. Les tests emploient des fixtures
+et ne prouvent pas la présence du mandat permanent dans le journal root.
+
+Suite minimale : achever, avec le service JHN et la vérification Supabase
+existants, la conservation de la preuve authentifiée du mandat déjà ratifié
+et de ses contrôles dans une garde indépendante du compte agent. Il s'agit
+de la même autorité et du même identifiant de mandat, pas d'un second mandat.
+La synchronisation doit provenir d'un canal authentifié indépendant, jamais
+d'une importation aveugle de SQLite. Ensuite composer ce lecteur avec
+`john-standing-super-admission.js`, la vérification de l'effet exact et du
+budget du paquet, le claim protégé et l'unique writer du registre de grants
+du broker. Tester révocation/version/rejeu avant l'effet diagnostic, puis le
+Musée. Aucune réactivation automatique ni changement de mandat n'est livré
+par cette tranche.
