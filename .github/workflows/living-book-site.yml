@@ -1,0 +1,24 @@
+name: Living Book Factory — site surfaces
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/lib/living-book-factory/site/**'
+      - 'scripts/living-book.js'
+      - 'projects/cogentia/site/**'
+      - 'projects/cogentia/living-book.yml'
+      - '.github/workflows/living-book-site.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install --disable-pip-version-check PyYAML==6.0.2
+      - run: python3 scripts/lib/living-book-factory/site/check-site.py

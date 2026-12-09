@@ -1,0 +1,44 @@
+{
+  "schema": "living-book-homepage/v2",
+  "name": "Cogentia",
+  "canonical_base": "https://cogentia.acorsica.org",
+  "navigation_only": true,
+  "navigation": [
+    {
+      "label": "Accueil",
+      "href": "index.html"
+    },
+    {
+      "label": "Livre",
+      "href": "book.html"
+    },
+    {
+      "label": "Magazine",
+      "href": "magazine.html"
+    },
+    {
+      "label": "Annexes",
+      "href": "annexes.html"
+    },
+    {
+      "label": "Contribuer",
+      "href": "contribuer.html"
+    },
+    {
+      "label": "Guide",
+      "href": "guide.html"
+    },
+    {
+      "label": "Mentions",
+      "href": "mentions.html"
+    }
+  ],
+  "managed_navigation_pages": [
+    "index.html",
+    "magazine.html",
+    "annexes.html",
+    "guide.html",
+    "mentions.html",
+    "contribuer.html"
+  ]
+}

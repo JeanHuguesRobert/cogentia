@@ -1,0 +1,61 @@
+{
+  "schema": "living-book.participation/v1",
+  "source_repository": "https://github.com/JeanHuguesRobert/cogentia",
+  "source_path": "projects/cogentia",
+  "source_manifest": "living-book.yml",
+  "contribution_intro": {
+    "title": "Participer à Cogentia",
+    "lead": "Vous pouvez contribuer dès maintenant à la réflexion, à la documentation et aux travaux ouverts. L’accueil des premiers expérimentateurs se prépare.",
+    "sections": [
+      {
+        "id": "experimenter",
+        "title": "Expérimenter votre jumeau numérique",
+        "paragraphs": [
+          "Nous souhaitons ouvrir progressivement des expérimentations alpha et bêta. Les conditions d’accès, d’installation, de coût et d’accompagnement seront précisées dans le numéro de Noël.",
+          "Liste d’attente en préparation. Le formulaire d’inscription n’est pas encore ouvert. Cette page ne collecte aucune coordonnée pour une inscription."
+        ],
+        "links": [
+          {
+            "label": "Numéro de Noël",
+            "href": "magazine.html"
+          },
+          {
+            "label": "Suivre le chantier d’accueil des expérimentateurs",
+            "href": "https://github.com/JeanHuguesRobert/cogentia/issues/359"
+          }
+        ]
+      },
+      {
+        "id": "questions",
+        "title": "Poser une question, signaler une erreur, proposer une idée",
+        "paragraphs": [
+          "Les discussions de travail sont ouvertes dans le dépôt GitHub. Les tickets sont publics : n’y publiez pas de données personnelles ou confidentielles."
+        ],
+        "links": [
+          {
+            "label": "Consulter les questions et les travaux ouverts",
+            "href": "https://github.com/JeanHuguesRobert/cogentia/issues"
+          }
+        ]
+      },
+      {
+        "id": "recherche",
+        "title": "Contribuer à la recherche et au développement",
+        "paragraphs": [
+          "Documentation, exemples d’usage, tests, code, démarches voisines : nous privilégions la coopération et la réutilisation des travaux existants. Une contribution peut commencer par une question bien posée ou une expérience décrite précisément.",
+          "Les corrections et contributions sont examinées et attribuées ; elles peuvent enrichir les prochaines projections du Livre Vivant sans modifier rétroactivement les éditions figées."
+        ],
+        "links": [
+          {
+            "label": "Accéder au dépôt Cogentia",
+            "href": "https://github.com/JeanHuguesRobert/cogentia"
+          },
+          {
+            "label": "Consulter les sources",
+            "href": "annexes.html"
+          }
+        ]
+      }
+    ]
+  }
+}

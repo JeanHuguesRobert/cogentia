@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import * as jsYaml from 'js-yaml';
 import { loadManifest, validateManifest } from './lib/living-book-factory/manifest.js';
 import { inspectLivingBook, formatInspectReport } from './lib/living-book-factory/inspector.js';
@@ -39,6 +40,8 @@ Commands:
   render-resources <dir> --out <new_dir> [--selection <local_yaml>]
                                      Build selected public resource pages and receipt.
   render <manifest_or_dir>          Generate working projections in preparation (HTML, PDF, EPUB).
+  render-site <project_dir>         Generate declared site surfaces (Python 3 + PyYAML).
+                                     Use --check to verify without writing.
 
 Options:
   --out <dir>                       Output directory for scaffolding or isolated working render.
@@ -242,6 +245,13 @@ async function main() {
         selection: flags.selection, out: flags.out
       });
       console.log(JSON.stringify(res, null, 2));
+    } else if (command === 'render-site') {
+      const project = positional[1];
+      if (!project || positional.length !== 2 || Object.keys(flags).some(key => key !== 'check')) {
+        throw new Error('Usage: living-book render-site <project_dir> [--check]');
+      }
+      const siteRenderer = fileURLToPath(new URL('./lib/living-book-factory/site/render-site.py', import.meta.url));
+      execFileSync('python3', [siteRenderer, path.resolve(project), ...(flags.check ? ['--check'] : [])], { stdio: 'inherit' });
     } else if (command === 'render') {
       const target = positional[1] || '.';
       if (!flags.json) console.log(`Rendering projections in preparation (HTML, PDF, EPUB) for ${target}...`);

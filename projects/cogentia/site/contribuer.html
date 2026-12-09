@@ -3,46 +3,80 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cogentia — Contribuer</title>
+<title>Cogentia — Participer à Cogentia</title>
+<meta name="description" content="Préparer une correction ou contribution au Livre Vivant.">
 <link rel="stylesheet" href="styles.css">
+<link rel="canonical" href="https://cogentia.acorsica.org/contribuer.html">
 </head>
 <body>
-<a class="skip" href="#contenu">Aller au contenu</a>
+<a class="skip" href="#contenu">Aller au contenu principal</a>
 <header class="site">
   <p class="mark"><a href="index.html">Cogentia</a></p>
-  <nav aria-label="Navigation principale">
-    <a href="index.html">Accueil</a>
-    <a href="book.html">Livre</a>
-    <a href="magazine.html">Magazine</a>
-    <a href="annexes.html">Annexes</a>
-    <a href="contribuer.html" aria-current="page">Contribuer</a>
-    <a href="guide.html">Guide</a>
-    <a href="mentions.html">Mentions</a>
-  </nav>
+  <nav aria-label="Navigation principale"><a href="index.html">Accueil</a><a href="book.html">Livre</a><a href="magazine.html">Magazine</a><a href="annexes.html">Annexes</a><a href="contribuer.html" aria-current="page">Contribuer</a><a href="guide.html">Guide</a><a href="mentions.html">Mentions</a></nav>
 </header>
 <main id="contenu">
-  <h1>Participer à Cogentia</h1>
-  <p class="lede">Vous pouvez contribuer dès maintenant à la réflexion, à la documentation et aux travaux ouverts. L’accueil des premiers expérimentateurs se prépare.</p>
-  <section id="experimenter" class="card">
-    <h2>Expérimenter votre jumeau numérique</h2>
-    <p>Nous souhaitons ouvrir progressivement des expérimentations alpha et bêta. Les conditions d’accès, d’installation, de coût et d’accompagnement seront précisées dans le <a href="magazine.html">numéro de Noël</a>.</p>
-    <p><strong>Liste d’attente en préparation.</strong> Le formulaire d’inscription n’est pas encore ouvert. Cette page ne collecte aucune coordonnée.</p>
-    <p><a href="https://github.com/JeanHuguesRobert/cogentia/issues/359">Suivre le chantier d’accueil des expérimentateurs</a>.</p>
-  </section>
-  <section>
-    <h2>Poser une question, signaler une erreur, proposer une idée</h2>
-    <p>Les discussions de travail sont ouvertes dans le dépôt GitHub. Vous pouvez consulter les questions existantes et, avec un compte GitHub, ouvrir une discussion sous forme de ticket. Les tickets sont publics : n’y publiez pas de données personnelles ou confidentielles.</p>
-    <p><a href="https://github.com/JeanHuguesRobert/cogentia/issues">Consulter les questions et les travaux ouverts</a>.</p>
-  </section>
-  <section>
-    <h2>Contribuer à la recherche et au développement</h2>
-    <p>Documentation, exemples d’usage, tests, code, démarches voisines : nous privilégions la coopération et la réutilisation des travaux existants. Une contribution peut commencer par une question bien posée ou une expérience décrite précisément.</p>
-    <p><a href="https://github.com/JeanHuguesRobert/cogentia">Accéder au dépôt Cogentia</a> · <a href="annexes.html">Consulter les sources</a>.</p>
-  </section>
-  <p>Les corrections et contributions sont examinées et attribuées ; elles peuvent enrichir les prochaines projections du Livre Vivant sans modifier rétroactivement les éditions figées.</p>
+<h1>Participer à Cogentia</h1>
+<p class="lede">Vous pouvez contribuer dès maintenant à la réflexion, à la documentation et aux travaux ouverts. L’accueil des premiers expérimentateurs se prépare.</p>
+<section id="experimenter"><h2>Expérimenter votre jumeau numérique</h2><p>Nous souhaitons ouvrir progressivement des expérimentations alpha et bêta. Les conditions d’accès, d’installation, de coût et d’accompagnement seront précisées dans le numéro de Noël.</p><p>Liste d’attente en préparation. Le formulaire d’inscription n’est pas encore ouvert. Cette page ne collecte aucune coordonnée pour une inscription.</p><p><a href="magazine.html">Numéro de Noël</a> · <a href="https://github.com/JeanHuguesRobert/cogentia/issues/359" target="_blank" rel="noopener noreferrer">Suivre le chantier d’accueil des expérimentateurs</a>.</p></section><section id="questions"><h2>Poser une question, signaler une erreur, proposer une idée</h2><p>Les discussions de travail sont ouvertes dans le dépôt GitHub. Les tickets sont publics : n’y publiez pas de données personnelles ou confidentielles.</p><p><a href="https://github.com/JeanHuguesRobert/cogentia/issues" target="_blank" rel="noopener noreferrer">Consulter les questions et les travaux ouverts</a>.</p></section><section id="recherche"><h2>Contribuer à la recherche et au développement</h2><p>Documentation, exemples d’usage, tests, code, démarches voisines : nous privilégions la coopération et la réutilisation des travaux existants. Une contribution peut commencer par une question bien posée ou une expérience décrite précisément.</p><p>Les corrections et contributions sont examinées et attribuées ; elles peuvent enrichir les prochaines projections du Livre Vivant sans modifier rétroactivement les éditions figées.</p><p><a href="https://github.com/JeanHuguesRobert/cogentia" target="_blank" rel="noopener noreferrer">Accéder au dépôt Cogentia</a> · <a href="annexes.html">Consulter les sources</a>.</p></section>
+<p>Indiquez le passage, la question ou le document concerné. Les corrections documentées doivent laisser une trace de version ; une proposition n'est pas une décision adoptée.</p>
+
+<form id="contrib-form" data-book="Cogentia" data-origin="https://cogentia.acorsica.org">
+<label for="kind">Nature de la contribution</label>
+<select id="kind"><option>Correction</option><option>Contradiction</option><option>Source ou témoignage</option><option>Proposition</option><option>Question</option><option>Droit de réponse</option></select>
+<label for="target-case">Cible (facultative)</label>
+<select id="target-case"><option value="GENERAL">Observation générale sur le Livre</option></select>
+<label for="reference">Référence précise (page, chapitre, lien, citation)</label><input id="reference" type="text">
+<label for="author-info">Nom / affiliation (facultatif)</label><input id="author-info" type="text">
+<label for="trace-evidence">Source ou preuve (si disponible)</label><input id="trace-evidence" type="text">
+<label for="confidence">Niveau de confiance</label><select id="confidence"><option>Non précisé</option><option>Certain</option><option>Probable</option><option>Hypothèse</option></select>
+<label for="observation">Observation</label><textarea id="observation" rows="6" required></textarea>
+<label for="proposed-effect">Correction ou suite proposée (facultatif)</label><textarea id="proposed-effect" rows="3"></textarea>
+<button type="submit" class="action-btn">Préparer le brouillon</button>
+</form>
+<section id="preview-section" class="card" hidden>
+<h2>Brouillon prêt à copier</h2>
+<p>Aucune donnée du formulaire n'a été transmise. Vous pouvez relire, copier puis transmettre vous-même votre texte. Une issue GitHub est publique : n'y placez pas de données confidentielles.</p>
+<textarea id="formatted-text" rows="10" readonly></textarea>
+<button type="button" class="action-btn" id="btn-copy">Copier le brouillon</button>
+<a id="btn-gh" href="https://github.com/JeanHuguesRobert/cogentia/issues/new" target="_blank" rel="noopener noreferrer">Ouvrir une issue sur GitHub</a>
+<p id="copy-status" role="status"></p>
+</section>
+
+<script>
+(() => {
+  const form=document.getElementById('contrib-form');
+  const field=id=>document.getElementById(id);
+  const target=field('target-case');
+  const selected=new URLSearchParams(location.search).get('case');
+  if (selected && Array.from(target.options).some(o=>o.value===selected)) target.value=selected;
+  form.addEventListener('submit', event=>{
+    event.preventDefault();
+    const parts=[
+      '### Contribution au Livre Vivant '+form.dataset.book,
+      '', '- **Nature :** '+field('kind').value,
+      '- **Cible :** '+target.value,
+      '- **Référence précise :** '+(field('reference').value||'Non renseignée'),
+      '- **Auteur :** '+(field('author-info').value||'Non renseigné'),
+      '- **Source / preuve :** '+(field('trace-evidence').value||'Non renseignée'),
+      '- **Confiance :** '+field('confidence').value,
+      '', '#### Observation', field('observation').value,
+      '', '#### Correction ou suite proposée', field('proposed-effect').value||'À examiner',
+      '', '---', 'Préparé depuis '+form.dataset.origin+'/contribuer.html'
+    ];
+    field('formatted-text').value=parts.join('\n');
+    field('preview-section').hidden=false;
+    field('formatted-text').focus();
+  });
+  field('btn-copy').addEventListener('click',async ()=>{
+    const text=field('formatted-text');
+    try { await navigator.clipboard.writeText(text.value); field('copy-status').textContent='Brouillon copié.'; }
+    catch (_) { text.focus(); text.select(); field('copy-status').textContent='Texte sélectionné : copiez-le manuellement.'; }
+  });
+})();
+</script>
+
+
 </main>
-<footer>
-  <p>Cogentia · Direction éditoriale : Jean Hugues Noël Robert · Institut Mariani / C.O.R.S.I.C.A. · Licence CC BY-SA 4.0</p>
-</footer>
+<footer><p>Cogentia · Livre Vivant · <a href="mentions.html">Mentions et responsabilité éditoriale</a>.</p></footer>
 </body>
 </html>
