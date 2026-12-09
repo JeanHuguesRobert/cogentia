@@ -69,6 +69,8 @@ Dernière consolidation : 2026-07-13 — ajout du point d’entrée opérationne
 
 Cogentia is a framework for **distributed, computer-assisted knowledge production**, using deterministic software and AI technologies where appropriate. Its purpose is to support human knowledge work; the capabilities of its tools, the authority delegated to them, and the outcomes actually achieved by people remain distinct.
 
+**Human cooperation — Principal decision, 2026-12-10.** The value of computer assistance includes what it enables people to accomplish together, not merely what individuals can do alone. Cogentia helps make ideas intelligible, discover shared questions and complementary contributions, and facilitate consensual encounters and autonomous collaboration. [Living Books](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/livre_vivant.md) are one open entry point; disagreement is a valid contribution. Prefer immediately usable, interoperable tools over waiting for a complete platform. Evaluate observed contributions, encounters, joint work, results and autonomous initiatives separately from audience or AI activity. This is a purpose and evaluation criterion, not a claim that every service already implements it.
+
 See the [computer-assistance terminology convention](research/derived_products.md#human-activity-and-computer-assistance--terminology-2026-12-04).
 
 Not a product. Not a SaaS. Not a vendor.
