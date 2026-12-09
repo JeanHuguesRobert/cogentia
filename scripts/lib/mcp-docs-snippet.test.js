@@ -37,9 +37,21 @@ test('MCP snippet reuses the view-aware bounded line reader, not the keyword sea
     assert.equal(calls.at(-1).args.revision,revision);
     await core.callTool('cogentia_docs_snippet',{ref,start:2,end:6,revision});
     assert.equal(calls.at(-1).args.revision,revision);
+    for(const name of ['cogentia_get_lines','cogentia_docs_snippet']){
+      const qualified=await core.callTool(name,{ref:ref+'@'+revision,start:2,end:6});
+      assert.equal(calls.at(-1).args.ref,ref);
+      assert.equal(calls.at(-1).args.revision,revision);
+      assert.equal(qualified.revision,revision);
+      const citation=await core.callTool(name,{ref:qualified.source_id,start:2,end:6});
+      assert.deepEqual(citation,qualified);
+      const count=calls.length;
+      await assert.rejects(core.callTool(name,{ref:ref+'@'+revision,start:2,end:6,revision:'b'.repeat(40)}),/conflicting reference/);
+      assert.equal(calls.length,count);
+    }
     oldDaemon=true;
     for(const name of ['cogentia_get_lines','cogentia_docs_snippet'])
-      await assert.rejects(core.callTool(name,{ref,start:2,end:6,revision}),/revision_evidence_missing_or_mismatched/);
+      for(const args of [{ref,start:2,end:6,revision},{ref:ref+'@'+revision,start:2,end:6}])
+        await assert.rejects(core.callTool(name,args),/revision_evidence_missing_or_mismatched/);
     const beforeInvalid=calls.length;
     for(const revision of ['','main',null])
       await assert.rejects(core.callTool('cogentia_get_lines',{ref,start:2,end:6,revision}),/invalid_revision/);

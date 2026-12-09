@@ -530,11 +530,11 @@ export const TOOLS = [
   },
   {
     name: "cogentia_get_lines",
-    description: "Retrieve a bounded, citable line interval. Optional full Git commit revision reads immutable published sources, including explicitly enabled code paths; omit for current Markdown working-tree text.",
+    description: "Retrieve a bounded, citable line interval. Optional full Git commit revision reads immutable published sources, including explicitly enabled code paths; or use repo:path@full-commit in ref. Omit both for current Markdown working-tree text. At most 200 lines per call.",
     inputSchema: {
       type: "object",
       properties: {
-        ref: { type: "string", minLength: 1, description: "Document reference in repo:path form." },
+        ref: { type: "string", minLength: 1, description: "Document reference repo:path or repo:path@full-commit (also accepts a version-qualified source_id)." },
         start: { type: "integer", minimum: 1 },
         end: { type: "integer", minimum: 1 },
         revision: { type: "string", pattern: "^[a-f0-9]{40}([a-f0-9]{24})?$", description: "Exact published Git commit ID; never a branch name." },
@@ -963,7 +963,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_docs_snippet",
-    description: "Retrieve a bounded, citable documentation snippet by ref and line interval. Defaults to the first 40 lines (or 40 lines beginning at start). Optional full Git commit revision; same access boundary as cogentia_get_lines.",
+    description: "Retrieve a bounded, citable documentation snippet by ref and line interval. Defaults to the first 40 lines (or 40 lines beginning at start). Optional full Git commit revision or repo:path@full-commit in ref; at most 200 lines per call. Same access boundary as cogentia_get_lines.",
     inputSchema: {
       type: "object",
       properties: {
@@ -3197,7 +3197,13 @@ export function createMcpCore(env = process.env, extras = {}) {
   }
 
   async function daemonReadLines(args) {
-    const revision = args.revision;
+    // A version-qualified citation is directly reusable even by a client
+    // retaining the older ref/start/end tool schema.
+    const pinned = args.ref.match(/^(.+)@([a-f0-9]{40}(?:[a-f0-9]{24})?)(?:#L\d+(?:-L\d+)?)?$/);
+    if (pinned && args.revision !== undefined && args.revision !== pinned[2])
+      throw new Error("invalid_revision: conflicting reference and revision");
+    const revision = pinned ? pinned[2] : args.revision;
+    if (pinned) args = { ...args, ref: pinned[1], revision };
     if (revision !== undefined && (typeof revision !== "string" ||
         !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(revision)))
       throw new Error("invalid_revision: full Git commit ID required");

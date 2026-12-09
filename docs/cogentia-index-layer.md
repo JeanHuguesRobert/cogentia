@@ -189,6 +189,10 @@ The public Reviewer prompt contract is listed in Cogentia.
 
 The same `cogentia_get_lines` and `cogentia_docs_snippet` tools accept an
 optional `revision` parameter: a full Git commit ID, not a branch or tag.
+The MCP adapter also accepts `repo:path@full-commit` (or the returned
+version-qualified source_id) in the existing ref field, with start/end
+still explicit. This works even with older cached tool schemas. Conflicting
+revision specifications are rejected. Each call is limited to 200 lines.
 The reader returns a bounded interval from a regular Git blob, verifies
 its object digest, and emits `source_kind: published_git_blob`, `revision`,
 `blob_id`, the SHA-256 of the entire file's original bytes, a line count,
