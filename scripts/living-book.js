@@ -22,6 +22,8 @@ import {
 import { buildResourceBatch } from './lib/living-book-factory/resource-build-batch.js';
 import { renderResourceProjections } from './lib/living-book-factory/resource-projections.js';
 import { renderLivingBookProjections } from './lib/living-book-factory/render-projections.js';
+import { loadLivingTract, detachedTract } from './lib/living-book-factory/living-tract.js';
+import { loadEditionIdentity } from './lib/living-book-factory/projection-selection.js';
 
 function printUsage() {
   console.log(`
@@ -40,6 +42,8 @@ Commands:
   render-resources <dir> --out <new_dir> [--selection <local_yaml>]
                                      Build selected public resource pages and receipt.
   render <manifest_or_dir>          Generate working projections in preparation (HTML, PDF, EPUB).
+  render-tract <project_dir> --out <new_dir>
+                                     Generate a non-singularized contribution tract.
   render-site <project_dir>         Generate declared site surfaces (Python 3 + PyYAML).
                                      Use --check to verify without writing.
 
@@ -245,6 +249,22 @@ async function main() {
         selection: flags.selection, out: flags.out
       });
       console.log(JSON.stringify(res, null, 2));
+    } else if (command === 'render-tract') {
+      if (!positional[1] || positional.length !== 2 || typeof flags.out !== 'string' || Object.keys(flags).some(k => k !== 'out'))
+        throw new Error('Usage: living-book render-tract <project_dir> --out <new_dir>');
+      const project=fs.realpathSync(positional[1]);
+      const manifestFile=['living-book.yml','manifest.yml'].map(n=>path.join(project,n)).find(p=>fs.existsSync(p));
+      if (!manifestFile) throw new Error('Living Book manifest missing');
+      const {manifest}=loadManifest(manifestFile);
+      const identity=loadEditionIdentity(project,manifest,fs.existsSync(path.join(project,'projections/edition-identity.json')) ? 'projections/edition-identity.json' : undefined);
+      const out=path.resolve(flags.out);
+      if (fs.existsSync(out) || !fs.existsSync(path.dirname(out))) throw new Error('Tract output must be new with existing parent');
+      const target=path.join(fs.realpathSync(path.dirname(out)),path.basename(out));
+      if (target===project || target.startsWith(project+path.sep)) throw new Error('Tract output must be outside source');
+      const result=detachedTract(loadLivingTract(project,manifest,identity.editionIdentity).tract);
+      fs.mkdirSync(target);
+      for(const [name,bytes] of Object.entries(result.files)) fs.writeFileSync(path.join(target,name),bytes);
+      console.log(JSON.stringify({status:'TRACT_MODEL_PREPARED',out:target,...result.manifest},null,2));
     } else if (command === 'render-site') {
       const project = positional[1];
       if (!project || positional.length !== 2 || Object.keys(flags).some(key => key !== 'check')) {

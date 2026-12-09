@@ -5,6 +5,7 @@ import {mkdirSync,writeFileSync,appendFileSync} from 'node:fs';
 import {join} from 'node:path';
 const commands=[
  ['pnpm','test'],
+ ['node','--test','scripts/lib/living-book-factory/projection-selection.test.js','scripts/lib/living-book-factory/living-tract.test.js'],
  ['pnpm','--filter','@cogentia/personal','build'],
  ['bash','scripts/check-kys-personal-preview.sh'],
  ['node','scripts/check-mcp-apps-demo.js'],

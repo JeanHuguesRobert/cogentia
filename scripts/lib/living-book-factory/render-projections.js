@@ -14,6 +14,7 @@ import { loadManifest } from './manifest.js';
 import { renderLivingBookPdf } from './pdf-book-renderer.js';
 import { renderLivingBookEpub } from './epub-renderer.js';
 import { loadWorkingSelection } from './projection-selection.js';
+import { loadLivingTract, tractHtml, detachedTract } from './living-tract.js';
 
 function repositoryContext(projectDir) {
   try {
@@ -226,6 +227,8 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
   const selection = loadWorkingSelection(projectDir, manifest);
   if (isolated && !selection) throw new Error('Isolated public render requires an explicit working selection');
   if (selection?.editionIdentity) bookMeta.editionIdentity = selection.editionIdentity;
+  const tractConfig = manifest.book?.canonical_host ? loadLivingTract(projectDir, manifest, bookMeta.editionIdentity) : null;
+  if (tractConfig) bookMeta.tract = tractConfig.tract;
   const linkWarnings = [];
   const repoContext = repositoryContext(projectDir);
   const siteRoot = path.join(projectDir, 'site');
@@ -292,12 +295,18 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
     });
   }
 
+  const detached = bookMeta.tract ? detachedTract(bookMeta.tract) : null;
+
   // Ensure directories
   if (isolated) fs.mkdirSync(out);
   const projDir = path.join(isolated ? out : projectDir, 'projections');
   const siteDir = path.join(isolated ? out : projectDir, 'site');
   if (!fs.existsSync(projDir)) fs.mkdirSync(projDir, { recursive: true });
   if (!fs.existsSync(siteDir)) fs.mkdirSync(siteDir, { recursive: true });
+
+  if (detached) {
+    for (const [name,bytes] of Object.entries(detached.files)) fs.writeFileSync(path.join(projDir,name),bytes);
+  }
 
   // 2. Generate PDF
   const { pdfBuffer, sha256: pdfSha } = renderLivingBookPdf(bookMeta, chapters);
@@ -385,6 +394,7 @@ ${tocHtml}
 ${chaptersHtml}
   </main>
 
+  ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
   <footer style="margin-top:4rem;text-align:center;font-size:0.85rem;color:#666;border-top:1px solid #ddd;padding-top:1.5rem;">
     <p>${bookMeta.title} · ${bookMeta.publisher} · Projection de travail en préparation (HTML, PDF, EPUB générés)</p>
   </footer>
@@ -455,6 +465,7 @@ ${tocHtml}
 
 ${chaptersHtml}
 
+${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
 </main>
 <footer>
   <p>${bookMeta.title} · ${bookMeta.author} · ${bookMeta.publisher} · Licence CC BY-SA 4.0</p>
@@ -491,6 +502,7 @@ ${chaptersHtml}
     },
     source_selection: selection ? { path: path.relative(projectDir, selection.selectionFile), sha256: selection.selectionSha256 } : null,
     sources: chapters.map(ch => ({ path: ch.file, part: ch.part, sha256: ch.sourceSha256 })),
+    ...(detached ? { tract_model: detached.manifest } : {}),
     rule: 'This projection is a working preview in preparation. It does not constitute a frozen edition.'
   };
 
@@ -508,6 +520,7 @@ ${chaptersHtml}
     const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
     const inputFiles = [manifestPath, selection.selectionFile, ...inputs.map(i => i.absolute)];
     if (selection.editionIdentityFile) inputFiles.push(selection.editionIdentityFile);
+    if (tractConfig?.profileFile) inputFiles.push(tractConfig.profileFile);
     const index = path.join(siteRoot, 'index.html');
     if (fs.existsSync(index)) inputFiles.push(index);
     const inputsByPath = Object.fromEntries(inputFiles.map(file => [relative(file), sha(fs.readFileSync(file))]).sort(([a],[b]) => a.localeCompare(b)));
@@ -519,6 +532,7 @@ ${chaptersHtml}
       schema: 'living-book.working-projection/v1', book_id: bookMeta.id,
       canonical_host: manifest.book.canonical_host, status: 'working-non-frozen',
       projection_date: bookMeta.date, inputs: inputsByPath, files,
+      ...(detached ? { tract_model: detached.manifest } : {}),
       ...(bookMeta.editionIdentity ? {
         edition_identity: bookMeta.editionIdentity,
         sources: chapters.map(ch => ({ path: ch.file, part: ch.part, sha256: ch.sourceSha256 }))

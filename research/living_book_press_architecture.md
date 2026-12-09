@@ -229,6 +229,29 @@ The frozen-source requirement above remains applicable to certified frozen-copy 
 
 Living Tracts generalize beyond Press and paper: a physical support becomes living through its initial mission, not through its identifier alone. Vivification attaches a John-issued 3Code (optionally QR) and an initial mission to an existing object, preserving the original content, provenance and any existing identity. A replacement or addition cartouche can be attached to a previously printed document; textile and other supports may use a simple inscription. Distinguish original author, vivification actor and mission author. A generic identified object may still have no mission; a Living Tract must have one at birth. Record `vivified` independently of manufacture, reservation, registration, materialization and circulation; never infer physical attachment from allocation alone. Maintain an append-only object biography and reference the corresponding mission biography, which can span several objects. Subsequent missions and corrections preserve history. Declared possession or transfer does not imply mission acceptance. Reuse John's registrar and persistence, not a Press-specific authority. Test the existing-support path separately from manufacture, duplication and model fork (#353/#323). See the [Living Book doctrine](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/livre_vivant.md).
 
+### 4.9. Default contribution mission (Principal decision, 2026-12-09)
+
+Every Living Book deserves a Living Tract. Its default mission is to contribute
+to the Living Book: enrich, correct or extend the knowledge it conveys.
+The generic back cover and detached A4 tract carry this invitation, without
+requiring participation in any particular campaign. Specialized missions
+can be attached to derived models, while preserving their lineage.
+
+The Factory derives the default contribution URL from the book's canonical
+host (optional explicit same-origin profile). It uses the manifest's title
+and description, with an optional editorial back-cover profile. The generic
+cartouche is a non-singularized model: both code fields remain blank, the
+QR points to contribution, and an existing edition code is displayed outside
+the cartouche. Rendering never allocates a 3Code or records acceptance,
+vivification, printing or circulation. A book without a registered edition
+can already have a non-singularized model. The same back cover is integrated
+in working HTML/PDF/EPUB and can be generated separately as an A4 PDF,
+HTML, QR SVG and model receipt via `living-book render-tract`. This does
+not substitute for the registrar or establish the availability of the
+contribution endpoint. The magazine-cover composition, singularized issuance,
+label sheets and public detached-tract distribution remain separate
+deliveries under #353/#323.
+
 ## 5. Duplicate-Print Semantics (RC4 Resolution)
 
 What happens if a user downloads an issued PDF and prints it twice?

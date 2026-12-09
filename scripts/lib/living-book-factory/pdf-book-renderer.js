@@ -6,6 +6,7 @@
 
 import crypto from 'node:crypto';
 import { SimplePdfDocument } from '../living-book-press/pdf-renderer.js';
+import { addTractPage } from './living-tract.js';
 
 function wrapText(text, maxChars = 85) {
   const words = text.split(/\s+/);
@@ -169,6 +170,7 @@ export function renderLivingBookPdf(bookMeta, chapters) {
     pageNum++;
   }
 
+  if (bookMeta.tract) addTractPage(doc,bookMeta.tract);
   const pdfBuffer = doc.build();
   const sha256 = crypto.createHash('sha256').update(pdfBuffer).digest('hex');
 

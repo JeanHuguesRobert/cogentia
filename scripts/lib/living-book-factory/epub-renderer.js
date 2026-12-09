@@ -5,6 +5,7 @@
 
 import crypto from 'node:crypto';
 import { ZipBuilder } from './zip-builder.js';
+import { tractHtml, qrSvg } from './living-tract.js';
 
 function escapeXml(str) {
   if (!str) return '';
@@ -123,6 +124,13 @@ blockquote {
     chapterRefs.push(`<itemref idref="${chId}"/>`);
   });
 
+  if (bookMeta.tract) {
+    zip.addFile('OEBPS/tract-qr.svg', qrSvg(bookMeta.tract));
+    zip.addFile('OEBPS/tract.xhtml', '<?xml version="1.0" encoding="UTF-8"?>\n<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="'+language+'"><head><title>Tract vivant</title></head><body>'+tractHtml(bookMeta.tract,{qrHref:'tract-qr.svg'})+'</body></html>');
+    chapterItems.push('<item id="tract-qr" href="tract-qr.svg" media-type="image/svg+xml"/>','<item id="tract" href="tract.xhtml" media-type="application/xhtml+xml"/>');
+    chapterRefs.push('<itemref idref="tract"/>');
+  }
+
   // 6. Navigation (EPUB 3 nav.xhtml)
   const navList = chapters.map((ch, idx) => `      <li><a href="chapter-${idx + 1}.xhtml">${escapeXml(ch.title)}</a></li>`).join('\n');
   const navHtml = `<?xml version="1.0" encoding="utf-8"?>
@@ -138,6 +146,7 @@ blockquote {
     <ol>
       <li><a href="cover.xhtml">Titre &amp; Colophon</a></li>
 ${navList}
+      ${bookMeta.tract ? '<li><a href="tract.xhtml">Tract vivant — Contribuer</a></li>' : ''}
     </ol>
   </nav>
 </body>
@@ -165,6 +174,7 @@ ${navList}
       <content src="cover.xhtml"/>
     </navPoint>
 ${ncxPoints}
+    ${bookMeta.tract ? `<navPoint id="navPoint-tract" playOrder="${chapters.length+2}"><navLabel><text>Tract vivant</text></navLabel><content src="tract.xhtml"/></navPoint>` : ''}
   </navMap>
 </ncx>`;
   zip.addFile('OEBPS/toc.ncx', ncx);
