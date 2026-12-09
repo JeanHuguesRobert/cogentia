@@ -19,6 +19,12 @@ consumers using the site layer without the Node rendering dependencies.
   Identity, publisher, editorial director and licence are read from
   `living-book.yml` or `manifest.yml` as explicitly selected. The
   contribution form prepares a local draft, with no automatic submission.
+  The common cooperation section exposes discovery, contribution, encounters,
+  cooperation and transmission. Optional `contact_email` is an explicitly
+  declared editorial address; it enables an ordinary email or locally composed
+  mailto draft with manual copy fallback, without a GitHub account. Without
+  this field, no address or email transport is invented. A meeting request
+  is optional and does not authorize onward sharing of contact details.
 - `render-site.py` runs participation before navigation; `--check`
   verifies committed projections without writing them.
 - No deployment, freezing or modification of historical book files is

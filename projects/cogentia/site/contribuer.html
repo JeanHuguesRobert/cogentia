@@ -16,13 +16,22 @@
 </header>
 <main id="contenu">
 <h1>Participer à Cogentia</h1>
-<p class="lede">Vous pouvez contribuer dès maintenant à la réflexion, à la documentation et aux travaux ouverts. L’accueil des premiers expérimentateurs se prépare.</p>
+<p class="lede">Vous pouvez contribuer dès maintenant à la réflexion, à la documentation et aux travaux ouverts. L’accueil des premiers expérimentateurs se prépare.</p><section id="cooperation" class="card">
+<h2>Construisons ensemble la suite</h2>
+<p>Ce Livre Vivant est un espace ouvert de connaissance et de coopération. Il n'est pas nécessaire de partager les convictions de ses initiateurs pour y participer.</p>
+<ul><li><a href="index.html">Découvrir</a> — lire, comprendre et interroger.</li>
+<li><a href="#contrib-form">Contribuer</a> — apporter une idée, une source, une expérience ou une objection.</li>
+<li><a href="#contrib-form" data-contribution-kind="Rencontre">Rencontrer</a> — proposer une mise en relation autour d'une question commune.</li>
+<li><a href="#contrib-form" data-contribution-kind="Coopération">Coopérer</a> — proposer une initiative ou un travail partagé.</li>
+<li>Transmettre — partager l'adresse publique du Livre : <a href="https://cogentia.acorsica.org/">https://cogentia.acorsica.org/</a>.</li></ul>
+<p>Une demande de rencontre n'est pas une rencontre réalisée. Les mises en relation sont volontaires ; toute transmission de coordonnées à d'autres personnes nécessite leur accord préalable.</p>
+<p>Sans compte GitHub : écrivez à <a href="mailto:institutmariani@gmail.com">institutmariani@gmail.com</a>. Indiquez le nom du Livre, votre question ou votre proposition. Vous pouvez aussi préparer votre message ci-dessous.</p></section>
 <section id="experimenter"><h2>Expérimenter votre jumeau numérique</h2><p>Nous souhaitons ouvrir progressivement des expérimentations alpha et bêta. Les conditions d’accès, d’installation, de coût et d’accompagnement seront précisées dans le numéro de Noël.</p><p>Liste d’attente en préparation. Le formulaire d’inscription n’est pas encore ouvert. Cette page ne collecte aucune coordonnée pour une inscription.</p><p><a href="magazine.html">Numéro de Noël</a> · <a href="https://github.com/JeanHuguesRobert/cogentia/issues/359" target="_blank" rel="noopener noreferrer">Suivre le chantier d’accueil des expérimentateurs</a>.</p></section><section id="questions"><h2>Poser une question, signaler une erreur, proposer une idée</h2><p>Les discussions de travail sont ouvertes dans le dépôt GitHub. Les tickets sont publics : n’y publiez pas de données personnelles ou confidentielles.</p><p><a href="https://github.com/JeanHuguesRobert/cogentia/issues" target="_blank" rel="noopener noreferrer">Consulter les questions et les travaux ouverts</a>.</p></section><section id="recherche"><h2>Contribuer à la recherche et au développement</h2><p>Documentation, exemples d’usage, tests, code, démarches voisines : nous privilégions la coopération et la réutilisation des travaux existants. Une contribution peut commencer par une question bien posée ou une expérience décrite précisément.</p><p>Les corrections et contributions sont examinées et attribuées ; elles peuvent enrichir les prochaines projections du Livre Vivant sans modifier rétroactivement les éditions figées.</p><p><a href="https://github.com/JeanHuguesRobert/cogentia" target="_blank" rel="noopener noreferrer">Accéder au dépôt Cogentia</a> · <a href="annexes.html">Consulter les sources</a>.</p></section>
 <p>Indiquez le passage, la question ou le document concerné. Les corrections documentées doivent laisser une trace de version ; une proposition n'est pas une décision adoptée.</p>
 
-<form id="contrib-form" data-book="Cogentia" data-origin="https://cogentia.acorsica.org">
+<form id="contrib-form" data-book="Cogentia" data-origin="https://cogentia.acorsica.org" data-email="institutmariani@gmail.com">
 <label for="kind">Nature de la contribution</label>
-<select id="kind"><option>Correction</option><option>Contradiction</option><option>Source ou témoignage</option><option>Proposition</option><option>Question</option><option>Droit de réponse</option></select>
+<select id="kind"><option>Correction</option><option>Contradiction</option><option>Source ou témoignage</option><option>Proposition</option><option>Question</option><option>Droit de réponse</option><option>Rencontre</option><option>Coopération</option></select>
 <label for="target-case">Cible (facultative)</label>
 <select id="target-case"><option value="GENERAL">Observation générale sur le Livre</option></select>
 <label for="reference">Référence précise (page, chapitre, lien, citation)</label><input id="reference" type="text">
@@ -31,6 +40,7 @@
 <label for="confidence">Niveau de confiance</label><select id="confidence"><option>Non précisé</option><option>Certain</option><option>Probable</option><option>Hypothèse</option></select>
 <label for="observation">Observation</label><textarea id="observation" rows="6" required></textarea>
 <label for="proposed-effect">Correction ou suite proposée (facultatif)</label><textarea id="proposed-effect" rows="3"></textarea>
+<p><input type="checkbox" id="meet"> <label for="meet">Je souhaite que l’équipe me propose une mise en relation ; demander mon accord avant de transmettre mes coordonnées.</label></p>
 <button type="submit" class="action-btn">Préparer le brouillon</button>
 </form>
 <section id="preview-section" class="card" hidden>
@@ -39,6 +49,7 @@
 <textarea id="formatted-text" rows="10" readonly></textarea>
 <button type="button" class="action-btn" id="btn-copy">Copier le brouillon</button>
 <a id="btn-gh" href="https://github.com/JeanHuguesRobert/cogentia/issues/new" target="_blank" rel="noopener noreferrer">Ouvrir une issue sur GitHub</a>
+<p>Destinataire : <strong>institutmariani@gmail.com</strong> · Objet : Contribution au Livre Vivant Cogentia</p><a id="btn-email" href="mailto:institutmariani@gmail.com">Ouvrir mon logiciel de messagerie</a>
 <p id="copy-status" role="status"></p>
 </section>
 
@@ -49,6 +60,10 @@
   const target=field('target-case');
   const selected=new URLSearchParams(location.search).get('case');
   if (selected && Array.from(target.options).some(o=>o.value===selected)) target.value=selected;
+  const mail=field('btn-email');
+  for(const a of document.querySelectorAll('[data-contribution-kind]')) {
+    a.addEventListener('click',()=>{field('kind').value=a.dataset.contributionKind;});
+  }
   form.addEventListener('submit', event=>{
     event.preventDefault();
     const parts=[
@@ -59,11 +74,13 @@
       '- **Auteur :** '+(field('author-info').value||'Non renseigné'),
       '- **Source / preuve :** '+(field('trace-evidence').value||'Non renseignée'),
       '- **Confiance :** '+field('confidence').value,
+      '- **Mise en relation souhaitée :** '+(field('meet').checked?'Oui, me proposer une rencontre ; demander mon accord avant de transmettre mes coordonnées.':'Non demandée'),
       '', '#### Observation', field('observation').value,
       '', '#### Correction ou suite proposée', field('proposed-effect').value||'À examiner',
       '', '---', 'Préparé depuis '+form.dataset.origin+'/contribuer.html'
     ];
     field('formatted-text').value=parts.join('\n');
+    if(mail) mail.href='mailto:'+form.dataset.email+'?subject='+encodeURIComponent('Contribution au Livre Vivant '+form.dataset.book)+'&body='+encodeURIComponent(field('formatted-text').value);
     field('preview-section').hidden=false;
     field('formatted-text').focus();
   });

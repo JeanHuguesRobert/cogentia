@@ -67,6 +67,9 @@ def load(config_path):
         raise ValueError("Missing canonical institutional identity")
     if "source_issue" in cfg and (type(cfg["source_issue"]) is not int or cfg["source_issue"] < 1):
         raise ValueError("Invalid source issue")
+    email=cfg.get("contact_email")
+    if email is not None and (not isinstance(email,str) or not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]{2,}",email)):
+        raise ValueError("Invalid contribution contact email")
     return cfg, manifest, home, project
 
 
@@ -144,6 +147,10 @@ FORM_SCRIPT = r"""
   const target=field('target-case');
   const selected=new URLSearchParams(location.search).get('case');
   if (selected && Array.from(target.options).some(o=>o.value===selected)) target.value=selected;
+  const mail=field('btn-email');
+  for(const a of document.querySelectorAll('[data-contribution-kind]')) {
+    a.addEventListener('click',()=>{field('kind').value=a.dataset.contributionKind;});
+  }
   form.addEventListener('submit', event=>{
     event.preventDefault();
     const parts=[
@@ -154,11 +161,13 @@ FORM_SCRIPT = r"""
       '- **Auteur :** '+(field('author-info').value||'Non renseigné'),
       '- **Source / preuve :** '+(field('trace-evidence').value||'Non renseignée'),
       '- **Confiance :** '+field('confidence').value,
+      '- **Mise en relation souhaitée :** '+(field('meet').checked?'Oui, me proposer une rencontre ; demander mon accord avant de transmettre mes coordonnées.':'Non demandée'),
       '', '#### Observation', field('observation').value,
       '', '#### Correction ou suite proposée', field('proposed-effect').value||'À examiner',
       '', '---', 'Préparé depuis '+form.dataset.origin+'/contribuer.html'
     ];
     field('formatted-text').value=parts.join('\n');
+    if(mail) mail.href='mailto:'+form.dataset.email+'?subject='+encodeURIComponent('Contribution au Livre Vivant '+form.dataset.book)+'&body='+encodeURIComponent(field('formatted-text').value);
     field('preview-section').hidden=false;
     field('formatted-text').focus();
   });
@@ -188,7 +197,7 @@ def contribution(cfg, manifest, home):
     issue=cfg["source_repository"]+"/issues/new"
     intro=cfg.get("contribution_intro",{})
     sections=[]
-    seen_sections=set()
+    seen_sections={"cooperation","meet","btn-email"}
     for section in intro.get("sections",[]):
         id=section["id"]
         if not re.fullmatch(r"[a-z][a-z0-9-]*",id) or id in seen_sections or id in ("contenu","preview-section","contrib-form"):
@@ -201,13 +210,26 @@ def contribution(cfg, manifest, home):
     extra="\n"+"".join(sections) if sections else ""
     title=intro.get("title","Corriger, contredire, contribuer")
     lead=intro.get("lead","Une correction, une contradiction, une source ou une proposition peut enrichir le Livre Vivant. Il n'est pas nécessaire d'approuver ses conclusions.")
+    email=cfg.get("contact_email","")
+    email_path=(f'<p>Sans compte GitHub : écrivez à <a href="mailto:{e(email)}">{e(email)}</a>. Indiquez le nom du Livre, votre question ou votre proposition. Vous pouvez aussi préparer votre message ci-dessous.</p>') if email else ""
+    email_preview=(f'<p>Destinataire : <strong>{e(email)}</strong> · Objet : Contribution au Livre Vivant {e(home["name"])}</p><a id="btn-email" href="mailto:{e(email)}">Ouvrir mon logiciel de messagerie</a>') if email else ""
+    cooperation=f'''<section id="cooperation" class="card">
+<h2>Construisons ensemble la suite</h2>
+<p>Ce Livre Vivant est un espace ouvert de connaissance et de coopération. Il n'est pas nécessaire de partager les convictions de ses initiateurs pour y participer.</p>
+<ul><li><a href="index.html">Découvrir</a> — lire, comprendre et interroger.</li>
+<li><a href="#contrib-form">Contribuer</a> — apporter une idée, une source, une expérience ou une objection.</li>
+<li><a href="#contrib-form" data-contribution-kind="Rencontre">Rencontrer</a> — proposer une mise en relation autour d'une question commune.</li>
+<li><a href="#contrib-form" data-contribution-kind="Coopération">Coopérer</a> — proposer une initiative ou un travail partagé.</li>
+<li>Transmettre — partager l'adresse publique du Livre : <a href="{e(home["canonical_base"])}/">{e(home["canonical_base"])}/</a>.</li></ul>
+<p>Une demande de rencontre n'est pas une rencontre réalisée. Les mises en relation sont volontaires ; toute transmission de coordonnées à d'autres personnes nécessite leur accord préalable.</p>
+{email_path}</section>'''
     body=f'''<h1>{e(title)}</h1>
-<p class="lede">{escape(lead, quote=False)}</p>{extra}
+<p class="lede">{escape(lead, quote=False)}</p>{cooperation}{extra}
 <p>Indiquez le passage, la question ou le document concerné. Les corrections documentées doivent laisser une trace de version ; une proposition n'est pas une décision adoptée.</p>
 {protocol}
-<form id="contrib-form" data-book="{e(home["name"])}" data-origin="{e(home["canonical_base"])}">
+<form id="contrib-form" data-book="{e(home["name"])}" data-origin="{e(home["canonical_base"])}" data-email="{e(email)}">
 <label for="kind">Nature de la contribution</label>
-<select id="kind"><option>Correction</option><option>Contradiction</option><option>Source ou témoignage</option><option>Proposition</option><option>Question</option><option>Droit de réponse</option></select>
+<select id="kind"><option>Correction</option><option>Contradiction</option><option>Source ou témoignage</option><option>Proposition</option><option>Question</option><option>Droit de réponse</option><option>Rencontre</option><option>Coopération</option></select>
 <label for="target-case">Cible (facultative)</label>
 <select id="target-case">{options}</select>
 <label for="reference">Référence précise (page, chapitre, lien, citation)</label><input id="reference" type="text">
@@ -216,6 +238,7 @@ def contribution(cfg, manifest, home):
 <label for="confidence">Niveau de confiance</label><select id="confidence"><option>Non précisé</option><option>Certain</option><option>Probable</option><option>Hypothèse</option></select>
 <label for="observation">Observation</label><textarea id="observation" rows="6" required></textarea>
 <label for="proposed-effect">Correction ou suite proposée (facultatif)</label><textarea id="proposed-effect" rows="3"></textarea>
+<p><input type="checkbox" id="meet"> <label for="meet">Je souhaite que l’équipe me propose une mise en relation ; demander mon accord avant de transmettre mes coordonnées.</label></p>
 <button type="submit" class="action-btn">Préparer le brouillon</button>
 </form>
 <section id="preview-section" class="card" hidden>
@@ -224,6 +247,7 @@ def contribution(cfg, manifest, home):
 <textarea id="formatted-text" rows="10" readonly></textarea>
 <button type="button" class="action-btn" id="btn-copy">Copier le brouillon</button>
 <a id="btn-gh" href="{e(issue)}" target="_blank" rel="noopener noreferrer">Ouvrir une issue sur GitHub</a>
+{email_preview}
 <p id="copy-status" role="status"></p>
 </section>
 {FORM_SCRIPT}
