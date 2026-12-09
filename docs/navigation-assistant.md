@@ -903,6 +903,29 @@ reconnection predicate, receipts, rollback and lock retention; actual
 owner invocation and production recovery remain untested until migration.
 
 
+### I4 — subsequent versioned gateway updates
+
+Use the same owner-operated installer from a fresh reviewed root-private
+stage with the new gateway archive, and add
+`--previous-revision CURRENT_FULL_COMMIT` to the existing `--revision` and
+`--sha256` arguments. Without `--apply` this is a preflight only. The previous
+release and its existing hardened drop-in must match exactly; the installer
+rejects unexpected Unix identity, entrypoint, privileges, environment or
+configuration. Both the initial observation and the final pre-switch check
+must report the managed marker, zero pending requests and zero active leases.
+The latter is an observation, not an admission lock: the workspace owner must
+pause dispatch before applying the update. The registered-instance inventory
+must remain stable until the switch. No broker policy, browser profile or
+provider route is changed.
+
+The existing protected drop-in is replaced atomically. The same runtime and
+reconnection checks apply as for the original migration; on a failed check,
+restore the exact previous versioned drop-in (not the pre-migration mutable
+checkout) and verify the previous service. If verification fails, retain the
+lock and receipts for operator reconciliation. The original owner-operated
+first-migration mode remains supported. The code and fixture tests alone do
+not establish that an update has been applied to the live service.
+
 ### I4 — hosted gateway migrated, companion preparation
 
 On 2026-11-27 the node owner executed the reviewed migration of gateway

@@ -133,6 +133,75 @@ class MigrationTests(unittest.TestCase):
                 finally:
                     os.umask(previous_umask)
 
+    def test_versioned_baseline_and_quiet_observation(self):
+        previous = m.BASE / ("b" * 40)
+        state = {**self.state, "WorkingDirectory": str(previous),
+                 "ExecStartEx": "{ path=/usr/bin/node ; argv[]=/usr/bin/node " + str(previous / m.ENTRY) + " ; flags= ; }",
+                 "DropInPaths": str(m.DROP), "NoNewPrivileges": "yes", "CapabilityBoundingSet": ""}
+        self.assertEqual(m.versioned_user(state, previous), self.user)
+        for key, value in (("Group", "root"), ("DropInPaths", "other"), ("NoNewPrivileges", "no"),
+                           ("CapabilityBoundingSet", "cap_sys_admin"), ("ExecStopPost", "unsafe")):
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                m.versioned_user({**state, key: value}, previous)
+        quiet = {"managed_provider_registration": 1, "active_leases": 0, "pending_requests": 0}
+        self.assertTrue(m.quiet_gateway(quiet))
+        for change in ({"active_leases": 1}, {"pending_requests": 1}, {"active_leases": False},
+                       {"managed_provider_registration": 0}, {"pending_requests": None}):
+            self.assertFalse(m.quiet_gateway({**quiet, **change}))
+
+    def test_versioned_upgrade_and_recovery(self):
+        for outcome in ("verified", "rolled_back", "uncertain", "busy"):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp); stage = root / "stage"; stage.mkdir()
+                base = root / "releases" / "gateway"; previous = base / ("b" * 40)
+                previous.mkdir(parents=True); (previous / "REVISION").write_text(previous.name + "\n")
+                drop_dir = root / "unit.d"; drop_dir.mkdir(); drop = drop_dir / "zz-release.conf"
+                drop.write_text(m.release_config(previous)); lock = root / "lock"
+                archive = stage / ("navigation-gateway-" + self.rev + ".tar.gz")
+                digest = self.bundle(archive); release = base / self.rev
+                def state_for(path):
+                    return {**self.state, "WorkingDirectory": str(path),
+                            "ExecStartEx": "{ path=/usr/bin/node ; argv[]=/usr/bin/node " + str(path / m.ENTRY) + " ; flags= ; }",
+                            "DropInPaths": str(drop), "NoNewPrivileges": "yes", "CapabilityBoundingSet": ""}
+                before = {"registered": ["a"], "connections": 1, "managed": True}
+                quiet = {"ok": True, "instance": self.user, "managed_provider_registration": 1,
+                         "active_leases": 0, "pending_requests": 0}
+                result = {"pid": 42, "inventory": before}; calls = []
+                replies = [result] if outcome == "verified" else [RuntimeError("new_gateway_failed"),
+                    result if outcome == "rolled_back" else RuntimeError("recovery_failed")]
+                previous_umask = os.umask(0o022)
+                try:
+                    with ExitStack() as stack:
+                        for key, val in {"BASE": base, "DROP_DIR": drop_dir, "DROP": drop, "LOCK": lock,
+                                         "__file__": str(stage / "installer.py")}.items():
+                            stack.enter_context(patch.object(m, key, val))
+                        stack.enter_context(patch.object(sys, "argv", ["installer", "--revision", self.rev,
+                            "--previous-revision", previous.name, "--sha256", digest, "--apply"]))
+                        stack.enter_context(patch.object(m.os, "geteuid", return_value=0))
+                        stack.enter_context(patch.object(m.os, "uname", return_value=SimpleNamespace(nodename="fracta2")))
+                        for name in ("protected", "protected_ancestors", "listeners"):
+                            stack.enter_context(patch.object(m, name, return_value=True))
+                        stack.enter_context(patch.object(m, "unit_state", side_effect=[state_for(previous), state_for(previous), state_for(release)]))
+                        stack.enter_context(patch.object(m, "health", side_effect=[quiet, {**quiet,"active_leases": 1 if outcome == "busy" else 0}]))
+                        stack.enter_context(patch.object(m, "inventory", return_value=before))
+                        stack.enter_context(patch.object(m, "run", side_effect=lambda *a, **k: calls.append(a)))
+                        stack.enter_context(patch.object(m, "verify_live", side_effect=replies))
+                        stack.enter_context(redirect_stdout(io.StringIO()))
+                        if outcome == "verified":
+                            m.main()
+                        else:
+                            with self.assertRaisesRegex(RuntimeError, "baseline_changed_or_gateway_busy" if outcome == "busy" else "new_gateway_failed"):
+                                m.main()
+                    self.assertTrue(previous.is_dir())
+                    self.assertEqual(drop.read_text(), m.release_config(release if outcome == "verified" else previous))
+                    self.assertEqual(sum(c[1] == "restart" for c in calls),
+                                     1 if outcome == "verified" else 0 if outcome == "busy" else 2)
+                    self.assertEqual(lock.exists(), outcome == "uncertain")
+                    if outcome in ("verified", "rolled_back"):
+                        self.assertEqual(json.loads((stage / "migration-result.json").read_text())["status"], outcome)
+                finally:
+                    os.umask(previous_umask)
+
     def test_private_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

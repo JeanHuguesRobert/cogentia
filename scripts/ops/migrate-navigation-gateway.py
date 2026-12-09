@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Owner-operated first migration of the existing hosted gateway.
+"""Owner-operated migration or versioned update of the existing hosted gateway.
 
 Run only from a reviewed root-private staging directory. No broker policy,
 other service, user account or browser profile is changed. The owner must
@@ -68,6 +68,64 @@ def baseline_user(s):
     require(s.get("Environment") == "NAV_ASSIST_GATEWAY_PORT=8776 NAV_ASSIST_GATEWAY_INSTANCE=" + user,
             "unexpected_gateway_environment")
     return user
+
+
+def release_config(release):
+    return ("[Service]\nWorkingDirectory=" + str(release) + "\nExecStart=\nExecStart=" +
+            NODE + " " + str(release / ENTRY) +
+            "\nNoNewPrivileges=yes\nCapabilityBoundingSet=\nAmbientCapabilities=\n")
+
+
+def versioned_user(s, release):
+    user = s.get("User", "")
+    require(USER.fullmatch(user) and s.get("Group") == user,
+            "unexpected_workspace_identity")
+    require(s.get("WorkingDirectory") == str(release) and
+            s.get("ExecStartEx", "").startswith(
+                "{ path=" + NODE + " ; argv[]=" + NODE + " " + str(release / ENTRY) + " ; flags= ; ")
+            and " ; {" not in s["ExecStartEx"], "unexpected_baseline_entry")
+    require(s.get("FragmentPath") == "/etc/systemd/system/" + UNIT and
+            s.get("DropInPaths") == str(DROP) and s.get("ActiveState") == "active" and
+            s.get("NoNewPrivileges") == "yes" and not s.get("CapabilityBoundingSet") and
+            all(not s.get(k) for k in HOOKS), "unexpected_baseline_configuration")
+    require(s.get("Environment") == "NAV_ASSIST_GATEWAY_PORT=8776 NAV_ASSIST_GATEWAY_INSTANCE=" + user,
+            "unexpected_gateway_environment")
+    return user
+
+
+def versioned_baseline(release):
+    protected_ancestors(release)
+    protected_ancestors(DROP_DIR)
+    require(protected(DROP, directory=False), "unprotected_release_dropin")
+    require((release / "REVISION").read_text() == release.name + "\n" and
+            DROP.read_text() == release_config(release), "unexpected_release_baseline")
+    return versioned_user(unit_state(), release)
+
+
+def quiet_gateway(h):
+    return (h.get("managed_provider_registration") == 1 and
+            type(h.get("active_leases")) is int and h["active_leases"] == 0 and
+            type(h.get("pending_requests")) is int and h["pending_requests"] == 0)
+
+
+def replace_dropin(config):
+    # Owner-controlled directory; do not truncate the active configuration.
+    fd, name = tempfile.mkstemp(prefix=".gateway-release-", dir=DROP_DIR)
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            stream.write(config)
+            stream.flush()
+            os.fsync(stream.fileno())
+        tmp.chmod(0o644)
+        os.replace(tmp, DROP)
+        parent_fd = os.open(DROP_DIR, os.O_DIRECTORY)
+        try:
+            os.fsync(parent_fd)
+        finally:
+            os.close(parent_fd)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def protected(path, *, directory=True, private=False):
@@ -232,6 +290,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--sha256", required=True)
+    parser.add_argument("--previous-revision", help="exact currently installed versioned baseline")
     parser.add_argument("--apply", action="store_true",
                         help="owner confirms maintenance window and paused agent dispatch")
     args = parser.parse_args()
@@ -244,20 +303,28 @@ def main():
     protected_ancestors(stage)
     archive = stage / ("navigation-gateway-" + args.revision + ".tar.gz")
     require(protected(archive, directory=False, private=True), "root_private_archive_required")
-    user = baseline_user(unit_state())
+    previous = None
+    if args.previous_revision is not None:
+        require(HEX40.fullmatch(args.previous_revision) and args.previous_revision != args.revision,
+                "invalid_previous_revision")
+        previous = BASE / args.previous_revision
+    user = versioned_baseline(previous) if previous else baseline_user(unit_state())
     before_health_env = "NAV_ASSIST_GATEWAY_PORT=8776 NAV_ASSIST_GATEWAY_INSTANCE=" + user
     listeners()
     before_health = health()
     require(before_health.get("ok") is True and before_health.get("instance") == user,
             "baseline_health_unconfirmed")
     before = inventory(user)
-    require(not before["managed"], "baseline_already_managed")
+    if previous:
+        require(before["managed"] and quiet_gateway(before_health), "gateway_not_quiet")
+    else:
+        require(not before["managed"], "baseline_already_managed")
     release = BASE / args.revision
-    require(not os.path.lexists(release) and not os.path.lexists(DROP_DIR) and not os.path.lexists(LOCK),
+    require(not os.path.lexists(release) and (previous is not None or not os.path.lexists(DROP_DIR)) and not os.path.lexists(LOCK),
             "existing_migration_state")
     print(json.dumps({"status": "preflight", "revision": args.revision,
                       "registered": len(before["registered"]), "connections": before["connections"],
-                      "old_gateway_drain_unobservable": True, "apply": args.apply}), flush=True)
+                      "old_gateway_drain_unobservable": previous is None, "previous_revision": args.previous_revision, "apply": args.apply}), flush=True)
     if not args.apply:
         with tempfile.TemporaryDirectory(dir=stage) as temp:
             unpack(archive, Path(temp), args.revision, args.sha256)
@@ -268,7 +335,7 @@ def main():
     restart_attempted = False
     complete = False
     try:
-        write_receipt(stage, "migration-before.json", {"revision": args.revision, "inventory": before})
+        write_receipt(stage, "migration-before.json", {"revision": args.revision, "previous_revision": args.previous_revision, "inventory": before})
         # Check each ancestor before creating children; never traverse a symlink.
         for d in (BASE.parent, BASE):
             protected_ancestors(d.parent)
@@ -279,17 +346,21 @@ def main():
         unpack(archive, release, args.revision, args.sha256)
         protected_ancestors(release)
         # Preserve the service identity, environment and all original unit options.
-        config = ("[Service]\nWorkingDirectory=" + str(release) + "\nExecStart=\nExecStart=" +
-                  NODE + " " + str(release / ENTRY) +
-                  "\nNoNewPrivileges=yes\nCapabilityBoundingSet=\nAmbientCapabilities=\n")
+        config = release_config(release)
         require(protected(DROP_DIR.parent), "unprotected_systemd_parent")
-        # Refuse any unexpected change since the initial baseline check.
-        require(baseline_user(unit_state()) == user, "baseline_changed")
-        DROP_DIR.mkdir(mode=0o755)
-        changed = True
-        with DROP.open("x") as f:
-            f.write(config)
-        DROP.chmod(0o644)
+        # Recheck the exact baseline and quiet observation just before switching.
+        if previous:
+            require(versioned_baseline(previous) == user and quiet_gateway(health()) and
+                    inventory(user) == before, "baseline_changed_or_gateway_busy")
+            changed = True
+            replace_dropin(config)
+        else:
+            require(baseline_user(unit_state()) == user, "baseline_changed")
+            DROP_DIR.mkdir(mode=0o755)
+            changed = True
+            with DROP.open("x") as f:
+                f.write(config)
+            DROP.chmod(0o644)
         run("/usr/bin/systemctl", "daemon-reload")
         effective = unit_state()
         require(effective.get("WorkingDirectory") == str(release) and effective.get("User") == user and
@@ -304,19 +375,22 @@ def main():
         run("/usr/bin/systemctl", "restart", UNIT, timeout=40)
         after = verify_live(user, before, release)
         write_receipt(stage, "migration-result.json", {"status": "verified", "revision": args.revision,
-                      "archive_sha256": args.sha256, **after})
+                      "archive_sha256": args.sha256, "previous_revision": args.previous_revision, **after})
         complete = True
         print(json.dumps({"status": "verified", "revision": args.revision, "pid": after["pid"],
                           "registered": len(after["inventory"]["registered"]), "release": str(release)}))
     except BaseException:
         if changed:
             try:
-                DROP.unlink(missing_ok=True)
-                DROP_DIR.rmdir()
+                if previous:
+                    replace_dropin(release_config(previous))
+                else:
+                    DROP.unlink(missing_ok=True)
+                    DROP_DIR.rmdir()
                 run("/usr/bin/systemctl", "daemon-reload")
                 if restart_attempted:
                     run("/usr/bin/systemctl", "restart", UNIT, timeout=40)
-                rollback = verify_live(user, before)
+                rollback = verify_live(user, before, previous) if previous else verify_live(user, before)
                 write_receipt(stage, "migration-result.json", {"status": "rolled_back", **rollback})
                 complete = True
                 print("GATEWAY_MIGRATION_ROLLED_BACK", flush=True)
