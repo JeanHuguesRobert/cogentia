@@ -183,3 +183,47 @@ l'appelant restent inchangés. Une version épinglée ne déclenche jamais une
 nouvelle tentative sur une version différente ; sans version épinglée, seules
 les collisions de version sont reprises, avec la même clé d'idempotence.
 Cette extraction ne crée ni budget ni admission et ne raccorde pas le broker.
+
+### Tranche 3 — source canonique et localité : décision de conception
+
+Inventaire en lecture seule du registre JHN sur Fracta2 (9 décembre) :
+1 411 événements sur les topics `execution-budget`, 341 sur `continuation`,
+23 sur `principal-consent`, 12 sur `mandate`, 41 sur `packet-coordination`.
+Le contrôle SQLite `quick_check` répond `ok`. Trente-cinq fichiers sources
+sous `scripts` référencent directement le chemin du registre. Le MCP et le
+service JHN de consentement sont toujours sous l'identité ubuntu ; le
+broker est root. La CI de e66a2ca3 a réussi et le MCP fonctionne sur cette
+révision, tandis que le listener de consentement demeure sur 8e834184.
+
+Conclusion : ne pas déplacer la base mixte entière vers le broker et ne
+pas bâtir un synchroniseur de deux sources d'autorité. Le service existant
+de consentement JHN est le candidat naturel pour la garde canonique des
+mandats, preuves authentifiées et contrôles du Principal. Ce choix reste
+une proposition d'implémentation, pas une modification de garde réalisée.
+La garde doit être établie indépendamment par le propriétaire, conformément
+au mandat ratifié. Le budget, les continuations et les reçus conservent leur
+localité. Une vue lue par un exécuteur ne constitue pas un second registre
+faisant autorité ; ni un budget ni une vue ne peuvent émettre un mandat.
+Éviter de créer un service supplémentaire si le listener existant peut
+assumer cette responsabilité après examen de ses dépendances et de sa garde.
+
+Preuve de conception : `john-authority-locality.test.js` compose les
+primitives existantes, sans nouvelle API runtime. Deux bases SQLite de
+recette, signature Ed25519 générée pour le test, lecteur d'autorité en
+lecture seule, préflight COP, comptabilité séparée. Le règlement ne touche
+pas le registre d'autorité ; le budget seul et l'issuer non vérifié sont
+refusés ; la révocation dans la source rend la prévalidation suivante
+négative. Ce test n'établit ni la provenance d'un budget de production, ni
+la garde indépendante du service de consentement actuel, ni l'admission
+super complète. Aucun effet privilégié n'est exécuté.
+
+La frontière de production reste précise : déterminer avec le propriétaire
+la garde du service JHN et la migration contrôlée des preuves existantes,
+préserver les événements et les obligations ratifiées, puis raccorder les
+lecteurs et l'exécuteur à une seule source. Examiner en particulier les
+transactions existantes qui lient consentement, amendement et financement,
+et les chemins d'administration de ce service, avant de changer son rôle.
+La recette finale devra vérifier l'identité effective de l'exécuteur,
+l'admission de l'acte exact, la révocation et l'absence de double règlement.
+Les droits en production, les anciens registres et le broker restent
+inchangés tant que cette étape indépendante n'est pas réalisée.
