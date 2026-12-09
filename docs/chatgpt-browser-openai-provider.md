@@ -448,7 +448,12 @@ d’idempotence et l’issue inconnue après interruption. Les tests du nouveau 
 font aussi passer des POST HTTP concurrents par la file vers un adaptateur
 MCP/navigateur simulé : admission pendant la fermeture du premier onglet,
 ordre FIFO entre travailleurs, dédoublonnage par clé et sûreté au
-redémarrage. Le pilote isolé du 7 décembre a ensuite fait passer deux POST concurrents
+redémarrage. Un test d’intégration supplémentaire assemble la FIFO HTTP et le cycle de vie MCP
+avec un navigateur et un journal de retour simulés : expiration après soumission,
+504 persistant malgré un reçu tardif, fermeture avec reçu distinct avant le
+tour suivant, et rejeu idempotent sans nouvelle soumission. Ce test local ne
+qualifie pas le comportement du fournisseur réel après expiration.
+Le pilote isolé du 7 décembre a ensuite fait passer deux POST concurrents
 par le vrai Magistral et le vrai ChatGPT : HTTP 202 initial pour les deux,
 second travail en file, puis deux HTTP 200 avec deux reçus MCP distincts.
 Le premier a rendu ALPHA en 28,4 s après sa prise en charge ; le deuxième
