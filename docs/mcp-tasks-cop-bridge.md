@@ -765,3 +765,49 @@ client registration or provider configuration was changed in this lot.
 The optional profile is not wired to the production HTTP adapter yet.
 The existing signed semantic work-authority and commissioning boundaries
 remain prerequisites for the financed work pilot.
+
+## 2026-12-09 — Multi-client identity projection (#368)
+
+The first three conversational cases are Claude, ChatGPT and Mistral Vibe
+Free. The same signed issuer/subject/client verification and identity tool
+serve all three. No provider name is used as an authentication rule.
+
+The existing operator-maintained COGENTIA_MCP_OAUTH_IDENTITY_BINDINGS
+JSON array remains the identity source for this increment. An optional
+twin_root_ref and client_profiles array enrich a principal binding:
+
+```json
+[
+  {
+    "issuer": "https://issuer.example/auth/v1",
+    "subject": "11111111-1111-4111-8111-111111111111",
+    "principal": "principal:example",
+    "twin_root_ref": "twin:example",
+    "client_ids": ["22222222-2222-4222-8222-222222222222"],
+    "client_profiles": [
+      {
+        "client_id": "22222222-2222-4222-8222-222222222222",
+        "client_ref": "client:example-reviewer",
+        "logical_agent_ref": "agent:example:reviewer"
+      }
+    ]
+  }
+]
+```
+
+This is a fictional example, not a live configuration. The authenticated
+identity response now includes oauth_client_id; where profiles are
+configured, exactly one matching entry is required and its explicit local
+references are returned. Existing client_ids-only bindings remain accepted.
+A removed client or ambiguous/missing profile is not authenticated by this
+projection. The caller cannot supply those references through request metadata.
+They confer no access or execution authority: mandate_ref remains null and
+grants_authority remains false. The installation_ref is explicitly null:
+an OAuth registration can be shared by multiple installations, and an
+authenticated transport/session is not yet a durable installation enrollment.
+
+The next increment must qualify the real Claude issuer flow and the
+per-connection evidence available across consent and refresh before defining
+installation identity and revocation. Do not equate removing a registration
+from the identity allowlist with revoking a particular installation, or claim
+that this projection changes the independent legacy access/delivery paths.

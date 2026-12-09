@@ -236,7 +236,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_identity",
-    description: "Return the current caller's independently authenticated Cogentia Principal identity, never a claimed identity or an implicit mandate. No private corpus read or effects.",
+    description: "Return the current caller's independently authenticated Cogentia Principal and OAuth client registration, with configured local references when available. Not proof of a distinct installation or a mandate. No private corpus read or effects.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, destructiveHint: false },
   },

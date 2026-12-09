@@ -37,6 +37,27 @@ export function resolveVerifiedOAuthContext(token, bindingsJson, nowMs = Date.no
     b.subject === identity.subject && b.principal === identity.principal);
   if (!Array.isArray(binding?.client_ids) ||
       !binding.client_ids.includes(token.claims.client_id)) return null;
+  // The issuer's signed client_id identifies an OAuth registration, not
+  // necessarily an individual installation. Optional operator-maintained
+  // profiles associate that registration with a local interface/agent.
+  // Never take these references from request metadata or a client name.
+  const clientId = token.claims.client_id;
+  const profiles = binding.client_profiles;
+  let profile = null;
+  if (profiles !== undefined) {
+    if (!Array.isArray(profiles)) return null;
+    const matches = profiles.filter(p => p?.client_id === clientId);
+    if (matches.length !== 1) return null;
+    profile = matches[0];
+    const ref = (value, prefix) => typeof value === "string" &&
+      value.startsWith(prefix) && value.length > prefix.length && !/\s/.test(value);
+    if (!ref(profile.client_ref, "client:") ||
+        !ref(profile.logical_agent_ref, "agent:") ||
+        !ref(binding.twin_root_ref, "twin:")) return null;
+  }
   return Object.freeze({ authenticated: true, principal_ref: identity.principal,
-    authentication: "oauth", mandate_ref: null, grants_authority: false });
+    authentication: "oauth", oauth_client_id: clientId,
+    ...(profile ? { client_ref: profile.client_ref, logical_agent_ref: profile.logical_agent_ref,
+      twin_root_ref: binding.twin_root_ref } : {}),
+    installation_ref: null, mandate_ref: null, grants_authority: false });
 }

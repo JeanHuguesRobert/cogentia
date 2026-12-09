@@ -10,9 +10,16 @@ const audience='https://mcp.fixture.test/mcp';
 const subject='11111111-1111-4111-8111-111111111111';
 const clientA='22222222-2222-4222-8222-222222222222';
 const clientB='33333333-3333-4333-8333-333333333333';
+const clientC='66666666-6666-4666-8666-666666666666';
 const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'P-256'});
 const jwk={...publicKey.export({format:'jwk'}),kid:'fixture',alg:'ES256',use:'sig'};
-const bindings=[{issuer,subject,principal:'principal:jhn',client_ids:[clientA,clientB]}];
+const profiles=[
+ {client_id:clientA,client_ref:'client:claude',logical_agent_ref:'agent:jhn:claude'},
+ {client_id:clientB,client_ref:'client:chatgpt',logical_agent_ref:'agent:jhn:chatgpt'},
+ {client_id:clientC,client_ref:'client:mistral',logical_agent_ref:'agent:jhn:mistral'}
+];
+const bindings=[{issuer,subject,principal:'principal:jhn',twin_root_ref:'twin:jhn',
+ client_ids:[clientA,clientB,clientC],client_profiles:profiles}];
 const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_OAUTH_PROFILE:'supabase',
  COGENTIA_MCP_OAUTH_ISSUER:issuer,COGENTIA_MCP_OAUTH_RESOURCE:audience,
  COGENTIA_MCP_OAUTH_JWKS_URL:issuer+'/.well-known/jwks.json',
@@ -31,12 +38,14 @@ async function proof(changes={}){
 }
 const rpc=(method,params={},transport={})=>core.handleJsonRpc({jsonrpc:'2.0',id:1,method,params},transport);
 const identity=async transport=>(await rpc('tools/call',{name:'cogentia_identity',arguments:{}},transport)).result.structuredContent.data;
-test('two explicitly bound signed clients resolve the same Principal with no mandate',async()=>{
- for(const client_id of [clientA,clientB]){
+test('three explicitly bound signed clients resolve one Twin with distinct agent references and no mandate',async()=>{
+ for(const profile of profiles){
+   const {client_id,client_ref,logical_agent_ref}=profile;
    const a=await proof({client_id});
    const c=await identity({oauthIdentityToken:a,headers:{}});
    assert.deepEqual(c,{authenticated:true,principal_ref:'principal:jhn',authentication:'oauth',
-    mandate_ref:null,grants_authority:false});
+    oauth_client_id:client_id,client_ref,logical_agent_ref,twin_root_ref:'twin:jhn',
+    installation_ref:null,mandate_ref:null,grants_authority:false});
    const list=(await rpc('tools/list',{}, {oauthIdentityToken:a,headers:{}})).result;
    assert.equal(list._cogentia.allowMutate,false);
    assert.equal(list.tools.some(t=>t.name==='cogentia_host_process_run'),false);
@@ -65,4 +74,37 @@ test('OIDC identity is not legacy private-read even if a custom scope appears',a
  assert.equal(list._cogentia.auth,'none');
  assert.equal(list._cogentia.allowMutate,false);
  assert.equal(list.tools.some(t=>t.name==='cogentia_memory_capture'),false);
+});
+
+test('legacy allowlist identifies only the OAuth registration, not an installation or agent',async()=>{
+ const a=await proof();
+ assert.deepEqual(resolveVerifiedOAuthContext(a,JSON.stringify([{issuer,subject,
+  principal:'principal:jhn',client_ids:[clientA]}])),{
+  authenticated:true,principal_ref:'principal:jhn',authentication:'oauth',
+  oauth_client_id:clientA,installation_ref:null,mandate_ref:null,grants_authority:false});
+});
+test('configured profiles fail closed on ambiguity, absence, invalid references, and removal',async()=>{
+ const a=await proof();
+ const b=bindings[0];
+ for(const invalid of [{...b,client_profiles:[profiles[0],profiles[0]]},
+  {...b,client_profiles:[profiles[1]]},{...b,client_profiles:null},
+  {...b,twin_root_ref:'principal:jhn'},{...b,client_ids:[clientB,clientC]},
+  {...b,client_profiles:[{...profiles[0],logical_agent_ref:'principal:jhn'}]}]){
+  assert.equal(resolveVerifiedOAuthContext(a,JSON.stringify([invalid])),null);
+ }
+ const other=await proof({client_id:clientB});
+ assert.equal(resolveVerifiedOAuthContext(other,JSON.stringify([{...b,client_ids:[clientB,clientC]}])).logical_agent_ref,'agent:jhn:chatgpt');
+});
+test('signed subject selects its own Twin, not the agent metadata or a shared client registration',async()=>{
+ const otherSubject='77777777-7777-4777-8777-777777777777';
+ const otherBinding={issuer,subject:otherSubject,principal:'principal:other',twin_root_ref:'twin:other',
+  client_ids:[clientA],client_profiles:[{client_id:clientA,client_ref:'client:claude',logical_agent_ref:'agent:other:claude'}]};
+ const a=await proof({sub:otherSubject});
+ const c=resolveVerifiedOAuthContext(a,JSON.stringify([...bindings,otherBinding]));
+ assert.equal(c.principal_ref,'principal:other');
+ assert.equal(c.twin_root_ref,'twin:other');
+ assert.equal(c.logical_agent_ref,'agent:other:claude');
+ assert.equal(c.grants_authority,false);
+ const same=await proof({session_id:'unverified-installation-label'});
+ assert.equal(resolveVerifiedOAuthContext(same,JSON.stringify(bindings)).installation_ref,null);
 });
