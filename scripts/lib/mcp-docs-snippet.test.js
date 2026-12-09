@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {createMcpCore} from './cogentia-mcp-core.js';
+
+test('MCP snippet reuses the view-aware bounded line reader, not the keyword search', async()=>{
+  const calls=[];
+  const server=createServer((req,res)=>{
+    const u=new URL(req.url,'http://fixture');
+    const args=Object.fromEntries(u.searchParams);
+    calls.push({path:u.pathname,args,entry:req.headers['x-cogentia-entry'],auth:req.headers.authorization});
+    res.setHeader('content-type','application/json');
+    if(u.pathname!=='/api/context/lines'||args.view!=='public'||args.ref==='fixture:private.md'){
+      res.statusCode=404;res.end(JSON.stringify({ok:false,error:'document_not_found'}));return;
+    }
+    res.end(JSON.stringify({ok:true,view:'public',source_id:args.ref+'#L'+args.start+'-L'+args.end,text:'fixture text'}));
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  try{
+    const core=createMcpCore({COGENTIA_MCP_VIEW:'public',COGENTIA_DAEMON_URL:'http://127.0.0.1:'+server.address().port});
+    const ref='fixture:public.md';
+    for(const [args,start,end] of [[{},1,40],[{start:10},10,49],[{start:2,end:6},2,6]]){
+      const result=await core.callTool('cogentia_docs_snippet',{ref,...args});
+      assert.equal(result.source_id,ref+'#L'+start+'-L'+end);
+      assert.deepEqual(calls.at(-1),{path:'/api/context/lines',args:{view:'public',ref,start:String(start),end:String(end)},entry:'public',auth:undefined});
+    }
+    const a=await core.callTool('cogentia_get_lines',{ref,start:2,end:6});
+    const b=await core.callTool('cogentia_docs_snippet',{ref,start:2,end:6});
+    assert.deepEqual(a,b);
+    await assert.rejects(core.callTool('cogentia_docs_snippet',{ref:'fixture:private.md'}),/document_not_found/);
+    const count=calls.length;
+    await assert.rejects(core.callTool('cogentia_docs_snippet',{ref,start:0}),/integer/);
+    assert.equal(calls.length,count);
+  }finally{await new Promise(resolve=>server.close(resolve));}
+});

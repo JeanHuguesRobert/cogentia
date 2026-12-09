@@ -962,7 +962,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_docs_snippet",
-    description: "Fetch a documentation snippet by ref (/api/cli/docs/snippet).",
+    description: "Retrieve a bounded, citable documentation snippet by ref and line interval. Defaults to the first 40 lines (or 40 lines beginning at start). Same access boundary as cogentia_get_lines.",
     inputSchema: {
       type: "object",
       properties: {
@@ -2928,13 +2928,15 @@ export function createMcpCore(env = process.env, extras = {}) {
           repo: args.repo,
           limit: boundedOptional(args.limit, 1, 200),
         });
-      case "cogentia_docs_snippet":
+      case "cogentia_docs_snippet": {
         requireString(args.ref, "ref");
-        return daemonGet("/api/cli/docs/snippet", {
-          ref: args.ref,
-          start: boundedOptional(args.start, 1, Number.MAX_SAFE_INTEGER),
-          end: boundedOptional(args.end, 1, Number.MAX_SAFE_INTEGER),
-        });
+        // The MCP contract is a line interval, not the legacy CLI keyword
+        // search (which requires q). Reuse the view-aware line reader.
+        const start = boundedOptional(args.start, 1, Number.MAX_SAFE_INTEGER) ?? 1;
+        const end = boundedOptional(args.end, 1, Number.MAX_SAFE_INTEGER)
+          ?? Math.min(Number.MAX_SAFE_INTEGER, start + 39);
+        return daemonGet("/api/context/lines", { ref: args.ref, start, end });
+      }
       case "cogentia_get_doc":
         requireString(args.ref, "ref");
         return daemonGet("/api/context/doc", { ref: args.ref });

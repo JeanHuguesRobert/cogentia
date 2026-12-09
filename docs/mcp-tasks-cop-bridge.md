@@ -811,3 +811,32 @@ per-connection evidence available across consent and refresh before defining
 installation identity and revocation. Do not equate removing a registration
 from the identity allowlist with revoking a particular installation, or claim
 that this projection changes the independent legacy access/delivery paths.
+
+### Reality Test — 9 December 2026
+
+The Principal connected Claude via the existing registered public OAuth
+client with PKCE. The actual modern MCP identity result returned
+authenticated=true, principal:jhn, twin:jhn, client:claude and
+agent:jhn:claude, with no installation or mandate reference and no granted
+authority. Independent read-only Supabase evidence showed one active
+consent and one OAuth session created at 06:30:57 UTC, with no refresh
+observed at that check. See #325 and #368 for the dated evidence.
+This qualifies the first real enrollment, not revocation or refresh.
+
+The initial reviewer exercise deliberately uses public, versioned
+sources and a human-mediated return of the review, applying
+prompts/reviewer.md and the ongoing-work extension in
+docs/multi-agent-decorrelated-review-master-plan.md. No new write
+entitlement or parallel mandate system is required for this exercise.
+The review result is not yet a cryptographically attributed COP receipt;
+a later governed ingress must bind a commissioned checkpoint, actual
+reviewer identity, result and budget. A return must not become approval
+or source mutation by implication.
+
+A retrieval defect was exposed by preparing the exercise:
+cogentia_docs_snippet accepted a line interval but called the legacy
+keyword-snippet route without its required q. It now reuses the existing
+view-aware context/lines reader, preserving the public access boundary
+and defaulting to a bounded 40-line interval. The legacy keyword route
+itself is unchanged. The regression test exercises default/explicit
+intervals, identical get_lines output, and denial for a non-public source.
