@@ -979,3 +979,61 @@ renewal of a denied session, another client, client removal, ambiguity,
 private row metadata, backend failure and attempted admission forgery.
 No real session was revoked. A subsequent actual Claude identity call
 must qualify the live admission source.
+
+### OAuth result ingress for assigned reviewers (2026-12-09, #368/#330)
+
+The current admission source is loaded in the production MCP process
+(observed release 91416a73, PID 2113758). An authenticated Claude call
+through that mode is still required as a live end-to-end check.
+
+The existing cogentia_continuation_result_submit contract and
+commitMcpContinuationResult port now accept an optional server-composed
+native OAuth host. No second MCP tool, receipt table or legacy JHN
+allowMutate credential is created. The OAuth host uses current admission
+evidence for the exact verified JWT, and requires a durable continuation
+whose state.oauth_result_assignment contains schema
+cogentia.oauth-result-assignment/v1, the exact Principal, TwinRoot,
+logical agent, client and opaque session refs, assignment_ref,
+scope_sha256 (the 64-hex digest used by the version-pinned independent
+review preparation), and the one assigned idempotency_key. The canonical
+continuation supplies mandate_ref, version_pin, budget_id,
+budget_reservation_id, attempt, execution binding, challenge, provider,
+channel and PacketClaim. None is granted by a submitted result.
+
+The injected independent issuer verifier must attest the applicable
+declaration and complete lineage, including the delegation depth and
+the exact parent version/issuing agent for each child. The host checks
+the current mandate and ancestors, capability, explicit provider/channel
+permission, funded budget, exact active reservation and claim. The
+session is re-admitted immediately before commit. The existing Inseme
+SQLite receipt adapter's versioned synchronous validateAppend contract
+re-evaluates local authority, assignment and budget in the same
+transaction as the claim fence and receipt append. An old adapter cannot
+silently ignore this guard. This is not a distributed atomic transaction
+with the separate Supabase Vault; a remote revocation racing an already
+admitted commit is not a rollback of that commit.
+
+The receipt's restricted COP event records server-derived authenticated
+transport attribution, the session and admission version, assigned scope
+digest, mandate and version, and provider/channel. It does not record
+bearers or raw issuer session UUIDs. A receipt proves an attributed
+observation, not that a specific model generated the text, not approval,
+not assimilation. The result host does not commission, dispatch, issue a
+mandate, settle a budget or independently resume a continuation. A retry
+of the same committed result returns the existing receipt after the
+mandate ends, provided the assigned identity remains currently admitted.
+
+Qualification: signed JWT and independent signed fixture mandate
+lineage, real temporary SQLite COP database, exact session/assignment
+binding, same-client other session and other-client denial, revoked
+session between admission and append, ancestor revocation immediately
+before transaction, one durable receipt after reopen, conflicting
+retry denial, no legacy private read or generic mutation. The fixture
+does not represent a production grant. Actual root v10 has
+cogentia.continuation.result.submit, but the canonical read-only
+inspection found zero mandate declarations for agent:jhn:claude.
+The existing John root issuer verifier is root-specific, not a child
+issuer. Do not enable the OAuth host merely by mapping Claude to John.
+Next: reuse the existing #285 child-issuer/commissioning work to provide
+an independently verifiable bounded authority and budget; then compose
+the host and perform one real user-mediated native MCP return.

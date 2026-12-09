@@ -16,7 +16,7 @@ import {
 } from "./mcp-tasks-2026-contract.mjs";
 import {bindJohnTransportClaims} from "./john-transport-binding.js";
 import { resolveOAuthIdentity } from "./mcp-oauth-identity.js";
-import { resolveMcpOAuthRequestContext } from "./mcp-oauth-admission.js";
+import { resolveMcpOAuthRequestContext, readAdmittedMcpOAuthContext } from "./mcp-oauth-admission.js";
 import { isVerifiedMcpOAuthToken } from "./mcp-oauth-token.js";
 import { listAgentSkills, getAgentSkill, exportSkillAsMethodPackage, resolveRepoRoot } from "./cogentia-agent-skills.js";
 import {
@@ -1441,6 +1441,9 @@ export function createMcpCore(env = process.env, extras = {}) {
     Boolean(String(env.COGENTIA_MCP_JHN_TOKEN || "").trim());
   /** Default tool list (anonymous). Per-request list may include mutate for JHN. */
   const allowPrivateReadStatic = view === "full";
+  const oauthResultConfigured = env.COGENTIA_MCP_OAUTH_PROFILE === "supabase" &&
+    env.COGENTIA_MCP_OAUTH_ADMISSION_SOURCE === "instance_config" &&
+    typeof extras.mcpOAuthContinuationResultHost === "function";
   const activeTools = TOOLS.filter(tool => tool.name !== "operium_calendar_schedule" ||
     typeof extras.scheduleOperiumCalendar === "function");
   const tools = activeTools.filter((tool) =>
@@ -1652,7 +1655,8 @@ export function createMcpCore(env = process.env, extras = {}) {
     const allowPrivateRead = view === "full" || auth?.auth === "jhn";
     return activeTools.filter((tool) =>
       (tool.name !== "cogentia_memory_capture" || (auth?.memoryCaptureRead ?? auth?.lockers?.private?.read) === true) &&
-      (allow || !MUTATE_TOOLS.has(tool.name)) &&
+      (allow || !MUTATE_TOOLS.has(tool.name) ||
+        (oauthResultConfigured && tool.name === "cogentia_continuation_result_submit")) &&
       (allowPrivateRead || !PRIVATE_READ_TOOLS.has(tool.name))
     );
   }
@@ -1679,7 +1683,8 @@ export function createMcpCore(env = process.env, extras = {}) {
     ];
     const callerTools = visibleTools.map((tool) => ({
       ...tool,
-      ...(nativeOAuth && oauthDiscoveryEnabled && tool.name === "cogentia_identity"
+      ...(nativeOAuth && oauthDiscoveryEnabled && (tool.name === "cogentia_identity" ||
+        (oauthResultConfigured && tool.name === "cogentia_continuation_result_submit"))
         ? { securitySchemes: [{ type: "oauth2", scopes: ["openid"] }] }
         : legacyOAuthDiscovery ? {
         securitySchemes: (PRIVATE_READ_TOOLS.has(tool.name) || MUTATE_TOOLS.has(tool.name))
@@ -2121,7 +2126,9 @@ export function createMcpCore(env = process.env, extras = {}) {
       // full-view HTTP server whose legacy private-read gate is static.
       throw Object.assign(new Error("tier_forbidden: memory.capture requires private.read"), { error_class: "tier_forbidden" });
     }
-    if (MUTATE_TOOLS.has(name)) requireMutate(name, auth);
+    const oauthResultCaller = name === "cogentia_continuation_result_submit" &&
+      oauthResultConfigured && readAdmittedMcpOAuthContext(callOpts.oauthIdentityAdmission,callOpts.oauthIdentityToken);
+    if (MUTATE_TOOLS.has(name) && !oauthResultCaller) requireMutate(name, auth);
     if (PRIVATE_READ_TOOLS.has(name)) requirePrivateRead(name, auth);
     const registeredApp = callRegisteredMcpAppTool(name,args,{env});
     if(registeredApp)return registeredApp;
@@ -2357,15 +2364,18 @@ export function createMcpCore(env = process.env, extras = {}) {
       case "cogentia_continuation_result_submit": {
         // This endpoint is intentionally stricter than legacy mutate tools:
         // synthetic admin/full-view status is not a caller attestation.
-        if (!isResolvedCallerAuth(callOpts.auth) || !callOpts.auth.allowMutate)
+        if (!oauthResultCaller && (!isResolvedCallerAuth(callOpts.auth) || !callOpts.auth.allowMutate))
           return { ok: false, reason: "authenticated_result_caller_required" };
-        // No implicit default store, account, mandate or budget authority.
-        // Runtime may inject a trusted host; the model cannot supply it.
-        const provider = extras.mcpContinuationResultHost;
+        // Native OAuth does not enter the legacy JHN mutate path. Both hosts
+        // use the same COP receipt commit port and independently admit work.
+        const provider = oauthResultCaller ? extras.mcpOAuthContinuationResultHost
+          : extras.mcpContinuationResultHost;
         if (typeof provider !== "function") {
           return { ok: false, reason: "governed_result_ingress_not_configured" };
         }
-        const host = await provider({ auth: callOpts.auth, env });
+        const host = await provider(oauthResultCaller
+          ? { token:callOpts.oauthIdentityToken, admission:callOpts.oauthIdentityAdmission, env }
+          : { auth:callOpts.auth, env });
         if (!host || typeof host.admit !== "function" || !host.store)
           return { ok: false, reason: "governed_result_ingress_not_configured" };
         const { commitMcpContinuationResult } = await import(

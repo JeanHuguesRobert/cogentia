@@ -217,3 +217,160 @@ test('current per-instance admission revokes exactly one signed session without 
  assert.equal((await admitSupabaseMcpSession(b,{env:{...config,SUPABASE_URL:'https://other.example'},fetchFn})).ok,false);
  assert.equal(calls,before);
 });
+
+test('native OAuth returns only its commissioned COP result with authenticated transport evidence',async()=>{
+ const {admitSupabaseMcpSession,readAdmittedMcpOAuthContext,ADMISSION_SCHEMA,ADMISSION_KEY}=await import('./mcp-oauth-admission.js');
+ const {createCanonicalOAuthMcpResultHost}=await import('./cogentia-mcp-oauth-result-host.js');
+ const {createSqliteCopEventStore}=await import('../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js');
+ const {recordMandateDeclaration,resolveMandate,recordMandateControl}=await import('../../../inseme/packages/cop-core/src/governed-act.js');
+ const {recordExecutionBudgetGrant,createEventSourcedExecutionBudgetLedger}=await import('../../../inseme/packages/cop-core/src/execution-budget.js');
+ const {declaredContinuationRecord}=await import('../../../inseme/packages/cop-core/src/continuation-result.js');
+ const {EventStorePacketClaimCoordinator}=await import('../../../inseme/packages/cop-kernel/src/packetCoordination.js');
+ const {hashPayload}=await import('../../../inseme/packages/cop-core/src/cop-event-envelope.js');
+ const {verify}=await import('node:crypto');
+ const {mkdtempSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const folder=mkdtempSync(join(tmpdir(),'oauth-review-receipt-'));
+ const file=join(folder,'cop.sqlite');
+ let store=createSqliteCopEventStore(file);
+ try{
+ const config={...env,SUPABASE_URL:'https://project.fixture.test',SUPABASE_SERVICE_ROLE_KEY:'fixture-server-only',
+  COGENTIA_MCP_OAUTH_ADMISSION_SOURCE:'instance_config'};
+ const instanceId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ const session_id='88888888-8888-4888-8888-888888888888';
+ const a=await proof({session_id}),b=await proof({session_id,client_id:clientB}),
+  other=await proof({session_id:'99999999-9999-4999-8999-999999999999'});
+ const policy={schema:ADMISSION_SCHEMA,principal:'principal:jhn',twin_root_ref:'twin:jhn',
+  client_ids:[clientA,clientB],client_profiles:profiles.slice(0,2),revoked_session_refs:[]};
+ const fetchFn=async url=>({ok:true,json:async()=>url.pathname.endsWith('/instances')?
+  [{id:instanceId,principal_id:subject,subject_root_ref:'twin:jhn',subject_kind:'living_person',deployment_kind:'personal',status:'autonomous'}]:
+  [{instance_id:instanceId,key:ADMISSION_KEY,value:JSON.stringify(policy),version:1,is_secret:true,is_public:false}]});
+ const admission=t=>admitSupabaseMcpSession(t,{env:config,fetchFn});
+ const aa=await admission(a),bb=await admission(b),oo=await admission(other);
+ const identity=readAdmittedMcpOAuthContext(aa,a);
+ const actor=identity.logical_agent_ref,principal=identity.principal_ref;
+ const capability='cogentia.continuation.result.submit';
+ const parentRef='mandate:fixture:parent',mandateRef='mandate:fixture:reviewer',budgetId='budget:fixture:reviewer';
+ const limits={max_steps:2};
+ const now=Date.now();
+ for(const [id,agent,parent] of [[parentRef,'agent:jhn',null],[mandateRef,actor,parentRef]]){
+  recordMandateDeclaration(store,{mandate_id:id,version:'v1',principal_ref:principal,logical_agent_ref:agent,
+    parent_mandate_ref:parent,valid_from:new Date(now-60000).toISOString(),
+    valid_until:new Date(now+3600000).toISOString(),scope:{allowed_actions:[capability],forbidden_actions:[],budget_ceiling:limits}});
+ }
+ // Independent fixture signatures over canonical declarations. Not a
+ // production child-mandate issuer or an owner authorization.
+ const signer=generateKeyPairSync('ed25519'),signatures=new Map();
+ const authorityBody=(mandate,parent)=>({mandate,delegation_depth:parent?1:0,
+   parent_mandate_ref:parent?.mandate_id||null,parent_mandate_version:parent?.version||null,
+   issuer_agent_ref:parent?.logical_agent_ref||null});
+ for(const id of [parentRef,mandateRef]){
+  const m=resolveMandate(store,id),parent=m.parent_mandate_ref?resolveMandate(store,m.parent_mandate_ref):null;
+  const body=authorityBody(m,parent);
+  signatures.set(id,{body,signature:sign(null,Buffer.from(hashPayload(body)),signer.privateKey)});
+ }
+ let permit=true,issuerOK=true,reads=0,denyAtRead=Infinity;
+ const verifyIssuer=({mandate,mandate_ref,parent_mandate})=>{
+  const record=signatures.get(mandate_ref);
+  return {verified:issuerOK&&!!record&&hashPayload(record.body)===hashPayload(authorityBody(mandate,parent_mandate))&&
+    verify(null,Buffer.from(hashPayload(record.body)),signer.publicKey,record.signature),
+    principal_ref:principal,mandate_ref,delegation_depth:record?.body.delegation_depth,
+    parent_mandate_ref:record?.body.parent_mandate_ref,parent_mandate_version:record?.body.parent_mandate_version,
+    issuer_agent_ref:record?.body.issuer_agent_ref};
+ };
+ recordExecutionBudgetGrant(store,{budget_id:budgetId,mandate_ref:mandateRef,principal_ref:principal,limits});
+ const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:budgetId,require_authority_grant:true});
+ const coordinator=new EventStorePacketClaimCoordinator({store});
+ async function commission(id){
+  const reserved=ledger.reserve({idempotency_key:'reserve:'+id,expected_version:ledger.snapshot().version,demand:{max_steps:1}});
+  assert.equal(reserved.ok,true,JSON.stringify(reserved));
+  const packet='packet:'+id,claim=await coordinator.tryClaim({packetRef:packet,handlerRef:actor,ttlMs:60000});
+  assert.equal(claim.ok,true);
+  const a={schema:'cogentia.oauth-result-assignment/v1',...Object.fromEntries(
+   ['principal_ref','twin_root_ref','logical_agent_ref','client_ref','oauth_client_id','oauth_session_ref'].map(k=>[k,identity[k]])),
+   assignment_ref:'review:'+id,scope_sha256:hashPayload({revision:'fixture'}).slice(7),idempotency_key:id+':final'};
+  const c={continuation_id:id,packet_ref:packet,version:1,attempt_id:'a1',execution_binding_ref:'binding:'+id,
+   lifecycle:'suspended',provider:'claude',channel:'mcp',mandate_ref:mandateRef,version_pin:'v1',budget_id:budgetId,
+   budget_reservation_id:reserved.reservation.reservation_id,correlation:{challenge:'challenge:'+id},
+   claim:{claim_id:claim.claim.claim_id,epoch:claim.claim.epoch,expected_generation:coordinator.inspect(packet).generation},
+   expected_result:{schema:'cogentia.step_result/v1'},state:{oauth_result_assignment:a}};
+  assert.equal(store.append(declaredContinuationRecord(c)).ok,true);
+  return {protocol:'cop.continuation-result-submit/v0',continuation_id:id,attempt_id:'a1',execution_binding_ref:c.execution_binding_ref,
+   continuation_version:'1',idempotency_key:a.idempotency_key,step_result:{protocol:'cogentia.step_result/v1',continuation_id:id,
+    challenge:c.correlation.challenge,status:'answered',result:{answer:'Independent observation'}}};
+ }
+ const sub=await commission('ctn_review_fixture');
+ const factory=()=>createCanonicalOAuthMcpResultHost({store,verifyIssuer,
+  channelPermission:({provider,channel})=>permit&&provider==='claude'&&channel==='mcp',
+  freshAdmission:async t=>{
+   if(++reads===denyAtRead){policy.revoked_session_refs=[identity.oauth_session_ref];}
+   return admission(t);
+  }});
+ let dyn=createMcpCore(config,{mcpOAuthContinuationResultHost:factory()});
+ const tool='cogentia_continuation_result_submit';
+ const rpc=(method,params,token=a,admitted=aa)=>dyn.handleJsonRpc({jsonrpc:'2.0',id:10,method,params},
+  {headers:{},oauthIdentityToken:token,oauthIdentityAdmission:admitted});
+ const submit=async(s=sub,token=a,admitted=aa)=>{
+  const result=(await rpc('tools/call',{name:tool,arguments:s},token,admitted)).result;
+  return result.structuredContent.data;
+ };
+ const list=(await rpc('tools/list',{})).result;
+ assert.equal(list._cogentia.allowMutate,false);
+ assert.deepEqual(list.tools.find(t=>t.name===tool).securitySchemes,[{type:'oauth2',scopes:['openid']}]);
+ for(const name of ['cogentia_host_process_run','cogentia_memory_capture','cogentia_continuation_resolve'])
+  assert.equal(list.tools.some(t=>t.name===name),false);
+ await assert.rejects(dyn.callTool('cogentia_host_process_run',{}, {oauthIdentityToken:a,oauthIdentityAdmission:aa}),/tier_forbidden/);
+ await assert.rejects(dyn.callTool(tool,sub,{oauthIdentityToken:a,oauthIdentityAdmission:{...aa}}),/tier_forbidden/);
+ assert.equal((await submit(sub,b,bb)).reason,'unauthenticated_actor');
+ assert.equal((await submit(sub,other,oo)).reason,'unauthenticated_actor');
+ for(const bad of [{...sub,idempotency_key:'other-key'},{...sub,continuation_version:'2'},
+    {...sub,execution_binding_ref:'other'},{...sub,step_result:{...sub.step_result,challenge:'other'}}])
+  assert.equal((await submit(bad)).reason,'unauthenticated_actor');
+ permit=false;assert.equal((await submit()).reason,'channel_not_permitted');permit=true;
+ issuerOK=false;assert.equal((await submit()).reason,'mandate_not_valid');issuerOK=true;
+ assert.equal(store.listTopic('continuation:'+sub.continuation_id).length,1);
+ // Remote admission changes between preflight and append. No write.
+ denyAtRead=reads+2;
+ assert.equal((await submit()).reason,'result_authority_changed');
+ assert.equal(store.listTopic('continuation:'+sub.continuation_id).length,1);
+ policy.revoked_session_refs=[];denyAtRead=Infinity; // fixture reset only
+ const first=await submit();
+ assert.equal(first.ok,true,JSON.stringify(first));
+ assert.equal(first.candidate_status,'observed');
+ assert.equal(first.continuation_status,'not_yet_resolved');
+ const observed=store.listTopic('continuation:'+sub.continuation_id)[1];
+ assert.equal(observed.actor_ref,actor);
+ assert.equal(observed.mandate_ref,mandateRef);
+ assert.equal(observed.payload.authenticated_transport.oauth_session_ref,identity.oauth_session_ref);
+ assert.equal(observed.payload.authenticated_transport.oauth_admission_version,1);
+ assert.equal(observed.payload.authenticated_transport.assignment_ref,'review:'+sub.continuation_id);
+ assert.equal(JSON.stringify(observed).includes(session_id),false);
+ assert.equal(JSON.stringify(observed).includes('fixture-server-only'),false);
+ assert.equal(observed.meta.producer_verification,'not_inferred');
+ // A second assigned attempt loses its parent authorization just before
+ // the receipt transaction starts; the in-transaction guard must refuse.
+ const second=await commission('ctn_review_race');
+ const tx=store.transaction.bind(store);
+ let revokeBeforeAppend=true;
+ store.transaction=fn=>{
+  if(revokeBeforeAppend){revokeBeforeAppend=false;
+   assert.equal(recordMandateControl(store,{principal_ref:principal,mandate_ref:parentRef,action:'revoke'}).ok,true);}
+  return tx(fn);
+ };
+ assert.equal((await submit(second)).reason,'result_authority_changed');
+ assert.equal(store.listTopic('continuation:'+second.continuation_id).length,1);
+ store.transaction=tx;
+ // Durable replay survives process/store reopen and mandate expiry, but
+ // never identity or session revocation and never an edited result.
+ store.close();store=createSqliteCopEventStore(file);
+ dyn=createMcpCore(config,{mcpOAuthContinuationResultHost:factory()});
+ const replay=await submit();
+ assert.equal(replay.duplicate,true);
+ assert.equal(replay.receipt_ref,first.receipt_ref);
+ assert.equal((await submit({...sub,step_result:{...sub.step_result,result:{answer:'Different'}}})).reason,'idempotency_conflict');
+ policy.revoked_session_refs=[identity.oauth_session_ref];
+ assert.equal((await submit()).reason,'unauthenticated_actor');
+ assert.equal(store.listTopic('continuation:'+sub.continuation_id).length,2);
+ }finally{store.close();rmSync(folder,{recursive:true,force:true});}
+});
