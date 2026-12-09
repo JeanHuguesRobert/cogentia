@@ -31,6 +31,7 @@ export function renderLivingBookEpub(bookMeta, chapters) {
     date = new Date().toISOString().split('T')[0]
   } = bookMeta;
 
+  const publicationId = "urn:uuid:" + (bookMeta.editionIdentity?.edition_id || id);
   // 1. mimetype MUST be first, uncompressed
   zip.addFile('mimetype', 'application/epub+zip', { compress: false });
 
@@ -86,6 +87,7 @@ blockquote {
     <hr style="width:40%;border:none;border-top:2px solid #9e2a2b;margin:2rem auto;"/>
     <p style="font-size:1rem;margin-top:2rem;"><strong>${escapeXml(author)}</strong></p>
     <p style="font-size:0.9rem;color:#555;">${escapeXml(publisher)}</p>
+    ${bookMeta.editionIdentity ? `<p>3Code de cette édition : ${escapeXml(bookMeta.editionIdentity.code)}</p>` : ''}
     <p style="font-size:0.8rem;color:#888;margin-top:4rem;">Édition de travail · ${date} · Licence CC BY-SA 4.0</p>
   </div>
 </body>
@@ -151,7 +153,7 @@ ${navList}
   const ncx = `<?xml version="1.0" encoding="UTF-8"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
   <head>
-    <meta name="dtb:uid" content="urn:uuid:${id}"/>
+    <meta name="dtb:uid" content="${escapeXml(publicationId)}"/>
     <meta name="dtb:depth" content="1"/>
     <meta name="dtb:totalPageCount" content="0"/>
     <meta name="dtb:maxPageNumber" content="0"/>
@@ -171,7 +173,7 @@ ${ncxPoints}
   const opf = `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="BookId" version="3.0">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:identifier id="BookId">urn:uuid:${id}</dc:identifier>
+    <dc:identifier id="BookId">${escapeXml(publicationId)}</dc:identifier>
     <dc:title>${escapeXml(title)}</dc:title>
     ${subtitle ? `<dc:description>${escapeXml(subtitle)}</dc:description>` : ''}
     <dc:creator>${escapeXml(author)}</dc:creator>

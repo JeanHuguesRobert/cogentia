@@ -73,29 +73,44 @@ export function renderLivingBookPdf(bookMeta, chapters) {
   doc.addText(p1, 'Ce document constitue le tirage d\'epreuve du manuscrit courant.', 65, H - 430, 9, 'F1', 0.3);
   doc.addText(p1, 'Il ne vaut pas edition gelee ni certification.', 65, H - 445, 9, 'F1', 0.3);
 
+  if (bookMeta.editionIdentity) doc.addText(p1, "3Code de cette edition : " + bookMeta.editionIdentity.code, 65, H - 485, 10, "F2", 0.1);
+
   // Footer on cover
   doc.addText(p1, 'Living Book Factory • Projection de travail', W / 2 - 80, 50, 8, 'F1', 0.5);
 
   // Page 2: Table of Contents (Sommaire)
-  const p2 = doc.addPage();
-  doc.drawRect(p2, 30, 30, W - 60, H - 60, true, false, 0.2, 1);
-  doc.addText(p2, 'SOMMAIRE DU MANUSCRIT', 50, H - 70, 16, 'F2', 0);
-  doc.drawLine(p2, 50, H - 80, W - 50, H - 80, 0.8, 1);
-
-  let tocY = H - 120;
+  let tocPage, tocY, tocNumber = 1;
+  function newTocPage() {
+    tocPage = doc.addPage();
+    tocNumber++;
+    doc.drawRect(tocPage, 30, 30, W - 60, H - 60, true, false, 0.2, 1);
+    doc.addText(tocPage, 'SOMMAIRE DU MANUSCRIT', 50, H - 70, 16, 'F2', 0);
+    doc.drawLine(tocPage, 50, H - 80, W - 50, H - 80, 0.8, 1);
+    tocY = H - 120;
+  }
+  function finishTocPage() {
+    doc.addText(tocPage, `Page ${tocNumber} | Sommaire`, W / 2 - 40, 50, 8, 'F1', 0.5);
+  }
+  newTocPage();
   chapters.forEach((ch, idx) => {
-    doc.addText(p2, `Chapitre ${idx + 1} : ${ch.title}`, 60, tocY, 11, 'F2', 0.1);
-    if (ch.subtitle) {
-      doc.addText(p2, ch.subtitle, 80, tocY - 14, 9, 'F1', 0.4);
-      tocY -= 16;
+    const lines = wrapText(`Chapitre ${idx + 1} : ${ch.title}`, 76);
+    const subtitles = ch.subtitle ? wrapText(ch.subtitle, 86) : [];
+    const need = 14 * lines.length + 12 * subtitles.length + 10;
+    if (tocY - need < 75) { finishTocPage(); newTocPage(); }
+    for (const line of lines) {
+      doc.addText(tocPage, line, 60, tocY, 11, 'F2', 0.1);
+      tocY -= 14;
     }
-    tocY -= 24;
+    for (const line of subtitles) {
+      doc.addText(tocPage, line, 80, tocY, 9, 'F1', 0.4);
+      tocY -= 12;
+    }
+    tocY -= 10;
   });
-
-  doc.addText(p2, 'Page 2 | Sommaire', W / 2 - 40, 50, 8, 'F1', 0.5);
+  finishTocPage();
 
   // Chapters rendering
-  let pageNum = 3;
+  let pageNum = tocNumber + 1;
 
   for (let cIdx = 0; cIdx < chapters.length; cIdx++) {
     const ch = chapters[cIdx];

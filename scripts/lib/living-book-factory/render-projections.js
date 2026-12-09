@@ -225,6 +225,7 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
   // 1. Prefer a declared editorial selection, preserving the legacy default.
   const selection = loadWorkingSelection(projectDir, manifest);
   if (isolated && !selection) throw new Error('Isolated public render requires an explicit working selection');
+  if (selection?.editionIdentity) bookMeta.editionIdentity = selection.editionIdentity;
   const linkWarnings = [];
   const repoContext = repositoryContext(projectDir);
   const siteRoot = path.join(projectDir, 'site');
@@ -284,6 +285,7 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
       href => resolveSourceLink(href, fullPath, siteRoot, repoContext, linkWarnings));
     chapters.push({
       file: source.declaredPath,
+      sourceAnchor: repoContext ? 'source-' + crypto.createHash('sha256').update(path.relative(repoContext.root, fullPath).split(path.sep).join('/')).digest('hex').slice(0,12) : null,
       part: source.part,
       sourceSha256: crypto.createHash('sha256').update(rawContent).digest('hex'),
       title, subtitle, frontmatter, rawBody: body, htmlBody
@@ -317,7 +319,7 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
   const chaptersHtml = chapters.map((ch, idx) => `
     <article id="chapitre-${idx + 1}" class="chapter">
       <header class="chapter-header">
-        <p class="chapter-num">Chapitre ${idx + 1}</p>
+        ${bookMeta.editionIdentity && ch.sourceAnchor ? `<span id="${ch.sourceAnchor}"></span>` : ''}<p class="chapter-num">${bookMeta.editionIdentity ? ch.part + ' · ' : 'Chapitre '}${idx + 1}</p>
         <h2>${ch.title}</h2>
         ${ch.subtitle ? `<p class="chapter-sub"><em>${ch.subtitle}</em></p>` : ''}
       </header>
@@ -361,6 +363,7 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
     <h1>${bookMeta.title}</h1>
     ${bookMeta.subtitle ? `<p class="sub">${bookMeta.subtitle}</p>` : ''}
     <p class="byline"><strong>${bookMeta.author}</strong> · ${bookMeta.publisher}</p>
+    ${bookMeta.editionIdentity ? `<p>3Code de cette édition : <strong>${bookMeta.editionIdentity.code}</strong></p>` : ''}
     <p style="font-size:0.85rem;color:#777;">Date de projection : ${bookMeta.date} · Licence CC BY-SA 4.0</p>
   </div>
 
@@ -429,6 +432,7 @@ ${sourceSiteHeader || `<header class="site">
   <h1>Le Livre — Synthèse durable</h1>
   ${bookMeta.subtitle ? `<p class="lede"><strong>${bookMeta.subtitle}</strong></p>` : ''}
   <p class="byline">Direction éditoriale : ${bookMeta.author} · ${bookMeta.publisher}</p>
+  ${bookMeta.editionIdentity ? `<p>3Code de cette édition : <strong>${bookMeta.editionIdentity.code}</strong></p>` : ''}
 
   <div class="call" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
     <div>
@@ -503,6 +507,7 @@ ${chaptersHtml}
     };
     const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
     const inputFiles = [manifestPath, selection.selectionFile, ...inputs.map(i => i.absolute)];
+    if (selection.editionIdentityFile) inputFiles.push(selection.editionIdentityFile);
     const index = path.join(siteRoot, 'index.html');
     if (fs.existsSync(index)) inputFiles.push(index);
     const inputsByPath = Object.fromEntries(inputFiles.map(file => [relative(file), sha(fs.readFileSync(file))]).sort(([a],[b]) => a.localeCompare(b)));
@@ -513,7 +518,11 @@ ${chaptersHtml}
     fs.writeFileSync(path.join(out, 'receipt.json'), JSON.stringify({
       schema: 'living-book.working-projection/v1', book_id: bookMeta.id,
       canonical_host: manifest.book.canonical_host, status: 'working-non-frozen',
-      projection_date: bookMeta.date, inputs: inputsByPath, files
+      projection_date: bookMeta.date, inputs: inputsByPath, files,
+      ...(bookMeta.editionIdentity ? {
+        edition_identity: bookMeta.editionIdentity,
+        sources: chapters.map(ch => ({ path: ch.file, part: ch.part, sha256: ch.sourceSha256 }))
+      } : {})
     }, null, 2) + '\n');
   }
 

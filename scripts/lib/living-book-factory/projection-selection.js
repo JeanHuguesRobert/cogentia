@@ -10,13 +10,16 @@ import * as jsYaml from 'js-yaml';
 const within = (parent, candidate) =>
   candidate === parent || candidate.startsWith(parent + path.sep);
 
-function resolveSelectedMarkdown(projectDir, declaredPath) {
+function resolveSelectedMarkdown(projectDir, declaredPath, corpusPublic = false) {
   if (typeof declaredPath !== 'string' || !declaredPath.trim() ||
       path.isAbsolute(declaredPath) || declaredPath.includes('\\')) {
     throw new Error('Selection source must be a nonempty relative POSIX path');
   }
   const inProjects = path.basename(path.dirname(projectDir)) === 'projects';
-  const root = declaredPath.startsWith('projects/') && inProjects ?
+  if (corpusPublic && declaredPath.split('/').some(p => !p || p === '.' || p === '..'))
+    throw new Error('Public selection requires a normalized source path');
+  const research = corpusPublic && declaredPath.startsWith('research/');
+  const root = (declaredPath.startsWith('projects/') || research) && inProjects ?
     path.resolve(projectDir, '..', '..') : projectDir;
   const rootReal = fs.realpathSync(root);
   const candidate = path.resolve(root, declaredPath);
@@ -26,6 +29,14 @@ function resolveSelectedMarkdown(projectDir, declaredPath) {
   const real = fs.realpathSync(candidate);
   if (!within(rootReal, real) || path.extname(real).toLowerCase() !== '.md') {
     throw new Error('Selected source outside admitted Markdown scope: ' + declaredPath);
+  }
+  if (corpusPublic) {
+    const allowed = within(projectDir, real) || (inProjects && within(path.join(rootReal, 'research'), real));
+    if (!allowed) throw new Error('Public selection source outside book or research: ' + declaredPath);
+    const raw = fs.readFileSync(real, 'utf8');
+    const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+    if (!match || jsYaml.load(match[1])?.visibility !== 'public')
+      throw new Error('Public selection requires explicit public visibility: ' + declaredPath);
   }
   return real;
 }
@@ -112,10 +123,12 @@ export function loadWorkingSelection(projectDir, manifest, { resourcesOnly = fal
   if (data.frozen === true || data.status === 'frozen') {
     throw new Error('Cannot render an immutable/frozen edition as a working selection');
   }
+  if (data.source_scope !== undefined && data.source_scope !== 'corpus-public')
+    throw new Error('Unsupported projection source scope');
   const sources = [];
   const seen = new Set();
   for (const [key, part] of [
-    ['chapters', 'Livre'], ['magazine', 'Magazine'], ['annexes', 'Annexes']
+    ['chapters', 'Livre'], ['magazine', 'Magazine'], ['cases', 'Cas du Réel'], ['annexes', 'Annexes'], ['editorial_notes', 'Notes éditoriales']
   ]) {
     const value = data[key] || [];
     const paths = typeof value === 'string' ? [value] : value;
@@ -123,7 +136,7 @@ export function loadWorkingSelection(projectDir, manifest, { resourcesOnly = fal
       throw new Error('Projection selection '+key+' must be a string or array of paths');
     }
     for (const declaredPath of paths) {
-      const absolute = resolveSelectedMarkdown(projectReal, declaredPath);
+      const absolute = resolveSelectedMarkdown(projectReal, declaredPath, data.source_scope === 'corpus-public');
       if (seen.has(absolute)) throw new Error('Duplicate selected source: ' + declaredPath);
       seen.add(absolute);
       sources.push({ absolute, declaredPath, part });
@@ -132,7 +145,25 @@ export function loadWorkingSelection(projectDir, manifest, { resourcesOnly = fal
   if (!resourcesOnly && !sources.some(x => x.part === 'Livre')) {
     throw new Error('Projection selection requires at least one chapter');
   }
+  let editionIdentity = null, editionIdentityFile = null;
+  if (!resourcesOnly && data.edition_identity !== undefined) {
+    const rel = data.edition_identity;
+    if (typeof rel !== 'string' || !/^projections\/[a-z0-9-]+\.json$/.test(rel))
+      throw new Error('Invalid edition identity path');
+    editionIdentityFile = fs.realpathSync(path.join(projectReal, rel));
+    if (!within(projectReal, editionIdentityFile)) throw new Error('Edition identity outside project');
+    editionIdentity = JSON.parse(fs.readFileSync(editionIdentityFile, 'utf8'));
+    if (editionIdentity.schema !== 'living-book.edition-identity/v1' ||
+        editionIdentity.book_id !== manifest.book.id ||
+        editionIdentity.state !== 'preparing' ||
+        editionIdentity.canonical_url !== 'https://' + manifest.book.canonical_host ||
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(editionIdentity.edition_id || '') ||
+        !/^3[0-9A-HJKMNP-TV-Z]{2}-[0-9A-HJKMNP-TV-Z]{3}-[0-9A-HJKMNP-TV-Z]{3}$/.test(editionIdentity.code || '') ||
+        !Number.isInteger(editionIdentity.registry_revision) || editionIdentity.registry_revision < 1)
+      throw new Error('Invalid preparing edition identity');
+  }
   return {
+    editionIdentity, editionIdentityFile,
     selectionFile: file,
     selectionSha256: crypto.createHash('sha256').update(buffer).digest('hex'),
     sources,
