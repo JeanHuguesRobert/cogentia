@@ -61,3 +61,11 @@ test('ordinary verified JWT is not a Supabase delivery profile; expiration and r
  assert.equal(resolver({issuer,audience,bindingsJson,now:()=>nowMs+601000})({oauthPrincipal:a,contract}),false);
  assert.equal(resolver({issuer,audience,bindingsJson:JSON.stringify([...JSON.parse(bindingsJson),...JSON.parse(bindingsJson)]),now:()=>nowMs})({oauthPrincipal:a,contract}),false);
 });
+
+test('declared client removal denies delivery even when old per-client entitlement remains',async()=>{
+ const a=await verify(token(),opts);
+ const b={...JSON.parse(bindingsJson)[0],client_ids:[clientB]};
+ assert.equal(resolver({issuer,audience,bindingsJson:JSON.stringify([b]),now:()=>nowMs})({oauthPrincipal:a,contract}),false);
+ const generic=await verifyMcpOAuthToken(token({scope:'cogentia.private.read cogentia.work.retrieve'}),opts);
+ assert.equal(createOAuthWorkDeliveryResolver({bindingsJson:JSON.stringify([b]),now:()=>nowMs})({oauthPrincipal:generic,contract}),false);
+});

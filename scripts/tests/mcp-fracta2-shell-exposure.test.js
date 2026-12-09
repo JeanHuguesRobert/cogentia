@@ -1,8 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { verifyMcpOAuthToken } from "../lib/mcp-oauth-token.js";
 import { createMcpCore } from "../lib/cogentia-mcp-core.js";
 
 const NAME = "cogentia_fracta2_shell_probe";
+const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const issuer = "https://issuer.example.org";
+const audience = "https://mcp.example.org/mcp";
+async function signedProof(changes = {}) {
+  const claims = { iss: issuer, aud: audience, sub: "principal:jhn",
+    exp: Math.floor(Date.now()/1000)+600, scope: "cogentia.private.read", client_id: "fixture-client", ...changes };
+  const b64 = v => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const input = b64({alg:"ES256",kid:"fixture"})+"."+b64(claims);
+  const raw = input+"."+sign("sha256",Buffer.from(input),{key:keys.privateKey,dsaEncoding:"ieee-p1363"}).toString("base64url");
+  return verifyMcpOAuthToken(raw,{issuer:claims.iss,audience,jwksUrl:claims.iss+"/jwks",
+    fetch:async()=>({ok:true,json:async()=>({keys:[{...keys.publicKey.export({format:"jwk"}),kid:"fixture",alg:"ES256"}]})})});
+}
+
 const env = {
   COGENTIA_MCP_VIEW: "public",
   COGENTIA_MCP_JHN_MUTATE: "1",
@@ -62,7 +77,7 @@ test("OAuth verified private-read principal exposes shell without granting mutat
   });
   const transport = {
     headers: {},
-    oauthPrincipal: { verified: true, issuer: "https://issuer.example.org", subject: "principal:jhn", scopes: ["cogentia.private.read"] },
+    oauthPrincipal: await signedProof(),
   };
   const listing = await core.handleJsonRpc({ jsonrpc:"2.0", id:6, method:"tools/list", params:{} }, transport);
   assert.ok(listing.result.tools.some(t => t.name === NAME));
@@ -80,10 +95,21 @@ test("unknown issuer never maps to JHN private read", async () => {
     ]),
   });
   const response = await core.handleJsonRpc({ jsonrpc:"2.0", id:8, method:"tools/call",
-    params:{name:NAME,arguments:{}} }, { headers:{}, oauthPrincipal:{
-      verified:true, issuer:"https://second.example.org", subject:"same-sub",
-      scopes:["cogentia.private.read"],
-    } });
+    params:{name:NAME,arguments:{}} }, { headers:{}, oauthPrincipal:await signedProof({iss:"https://second.example.org",sub:"same-sub"}) });
   assert.equal(response.result.isError, true);
   assert.match(JSON.stringify(response.result), /tier_forbidden/);
+});
+
+test("forged, copied and removed-client evidence never exposes legacy private-read tools", async()=>{
+  const proof=await signedProof();
+  const binding={issuer,subject:"principal:jhn",principal:"principal:jhn",client_ids:["fixture-client"]};
+  for(const [evidence,client_ids,allowed] of [
+    [proof,["fixture-client"],true], [{...proof},["fixture-client"],false],
+    [{verified:true,issuer,subject:"principal:jhn",scopes:["cogentia.private.read"]},["fixture-client"],false],
+    [proof,[],false], [proof,["different-client"],false], [proof,null,false]
+  ]){
+    const core=createMcpCore({...env,COGENTIA_MCP_OAUTH_IDENTITY_BINDINGS:JSON.stringify([{...binding,client_ids}])});
+    const result=await core.handleJsonRpc({jsonrpc:"2.0",id:9,method:"tools/list",params:{}},{headers:{},oauthPrincipal:evidence});
+    assert.equal(result.result.tools.some(t=>t.name===NAME),allowed);
+  }
 });

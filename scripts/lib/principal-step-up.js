@@ -11,12 +11,13 @@ export function createPrincipalStepUpVerifier({issuer,audience,jwksUrl,bindingsJ
     if(!session?.ok||session.principal_ref!=='principal:jhn'||session.channel!=='mcp-oauth'||session.issuer!==issuer)
       return false;
     try {
+      const currentTime=nowMs();
       const token=await verifyMcpOAuthToken(approvalProof,{
-        issuer,audience,jwksUrl,fetch,nowMs:nowMs(),
+        issuer,audience,jwksUrl,fetch,nowMs:currentTime,
         requiredScopes:['cogentia.principal.approve'],
         approvalBinding:{challenge_id,payload_hash,action_class,issued_at}
       });
-      const principal=resolveOAuthIdentity({...token,verified:true},bindingsJson);
+      const principal=resolveOAuthIdentity(token,bindingsJson,currentTime);
       return principal?.principal==='principal:jhn';
     }catch{return false;}
   };

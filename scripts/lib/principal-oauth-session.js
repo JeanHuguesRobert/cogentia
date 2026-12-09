@@ -15,7 +15,7 @@ export async function authenticateOAuthPrincipalSession(token,{issuer,audience,j
   try{
     verified=await verifyMcpOAuthToken(token,{issuer,audience,jwksUrl,requiredScopes:['cogentia.principal.approve'],fetch,nowMs});
   }catch{return fail('oauth_principal_token_denied');}
-  const mapping=resolveOAuthIdentity({...verified,verified:true},bindingsJson);
+  const mapping=resolveOAuthIdentity(verified,bindingsJson,nowMs);
   if(mapping?.principal!=='principal:jhn')return fail('principal_binding_missing');
   const resolved=await resolvePrincipalTrust({
     evidence:{channel:'mcp-oauth'},now:new Date(nowMs),

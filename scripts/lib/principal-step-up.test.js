@@ -39,3 +39,17 @@ test('generic bearer and wrong signed transaction do not confirm',async()=>{
   assert.equal(store.listTopic('principal-approval:'+request.challenge_id).length,1);
  }finally{store.close();}
 });
+
+test('a configured client allowlist applies to the signed human confirmation too',async()=>{
+ const bindingsJson=JSON.stringify([{issuer,subject,principal:'principal:jhn',client_ids:['approved']}]);
+ const c={...config,bindingsJson};
+ const session=await authenticateOAuthPrincipalSession(token({client_id:'approved'}),{...c,nowMs});
+ assert.equal(session.ok,true);
+ const verifier=createPrincipalStepUpVerifier({...c,nowMs:()=>nowMs});
+ const challenge_id='5d7344a1-5b50-4fa0-b76e-8f27093d900b',action_class='host.process.run',issued_at=new Date(nowMs-1000).toISOString();
+ const claims={auth_time:Math.floor(nowMs/1000),amr:['user_presence'],cogentia_approval:{challenge_id,payload_hash:hash,action_class,confirmed:true}};
+ for(const client_id of ['approved','removed',undefined]){
+   const result=await verifier({approvalProof:token({...claims,client_id}),session,challenge_id,payload_hash:hash,action_class,issued_at});
+   assert.equal(result,client_id==='approved');
+ }
+});

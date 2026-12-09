@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {createMcpCore} from './cogentia-mcp-core.js';
-import {resolveVerifiedOAuthContext} from './mcp-oauth-identity.js';
+import {resolveOAuthIdentity,resolveVerifiedOAuthContext} from './mcp-oauth-identity.js';
 import {verifySupabaseWorkDeliveryToken} from './work-delivery-access.js';
 
 const issuer='https://project.fixture.test/auth/v1';
@@ -107,4 +107,17 @@ test('signed subject selects its own Twin, not the agent metadata or a shared cl
  assert.equal(c.grants_authority,false);
  const same=await proof({session_id:'unverified-installation-label'});
  assert.equal(resolveVerifiedOAuthContext(same,JSON.stringify(bindings)).installation_ref,null);
+});
+
+test('shared resolver requires verifier provenance, current expiry and declared client admission',async()=>{
+ const a=await proof(), json=JSON.stringify(bindings);
+ assert.equal(resolveOAuthIdentity(a,json).principal,'principal:jhn');
+ assert.equal(resolveOAuthIdentity({...a},json),null);
+ assert.equal(resolveOAuthIdentity({verified:true,issuer,subject},json),null);
+ assert.equal(resolveOAuthIdentity(a,json,Date.now()+700000),null);
+ assert.equal(resolveOAuthIdentity(a,JSON.stringify([{...bindings[0],client_ids:[]}])) ,null);
+ assert.equal(resolveOAuthIdentity(a,JSON.stringify([{...bindings[0],client_ids:null}])) ,null);
+ const legacy=JSON.stringify([{issuer,subject,principal:'principal:other'}]);
+ assert.equal(resolveOAuthIdentity(a,legacy).principal,'principal:other');
+ assert.equal(resolveVerifiedOAuthContext(a,legacy),null);
 });

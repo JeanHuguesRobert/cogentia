@@ -4,8 +4,10 @@ import { isVerifiedMcpOAuthToken } from "./mcp-oauth-token.js";
  * Operator-managed JSON: [{"issuer":"https://id.example","subject":"opaque-sub","principal":"principal:jhn"}]
  * No implicit identity by email, display name, or unregistered issuer.
  */
-export function resolveOAuthIdentity(verifiedToken, bindingsJson) {
-  if (verifiedToken?.verified !== true) return null;
+export function resolveOAuthIdentity(verifiedToken, bindingsJson, nowMs = Date.now()) {
+  // Verification is process-local evidence, not a caller-declared boolean.
+  if (!isVerifiedMcpOAuthToken(verifiedToken) || !Number.isFinite(nowMs) ||
+      verifiedToken.claims.exp * 1000 <= nowMs) return null;
   const issuer = verifiedToken.issuer;
   const subject = verifiedToken.subject;
   if (typeof issuer !== "string" || !issuer || typeof subject !== "string" || !subject) return null;
@@ -21,6 +23,13 @@ export function resolveOAuthIdentity(verifiedToken, bindingsJson) {
     typeof item.principal === "string" && item.principal.length > 0
   );
   if (matches.length !== 1) return null;
+  // A declared allowlist narrows every consumer of this binding. An absent
+  // list preserves historical scoped issuer/subject contracts; it is not
+  // enough for the native conversational identity projection below.
+  const allowed = matches[0].client_ids;
+  if (allowed !== undefined && (!Array.isArray(allowed) ||
+      typeof verifiedToken.claims.client_id !== "string" ||
+      !allowed.includes(verifiedToken.claims.client_id))) return null;
   return { principal: matches[0].principal, issuer, subject };
 }
 
@@ -29,7 +38,7 @@ export function resolveOAuthIdentity(verifiedToken, bindingsJson) {
 export function resolveVerifiedOAuthContext(token, bindingsJson, nowMs = Date.now()) {
   if (!isVerifiedMcpOAuthToken(token) || !Number.isFinite(nowMs) ||
       token.claims.exp * 1000 <= nowMs) return null;
-  const identity = resolveOAuthIdentity(token, bindingsJson);
+  const identity = resolveOAuthIdentity(token, bindingsJson, nowMs);
   if (!identity || !token.claims.client_id) return null;
   let bindings;
   try { bindings = JSON.parse(bindingsJson); } catch { return null; }

@@ -27,3 +27,10 @@ test('unsigned asserted principal and missing OAuth config refuse',async()=>{
  assert.equal((await auth('not-a-jwt',opts)).ok,false);
  assert.equal((await auth(token(),{})).error,'oauth_principal_not_configured');
 });
+
+test('a configured client allowlist narrows principal session admission',async()=>{
+ const bindingsJson=JSON.stringify([{issuer,subject:'human-subject-123',principal:'principal:jhn',client_ids:['approved']}]);
+ assert.equal((await auth(token({client_id:'approved'}),{...opts,bindingsJson})).ok,true);
+ for(const t of [token(),token({client_id:'removed'})])
+   assert.equal((await auth(t,{...opts,bindingsJson})).ok,false);
+});

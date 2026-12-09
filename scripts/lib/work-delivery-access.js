@@ -8,14 +8,15 @@ import {resolveOAuthIdentity} from './mcp-oauth-identity.js';
 
 export function createOAuthWorkDeliveryResolver({bindingsJson,now=()=>Date.now()}={}){
  return ({oauthPrincipal,contract})=>{
+   const nowMs=+now();
    if(!isVerifiedMcpOAuthToken(oauthPrincipal)||
-      !Number.isFinite(+now())||oauthPrincipal.claims.exp*1000<=+now()||
+      !Number.isFinite(nowMs)||oauthPrincipal.claims.exp*1000<=nowMs||
       !oauthPrincipal.scopes.includes('cogentia.private.read')||
       !oauthPrincipal.scopes.includes('cogentia.work.retrieve')||
       contract?.schema!=='cogentia.work-commissioning/v1'||
       contract.delivery?.mode!=='retrieve_by_reference'||
       contract.delivery.visibility!=='public')return false;
-   const identity=resolveOAuthIdentity(oauthPrincipal,bindingsJson);
+   const identity=resolveOAuthIdentity(oauthPrincipal,bindingsJson,nowMs);
    if(!identity||identity.principal!==contract.principal_ref)return false;
    let bindings;try{bindings=JSON.parse(bindingsJson)}catch{return false}
    const binding=bindings.find(b=>b?.issuer===identity.issuer&&
@@ -61,13 +62,14 @@ export async function verifySupabaseWorkDeliveryToken(token,{issuer,audience,jwk
 
 export function createSupabaseWorkDeliveryResolver({issuer,audience,bindingsJson,now=()=>Date.now()}={}){
  return ({oauthPrincipal,contract})=>{
+   const nowMs=+now();
    if(!isSupabaseWorkDeliveryToken(oauthPrincipal)||oauthPrincipal.issuer!==issuer||
-      oauthPrincipal.audience!==audience||!Number.isFinite(+now())||
-      oauthPrincipal.claims.exp*1000<=+now()||
+      oauthPrincipal.audience!==audience||!Number.isFinite(nowMs)||
+      oauthPrincipal.claims.exp*1000<=nowMs||
       contract?.schema!=='cogentia.work-commissioning/v1'||
       contract.delivery?.mode!=='retrieve_by_reference'||contract.delivery.visibility!=='public')
      return false;
-   const identity=resolveOAuthIdentity(oauthPrincipal,bindingsJson);
+   const identity=resolveOAuthIdentity(oauthPrincipal,bindingsJson,nowMs);
    if(!identity||identity.principal!==contract.principal_ref)return false;
    let bindings;try{bindings=JSON.parse(bindingsJson)}catch{return false}
    const binding=bindings.find(b=>b?.issuer===identity.issuer&&

@@ -840,3 +840,63 @@ view-aware context/lines reader, preserving the public access boundary
 and defaulting to a bounded 40-line interval. The legacy keyword route
 itself is unchanged. The regression test exercises default/explicit
 intervals, identical get_lines output, and denial for a non-public source.
+
+### Assimilation of the first external review — 9 December 2026
+
+The Principal returned Claude's review
+`review:oauth-multiclient:2026-12-09`, SHA256
+`1c05d86dcd303e72ef3fbc6d90e6d8e5af292d8d1b7960bb69eb15020956935f`
+of the received Markdown bytes. Human-mediated attribution, not an
+authenticated receipt. The reviewer declared incomplete source coverage.
+The OAuth implementation files were unchanged between e89fbd45 and
+78d888d0; the latter commit made the public Reviewer prompt directly
+readable without indexing it. The daemon now returns HTTP 200 for that
+prompt.
+
+Dispositions (Reviewer item IDs):
+- E1, corrected in the description: direct corpus reading currently
+  accepts Markdown, not arbitrary source code. Code search returns
+  fragments; the full public implementation is available at the pinned
+  GitHub revision. Do not describe that as full MCP code reading.
+  Revision-pinned source reading remains an engineering piste; a commit
+  must attest the returned bytes, not merely the working-tree HEAD.
+- U1/O3, corrected in the shared identity resolver: it now requires
+  the existing verifier-issued WeakSet provenance, rejects expired
+  evidence, and enforces a declared client_ids list in every consumer.
+  The two Principal session/step-up paths pass the original verifier
+  object rather than spreading it. The historical scoped issuer/subject
+  contracts without a list are retained; they are not conversational
+  enrollment. Supabase work delivery also requires its exact audience,
+  profile and per-client destination entitlement; a client removal
+  cannot be bypassed by a remaining delivery entitlement. This is
+  defense in depth, not evidence of an externally exploitable incident.
+- R1, partially settled: existing signature/issuer/audience/scope
+  verification precedes identity resolution in HTTP, Principal
+  session and step-up. Work delivery has additional checks.
+  The native Supabase HTTP path supplies identity evidence only, not
+  legacy private-read evidence. Signed fixture tests cover wrong
+  audience, missing scopes, expiry and ordinary Supabase session
+  claims. No production bearer was extracted or replayed. The actual
+  Claude result and corroborating session establish that the resource
+  audience was accepted for that issuance; refresh remains untested.
+- R2/R5, corrected and tested for shared resolver, legacy MCP private
+  read, Principal session, step-up and both delivery resolvers. R4:
+  existing other-Principal and client-only binding tests show no
+  default Twin; no claim of installation identity.
+- O1/O2, arbitration: distinguish OAuth registration, authorization
+  grant, issuer session, logical agent and physical device. Do not
+  promise device-level independence when a provider shares a grant.
+  Investigate signed session_id and actual grant/session lifetime
+  across refresh, consent and revocation before choosing a connection
+  grain. The environment is an alpha bootstrap, not the proposed
+  multi-user enrollment store. Prefer an existing canonical identity
+  registry with current-state admission rather than a new parallel
+  registry. No architecture decision, consent or revocation made here.
+- CIMD/DCR and RFC 8707 claims: verify the current normative specification
+  and actual provider support before relying on them. The real Supabase
+  issuer did not advertise DCR and rejected a URL-shaped client_id in
+  the prior probe; the registered UUID client worked. This establishes
+  current behavior, not impossibility of another adapter.
+- R3/R6/R7 and strong attribution: open. A hash can identify review
+  bytes, not prove their author. Use a governed receipt binding the
+  actual authenticated agent and commissioned review checkpoint.
