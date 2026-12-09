@@ -7,6 +7,8 @@ import {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,
   proposalHash,publicKeyFingerprint} from './john-root-mandate.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {prepareAssignedChatgptCpsContinuation} from './chatgpt-cps-assignment.js';
+import {prepareAssignedBrowserCpsContinuation} from './browser-cps-assignment.js';
+import {registeredBrowserCpsRoute,buildAssignedBrowserCpsPrompt} from './browser-cps-result-prompt.js';
 import {createCpsDefaultAssignedWorker,createCpsDefaultNextWorker} from './chatgpt-cps-default-worker.js';
 import {runChatgptCpsResidentCycle} from '../ops/ona-chatgpt-cps-reconcile.mjs';
 import {listAssignedChatgptCpsContinuations,buildAssignedChatgptCpsPrompt} from './chatgpt-cps-assigned-dispatch.js';
@@ -249,4 +251,38 @@ test('canonical FIFO binding uses signed ledger, real COP schemas and sole dispa
     {closedTabId:52,receiptRef:'cop:event:fixture'});
   assert.deepEqual(actions,['ensure_tab','status','submit','close_owned_tab']);
  }finally{store.close();}
+});
+
+test('unregistered browser providers cannot inherit ChatGPT authority or reserve budget',async()=>{
+ const store=signedStore();
+ try{
+  const before=store.replay().length;
+  for(const provider of ['claude','mistral','unknown',null,undefined]){
+   assert.equal(registeredBrowserCpsRoute(provider),null);
+   const result=await prepareAssignedBrowserCpsContinuation({store,provider,
+     task_ref:'review:fixture:'+provider,question:'Independent audit'});
+   assert.deepEqual(result,{ok:false,error:'browser_cps_provider_not_registered'});
+  }
+  assert.equal(store.replay().length,before);
+  assert.equal(listAssignedChatgptCpsContinuations(store).length,0);
+ }finally{store.close()}
+});
+test('generic assignment retains the exact ChatGPT compatibility identity and return binding',async()=>{
+ const store=signedStore();
+ try{
+  const task_ref='review:fixture:chatgpt',question='Review this version';
+  const a=await prepareAssignedBrowserCpsContinuation({store,provider:'chatgpt',task_ref,question});
+  assert.equal(a.ok,true);
+  const old=await prepareAssignedChatgptCpsContinuation({store,task_ref,question});
+  assert.equal(old.duplicate,true);
+  assert.equal(old.continuation_id,a.continuation_id);
+  const c=store.listTopic('continuation:'+a.continuation_id)[0].payload.continuation;
+  const recipe=buildAssignedBrowserCpsPrompt(c,registeredBrowserCpsRoute('chatgpt'));
+  assert.deepEqual(recipe,buildAssignedChatgptCpsPrompt(c));
+  const args=JSON.parse(recipe.prompt.split('\n').find(line=>line.startsWith('{')));
+  assert.equal(args.idempotency_key,'chatgpt-browser:'+a.continuation_id+':final');
+  assert.equal(args.execution_binding_ref,c.execution_binding_ref);
+  assert.equal(buildAssignedBrowserCpsPrompt({...c,provider:'mistral'},registeredBrowserCpsRoute('chatgpt')).ok,false);
+  assert.equal(buildAssignedBrowserCpsPrompt(c,null).ok,false);
+ }finally{store.close()}
 });
