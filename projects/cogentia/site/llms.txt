@@ -1,6 +1,6 @@
 # Cogentia
-> Comprendre, expérimenter et développer l'autonomie de capacité par l'assistance cognitive par ordinateur.
+> L’assistance cognitive par ordinateur au service de votre autonomie. Livre Vivant en préparation : introduction, expériences et preuves. Annonce prévue le 25 décembre 2026.
 
 - Canonical: https://cogentia.acorsica.org/
-- Corpus: https://github.com/JeanHuguesRobert/barons-Mariani/tree/main/projects/cogentia
+- Corpus: https://github.com/JeanHuguesRobert/cogentia/tree/main/projects/cogentia
 - License: CC BY-SA 4.0
