@@ -9034,6 +9034,7 @@ function emptyIndexPolicy(source, file) {
     tool_only: [],
     fts_only: [],
     semantic: [],
+    public_direct_read: [],
     metadata_only: { frontmatter_fields: [] },
   };
 }
@@ -9067,6 +9068,7 @@ function loadIndexPolicyFile(fullPath, source) {
     else if (current === "tool_only") policy.tool_only.push(value);
     else if (current === "fts_only") policy.fts_only.push(value);
     else if (current === "semantic") policy.semantic.push(value);
+    else if (current === "public_direct_read") policy.public_direct_read.push(value);
     else if (current === "metadata_only.frontmatter_fields" || current === "frontmatter_fields") {
       policy.metadata_only.frontmatter_fields.push(value);
     }
@@ -15434,12 +15436,30 @@ function openContextDocument(ctx, ref) {
   return { repo, doc };
 }
 
+// Direct reference access is independent of search and publication indexing.
+// An ignored source needs an exact repository-local opt-in, explicit public
+// metadata, and the same visibility and containment checks as other sources.
+// Never interpret this list as a glob, or override default_scope restrictions.
+function canReadContextDocument(repo, doc) {
+  if (canIndexDocForPublic(repo, doc)) return true;
+  if (doc.index?.ignored_reason !== "ignore" ||
+      repoVisibility(repo) !== "public" || repoPublicPresence(repo) !== "full" ||
+      doc.frontmatter?.visibility !== "public" ||
+      doc.frontmatter?.public === false || doc.frontmatter?.published === false ||
+      !canSeeDoc(doc, PUBLIC_VIEW, { includeIgnored: true })) return false;
+  const policy = loadIndexPolicyFile(path.join(repo.path, INDEX_POLICY_FILE), "repo");
+  if (!policy.public_direct_read.includes(doc.rel)) return false;
+  // Do not allow an explicitly listed alias to expose another file.
+  try { return fs.realpathSync(doc.full_path) === path.join(fs.realpathSync(repo.path), doc.rel); }
+  catch { return false; }
+}
+
 function contextDocument(ctx, ref, view = PUBLIC_VIEW) {
   if (!ref) return { ok: false, error: "missing_ref" };
   const opened = openContextDocument(ctx, ref);
   if (!opened) return { ok: false, error: "document_not_found", ref };
   const { repo, doc } = opened;
-  if (view !== FULL_VIEW && (!repo || !canIndexDocForPublic(repo, doc))) {
+  if (view !== FULL_VIEW && (!repo || !canReadContextDocument(repo, doc))) {
     return { ok: false, error: "document_not_found", ref };
   }
   const document = sanitizeDoc(doc, null, view === FULL_VIEW ? PRIVATE_VIEW : PUBLIC_VIEW);
@@ -15458,7 +15478,7 @@ function contextLines(ctx, ref, options = {}) {
   const opened = openContextDocument(ctx, ref);
   if (!opened) return { ok: false, error: "document_not_found", ref };
   const { repo, doc } = opened;
-  if (view !== FULL_VIEW && (!repo || !canIndexDocForPublic(repo, doc))) {
+  if (view !== FULL_VIEW && (!repo || !canReadContextDocument(repo, doc))) {
     return { ok: false, error: "document_not_found", ref };
   }
   if (!repo || !isInside(repo.path, doc.full_path)) return { ok: false, error: "forbidden_document", ref };

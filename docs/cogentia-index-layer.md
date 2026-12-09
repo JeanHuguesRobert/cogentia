@@ -173,6 +173,18 @@ retrieval indexing. This is not a `.gitignore` replacement:
 - `.cogentiaignore` controls corpus navigation/publication inventory;
 - `.cogentia-index.yaml` controls retrieval/index treatment.
 
+Direct reference reading has a separate, deliberately narrow opt-in.
+A repository-local `public_direct_read` list names exact Markdown paths
+(no glob expansion) that may be read through `/api/context/doc` and
+`/api/context/lines` despite a corpus ignore pattern. The repository and
+document must be public, with full public presence and explicit
+`visibility: public` in the document. Private, hidden, explicitly
+unpublished, aliased and scope-excluded documents are not admitted by
+this exception. The list does not alter search indexing, navigation,
+publication inventory or access to other ignored documents. Registry-level
+and estimator override lists cannot expand this direct-read permission.
+Initially only the public Reviewer prompt contract is listed in Cogentia.
+
 The estimator loads policy files in this order:
 
 1. beside the active registry file;

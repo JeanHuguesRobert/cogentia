@@ -66,3 +66,7 @@ metadata_only:
     - reviewed_at
     - status_checked_at
     - last_stamped_at
+
+# Explicit direct reference reading; no inclusion in the retrieval index.
+public_direct_read:
+  - prompts/reviewer.md

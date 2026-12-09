@@ -5,10 +5,38 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import net from "node:net";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "cogentia-direct-read-"));
+const publicRepo = path.join(fixture, "fixture-public");
+const privateRepo = path.join(fixture, "fixture-private");
+const scopeRepo = path.join(fixture, "fixture-scope");
+for (const repo of [publicRepo, privateRepo, scopeRepo]) {
+  fs.mkdirSync(path.join(repo, "prompts"), { recursive: true });
+  fs.writeFileSync(path.join(repo, ".cogentiaignore"), "prompts/**\n");
+  fs.writeFileSync(path.join(repo, ".cogentia-index.yaml"), "public_direct_read:\n  - prompts/allowed.md\n  - prompts/private.md\n  - prompts/hidden.md\n  - prompts/unpublished.md\n  - prompts/implicit.md\n  - prompts/alias.md\n  - prompts/glob-*.md\n");
+  for (const [name, metadata] of [
+    ["allowed", "visibility: public"],
+    ["private", "visibility: private"],
+    ["hidden", "visibility: public\npublic_presence: hidden"],
+    ["unpublished", "visibility: public\npublished: false"],
+    ["implicit", "title: Implicit"],
+    ["unlisted", "visibility: public"],
+    ["glob-test", "visibility: public"],
+  ]) fs.writeFileSync(path.join(repo, "prompts", name + ".md"), "---\n" + metadata + "\n---\n# Fixture\n");
+  fs.symlinkSync("allowed.md", path.join(repo, "prompts", "alias.md"));
+}
+const registry = path.join(fixture, ".cogentia.json");
+fs.writeFileSync(registry, JSON.stringify({ repos: [
+  {name:"cogentia",path:root},
+  {name:"fixture-public",path:publicRepo,visibility:"public"},
+  {name:"registre-mariani",path:privateRepo,visibility:"private",public_presence:"hidden"},
+  {name:"fixture-scope",path:scopeRepo,default_scope:"research"},
+]}));
 const port = await freePort();
 const base = `http://127.0.0.1:${port}`;
 const daemon = spawn(process.execPath, ["scripts/cogentia.js", "daemon", "--host", "127.0.0.1", "--port", String(port)], {
@@ -16,6 +44,7 @@ const daemon = spawn(process.execPath, ["scripts/cogentia.js", "daemon", "--host
   env: {
     ...process.env,
     COGENTIA_DAEMON_VIEW: "public",
+    COGENTIA_REGISTRY: registry,
     COGENTIA_RATE_LIMIT_MAX: "40",
     COGENTIA_AI_ROUTER_URL: "http://127.0.0.1:9",
     COGENTIA_AI_ROUTER_TIMEOUT_MS: "1000",
@@ -45,6 +74,25 @@ try {
   assert.equal(Object.hasOwn(doc.body.document, "full_path"), false);
   assert.ok(doc.ms < 8000, `context doc should be <8s, got ${doc.ms}ms`);
 
+  const reviewer = await timedJson("/api/context/lines?ref=cogentia:prompts/reviewer.md&start=1&end=8");
+  assert.match(reviewer.body.text, /Reviewer Prompt Contract/);
+  const reviewerDoc = await timedJson("/api/context/doc?ref=cogentia:prompts/reviewer.md");
+  assert.equal(reviewerDoc.body.document.index.ignored, true, "direct read must not enroll in index");
+  const fixtureAllowed = await timedJson("/api/context/lines?ref=fixture-public:prompts/allowed.md&start=1&end=5");
+  assert.match(fixtureAllowed.body.text, /Fixture/);
+  for (const ref of [
+    "cogentia:prompts/redactor.md",
+    ...["private","hidden","unpublished","implicit","unlisted","alias","glob-test"].map(n=>"fixture-public:prompts/"+n+".md"),
+    "registre-mariani:prompts/allowed.md",
+    "fixture-scope:prompts/allowed.md",
+  ]) {
+    for (const route of ["doc","lines"]) {
+      const denied = await fetch(base + "/api/context/" + route + "?ref=" + encodeURIComponent(ref) + "&start=1&end=5");
+      assert.equal(denied.status, 404, ref + " " + route);
+      assert.equal((await denied.json()).error, "document_not_found");
+    }
+  }
+
   const escapeRes = await fetch(`${base}/api/context/lines?ref=${encodeURIComponent("cogentia:../FractaVolta/README.md")}&start=1&end=2`);
   const escapeBody = await escapeRes.json();
   assert.equal(escapeRes.status, 404);
@@ -67,6 +115,7 @@ try {
   }));
 } finally {
   daemon.kill();
+  fs.rmSync(fixture, { recursive: true, force: true });
 }
 
 async function waitForHealth() {

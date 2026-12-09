@@ -35,6 +35,7 @@ review:
 update_policy: UP-DEFAULT-REVIEWED
 canonical_url: "https://github.com/JeanHuguesRobert/cogentia/blob/main/prompts/reviewer.md"
 document_role: prompt-contract
+visibility: public
 date: "2026-08-15"
 changelog:
   - v0.1 (2026-06-17) — earlier history not recorded.
