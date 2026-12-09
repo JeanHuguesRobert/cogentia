@@ -1,3 +1,4 @@
+import {fixtureDirectClaims} from '../../../inseme/apps/platform/scripts/lib/jhn-auth-test-fixture.js';
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createSqliteCopEventStore} from
@@ -19,7 +20,7 @@ const owner="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const adminClient={from(){return {select(){return {eq(){return {single:async()=>({
   data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:"jhn",status:"autonomous",principal_id:owner}
 })}}}}}}};
-const authClient={auth:{getUser:async token=>({data:{user:token==="owner-session"
+const authClient={auth:{getClaims:fixtureDirectClaims(owner),getUser:async token=>({data:{user:token==="owner-session"
   ?{id:owner,email_confirmed_at:"2026-11-15T12:00:00Z",is_anonymous:false}:null}})}};
 function fixture({funded=true}={}) {
   const store=createSqliteCopEventStore(":memory:");

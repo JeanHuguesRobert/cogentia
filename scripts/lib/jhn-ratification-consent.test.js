@@ -1,3 +1,4 @@
+import {fixtureDirectClaims} from '../../../inseme/apps/platform/scripts/lib/jhn-auth-test-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
@@ -5,7 +6,7 @@ import {recordMandateDeclaration,recordMandateControl} from '../../../inseme/pac
 import {JHN_VAULT_INSTANCE_ID} from '../../../inseme/apps/platform/scripts/lib/vault-catalog.js';
 import {createJhnCanonicalConsentWorkflow} from './jhn-canonical-consent-workflow.js';
 const uuid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const authClient={auth:{getUser:async token=>({data:{user:{id:token==='AUTH'?uuid:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',email_confirmed_at:'2026-11-09T00:00:00Z'}}})}};
+const authClient={auth:{getClaims:fixtureDirectClaims(uuid),getUser:async token=>({data:{user:{id:token==='AUTH'?uuid:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',email_confirmed_at:'2026-11-09T00:00:00Z'}}})}};
 const adminClient={from(){return{select(){return{eq(){return{single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:uuid}})}}}}}}};
 const mandate_ref='mandate:jhn:john-root';
 function create(){const store=createSqliteCopEventStore(':memory:');
@@ -50,7 +51,7 @@ test('ratification creates no new grant or mandate even if refused',async()=>{
 test('ratification refuses revocation during asynchronous Supabase authentication',async()=>{
  const {store,state}=create();try{
   const flow=createJhnCanonicalConsentWorkflow({store,adminClient,clock:()=>state.time,
-   authClient:{auth:{getUser:async token=>{
+   authClient:{auth:{getClaims:fixtureDirectClaims(uuid),getUser:async token=>{
     assert.equal(recordMandateControl(store,{principal_ref:'principal:jhn',mandate_ref,action:'revoke',reason:'fixture concurrent revocation'}).ok,true);
     return authClient.auth.getUser(token);
    }}}});

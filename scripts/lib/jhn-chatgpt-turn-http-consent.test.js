@@ -1,3 +1,4 @@
+import {fixtureDirectClaims} from '../../../inseme/apps/platform/scripts/lib/jhn-auth-test-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
@@ -10,7 +11,7 @@ import {johnChatgptTurnMandatePlan,johnChatgptOwnedCloseMandatePlan} from './jhn
 const origin='https://jhn.baronsmariani.org',ref='mandate:jhn:john-root';
 const user='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:user}})}}}}}}};
-const authClient={auth:{getUser:async token=>({data:{user:token==='owner'?
+const authClient={auth:{getClaims:fixtureDirectClaims(user),getUser:async token=>({data:{user:token==='owner'?
  {id:user,email_confirmed_at:'2026-11-15T06:00:00Z',is_anonymous:false}:null}})}};
 test('standing browser consent applies exact signed v3, no more and no less',async()=>{
  const store=createSqliteCopEventStore(':memory:');

@@ -1,3 +1,4 @@
+import {fixtureDirectClaims} from '../../../inseme/apps/platform/scripts/lib/jhn-auth-test-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
@@ -26,7 +27,7 @@ test('a signed root followed by exact Supabase consent is verified; tampering fa
   assert.equal(issueVerifiedJohnRoot({store,proposal,approval,trustedPublicKeyPem:pem,now}).ok,true);
   const user='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:user}})}}}}}}};
-  const authClient={auth:{getUser:async token=>({data:{user:token==='owner'?{id:user,email_confirmed_at:now.toISOString(),is_anonymous:false}:null}})}};
+  const authClient={auth:{getClaims:fixtureDirectClaims(user),getUser:async token=>({data:{user:token==='owner'?{id:user,email_confirmed_at:now.toISOString(),is_anonymous:false}:null}})}};
   const workflow=createJhnCanonicalConsentWorkflow({store,adminClient,authClient,clock:()=>now});
   const root=resolveMandate(store,ref);
   const scope={...root.scope,allowed_actions:[...root.scope.allowed_actions,'browser.chatgpt.turn']};
@@ -67,7 +68,7 @@ test('direct Supabase Principal intent verifies the signed COP amendment without
      data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',
        status:'autonomous',principal_id:principalId}
    })}}}}}}};
-   const authClient={auth:{getUser:async token=>({data:{
+   const authClient={auth:{getClaims:fixtureDirectClaims(principalId),getUser:async token=>({data:{
      user:token==='owner'?{id:principalId,email_confirmed_at:now.toISOString(),
        is_anonymous:false}:{id:'other-user',email_confirmed_at:now.toISOString(),
        is_anonymous:false}

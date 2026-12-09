@@ -1,3 +1,4 @@
+import {fixtureDirectClaims} from '../../../inseme/apps/platform/scripts/lib/jhn-auth-test-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
@@ -63,7 +64,7 @@ test('authenticated canonical consent v2 is verified through signed root + exact
   const {store,caller,verifyIssuer}=setup(['browser.hosted.inspect']);
   try {
     const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-    const authClient={auth:{getUser:async token=>({data:{user:token==='owner-session'?{id:owner,email_confirmed_at:now.toISOString(),is_anonymous:false}:null}})}};
+    const authClient={auth:{getClaims:fixtureDirectClaims(owner),getUser:async token=>({data:{user:token==='owner-session'?{id:owner,email_confirmed_at:now.toISOString(),is_anonymous:false}:null}})}};
     const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:owner}})}}}}}}};
     const workflow=createJhnCanonicalConsentWorkflow({store,authClient,adminClient,clock:()=>now});
     const current=store.replay().find(e=>e.payload?.kind==='MandateDeclaration').payload;

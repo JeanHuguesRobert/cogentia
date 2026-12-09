@@ -1,3 +1,4 @@
+import {fixtureDirectClaims} from '../../../inseme/apps/platform/scripts/lib/jhn-auth-test-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
@@ -25,7 +26,7 @@ import {createExistingHostWorkCommissioner,createCommissionedHostWorkRunner,crea
 const REF='mandate:jhn:john-root',BUDGET='budget:'+REF;
 const now=new Date('2026-11-27T12:00:00Z');
 const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const authClient={auth:{getUser:async t=>({data:{user:{id:t==='owner-session'?owner:'other',email_confirmed_at:'confirmed',is_anonymous:false}}})}};
+const authClient={auth:{getClaims:fixtureDirectClaims(owner),getUser:async t=>({data:{user:{id:t==='owner-session'?owner:'other',email_confirmed_at:'confirmed',is_anonymous:false}}})}};
 const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:owner}})}}}}}}};
 function fixture(allowed=['host.process.run'],{packetPath=':memory:',rootPath=':memory:',rootSteps=5}={}){
  const rootStore=createSqliteCopEventStore(rootPath),packetStore=createSqliteCopEventStore(packetPath);

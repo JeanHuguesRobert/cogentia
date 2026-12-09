@@ -1,3 +1,4 @@
+import {fixtureDirectClaims} from '../../../inseme/apps/platform/scripts/lib/jhn-auth-test-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
@@ -5,7 +6,7 @@ import {recordMandateDeclaration,recordMandateControl} from '../../../inseme/pac
 import {JHN_VAULT_INSTANCE_ID} from '../../../inseme/apps/platform/scripts/lib/vault-catalog.js';
 import {createJhnCanonicalConsentWorkflow,CONSENT_LINK_TTL_MS} from './jhn-canonical-consent-workflow.js';
 const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const authClient={auth:{getUser:async t=>({data:{user:t==='owner-session'?{id:owner,email_confirmed_at:'2026-11-09T09:00:00Z',is_anonymous:false}:{id:'smoke',email_confirmed_at:'2026-11-09T09:00:00Z'}}})}};
+const authClient={auth:{getClaims:fixtureDirectClaims(owner),getUser:async t=>({data:{user:t==='owner-session'?{id:owner,email_confirmed_at:'2026-11-09T09:00:00Z',is_anonymous:false}:{id:'smoke',email_confirmed_at:'2026-11-09T09:00:00Z'}}})}};
 const adminClient={from(t){assert.equal(t,'instances');return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:owner}})}}}}}}};
 const scope={allowed_actions:['corpus.read','corpus.search'],forbidden_actions:['gmail.send']};
 const mandate={mandate_ref:'mandate:jhn:fixture',principal_ref:'principal:jhn',expected_version:'v1',scope,reason:'A narrow authorized correction'};
@@ -102,7 +103,7 @@ test('direct consent is atomic: a failed declaration rolls back its authenticate
 test('direct consent refuses a revocation during authentication without recording intent',async()=>{
  const {s,state}=make();try{
   const w=createJhnCanonicalConsentWorkflow({store:s,adminClient,clock:()=>state.now,
-   authClient:{auth:{getUser:async token=>{recordMandateControl(s,{principal_ref:'principal:jhn',mandate_ref:mandate.mandate_ref,action:'revoke'});return authClient.auth.getUser(token)}}}});
+   authClient:{auth:{getClaims:fixtureDirectClaims(owner),getUser:async token=>{recordMandateControl(s,{principal_ref:'principal:jhn',mandate_ref:mandate.mandate_ref,action:'revoke'});return authClient.auth.getUser(token)}}}});
   const result=await w.applyAuthenticated({session:{accessToken:'owner-session'},mandate});
   assert.equal(result.ok,false);assert.equal(result.error,'mandate_proposal_invalid_or_inactive');
   assert.equal(s.replay().filter(e=>e.payload?.kind==='PrincipalAuthenticatedMandateIntent').length,0);

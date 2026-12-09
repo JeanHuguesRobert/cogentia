@@ -1,3 +1,4 @@
+import {fixtureDirectClaims} from '../../../inseme/apps/platform/scripts/lib/jhn-auth-test-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMemoryCopEventStore} from '../../../inseme/packages/cop-core/src/cop-event-spool.js';
@@ -9,7 +10,7 @@ function instanceQuery(assigned=owner) {
   return {from(name){assert.equal(name,'instances');return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:assigned}})}}}}}}};
 }
 const session={accessToken:'FIXTURE_SESSION_NOT_REAL'};
-const authClient={auth:{getUser:async accessToken=>{
+const authClient={auth:{getClaims:fixtureDirectClaims(owner),getUser:async accessToken=>{
   assert.equal(accessToken,session.accessToken);
   return {data:{user:{id:owner,email_confirmed_at:'2026-11-09T00:00:00Z',is_anonymous:false}}};
 }}};

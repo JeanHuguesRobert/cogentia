@@ -1,4 +1,23 @@
 ---
+title: Multi-Agent Decorrelated Adversarial Review Engine Master Plan
+author: unknown
+affiliation: unknown
+date: '2026-07-25'
+last_modified_at: '2026-12-09'
+license: unknown
+language: en
+status: working-paper
+update_policy: UP-DEFAULT-REVIEWED
+canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/docs/multi-agent-decorrelated-review-master-plan.md
+provenance:
+  origin_type: repository
+  origin_repository: JeanHuguesRobert/cogentia
+  origin_ref: c6fa4a4b
+  origin_date: '2026-07-25'
+  derived_from: []
+review:
+  status: unreviewed
+  reviewed_by: []
 document_role: "operational"
 document_kind: "documentation"
 visibility: "public"
@@ -26,6 +45,21 @@ architecture, implementation, operational evidence and other governed work.
 It is a role allocation within the same Personal Twin, not a second Twin,
 not a permanent model-specific capability restriction and not a requirement
 for every act to be approved by two models.
+
+**Principal clarification, 2026-12-09 — role allocation, not rank.**
+Claude is not an inferior agent to ChatGPT. Reviewer is its initial
+functional assignment, reversible when the need arises. The same agent
+may produce on one work item and review another; the allocation may be
+reversed or distributed among other agents. Keep Principal, TwinRoot,
+logical agent, provider/client/session, role, applicable mandate and work
+assignment distinct. Role allocation is not an authority grant, and
+a narrower current mandate is not a permanent hierarchy of providers.
+The producer/reviewer separation applies to the actual review checkpoint,
+not to model brands. A genuine human decision conveyed through any
+interface has the same Principal; distinguish the provenance of that
+decision from an autonomous agent action. The existing web consent
+surface's direct-session contract is not a general hierarchy of clients.
+This clarification itself issues no mandate.
 
 Initial proposal for the workflow: the primary working agent records a
 versioned result or checkpoint; the Reviewer receives a bounded, attributable

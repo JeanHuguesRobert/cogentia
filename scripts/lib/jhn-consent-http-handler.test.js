@@ -1,3 +1,4 @@
+import {fixtureDirectClaims} from '../../../inseme/apps/platform/scripts/lib/jhn-auth-test-fixture.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createMemoryCopEventStore} from '../../../inseme/packages/cop-core/src/cop-event-spool.js';
 import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
@@ -7,7 +8,7 @@ import {createJhnConsentHttpHandler} from './jhn-consent-http-handler.js';
 const origin='https://insemex.example.test',user='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const store=createMemoryCopEventStore();recordMandateDeclaration(store,{mandate_id:'mandate:jhn:test',version:'v1',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',scope:{allowed_actions:['corpus.read']}});
 const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:user}})}}}}}}};
-const authClient={auth:{getUser:async bearer=>({data:{user:{id:bearer==='OWNER'?user:'smoke',email_confirmed_at:'confirmed',is_anonymous:false}}})}};
+const authClient={auth:{getClaims:fixtureDirectClaims(user),getUser:async bearer=>({data:{user:{id:bearer==='OWNER'?user:'smoke',email_confirmed_at:'confirmed',is_anonymous:false}}})}};
 const workflow=createJhnCanonicalConsentWorkflow({store,adminClient,authClient});
 const request=workflow.request({mandate:{mandate_ref:'mandate:jhn:test',principal_ref:'principal:jhn',expected_version:'v1',reason:'test consent',scope:{allowed_actions:['corpus.read','corpus.search']}}});
 const url=origin+'/api/cop/principal-consent/'+request.challenge_id;
@@ -41,4 +42,16 @@ test('work observation is read-only, Principal-scoped, and list/detail share the
  assert.equal(calls[0].principal_ref,'principal:jhn');assert.equal(calls[0].packet_ref,null);
  const detail=await (await get('-'+user)).json();assert.deepEqual(detail.items[0].timeline,[1]);assert.equal(detail.items[0].result_detail.judgment.summary,"owner only");
  assert.equal(calls[1].packet_ref,'packet:pkt-mcp-'+user);
+});
+
+test('same Principal delegated OAuth credential does not constitute a web consent decision',async()=>{
+ const delegated=createJhnCanonicalConsentWorkflow({store,adminClient,
+   authClient:{auth:{...authClient.auth,getClaims:fixtureDirectClaims(user,{client_id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc'})}}});
+ const h=createJhnConsentHttpHandler({workflow:delegated,origin});
+ const before=store.replay();
+ const response=await h(new Request(url,{method:'POST',
+  headers:{authorization:'Bearer OWNER',origin},
+  body:JSON.stringify({decision:'approve',payload_hash:request.payload_hash})}));
+ assert.equal(response.status,403);
+ assert.deepEqual(store.replay(),before);
 });
