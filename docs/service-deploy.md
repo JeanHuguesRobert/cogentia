@@ -245,3 +245,10 @@ needs no composite-identity or authority change. Upstream changes do not
 silently rewrite the pins. Prepare before publishing when coordinating
 with an older convergence worker; deployment is only from the published
 mainline. Existing release paths remain immutable by convention.
+
+The release preflight also qualifies the consent server import. Git archives
+do not include the compiled @inseme/cop-core dist entry. A new exact Inseme
+tree builds it with the narrow release bundle's pinned TypeScript 5.9.3
+compiler (the existing tested build version), before the consent import
+and focused tests. Reused sibling releases must already have this output;
+the check never builds inside a previous release through a symlink.

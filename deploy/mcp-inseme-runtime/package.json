@@ -1,1 +1,1 @@
-{"name":"cogentia-pinned-inseme-platform-runtime","private":true,"description":"Runtime dependencies for pinned Inseme COP consent module","version":"1.0.0","dependencies":{"@supabase/supabase-js":"2.117.1","dotenv":"18.0.3"}}
+{"name":"cogentia-pinned-inseme-platform-runtime","private":true,"description":"Runtime dependencies for pinned Inseme COP consent module","version":"1.0.0","dependencies":{"@supabase/supabase-js":"2.117.1","dotenv":"18.0.3","typescript":"5.9.3"}}

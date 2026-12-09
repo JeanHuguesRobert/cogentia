@@ -1,11 +1,32 @@
 // Application-owned preflight, invoked by the ordinary Operium release worker.
 // No live service, credentials, mandate or production SQLite writes.
 import {execFileSync} from 'node:child_process';
+import {existsSync,lstatSync,readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
 import {hasOAuthResultAuthorityGuard} from '../lib/cogentia-mcp-oauth-result-host.js';
 import '../lib/host-capability-router.js';
 import '../lib/cogentia-mcp-standing-mission-runtime.js';
 import '../lib/cogentia-mcp-judgment-result-runtime.js';
 if(!hasOAuthResultAuthorityGuard())throw Error('native_oauth_guard_missing');
+// Git archives omit the generated cop-core dist. Build it only in a newly
+// archived candidate, with the compiler pinned by the release runtime lock.
+// Never write into a previous release reused via a sibling symlink.
+const inseme=fileURLToPath(new URL('../../../inseme',import.meta.url));
+const core=path.join(inseme,'packages/cop-core');
+if(existsSync(path.join(inseme,'REVISION'))&&!existsSync(path.join(core,'dist/index.js'))){
+  if(lstatSync(inseme).isSymbolicLink()||lstatSync(core).isSymbolicLink())
+    throw Error('reused_inseme_build_missing');
+  const runtime=path.join(inseme,'.runtime-deps/node_modules/typescript');
+  const expected=JSON.parse(readFileSync(new URL('../../deploy/mcp-inseme-runtime/package.json',import.meta.url),'utf8')).dependencies.typescript;
+  if(JSON.parse(readFileSync(path.join(runtime,'package.json'),'utf8')).version!==expected)
+    throw Error('inseme_compiler_version_mismatch');
+  execFileSync(process.execPath,[path.join(runtime,'bin/tsc'),'-p',path.join(core,'tsconfig.build.json')],{cwd:core,stdio:'inherit',timeout:60000});
+}
+if(!existsSync(path.join(core,'dist/index.js')))throw Error('inseme_cop_core_build_missing');
+// A healthy MCP listener alone does not qualify the sibling consent service.
+await import('./jhn-consent-local-server.js');
+
 execFileSync(process.execPath,['--check','scripts/cogentia-mcp-http.js'],{stdio:'inherit'});
 execFileSync(process.execPath,['--test',
  'scripts/lib/john-child-mandate.test.js','scripts/lib/mcp-oauth-context.test.js',
