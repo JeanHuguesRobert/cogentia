@@ -493,6 +493,30 @@ ${chaptersHtml}
   const previewYmlPath = path.join(projDir, 'preview.yml');
   fs.writeFileSync(previewYmlPath, jsYaml.dump(projectionContract), 'utf8');
 
+  if (isolated) {
+    // Source paths are relative to the actual corpus, never local absolute paths.
+    const sourceRoot = repoContext?.root || fs.realpathSync(projectDir);
+    const relative = file => {
+      const rel = path.relative(sourceRoot, fs.realpathSync(file)).split(path.sep).join('/');
+      if (!rel || rel.startsWith('../')) throw new Error('Public input outside corpus');
+      return rel;
+    };
+    const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+    const inputFiles = [manifestPath, selection.selectionFile, ...inputs.map(i => i.absolute)];
+    const index = path.join(siteRoot, 'index.html');
+    if (fs.existsSync(index)) inputFiles.push(index);
+    const inputsByPath = Object.fromEntries(inputFiles.map(file => [relative(file), sha(fs.readFileSync(file))]).sort(([a],[b]) => a.localeCompare(b)));
+    const files = Object.fromEntries(['book.html','book.pdf','book.epub'].map(name => {
+      const bytes = fs.readFileSync(path.join(siteDir, name));
+      return [name, {sha256: sha(bytes), size: bytes.length}];
+    }));
+    fs.writeFileSync(path.join(out, 'receipt.json'), JSON.stringify({
+      schema: 'living-book.working-projection/v1', book_id: bookMeta.id,
+      canonical_host: manifest.book.canonical_host, status: 'working-non-frozen',
+      projection_date: bookMeta.date, inputs: inputsByPath, files
+    }, null, 2) + '\n');
+  }
+
   return {
     bookId: bookMeta.id,
     projDir,

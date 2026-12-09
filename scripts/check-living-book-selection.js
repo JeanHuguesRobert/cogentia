@@ -98,7 +98,7 @@ try {
     write(book, f, '---\nvisibility: public\n---\n' + fs.readFileSync(path.join(book, f), 'utf8') + '\n- Élément\n- L’Orta — cœur\n\n## Titre\n');
   }
   for (const out of [a, b]) run(['render', book, '--out', out, '--date', '2026-11-16', '--json']);
-  for (const f of ['site/book.html','site/book.pdf','site/book.epub','projections/preview.yml']) assert.equal(digest(path.join(a,f)),digest(path.join(b,f)));
+  for (const f of ['site/book.html','site/book.pdf','site/book.epub','projections/preview.yml','receipt.json']) assert.equal(digest(path.join(a,f)),digest(path.join(b,f)));
   assert.equal(digest(siteBook), before);
   const pdf = fs.readFileSync(path.join(a,'site/book.pdf')).toString('latin1');
   assert.ok(pdf.includes('/Encoding /WinAnsiEncoding'));
