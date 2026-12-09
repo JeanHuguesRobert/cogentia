@@ -26,6 +26,8 @@ review:
   status: unreviewed
   reviewed_by: []
 update_policy: UP-DEFAULT-REVIEWED
+last_modified_at: '2026-12-09'
+canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/acorsica-institut-mariani.md
 ---
 # Lien avec C.O.R.S.I.C.A., l’Institut Mariani et PrivAI
 
@@ -61,13 +63,19 @@ PrivAI reprend certaines problématiques issues de Cogentia, notamment :
 - la gouvernance des traces cognitives ;
 - la distinction entre personne, représentation et agent.
 
-PrivAI vise à documenter et préfigurer une gouvernance fiduciaire, non extractive et démocratiquement contrôlable de ces objets.
+PrivAI vise à documenter et préfigurer une gouvernance fiduciaire, non extractive et démocratiquement contrôlable de ces objets. Cette mission historique s'inscrit dans une portée élargie : libertés, droits, souveraineté et équité cognitives, exil et asile cognitifs, sûreté démocratique et assurance indépendante.
+
+La [charte PrivAI](https://github.com/acorsica/privai/blob/main/charte.md) et le [réalignement du 9 décembre 2026](https://github.com/acorsica/privai/issues/2) documentent la préfiguration d'une future PrivAI Foundation indépendante. Les orientations du [Nouveau Contrat Social](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/capable/doctrine/nouveau-contrat-social.md) demeurent des propositions de recherche et de gouvernance, non des engagements constitutifs. La personnalité juridique et le portage juridique de la fondation ne sont pas établis.
+
+Cogentia est une implémentation open source candidate et un terrain d'épreuve, pas la norme PrivAI et pas son propre certificateur. Les référentiels sont ouverts aux autres implémentations. PrivAI doit pouvoir contredire et évaluer Cogentia indépendamment de ses développeurs, opérateurs et financeurs.
+
+Les épreuves existantes [Migration-Tested](https://github.com/acorsica/privai/blob/main/conformance/migration_tested_v0.1.md), [STAKE/GAGE](https://github.com/acorsica/privai/blob/main/assurance/stake_gage.md) et [Data Pact Assurance](https://github.com/acorsica/privai/blob/main/conformance/data_pact_assurance.md) relient la doctrine aux capacités observables. L'accès multi-fournisseurs au Twin, la substitution des agents et la continuité des mandats sont des sujets d'expérimentation, non des attestations globales de conformité.
 
 ## Principe de non-substitution
 
 Un outil cognitif, un agent, un Cogentigram ou un jumeau numérique peut assister une personne.
 
-Il ne doit pas se substituer à elle, absorber son jugement, voter à sa place, exercer un mandat à sa place ou rendre les actes impossibles à imputer.
+Il ne doit pas s'approprier sa souveraineté, absorber son jugement, voter à sa place ou rendre les actes impossibles à imputer. Un agent mandaté peut en revanche exécuter des actes au nom d'un Principal sous mandat explicite, borné, traçable et révocable, sans élargir l'autorité reçue. Capacité, mandat, décision, exécution et imputabilité restent distincts. Voir la [liberté instrumentale du Principal](principal_instrumental_freedom.md), la [constitution opérationnelle](../instructions/AGENTS.shared.md) et le [DHITL Covenant](https://github.com/JeanHuguesRobert/marenostrum/blob/main/research/DHITL-COVENANT.md).
 
 ## Principe de séparation
 
