@@ -301,6 +301,19 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  const prepare=createOAuthCpsAssignmentPreparer({store,verifyIssuer,
   channelPermission:({provider,channel})=>permit&&['claude','mistral'].includes(provider)&&channel==='mcp',
   freshAdmission:admission});
+ const {createOAuthCpsOfferHost}=await import('./oauth-cps-offer.js');
+ const {prepareOAuthCpsWake}=await import('./oauth-cps-wake.js');
+ const offers=createOAuthCpsOfferHost({store,verifyIssuer,
+  channelPermission:({provider,channel})=>permit&&['claude','mistral'].includes(provider)&&channel==='mcp',
+  freshAdmission:admission});
+ const pickupCore=createMcpCore(config,{mcpOAuthContinuationResultHost:()=>null,mcpOAuthCpsOfferPickup:offers.pickup});
+ const pickup=async(id,token,admitted,accept_assignment=true)=>(await pickupCore.handleJsonRpc({
+  jsonrpc:'2.0',id:11,method:'tools/call',params:{name:'cogentia_continuation_inspect',arguments:{id,accept_assignment}}
+ },{headers:{},oauthIdentityToken:token,oauthIdentityAdmission:admitted})).result.structuredContent.data;
+ const offerFor=(request,reviewer,nonce,expiry=new Date(Date.now()+30000).toISOString())=>
+  offers.register({request,reviewer,wake_nonce:nonce,expires_at:expiry});
+ const {randomBytes}=await import('node:crypto');
+ const history=id=>store.listTopic('continuation:'+id).filter(e=>e.payload?.profile!=='cogentia.oauth-cps-offer/v1');
  async function commission(label){
   const assignment_ref='review:'+label;
   const id=oauthCpsAssignmentId({provider:'claude',assignment_ref});
@@ -320,9 +333,47 @@ test('native OAuth returns only its commissioned COP result with authenticated t
   issuerOK=false;assert.equal((await run()).error,'oauth_assignment_authority_unavailable');issuerOK=true;
   policy.revoked_session_refs=[identity.oauth_session_ref];
   assert.equal((await run()).error,'oauth_assignment_admission_changed');policy.revoked_session_refs=[];
-  assert.equal(store.listTopic('continuation:'+id).length,0);
-  const result=await run();
+  assert.equal(history(id).length,0);
+  const nonce=randomBytes(32).toString('hex'),expiry=new Date(Date.now()+30000).toISOString();
+  assert.equal(offerFor(request,identity,nonce,new Date(Date.now()-1000).toISOString()).ok,false);
+  permit=false;assert.equal(offerFor(request,identity,nonce,expiry).ok,false);permit=true;
+  const offered=offerFor(request,identity,nonce,expiry);
+  assert.equal(offered.ok,true,JSON.stringify(offered));
+  assert.equal(offered.status,'offered_not_dispatched');
+  const wake=prepareOAuthCpsWake(offered);
+  assert.equal(wake.ok,true);
+  assert.equal(wake.entry_url,'https://claude.ai/');
+  assert.equal(wake.execution,false);
+  assert.equal(wake.prompt.includes(request.question),false);
+  assert.equal(wake.prompt.includes(request.mandate_ref),false);
+  assert.deepEqual(JSON.parse(wake.prompt.split('\n').find(line=>line.startsWith('{'))),
+   {id:offered.offer_ref,accept_assignment:true});
+  assert.equal(prepareOAuthCpsWake({...offered,duplicate:true}).ok,false);
+  assert.equal(prepareOAuthCpsWake({...offered,provider:'unknown'}).ok,false);
+  assert.equal(prepareOAuthCpsWake({...offered,continuation_id:'ctn_wrong'}).ok,false);
+  assert.equal(offerFor(request,identity,nonce,expiry).duplicate,true);
+  assert.equal(offerFor({...request,question:'changed'},identity,nonce,expiry).ok,false);
+  assert.equal(history(id).length,0);
+  assert.equal(JSON.stringify(store.listTopic('continuation:'+id)).includes(nonce),false);
+  for(const [target,token,admitted,accept] of [[offered.offer_ref,undefined,undefined,true],
+    [offered.offer_ref,b,bb,true],[offered.offer_ref,m,mm,true],
+    [offered.offer_ref,a,{...aa},true],[offered.offer_ref,a,aa,false],
+    [offered.offer_ref.slice(0,-64)+'0'.repeat(64),a,aa,true]]){
+   const denied=await pickup(target,token,admitted,accept);
+   assert.equal(denied.ok,false,JSON.stringify(denied));
+   assert.equal(denied.question,undefined);assert.equal(denied.submission,undefined);
+  }
+  policy.revoked_session_refs=[identity.oauth_session_ref];
+  assert.equal((await pickup(offered.offer_ref,a,aa)).ok,false);
+  policy.revoked_session_refs=[];
+  assert.equal(history(id).length,0);
+  const result=await pickup(offered.offer_ref,a,aa);
   assert.equal(result.ok,true,JSON.stringify(result));
+  assert.equal(result.question,request.question);assert.equal(result.scope_sha256,request.scope_sha256);
+  const samePickup=await pickup(offered.offer_ref,a,aa);
+  assert.equal(samePickup.duplicate,true);
+  assert.deepEqual(samePickup.submission,result.submission);
+  assert.equal((await pickup(offered.offer_ref,other,oo)).ok,false);
   assert.equal(result.status,'assigned_not_dispatched');
   assert.equal(result.duplicate,false);
   const replay=await run();
@@ -332,7 +383,7 @@ test('native OAuth returns only its commissioned COP result with authenticated t
   assert.equal((await run({...request,question:'Different task'})).error,'oauth_assignment_declaration_conflict');
   assert.equal((await run({...request,scope_sha256:'a'.repeat(64)})).error,'oauth_assignment_declaration_conflict');
   assert.equal((await run(request,other,oo)).error,'oauth_assignment_declaration_conflict');
-  assert.equal(store.listTopic('continuation:'+id).length,1);
+  assert.equal(history(id).length,1);
   return {...result.submission,step_result:{...result.submission.step_result,result:{answer:'Independent observation'}}};
  }
  const sub=await commission('ctn_review_fixture');
@@ -353,11 +404,19 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  assert.equal((await mPrepare()).error,'oauth_assignment_claim_unavailable');
  assert.equal((await coordinator.tryClaim({packetRef:'packet:'+mid,handlerRef:mistralIdentity.logical_agent_ref,ttlMs:60000})).ok,true);
  assert.equal((await mPrepare({...mRequest,mandate_ref:mandateRef})).error,'oauth_assignment_authority_unavailable');
- const mAssigned=await mPrepare();
+ const mOffer=offerFor(mRequest,mistralIdentity,randomBytes(32).toString('hex'));
+ assert.equal(mOffer.ok,true,JSON.stringify(mOffer));
+ const mWake=prepareOAuthCpsWake(mOffer);
+ assert.equal(mWake.ok,true);
+ assert.equal(mWake.entry_url,'https://chat.mistral.ai/');
+ assert.equal(mWake.execution,false);
+ assert.equal(mWake.prompt.includes(mRequest.question),false);
+ assert.equal((await pickup(mOffer.offer_ref,a,aa)).ok,false);
+ const mAssigned=await pickup(mOffer.offer_ref,m,mm);
  assert.equal(mAssigned.ok,true,JSON.stringify(mAssigned));
  const mSub={...mAssigned.submission,step_result:{...mAssigned.submission.step_result,result:{answer:'Independent Mistral fixture observation'}}};
- const storedM=store.listTopic('continuation:'+mid)[0].payload.continuation;
- const storedC=store.listTopic('continuation:'+sub.continuation_id)[0].payload.continuation;
+ const storedM=history(mid)[0].payload.continuation;
+ const storedC=history(sub.continuation_id)[0].payload.continuation;
  assert.equal(storedM.state.oauth_result_assignment.scope_sha256,storedC.state.oauth_result_assignment.scope_sha256);
  assert.equal(storedM.state.question,storedC.state.question);
  assert.notEqual(storedM.state.oauth_result_assignment.logical_agent_ref,storedC.state.oauth_result_assignment.logical_agent_ref);
@@ -388,8 +447,9 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  assert.equal((await submit(mSub,a,aa)).reason,'unauthenticated_actor');
  const mReceipt=await submit(mSub,m,mm);
  assert.equal(mReceipt.ok,true,JSON.stringify(mReceipt));
- assert.equal(store.listTopic('continuation:'+mid)[1].actor_ref,mistralIdentity.logical_agent_ref);
+ assert.equal(history(mid)[1].actor_ref,mistralIdentity.logical_agent_ref);
  assert.equal((await mPrepare()).error,'oauth_assignment_already_has_result_or_terminal_event');
+ assert.equal((await pickup(mOffer.offer_ref,m,mm)).ok,false);
 
  assert.equal((await submit(sub,other,oo)).reason,'unauthenticated_actor');
  for(const bad of [{...sub,idempotency_key:'other-key'},{...sub,continuation_version:'2'},
@@ -397,17 +457,17 @@ test('native OAuth returns only its commissioned COP result with authenticated t
   assert.equal((await submit(bad)).reason,'unauthenticated_actor');
  permit=false;assert.equal((await submit()).reason,'channel_not_permitted');permit=true;
  issuerOK=false;assert.equal((await submit()).reason,'mandate_not_valid');issuerOK=true;
- assert.equal(store.listTopic('continuation:'+sub.continuation_id).length,1);
+ assert.equal(history(sub.continuation_id).length,1);
  // Remote admission changes between preflight and append. No write.
  denyAtRead=reads+2;
  assert.equal((await submit()).reason,'result_authority_changed');
- assert.equal(store.listTopic('continuation:'+sub.continuation_id).length,1);
+ assert.equal(history(sub.continuation_id).length,1);
  policy.revoked_session_refs=[];denyAtRead=Infinity; // fixture reset only
  const first=await submit();
  assert.equal(first.ok,true,JSON.stringify(first));
  assert.equal(first.candidate_status,'observed');
  assert.equal(first.continuation_status,'not_yet_resolved');
- const observed=store.listTopic('continuation:'+sub.continuation_id)[1];
+ const observed=history(sub.continuation_id)[1];
  assert.equal(observed.actor_ref,actor);
  assert.equal(observed.mandate_ref,mandateRef);
  assert.equal(observed.payload.authenticated_transport.oauth_session_ref,identity.oauth_session_ref);
@@ -427,7 +487,7 @@ test('native OAuth returns only its commissioned COP result with authenticated t
   return tx(fn);
  };
  assert.equal((await submit(second)).reason,'result_authority_changed');
- assert.equal(store.listTopic('continuation:'+second.continuation_id).length,1);
+ assert.equal(history(second.continuation_id).length,1);
  store.transaction=tx;
  // Durable replay survives process/store reopen and mandate expiry, but
  // never identity or session revocation and never an edited result.
@@ -439,6 +499,6 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  assert.equal((await submit({...sub,step_result:{...sub.step_result,result:{answer:'Different'}}})).reason,'idempotency_conflict');
  policy.revoked_session_refs=[identity.oauth_session_ref];
  assert.equal((await submit()).reason,'unauthenticated_actor');
- assert.equal(store.listTopic('continuation:'+sub.continuation_id).length,2);
+ assert.equal(history(sub.continuation_id).length,2);
  }finally{store.close();rmSync(folder,{recursive:true,force:true});}
 });

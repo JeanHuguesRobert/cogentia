@@ -35,7 +35,7 @@ export function createOAuthCpsAssignmentPreparer({store,verifyIssuer,channelPerm
   if(!hasOAuthResultAuthorityGuard()||store?.kind!=='sqlite'||typeof store.transaction!=='function'||
     [verifyIssuer,channelPermission,freshAdmission].some(f=>typeof f!=='function'))
     throw TypeError('oauth_assignment_dependencies_required');
-  return async function prepare({token,admission,env,request}={}){
+  return async function prepare({token,admission,env,request,checkOffer=null}={}){
     const initial=readAdmittedMcpOAuthContext(admission,token);
     if(!initial||env?.COGENTIA_MCP_OAUTH_ADMISSION_SOURCE!=='instance_config')
       return deny('oauth_assignment_identity_required');
@@ -58,6 +58,8 @@ export function createOAuthCpsAssignmentPreparer({store,verifyIssuer,channelPerm
     const id=oauthCpsAssignmentId(r),packet='packet:'+id;
     const txResult=store.transaction(tx=>{
       if(!readAdmittedMcpOAuthContext(admission,token))throw Error('oauth_assignment_identity_expired');
+      if(checkOffer!==null&&(typeof checkOffer!=='function'||checkOffer(tx,fresh,r)!==true))
+        throw Error('oauth_assignment_offer_changed');
       const history=tx.listTopic('continuation:'+id);
       const declarations=history.filter(e=>e.payload?.profile==='cop/continuation');
       if(declarations.length>1)throw Error('oauth_assignment_declaration_conflict');

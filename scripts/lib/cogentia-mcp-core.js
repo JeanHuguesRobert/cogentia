@@ -741,11 +741,13 @@ export const TOOLS = [
   },
   {
     name: "cogentia_continuation_inspect",
-    description: "Inspect full state, context, and question for a specific continuation ID.",
+    description: "Inspect a continuation. For an explicitly offered, pre-funded OAuth assignment only, set accept_assignment=true and supply the exact offer reference as id; this binds and returns the work under the current admitted session.",
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        id: { type: "string", minLength: 1, description: "Continuation ID to inspect" },
+        id: { type: "string", minLength: 1, description: "Continuation ID or exact offered-work reference" },
+        accept_assignment: { type: "boolean", description: "Explicitly accept pre-commissioned OAuth work; omitted for ordinary inspection" },
       },
       required: ["id"],
       additionalProperties: false,
@@ -2360,6 +2362,16 @@ export function createMcpCore(env = process.env, extras = {}) {
         });
       case "cogentia_continuation_inspect":
         requireString(args.id, "id");
+        if (args.accept_assignment === true || args.id.startsWith("offer:")) {
+          // No fallback to generic inspection or legacy mutation authority.
+          // Only the exact OAuth-assigned offer may be accepted.
+          if (args.accept_assignment !== true || !oauthResultConfigured ||
+              typeof extras.mcpOAuthCpsOfferPickup !== "function" ||
+              !readAdmittedMcpOAuthContext(callOpts.oauthIdentityAdmission,callOpts.oauthIdentityToken))
+            return {ok:false,error:"oauth_offer_unavailable"};
+          return extras.mcpOAuthCpsOfferPickup({offer_ref:args.id,
+            token:callOpts.oauthIdentityToken,admission:callOpts.oauthIdentityAdmission,env});
+        }
         return daemonGet("/api/cli/continuation/inspect", { id: args.id });
       case "cogentia_continuation_result_submit": {
         // This endpoint is intentionally stricter than legacy mutate tools:

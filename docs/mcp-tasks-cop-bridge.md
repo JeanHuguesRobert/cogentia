@@ -1180,3 +1180,64 @@ consentement Supabase souhaité devra produire une preuve de rattachement
 indépendamment vérifiable, sans assimiler un événement auto-déclaré du
 journal normal à cette preuve. Aucune nouvelle surface d'émission MCP,
 aucune activation de canal ni modification d'autorité n'est réalisée ici.
+
+### OAuth offer and explicit pickup (2026-12-10, #330/#368/#72)
+
+An internal supervisor can register a pre-commissioned and already funded
+CPS work offer with `createOAuthCpsOfferHost` in oauth-cps-offer.js.
+The existing continuation topic carries one restricted offer event:
+immutable request/scope, selected Principal/Twin/agent/client, bound
+reservation and claim, expiry, and a hash of the supervisor's random
+correlation reference. This does not create funding, mandate or claim.
+The current delegated authority and channel are checked at registration
+and again at pickup; the first successful pickup binds the actual session.
+The nonce is not an authorization credential: the selected independently
+admitted OAuth identity remains mandatory.
+
+Reuse `cogentia_continuation_inspect` with the exact offer reference as
+`id` and explicit `accept_assignment: true`. Ordinary inspection is
+unchanged. This explicit mode may create the assignment declaration; its
+tool annotation therefore no longer claims universally read-only behavior.
+Unconfigured ingress, missing or copied admission, wrong client/reference,
+expired offer, changed claim or mandate, and another session after pickup
+are refused. Exact replay returns the same assigned work without another
+declaration. Do not retry a browser send merely because an offer replay
+exists. After a result is observed no new work template is returned.
+
+The native result runtime composes the offer host only when native OAuth
+and the existing qualified result channel/receipt guard are configured.
+Registration is an internal supervisor method, not an exposed mutation tool.
+No additional API for anonymous callers. The actual commissioned-work
+supervisor still needs to call this method with its funded request.
+
+oauth-cps-wake.js prepares the same role-neutral wake message for Claude,
+Mistral and a future native OAuth ChatGPT route. It carries the correlation
+reference, not the audit payload or a bearer. It does not navigate or
+submit anything. The current legacy ChatGPT browser route is unchanged.
+Mistral's web entry remains chat.mistral.ai (Vibe, formerly Le Chat).
+Official connector docs:
+- https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp
+- https://docs.mistral.ai/vibe/work/web/connectors/mcp-connectors
+- https://docs.mistral.ai/getting-started/platform-overview
+
+For a personal Claude account, Anthropic's Consumer Terms section 3(7)
+(https://www.anthropic.com/legal/consumer-terms, effective 2025-10-08)
+requires an API or explicit permission for automated access. Do not
+activate a copied UI automation recipe for that account. The human-initiated
+native connector route remains available in principle; an authorized API
+or explicitly permitted route can later consume the same wake contract.
+Mistral's EEA consumer terms section 3 expressly permit MCP connectors
+subject to applicable rights and distinguish them from product integration
+and content extraction
+(https://legal.mistral.ai/terms/eu-consumers-terms-of-service/).
+Review actual subscription/channel permission independently before automated
+browser initiation. No DOM selectors guessed or provider calls attempted.
+
+Integrated signed fixtures execute the existing MCP JSON-RPC inspect
+method for both selected agents, then the native receipt method with
+distinct authenticated sessions and mandates. These are not provider
+inferences. Remaining composition: canonical supervisor allocation and
+offer registration, actual permitted wake transport, native receipt
+recognition and settlement, and the existing all-children join. No
+production channel, credential, mandate or service activation by this
+source change.
