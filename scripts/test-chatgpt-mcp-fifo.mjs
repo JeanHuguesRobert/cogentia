@@ -6,6 +6,9 @@ import {createPrimitiveContinuationStore} from "./lib/primitive-continuations.mj
 import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {spawn} from "node:child_process";
+import {createServer} from "node:net";
+import {fileURLToPath} from "node:url";
 import {setTimeout as delay} from "node:timers/promises";
 import {createChatgptMcpLifecycle} from "./lib/chatgpt-mcp-lifecycle.mjs";
 import {createChatgptMcpFifo} from "./lib/chatgpt-mcp-fifo.mjs";
@@ -37,7 +40,64 @@ async function withStore(run){
   }
 }
 
-test("two simultaneous HTTP requests share one slot; FIFO survives as the first waits for tab close",()=>withStore(async make=>{
+// Exercise the real HTTP pilot on loopback with fixture credentials and
+// an isolated working directory. Deno's cached-only mode and network scope
+// prevent this test from invoking an external provider.
+const pilotModes=[false,...(process.env.RUN_MAGISTRAL_FIFO_INTEGRATION==="1"?[true]:[])];
+async function connectPilot(server,viaMagistral){
+  const direct="http://127.0.0.1:"+server.address().port;
+  if(!viaMagistral)return {url:direct,key,close:async()=>{}};
+  const dir=mkdtempSync(join(tmpdir(),"magistral-fifo-http-"));
+  const probe=createServer();
+  await new Promise((resolve,reject)=>{probe.once("error",reject);probe.listen(0,"127.0.0.1",resolve);});
+  const port=probe.address().port;
+  await new Promise(resolve=>probe.close(resolve));
+  let fallbackCalls=0;
+  const observe=req=>{if(req.url==="/fixture-fallback")fallbackCalls++;};
+  server.on("request",observe);
+  const token="fixture-magistral-router-token";
+  const pilot=fileURLToPath(new URL("../../inseme/packages/magistral/pilots/reference-js/src/main.js",import.meta.url));
+  const child=spawn(process.env.MAGISTRAL_TEST_DENO||"deno",[
+    "run","--cached-only","--no-lock","--allow-net=127.0.0.1","--allow-env",
+    "--allow-read","--allow-write="+dir,pilot],{
+    cwd:dir,env:Object.fromEntries(Object.entries(process.env).filter(([k])=>["PATH","HOME","DENO_DIR","SYSTEMROOT","TEMP","TMP"].includes(k))),
+    stdio:["pipe","pipe","pipe"]});
+  let output="",spawnError;
+  child.on("error",e=>{spawnError=e;});
+  child.stdout.on("data",b=>{output+=b;});child.stderr.on("data",b=>{output+=b;});
+  child.stdin.on("error",()=>{});
+  child.stdin.end(JSON.stringify({runtime:{host:"127.0.0.1",port},input:{map:[
+    {id:"fixture-browser",url:direct+"/v1/chat/completions",model,tier:model,weight:100,apiKeyEnv:"FIXTURE_KEY",no_fallback_on_error:true},
+    {id:"fixture-fallback",url:direct+"/fixture-fallback",model:"fixture-fallback",tier:"fallback",weight:1}
+  ]},secrets:{MAGISTRAL_API_KEY:token,API_KEYS:{FIXTURE_KEY:key}}}));
+  const url="http://127.0.0.1:"+port;
+  const close=async()=>{
+    try{
+      if(child.pid&&child.exitCode===null&&child.signalCode===null){
+        const exited=once(child,"exit");child.kill("SIGTERM");
+        await Promise.race([exited,delay(1000)]);
+        if(child.exitCode===null&&child.signalCode===null){child.kill("SIGKILL");await exited;}
+      }
+      assert.equal(fallbackCalls,0,"no implicit fallback");
+    }finally{server.off("request",observe);rmSync(dir,{recursive:true,force:true});}
+  };
+  try{
+    const end=Date.now()+10000;
+    while(Date.now()<end){
+      if(spawnError||child.exitCode!==null)throw Error("pilot failed: "+(spawnError||output));
+      try{
+        const r=await fetch(url+"/v1/models",{headers:{authorization:"Bearer "+token},signal:AbortSignal.timeout(300)});
+        if(r.ok){await r.text();return {url,key:token,close,async logs(){
+          const r=await fetch(url+"/v1/magistral/logs",{headers:{authorization:"Bearer "+token}});
+          assert.equal(r.status,200);return (await r.json()).logs;
+        }};}
+      }catch{}
+      await delay(50);
+    }
+    throw Error("pilot startup timeout: "+output);
+  }catch(e){await close();throw e;}
+}
+for(const viaMagistral of pilotModes)test("two simultaneous HTTP requests share one slot; FIFO survives as the first waits for tab close"+(viaMagistral?" through Magistral":""),{timeout:20000},()=>withStore(async make=>{
   const closed=latch(), firstClose=latch(), sent=[];
   const q=make({runTurn:async (question)=>{
     sent.push(question);
@@ -50,30 +110,55 @@ test("two simultaneous HTTP requests share one slot; FIFO survives as the first 
   const server=createChatgptOpenAiHttpServer({complete:q.complete,key,maxInflight:Infinity});
   server.listen(0,"127.0.0.1");
   await once(server,"listening");
+  let pilot;
   const post=async(name,message)=>{
-    const res=await fetch("http://127.0.0.1:"+server.address().port+"/v1/chat/completions",
-      {method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json","x-client-request-id":name},
-      body:JSON.stringify(body(message))});
+    // Also qualify the legacy facade with the second request. All retries
+    // use exactly the same endpoint, body and key.
+    const legacy=viaMagistral&&name==="b";
+    const res=await fetch(pilot.url+(legacy?"/v1/completions":"/v1/chat/completions"),
+      {method:"POST",headers:{authorization:"Bearer "+pilot.key,"content-type":"application/json","x-client-request-id":name},
+      body:JSON.stringify(legacy?{model,prompt:message,stream:false}:body(message))});
     return {code:res.status,data:await res.json()};
   };
   try {
+    pilot=await connectPilot(server,viaMagistral);
     const a=post("a","premier");
-    await firstClose.ready;
+    await Promise.race([firstClose.ready,a.then(r=>{if(r.code!==200&&r.code!==202)throw Error("first request failed: "+JSON.stringify(r));return firstClose.ready;})]);
     const [ra,rb,dup]=await Promise.all([a,post("b","second"),post("b","second")]);
     assert.ok([200,202].includes(ra.code));
     assert.equal(rb.code,202);
     assert.equal(rb.data.state,"queued");
     assert.equal(rb.data.request_id,dup.data.request_id);
+    assert.equal(rb.data._cop_packet_id,undefined);
+    assert.equal(rb.data._cop_provisional_cost_usd,undefined);
+    if(pilot.logs){
+      const pending=(await pilot.logs()).filter(e=>e.status===202);
+      assert.ok(pending.length>=2);
+      assert.ok(pending.every(e=>e.accountingStatus==="pending"&&e.provisionalCostUsd===undefined));
+    }
     assert.equal((await post("b","modifié")).code,409);
     assert.equal(sent.length,1);
     assert.equal((await post("a","premier")).data.choices[0].message.content,"R1");
     assert.equal(sent.length,1);
+    if(viaMagistral){
+      // Restart only the router, with a new HTTP connection and no local
+      // router cache. The existing provider FIFO retains the continuation.
+      await pilot.close();
+      pilot=await connectPilot(server,true);
+      const resumed=await post("b","second");
+      assert.equal(resumed.code,202);
+      assert.equal(resumed.data.object,"magistral.pending");
+      assert.equal(resumed.data.request_id,rb.data.request_id);
+      assert.equal(resumed.data.state,"queued");
+      assert.equal(sent.length,1);
+    }
     closed.open();
     const done=await until(()=>post("b","second"),r=>r.code===200);
-    assert.equal(done.data.choices[0].message.content,"R2");
+    assert.equal(viaMagistral?done.data.choices[0].text:done.data.choices[0].message.content,"R2");
+    if(viaMagistral)assert.equal(done.data.object,"text_completion");
     assert.equal(done.data._provider.mcp_receipt,"test:receipt:42");
     assert.equal(sent.length,2);
-  }finally{closed.open();server.closeAllConnections();await new Promise(r=>server.close(r));}
+  }finally{closed.open();try{await pilot?.close();}finally{server.closeAllConnections();await new Promise(r=>server.close(r));}}
 }));
 
 test("two independent workers sharing SQLite do not overtake and the queue persists",()=>withStore(async make=>{
@@ -212,7 +297,7 @@ test("colon-bearing request IDs are isolated by browser, even with a legacy coll
 
 // Exercise the actual FIFO and native MCP lifecycle together, with isolated
 // provider fixtures only: no browser, live credentials or provider requests.
-test("native lifecycle timeout after submit preserves 504 and resumes only after verified close",{timeout:5000},()=>withStore(async make=>{
+for(const viaMagistral of pilotModes)test("native lifecycle timeout after submit preserves 504 and resumes only after verified close"+(viaMagistral?" through Magistral":""),{timeout:20000},()=>withStore(async make=>{
   const submitted=latch(),closeStarted=latch(),releaseClose=latch();
   const calls=[],byContinuation=new Map(),events=new Map();
   let firstBinding;
@@ -257,12 +342,14 @@ test("native lifecycle timeout after submit preserves 504 and resumes only after
   const q=make({...lifecycle,timeoutMs:150,closeTimeoutMs:1500,waitMs:1000});
   const server=createChatgptOpenAiHttpServer({complete:q.complete,key,maxInflight:Infinity});
   server.listen(0,"127.0.0.1");await once(server,"listening");
+  let pilot;
   const post=async(name,message)=>{
-    const res=await fetch("http://127.0.0.1:"+server.address().port+"/v1/chat/completions",{
-      method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json","x-client-request-id":name},body:JSON.stringify(body(message))});
+    const res=await fetch(pilot.url+"/v1/chat/completions",{
+      method:"POST",headers:{authorization:"Bearer "+pilot.key,"content-type":"application/json","x-client-request-id":name},body:JSON.stringify(body(message))});
     return {code:res.status,data:await res.json()};
   };
   try{
+    pilot=await connectPilot(server,viaMagistral);
     const first=post("native-slow","slow");await submitted.ready;
     const second=post("native-next","next");await closeStarted.ready;
     const timeout=await first;assert.equal(timeout.code,504);assert.equal(timeout.data.error.code,"browser_turn_timeout");
@@ -275,5 +362,5 @@ test("native lifecycle timeout after submit preserves 504 and resumes only after
     await until(()=>q.status(next.data._provider.request_id),r=>r.status==="done");
     assert.deepEqual(await post("native-slow","slow"),timeout);
     assert.deepEqual(calls,["ensure_tab:41","status:41","submit:41","close:timed_out:41","ensure_tab:42","status:42","submit:42","close:answered:42"]);
-  }finally{releaseClose.open();server.closeAllConnections();await new Promise(r=>server.close(r));}
+  }finally{releaseClose.open();try{await pilot?.close();}finally{server.closeAllConnections();await new Promise(r=>server.close(r));}}
 }));

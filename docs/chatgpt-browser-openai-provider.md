@@ -1,7 +1,7 @@
 ---
 title: Conversational adapters — primitive SQLite continuations and ChatGPT OpenAI provider
 date: 2026-11-16
-last_modified_at: 2026-12-09
+last_modified_at: 2026-12-10
 document_role: operational
 document_kind: runbook
 visibility: public
@@ -498,6 +498,37 @@ fermeture A, ouverture et clic B, retour et fermeture B. Pas de lecture
 de la réponse affichée ni de second clic pour récupérer le résultat.
 La tentative précédente avait expiré avant le clic parce que l’interface
 avait restauré un ancien brouillon ; le délai n’a pas provoqué un renvoi.
+
+### Recette HTTP intégrée Magistral — 10 décembre 2026
+
+Le correctif Magistral Inseme
+[b990194](https://github.com/JeanHuguesRobert/inseme/commit/b990194ae4ae32f163aa0d73df82262cfcab584d)
+préserve les réponses HTTP 202 sans comptabilisation d'une inférence
+terminée ; la conversion legacy ne s'applique qu'au HTTP 200.
+
+La recette opt-in lance le véritable pilote HTTP Magistral sur loopback,
+avec un répertoire de travail temporaire, une carte et des identifiants
+de test, le vrai serveur HTTP de la FIFO, le magasin SQLite et le cycle
+de vie MCP avec fixtures de navigateur et de journal COP. Deno utilise
+son cache existant et un périmètre réseau limité à 127.0.0.1. Aucun
+compte fournisseur ni credential de production n'est utilisé.
+
+```sh
+RUN_MAGISTRAL_FIFO_INTEGRATION=1 node --test scripts/test-chatgpt-mcp-fifo.mjs
+```
+
+Si Deno n'est pas dans PATH, renseigner MAGISTRAL_TEST_DENO avec son
+chemin. Les sept tests de base restent exécutables sans Deno.
+Les deux tests supplémentaires couvrent les POST concurrents, le
+202 et son absence d'estimation comptable, le conflit de clé,
+la reprise avec la même clé après redémarrage du pilote pendant
+l'attente, le 200 corrélé y compris via /v1/completions, le 504
+après soumission, le retour tardif, la fermeture avant le prochain
+tour et l'absence de repli sur le second fournisseur. Recette Fracta2 :
+9/9 réussis ; le navigateur et les événements de restitution sont
+simulés. Le redémarrage testé concerne le pilote isolé, non le service
+Magistral de production. Il ne qualifie ni la permission du fournisseur
+ni le comportement d'un navigateur réel après expiration.
 
 ### Mise en service et retour arrière (FIFO MCP)
 
