@@ -3,7 +3,7 @@ title: Multi-Agent Decorrelated Adversarial Review Engine Master Plan
 author: unknown
 affiliation: unknown
 date: '2026-07-25'
-last_modified_at: '2026-12-09'
+last_modified_at: '2026-12-10'
 license: unknown
 language: en
 status: working-paper
@@ -60,6 +60,43 @@ interface has the same Principal; distinguish the provenance of that
 decision from an autonomous agent action. The existing web consent
 surface's direct-session contract is not a general hierarchy of clients.
 This clarification itself issues no mandate.
+
+### Preferred roles of John's assistants — Principal decision, 2026-12-10
+
+The Principal explicitly defines the current preferred roles of the
+assistants of the John Personal Twin (`principal:jhn`, `twin:jhn`):
+
+| Assistant | Preferred role |
+| --- | --- |
+| ChatGPT | Producteur principal (primary producer) |
+| Claude | Reviewer |
+| Mistral | Non affecté (unassigned) |
+
+**Operational allocation:** adaptable by John according to needs and
+applicable mandates. These are preferences for the current organization
+of the Twin, not ranks or permanent provider specializations. John may
+adapt particular work assignments within existing authority; a change
+to the Principal's standing preferences remains a decision of the
+Principal. An unassigned assistant has no preferred role yet, which
+does not preclude a later authorized assignment.
+
+The Principal's original formulation, expressed in the conversation of
+10 December 2026:
+
+> En tant que Principal, je définis les rôles préférentiels suivants :
+> ChatGPT : Producteur principal ; Claude : Reviewer ; Mistral : Non affecté.
+> Répartition opérationnelle : adaptable par John selon les besoins et les
+> mandats. Inscris cette politique dans le Corpus, sans extension implicite
+> des mandats.
+
+This dated decision is the current organizational reference for John.
+It distinguishes preferred role, applicable mandate and particular work
+assignment. It neither issues nor extends a mandate, enrolls a client,
+allocates a budget, nor dispatches work. The candidate reviewer defaults
+of the historical preparation CLI below do not constitute an assignment
+of Mistral or a decision overriding this policy. Future agents must
+consult this versioned decision rather than infer preferred roles from
+provider names, historical prompts or test fixtures.
 
 Initial proposal for the workflow: the primary working agent records a
 versioned result or checkpoint; the Reviewer receives a bounded, attributable
