@@ -4,10 +4,10 @@ subtitle: Visibility modes, private communities, patent-oriented exploration, an
 version: '0.2'
 status: working-paper — source document
 date: '2026-06-09'
-last_modified_at: '2026-09-21'
+last_modified_at: '2026-12-10'
 author: Jean Hugues Noël Robert
-repository: JeanHuguesRobert/cogentia
-intended_path: research/cogentia_commons_visibility_and_private_modes.md
+affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
+canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/cogentia_commons_visibility_and_private_modes.md
 license: CC BY-SA 4.0
 language: en
 tags:
@@ -221,6 +221,18 @@ This distinction concerns moral and governance doctrine. Particular legal duties
 
 
 This asymmetry is **act-based rather than person-based**: holding a mandate does not erase unrelated private rights. A private citizen need not justify a secret ballot; a representative or delegated agent should be able to account for the public acts performed within a mandate. The account is limited to relevant and proportionate evidence, without exposing unrelated personal life or third-party confidentiality. See [Act, mandate and responsibility](act_mandate_responsibility.md#accountability-asymmetry-citizen-and-mandatary).
+
+### 3.2. Democratic transparency asymmetry — Principal clarification, 2026-12-10
+
+Transparency has a constructive function as well as an accountability function: it makes mutual discovery, knowledge transmission and voluntary cooperation possible. In common affairs the Principal seeks to minimize secrecy as effective democratic protection increases. Secrecy may remain necessary for legitimate resistance against insufficiently protective powers.
+
+A citizen acting on their own behalf should be free to express lawful opinions publicly without fear of retaliation, and free not to disclose them. The need to hide an opinion for protection can indicate a deficit in democratic protection; the existence of the right to secrecy alone does not.
+
+**The converse applies to mandataries: transparency about entrusted acts and rendering an account to their principals are duties, not discretionary favors.** The legitimate principal must have effective access to the relevant authority, decisions, omissions, grounds, effects and means of correction. Public mandates favor public accountability; legitimate confidentiality is not an excuse for evading accountability to the competent principal. This duty attaches to the entrusted act and applies equally to delegated AI agents. It does not expose unrelated private life or expand operational authority.
+
+Source: Principal-approved synthesis and explicit clarification of 2026-12-10, recorded in [La pathologie du secret](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/pathologie_du_secret.md#171-asymétrie-démocratique-de-la-transparence--clarification-du-principal-10-décembre-2026). See also [Act, mandate and responsibility](act_mandate_responsibility.md#accountability-asymmetry-citizen-and-mandatary).
+
+---
 
 ## 4. The patents mode
 
