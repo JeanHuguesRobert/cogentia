@@ -523,6 +523,10 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
     if (tractConfig?.profileFile) inputFiles.push(tractConfig.profileFile);
     const biographyFile=path.join(projectDir,'projections','biography-references.json');
     if (tractConfig && fs.existsSync(biographyFile)) inputFiles.push(biographyFile);
+    for (const name of ['contributive-bindings.json','contributive-observation.json']) {
+      const file=path.join(projectDir,'projections',name);
+      if (tractConfig && fs.existsSync(file)) inputFiles.push(file);
+    }
     const index = path.join(siteRoot, 'index.html');
     if (fs.existsSync(index)) inputFiles.push(index);
     const inputsByPath = Object.fromEntries(inputFiles.map(file => [relative(file), sha(fs.readFileSync(file))]).sort(([a],[b]) => a.localeCompare(b)));
