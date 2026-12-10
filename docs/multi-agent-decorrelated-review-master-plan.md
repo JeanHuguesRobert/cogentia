@@ -98,6 +98,36 @@ of Mistral or a decision overriding this policy. Future agents must
 consult this versioned decision rather than infer preferred roles from
 provider names, historical prompts or test fixtures.
 
+### Near-term provider portfolio — Principal decision, 2026-12-10
+
+The Principal explicitly prioritizes **ChatGPT, Claude and Mistral** as the
+near-term operational conversational-provider portfolio. Codex remains an
+optional, replaceable handler, not a required component, default producer,
+or automatic fallback for this portfolio. This complements rather than
+changes the preferred roles above: ChatGPT primary producer, Claude
+reviewer, Mistral unassigned until a governed work assignment is made.
+
+Qualify both directions independently for each of the three providers:
+(1) use of Cogentia's capabilities through the unified MCP with verified
+client identity and effective COP authority (#325/#368/#342), and
+(2) mobilization of conversational judgment through Magistral and hosted
+browser CPS with directly admitted MCP results (#330/#335). Reuse the same
+continuation, accounting and transport contracts rather than introduce
+provider-specific authority systems. No silent fallback after a possibly
+delivered request. A preferred portfolio is not an entitlement to use a
+provider, nor an enrollment, mandate, budget, or assignment.
+
+On 10 December, both existing outbound tunnels passed real connected-client
+calls with the Codex assistant neutralized (#370). The remaining observed
+Codex selections are Magistral's local ACP route, a Codex fallback entry
+in the deployed map, and the historical Guide gateway model default.
+Treat those as migration targets, not evidence that every Guide call uses
+Codex. First qualify replacements and any public Guide workload separately;
+then remove mandatory/default Codex selections and preserve an explicit
+opt-in adapter only where useful. No withdrawal of an existing live route
+until its replacement is qualified. Embedding providers are a separate
+capability, not part of this conversational-role decision.
+
 Initial proposal for the workflow: the primary working agent records a
 versioned result or checkpoint; the Reviewer receives a bounded, attributable
 review packet referencing the objective, relevant sources, change and actual
