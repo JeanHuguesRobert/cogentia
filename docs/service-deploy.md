@@ -1,7 +1,7 @@
 ---
 title: "Service deployment: bounded FractaNode owner delegation"
 date: 2026-11-26
-last_modified_at: 2026-12-08
+last_modified_at: 2026-12-10
 document_role: operational
 document_kind: runbook
 visibility: public
@@ -252,3 +252,39 @@ tree builds it with the narrow release bundle's pinned TypeScript 5.9.3
 compiler (the existing tested build version), before the consent import
 and focused tests. Reused sibling releases must already have this output;
 the check never builds inside a previous release through a symlink.
+
+
+## Owner update of the already installed broker (#342)
+
+Do not repeat initial delegation installation to update an existing broker.
+The owner-only `scripts/super/update-service-deploy.py` consumes a reviewed,
+root-private stage containing the updater and the two exact modules. Supply
+both installed SHA-256 digests and both independently reviewed candidate
+SHA-256 digests. A mixed or changed installed pair is refused; an already
+current pair is checked without another restart.
+
+Use the existing authenticated owner SSH/sudo channel. Verify the archive of
+all three files against the published revision before running the updater
+with Python isolated mode (`python3 -I`). Root-private staging and the exact
+candidate digests are required. No agent-writable checkout is executed as
+root. Use `--check` first with `--old-broker`, `--old-deploy`, `--new-broker`,
+`--new-deploy`; use the same arguments with `--apply` for the reviewed update.
+The owner pauses broker callers for the maintenance window: the historical
+broker does not expose an atomic drain operation. The updater refuses active
+socket peers, child processes and an unresolved deployment lock, and checks
+again after stopping the broker.
+
+The updater replaces only the two installed modules, restarts only the
+broker, verifies the new fixed route using a deliberately invalid service,
+compares the exact three existing policy files, and checks that the three
+application services retain their observed PIDs and working directories.
+It neither creates nor enables a restart policy or COP grant. A failed
+broker activation restores the prior broker module pair and retains a
+root-private receipt under `broker-module-update.*` in the existing state
+directory; this is recovery of the administrative route, not a rollback of
+an application release. A killed or interrupted installer must be reconciled
+against the actual files and receipt before retrying.
+
+The Python fixture suite exercises the update, non-effectful check, busy
+refusal, exact-byte validation, repeat and recovery without root effects.
+The source checkpoint is not a live installation or an authority change.
