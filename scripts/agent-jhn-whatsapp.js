@@ -47,7 +47,7 @@ import {
   assertNoSecretsInDiagnostics,
 } from "./lib/agent-jhn-whatsapp/trace.js";
 import {
-  printPairMaterial,
+  renderPairingQr,
   clearPhoneOnlyPairFile,
 } from "./lib/agent-jhn-whatsapp/pair-display.js";
 import { outboxStats } from "./ops/edge/lib/outbox.js";
@@ -257,18 +257,9 @@ async function cmdPair(config, args) {
       console.log("\n============================================================");
       console.log("SCAN THIS QR CODE WITH WHATSAPP ON YOUR PHONE (Linked Devices):");
       console.log("============================================================\n");
-      try {
-        const qrcodeTerminal = require("qrcode-terminal");
-        qrcodeTerminal.generate(qr, { small: true });
-      } catch {
-        try {
-          import("qrcode-terminal").then((m) => {
-            (m.default || m).generate(qr, { small: true });
-          });
-        } catch {
-          console.log(`[QR raw string]: ${qr}`);
-        }
-      }
+      renderPairingQr(qr).then((rendered) => console.log(rendered)).catch(() => {
+        console.error("QR rendering failed; no pairing material written to logs.");
+      });
     },
     onPairingCode: (code, phone) => {
       // Ultra-visible block (also written to STATE_DIR + Desktop for humans).
@@ -317,6 +308,7 @@ async function cmdPair(config, args) {
     },
     onConnectionUpdate: (u) => {
       if (u.connection) console.log(`[connection] ${u.connection}`);
+      if (u.connection === "close") console.log(JSON.stringify({ event: "whatsapp_pairing_connection_closed", status_code: u.statusCode ?? null, will_reconnect: u.willReconnect === true }));
       if (u.connection === "open") {
         linked = true;
         clearPhoneOnlyPairFile(config.state_dir);

@@ -72,3 +72,11 @@ try {
   else process.env.AGENT_JHN_WHATSAPP_AUTH_BACKEND = previousBackend;
   fs.rmSync(dir, { recursive: true, force: true });
 }
+
+// Terminal QR output uses the declared qrcode dependency (not qrcode-terminal).
+const { renderPairingQr } = await import('./lib/agent-jhn-whatsapp/pair-display.js');
+const qrFixture = 'synthetic-only,' + 'x'.repeat(220);
+const rendered = await renderPairingQr(qrFixture);
+assert.ok(rendered.includes('█') && rendered.split('\n').length > 15);
+assert.ok(!rendered.includes(qrFixture));
+console.log('PASS: terminal pairing QR rendered with existing dependency');

@@ -6,6 +6,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import QRCode from "qrcode";
+
+export async function renderPairingQr(payload) {
+  return QRCode.toString(payload, { type: "terminal", small: true, errorCorrectionLevel: "L" });
+}
+
 
 export function classifyPairMaterial(raw) {
   const s = String(raw || "").trim();
