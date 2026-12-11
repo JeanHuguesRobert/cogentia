@@ -169,7 +169,7 @@
     "turbo": "^2.11.2"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "7.0.0-rc14",
+    "@whiskeysockets/baileys": "7.2.1",
     "agent-twitter-client": "^0.0.18",
     "blessed": "^0.1.81",
     "js-yaml": "^5.4.2",

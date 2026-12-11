@@ -20,3 +20,7 @@ allowBuilds:
   "@whiskeysockets/baileys": true
   node-pty: true
   protobufjs: true
+
+minimumReleaseAgeExclude:
+  - "@whiskeysockets/baileys@7.2.1"
+  - protococktail@3.1058448691.0
