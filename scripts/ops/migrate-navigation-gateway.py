@@ -76,7 +76,7 @@ def release_config(release):
             "\nNoNewPrivileges=yes\nCapabilityBoundingSet=\nAmbientCapabilities=\n")
 
 
-def versioned_user(s, release):
+def versioned_user(s, release, *, require_active=True):
     user = s.get("User", "")
     require(USER.fullmatch(user) and s.get("Group") == user,
             "unexpected_workspace_identity")
@@ -85,7 +85,8 @@ def versioned_user(s, release):
                 "{ path=" + NODE + " ; argv[]=" + NODE + " " + str(release / ENTRY) + " ; flags= ; ")
             and " ; {" not in s["ExecStartEx"], "unexpected_baseline_entry")
     require(s.get("FragmentPath") == "/etc/systemd/system/" + UNIT and
-            s.get("DropInPaths") == str(DROP) and s.get("ActiveState") == "active" and
+            s.get("DropInPaths") == str(DROP) and
+            (s.get("ActiveState") == "active" if require_active else s.get("ActiveState") in {"active", "inactive", "failed"}) and
             s.get("NoNewPrivileges") == "yes" and not s.get("CapabilityBoundingSet") and
             all(not s.get(k) for k in HOOKS), "unexpected_baseline_configuration")
     require(s.get("Environment") == "NAV_ASSIST_GATEWAY_PORT=8776 NAV_ASSIST_GATEWAY_INSTANCE=" + user,
@@ -379,8 +380,34 @@ def main():
         complete = True
         print(json.dumps({"status": "verified", "revision": args.revision, "pid": after["pid"],
                           "registered": len(after["inventory"]["registered"]), "release": str(release)}))
-    except BaseException:
-        if changed:
+    except BaseException as error:
+        if changed and previous:
+            # Super Agile: a versioned update is repaired in the forward
+            # direction. Never reinstall the previous software on failure.
+            try:
+                observed = unit_state()
+                actual = next((candidate for candidate in (release, previous)
+                               if observed.get("WorkingDirectory") == str(candidate)), None)
+                require(actual is not None and DROP.read_text() == release_config(actual)
+                        and versioned_user(observed, actual, require_active=False) == user,
+                        "forward_repair_state_unknown")
+                pid = int(observed.get("MainPID", "0"))
+                active = observed.get("ActiveState")
+                require((active == "active" and pid > 0 and
+                         Path("/proc", str(pid), "cwd").resolve() == actual)
+                        or (active in {"failed", "inactive"} and pid == 0),
+                        "forward_repair_runtime_unknown")
+                write_receipt(stage, "migration-result.json", {
+                    "status": "forward_repair_required", "revision": args.revision,
+                    "observed_revision": actual.name, "active_state": active,
+                    "pid": pid, "error": str(error)[:500]})
+                complete = True
+                print("GATEWAY_FORWARD_REPAIR_REQUIRED", flush=True)
+            except BaseException:
+                print("GATEWAY_FORWARD_REPAIR_UNCERTAIN_LOCK_RETAINED", flush=True)
+        elif changed:
+            # Historical first migration only: preserve the old administrative
+            # route. Versioned upgrades above are strictly forward-only.
             try:
                 if previous:
                     replace_dropin(release_config(previous))

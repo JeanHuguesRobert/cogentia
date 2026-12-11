@@ -150,7 +150,7 @@ class MigrationTests(unittest.TestCase):
             self.assertFalse(m.quiet_gateway({**quiet, **change}))
 
     def test_versioned_upgrade_and_recovery(self):
-        for outcome in ("verified", "rolled_back", "uncertain", "busy"):
+        for outcome in ("verified", "forward_repair_required", "uncertain", "busy"):
             with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp); stage = root / "stage"; stage.mkdir()
                 base = root / "releases" / "gateway"; previous = base / ("b" * 40)
@@ -167,8 +167,7 @@ class MigrationTests(unittest.TestCase):
                 quiet = {"ok": True, "instance": self.user, "managed_provider_registration": 1,
                          "active_leases": 0, "pending_requests": 0}
                 result = {"pid": 42, "inventory": before}; calls = []
-                replies = [result] if outcome == "verified" else [RuntimeError("new_gateway_failed"),
-                    result if outcome == "rolled_back" else RuntimeError("recovery_failed")]
+                replies = [result] if outcome == "verified" else [RuntimeError("new_gateway_failed")]
                 previous_umask = os.umask(0o022)
                 try:
                     with ExitStack() as stack:
@@ -181,7 +180,9 @@ class MigrationTests(unittest.TestCase):
                         stack.enter_context(patch.object(m.os, "uname", return_value=SimpleNamespace(nodename="fracta2")))
                         for name in ("protected", "protected_ancestors", "listeners"):
                             stack.enter_context(patch.object(m, name, return_value=True))
-                        stack.enter_context(patch.object(m, "unit_state", side_effect=[state_for(previous), state_for(previous), state_for(release)]))
+                        stack.enter_context(patch.object(m, "unit_state", side_effect=[state_for(previous), state_for(previous), state_for(release),
+                            {**state_for(release), "ActiveState": "failed" if outcome == "forward_repair_required" else "activating",
+                             "MainPID": "0"}]))
                         stack.enter_context(patch.object(m, "health", side_effect=[quiet, {**quiet,"active_leases": 1 if outcome == "busy" else 0}]))
                         stack.enter_context(patch.object(m, "inventory", return_value=before))
                         stack.enter_context(patch.object(m, "run", side_effect=lambda *a, **k: calls.append(a)))
@@ -193,11 +194,11 @@ class MigrationTests(unittest.TestCase):
                             with self.assertRaisesRegex(RuntimeError, "baseline_changed_or_gateway_busy" if outcome == "busy" else "new_gateway_failed"):
                                 m.main()
                     self.assertTrue(previous.is_dir())
-                    self.assertEqual(drop.read_text(), m.release_config(release if outcome == "verified" else previous))
+                    self.assertEqual(drop.read_text(), m.release_config(previous if outcome == "busy" else release))
                     self.assertEqual(sum(c[1] == "restart" for c in calls),
-                                     1 if outcome == "verified" else 0 if outcome == "busy" else 2)
+                                     0 if outcome == "busy" else 1)
                     self.assertEqual(lock.exists(), outcome == "uncertain")
-                    if outcome in ("verified", "rolled_back"):
+                    if outcome in ("verified", "forward_repair_required"):
                         self.assertEqual(json.loads((stage / "migration-result.json").read_text())["status"], outcome)
                 finally:
                     os.umask(previous_umask)
