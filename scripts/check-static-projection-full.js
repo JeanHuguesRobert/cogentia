@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { emitStaticProjection } from "./lib/navigation.js";
+import { normalizeRegistryContext } from "./lib/registry-context.js";
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), "cogentia-projection-test-"));
 try {
@@ -12,6 +13,7 @@ try {
   const repos = [
     { name: "cogentia", path: "../cogentia", branch: "main", visibility: "public" },
     { name: "barons-Mariani", path: "../barons-Mariani", branch: "main", visibility: "public" },
+    { name: "profile-fixture", path: ".", branch: "main", kind: "entry_point", visibility: "public", navigation: { canonical_reading_path: ["PURPOSE.md", "README.md", "PURPOSE.md", "MISSING.md", "PRIVATE.md", "ESCAPE.md", "../outside.md"] } },
     { name: "Inox", path: "../Inox", branch: "master", visibility: "public" },
     { name: "private-fixture", path: "../private-fixture", branch: "main", visibility: "private" },
   ];
@@ -23,13 +25,24 @@ try {
   fs.writeFileSync(path.join(base, "cogentia", "research", "informational_gravity.md"), "COGENTIA_CANONICAL_SENTINEL");
   fs.writeFileSync(path.join(base, "barons-Mariani", "research", "potentics.md"), "POTENTICS_CANONICAL_SENTINEL");
   // Wrong-root copies must not shadow canonical sources.
-  fs.mkdirSync(path.join(root, "research"));
+  fs.mkdirSync(path.join(root, "research"), { recursive: true });
   fs.writeFileSync(path.join(root, "research", "potentics.md"), "WRONG_ROOT_SENTINEL");
-  const result = emitStaticProjection({ registryRoot: root, repos }, [], { fanOut: true });
+  const publicDoc = "---\nvisibility: public\n---\n# Public orientation\n";
+  fs.writeFileSync(path.join(root, "PURPOSE.md"), publicDoc);
+  fs.writeFileSync(path.join(root, "README.md"), publicDoc);
+  fs.writeFileSync(path.join(root, "PRIVATE.md"), "---\nvisibility: private\n---\n");
+  fs.writeFileSync(path.join(base, "outside.md"), publicDoc);
+  fs.symlinkSync(path.join(base, "outside.md"), path.join(root, "ESCAPE.md"));
+  const ctx = normalizeRegistryContext({ repos }, path.join(root, ".cogentia.json"));
+  const result = emitStaticProjection(ctx, [], { fanOut: true });
   assert.equal(result.ok, true);
-  assert.equal(result.repos_listed, 3);
+  assert.equal(result.repos_listed, 4);
   const index = fs.readFileSync(result.llms_path, "utf8");
   const full = fs.readFileSync(result.llms_full_path, "utf8");
+  assert.ok(index.indexOf("## Corpus purpose and reading paths") < index.indexOf("## Repositories & Canonical Entry Points"));
+  assert.ok(index.indexOf("profile-fixture/PURPOSE.md") < index.indexOf("profile-fixture/README.md"));
+  assert.equal((index.match(/profile-fixture\/PURPOSE\.md/g) || []).length, 1);
+  assert.doesNotMatch(index, /MISSING\.md|PRIVATE\.md|ESCAPE\.md|outside\.md/);
   assert.match(index, /Inox\/blob\/master\/research\/index\.md/);
   assert.doesNotMatch(index, /private-fixture|Inox\/blob\/main/);
   assert.match(full, /COGENTIA_CANONICAL_SENTINEL/);

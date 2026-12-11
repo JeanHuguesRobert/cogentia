@@ -68,6 +68,7 @@ export function normalizeRegistryContext(raw, configPath) {
       name: r.name,
       path: repoPath,
       kind: r.kind,
+      navigation: r.navigation,
       branch: r.branch || "main",
       added: r.added,
       github_full_name: githubFullName,
