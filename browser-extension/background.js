@@ -335,11 +335,19 @@ async function loadEndpoint() {
   return { endpoint: DEFAULT_ENDPOINT };
 }
 
-loadEndpoint().then((config) => {
+// All wake paths share the same initialization. In particular a startup
+// or alarm must not connect to the default endpoint before endpoint.json
+// has been read in a newly awakened MV3 worker.
+const endpointReady = loadEndpoint().then((config) => {
   ENDPOINT = config.endpoint;
   BROWSER_INSTANCE_ID = typeof config.browser_instance_id === "string" ? config.browser_instance_id : null;
-  connect();
 });
+function wakeConnection() {
+  void endpointReady.then(connect);
+}
+chrome.runtime.onStartup.addListener(wakeConnection);
+chrome.runtime.onInstalled.addListener(wakeConnection);
+wakeConnection();
 chrome.tabs.onActivated.addListener(() => { announceActiveTab().catch((error) => emit({ type: "bridge.error", message: error.message })); });
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status) notify(`page.navigation${changeInfo.status === "loading" ? "Started" : "Completed"}`, { tab: { id: tabId, title: tab.title || "", url: tab.url || "" } });
@@ -376,6 +384,6 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 // Alarms wake it again; the active WebSocket itself is kept alive by 20s pings.
 const RECONNECT_ALARM = "cogentia-navigation-reconnect";
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === RECONNECT_ALARM && !socket && !retryTimer) connect();
+  if (alarm.name === RECONNECT_ALARM && !socket && !retryTimer) wakeConnection();
 });
 chrome.alarms.create(RECONNECT_ALARM, { periodInMinutes: 0.5 });
