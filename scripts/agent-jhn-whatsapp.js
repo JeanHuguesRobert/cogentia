@@ -393,10 +393,15 @@ async function cmdRun(config, args) {
   }
 
   let stopping = false;
+  let pairingWait = null;
+  function waitForHumanPairing() {
+    if (pairingWait !== null) return;
+    console.error(JSON.stringify({ event: "whatsapp_pairing_required", will_reconnect: false }));
+    console.error("Session needs re-pair. Stop and run: pair --i-am-present --pairing-code");
+    // systemd uses Restart=always: remain idle, not in a restart/socket loop.
+    pairingWait = setInterval(() => {}, 60 * 60 * 1000);
+  }
   const transport = createBaileysTransport(config, {
-    onQr: () => {
-      console.error("Session needs re-pair. Stop and run: pair --i-am-present");
-    },
     onMessage: async (msg) => {
       if (stopping) return;
       const result = await handleInbound(msg, config, {
@@ -438,6 +443,7 @@ async function cmdRun(config, args) {
     },
     onConnectionUpdate: (u) => {
       if (u.connection) console.log(`[connection] ${u.connection}`);
+      if (u.connection === "pairing_required") waitForHumanPairing();
       if (u.connection === "close") {
         console.log(JSON.stringify({ event: "whatsapp_connection_closed", status_code: u.statusCode ?? null,
           will_reconnect: u.willReconnect === true }));
@@ -451,14 +457,18 @@ async function cmdRun(config, args) {
 
   const conn = await transport.connect({ confirmHumanPresent: true });
   if (!conn.ok) {
-    console.error(conn.error);
-    return 1;
+    if (conn.error !== "pairing_required") {
+      console.error(conn.error);
+      return 1;
+    }
+    waitForHumanPairing();
   }
 
   console.log("Running. Ctrl+C for clean stop.");
   await new Promise((resolve) => {
     const onSig = async () => {
       stopping = true;
+      if (pairingWait !== null) clearInterval(pairingWait);
       await transport.disconnect();
       resolve();
     };

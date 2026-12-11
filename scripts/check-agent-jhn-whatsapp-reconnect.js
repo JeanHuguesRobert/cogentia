@@ -20,3 +20,44 @@ const jitter = createReconnectPolicy({ random: () => 1 });
 assert.equal(jitter.nextDelay().delayMs, 4000);
 assert.equal(jitter.nextDelay().delayMs, 8000);
 console.log('PASS: bounded exponential reconnect policy, short-cycle protection, cap, stable reset, jitter');
+
+// Exercise the real transport with an offline socket stub, not merely the backoff.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
+import { createBaileysTransport } from './lib/agent-jhn-whatsapp/baileys-transport.js';
+import { initFreshSQLiteAuth } from './ops/init-baileys-sqlite-fresh.js';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whatsapp-reconnect-'));
+const previousBackend = process.env.AGENT_JHN_WHATSAPP_AUTH_BACKEND;
+let socketCount = 0, ended = 0;
+const ev = new EventEmitter();
+const fake = {
+  useMultiFileAuthState: async () => ({ state: { creds: { me: { id: 'fixture@s.whatsapp.net' } } }, saveCreds() {} }),
+  default: () => { socketCount++; return { ev, end() { ended++; } }; },
+  DisconnectReason: { loggedOut: 401 },
+};
+try {
+  process.env.AGENT_JHN_WHATSAPP_AUTH_BACKEND = 'sqlite';
+  initFreshSQLiteAuth(path.join(dir, 'baileys-sqlite', 'state.sqlite'));
+  const unpaired = createBaileysTransport({ state_dir: dir }, {}, { baileysModule: fake });
+  assert.deepEqual(await unpaired.connect({ allowUnattendedReconnect: true }), { ok: false, error: 'pairing_required' });
+  assert.equal(socketCount, 0, 'unpaired SQLite must never open a socket');
+  await unpaired.disconnect();
+  process.env.AGENT_JHN_WHATSAPP_AUTH_BACKEND = 'multifile';
+  const events = [], retries = [];
+  const stale = createBaileysTransport({ state_dir: dir }, { onConnectionUpdate: u => events.push(u), onReconnectScheduled: u => retries.push(u) }, { baileysModule: fake });
+  assert.equal((await stale.connect({ allowUnattendedReconnect: true })).ok, true);
+  ev.emit('connection.update', { qr: 'synthetic-only' });
+  ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: 408 } } } });
+  assert.equal(events.filter(u => u.connection === 'pairing_required').length, 1);
+  assert.equal(retries.length, 0, 'QR after normal connect is terminal, not retryable');
+  assert.equal(ended, 1);
+  assert.equal(stale.isConnected(), false);
+  await stale.disconnect();
+  console.log('PASS: unpaired SQLite opens no socket; unexpected QR halts reconnects');
+} finally {
+  if (previousBackend === undefined) delete process.env.AGENT_JHN_WHATSAPP_AUTH_BACKEND;
+  else process.env.AGENT_JHN_WHATSAPP_AUTH_BACKEND = previousBackend;
+  fs.rmSync(dir, { recursive: true, force: true });
+}

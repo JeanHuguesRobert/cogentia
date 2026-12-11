@@ -70,10 +70,10 @@ export function createMockTransport(options = {}) {
  * @param {(msg: object) => void|Promise<void>} [hooks.onMessage]
  * @param {(update: object) => void} [hooks.onConnectionUpdate]
  */
-export function createBaileysTransport(config, hooks = {}) {
+export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
   let sock = null;
   let connected = false;
-  let baileysModule = null;
+  let baileysModule = dependencies.baileysModule || null;
   let stopRequested = false;
   let reconnectEnabled = false;
   let suppressQrHooks = false;
@@ -98,6 +98,10 @@ export function createBaileysTransport(config, hooks = {}) {
       try {
         await openSocket(openSocketOptions);
       } catch (err) {
+        if (err.code === "pairing_required") {
+          requirePairing();
+          return;
+        }
         if (typeof hooks.onHandlerError === "function") hooks.onHandlerError(err);
         if (!stopRequested && reconnectEnabled) {
           const retry = reconnectPolicy.nextDelay();
@@ -108,6 +112,16 @@ export function createBaileysTransport(config, hooks = {}) {
         }
       }
     }, delayMs);
+  }
+  function requirePairing(statusCode = null) {
+    reconnectEnabled = false;
+    clearReconnectTimer();
+    connected = false;
+    ++socketGeneration;
+    const old = sock;
+    sock = null;
+    old?.end?.(undefined);
+    hooks.onConnectionUpdate?.({ connection: "pairing_required", statusCode, willReconnect: false });
   }
   /** @type {((u: object) => void) | null} */
   let connectionWaiter = null;
@@ -152,6 +166,14 @@ export function createBaileysTransport(config, hooks = {}) {
       authState = await B.useMultiFileAuthState(authDir);
     }
     const { state, saveCreds } = authState;
+    // Baileys selects its login handshake using creds.me. A fresh SQLite
+    // identity is not an authenticated session. Only explicit pair may use it.
+    if (!openSocketOptions.allowPairing && !state.creds?.me?.id) {
+      if (sqliteStore) { sqliteStore.close(); sqliteStore = null; }
+      const error = new Error("pairing_required");
+      error.code = "pairing_required";
+      throw error;
+    }
     const version = B.fetchLatestBaileysVersion
       ? (await B.fetchLatestBaileysVersion()).version
       : undefined;
@@ -202,6 +224,10 @@ export function createBaileysTransport(config, hooks = {}) {
     sock.ev.on("connection.update", (update) => {
       if (generation !== socketGeneration || stopRequested) return;
       const { connection, lastDisconnect, qr } = update;
+      if (qr && !openSocketOptions.allowPairing) {
+        requirePairing();
+        return;
+      }
       if (qr && typeof hooks.onQr === "function" && !suppressQrHooks) {
         hooks.onQr(qr);
       }
@@ -213,7 +239,11 @@ export function createBaileysTransport(config, hooks = {}) {
         connected = false;
         const statusCode = lastDisconnect?.error?.output?.statusCode ?? null;
         const DisconnectReason = B.DisconnectReason || {};
-        const loggedOut = statusCode === DisconnectReason.loggedOut;
+        const loggedOut = statusCode === (DisconnectReason.loggedOut ?? 401);
+        if (loggedOut && !openSocketOptions.allowPairing) {
+          requirePairing(statusCode);
+          return;
+        }
         if (typeof hooks.onConnectionUpdate === "function") {
           hooks.onConnectionUpdate({
             connection,
@@ -301,7 +331,7 @@ export function createBaileysTransport(config, hooks = {}) {
       pairingCodeIssued = false;
       const useCode = options.pairingCode === true;
 
-      await openSocket({ suppressQr: useCode });
+      await openSocket({ suppressQr: useCode, allowPairing: true });
 
       if (useCode) {
         const phone = normalizePairingPhone(
@@ -386,7 +416,13 @@ export function createBaileysTransport(config, hooks = {}) {
       stopRequested = false;
       clearReconnectTimer();
       reconnectEnabled = true;
-      await openSocket();
+      try {
+        await openSocket({ allowPairing: false, suppressQr: true });
+      } catch (error) {
+        if (error.code !== "pairing_required") throw error;
+        reconnectEnabled = false;
+        return { ok: false, error: "pairing_required" };
+      }
       return { ok: true, mode: "connect" };
     },
 
