@@ -45,6 +45,14 @@ export function createNavigationGateway(options = {}) {
   const pending = new Map();
   const subscriptions = new Map();
   const leases = new Map();
+  // A reload is a browser-wide operation, not a tab operation. Hold the
+  // admission fence until a fresh connection announces the expected version.
+  const reloads = new Map();
+  const versionPattern = /^[0-9]{1,5}(?:\.[0-9]{1,5}){0,3}$/;
+  function busyBrowser(id) {
+    return [...pending.values()].some(p => p.extension.browserInstanceId === id) ||
+      [...leases.keys()].some(key => key.startsWith(id + ":") && currentLease(key));
+  }
   function leaseKey(browserId, tabId) { return `${browserId}:${tabId}`; }
   function currentLease(key) {
     const lease = leases.get(key);
@@ -135,7 +143,7 @@ export function createNavigationGateway(options = {}) {
         if (role === "extension") {
           if (message.method === "browser.register" && typeof message.params?.browser_instance_id === "string") {
             const id = message.params.browser_instance_id.trim();
-            if (!id || [...sockets.extension].some((other) => other !== ws && other.browserInstanceId === id)) {
+            if (!id || (ws.browserInstanceId && ws.browserInstanceId !== id) || [...sockets.extension].some((other) => other !== ws && other.browserInstanceId === id)) {
               if (message.id !== undefined) fail(ws, message.id, -32022, "duplicate or invalid browser instance");
               return;
             }
@@ -152,11 +160,24 @@ export function createNavigationGateway(options = {}) {
             if (message.id !== undefined) sendJson(ws, { jsonrpc: "2.0", id: message.id, result: { registered: true, browser_instance_id: id } });
             return;
           }
+          if (message.type === "bridge.hello" && ws.browserInstanceId &&
+              typeof message.extensionVersion === "string" && versionPattern.test(message.extensionVersion)) {
+            ws.extensionVersion = message.extensionVersion;
+            ws.reloadSupported = message.reloadSupported === true;
+            const update = reloads.get(ws.browserInstanceId);
+            if (update && update.socket !== ws) {
+              ws.reloadOutcome = update.version === ws.extensionVersion ? "verified" : "version_mismatch";
+              ws.reloadExpectedVersion = update.version;
+              reloads.delete(ws.browserInstanceId);
+            }
+          }
           if (Object.prototype.hasOwnProperty.call(message, "id") && ("result" in message || "error" in message)) {
             const req = pending.get(message.id);
             if (!req || req.extension !== ws) return;
             pending.delete(message.id);
             clearTimeout(req.timer);
+            // Explicit refusal proves no reload was dispatched.
+            if (req.reloadId && message.error) reloads.delete(req.reloadId);
             sendJson(req.assistant, { ...message, id: req.originalId });
             return;
           }
@@ -179,6 +200,7 @@ export function createNavigationGateway(options = {}) {
           if (![...sockets.extension].some((peer) => peer.browserInstanceId === browserId && peer.readyState === 1)) {
             fail(ws, message.id, -32020, "browser extension is not connected"); return;
           }
+          if (reloads.has(browserId)) { fail(ws, message.id, -32029, "extension reload in progress"); return; }
           const key = leaseKey(browserId, tabId);
           const held = currentLease(key);
           if (held && held.owner !== ws) { fail(ws, message.id, -32026, "tab is leased by another agent connection"); return; }
@@ -222,9 +244,46 @@ export function createNavigationGateway(options = {}) {
             browsers: [...sockets.extension].filter((peer) => peer.readyState === 1).map((peer) => ({
               browser_instance_id: peer.browserInstanceId || null,
               registered: Boolean(peer.browserInstanceId),
+              ...(peer.extensionVersion ? {extension_version: peer.extensionVersion} : {}),
+              ...(peer.reloadSupported ? {reload_supported: true} : {}),
+              ...(peer.extensionVersion && !peer.provider ? {busy: Boolean(busyBrowser(peer.browserInstanceId))} : {}),
+              ...(reloads.has(peer.browserInstanceId) ? {reload_pending: true} : {}),
+              ...(peer.reloadOutcome ? {reload_outcome: peer.reloadOutcome, reload_expected_version: peer.reloadExpectedVersion} : {}),
               ...(peer.provider?{provider:peer.provider}:{}),
             })),
           } });
+          return;
+        }
+        // A local updater has already staged verified files. No download,
+        // script, filesystem path or remote code is accepted by this RPC.
+        if (message.method === "extension.reload" && message.id !== undefined) {
+          const {browser_instance_id:id, expected_version:version} = message.params || {};
+          if (typeof id !== "string" || !id || typeof version !== "string" ||
+              !versionPattern.test(version) || Object.keys(message.params || {}).length !== 2) {
+            fail(ws,message.id,-32602,"Explicit browser instance and expected version required");return;
+          }
+          const target = [...sockets.extension].find(p=>p.browserInstanceId===id && p.readyState===1);
+          if (!target || target.provider || !target.extensionVersion) {
+            fail(ws,message.id,-32020,"Registered Chromium extension unavailable");return;
+          }
+          if (reloads.has(id)) {fail(ws,message.id,-32029,"extension reload in progress");return;}
+          if (target.extensionVersion === version) {
+            sendJson(ws,{jsonrpc:"2.0",id:message.id,result:{status:"current",extension_version:version}});return;
+          }
+          if (!target.reloadSupported) {fail(ws,message.id,-32601,"extension reload unsupported");return;}
+          if (busyBrowser(id)) {fail(ws,message.id,-32026,"browser busy; defer extension reload");return;}
+          // The extension accepts only its local installed manifest version.
+          // An acknowledgement means requested, not successfully reloaded.
+          reloads.set(id,{socket:target,version});
+          const wireId=++sequence;
+          const timer=setTimeout(()=>{
+            const req=pending.get(wireId);if(!req)return;
+            pending.delete(wireId);
+            fail(req.assistant,req.originalId,-32024,"extension reload outcome unknown");
+          },30000);
+          timer.unref?.();
+          pending.set(wireId,{assistant:ws,extension:target,originalId:message.id,timer,reloadId:id});
+          sendJson(target,{jsonrpc:"2.0",id:wireId,method:"extension.reload",params:{expected_version:version}});
           return;
         }
         if (message.method === "tabs.list" && message.id === undefined) return;
@@ -238,6 +297,7 @@ export function createNavigationGateway(options = {}) {
           return;
         }
         const target = candidates[0];
+        if (reloads.has(target.browserInstanceId)) { fail(ws,message.id,-32029,"extension reload in progress");return; }
         if(target.provider&&targetId===undefined){
           fail(ws,message.id,-32602,"explicit browser_instance_id required by provider");return;
         }

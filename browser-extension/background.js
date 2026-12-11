@@ -102,7 +102,7 @@ function connect() {
     connectTimeout = null;
     openedAt = Date.now();
     if (BROWSER_INSTANCE_ID) emit({ jsonrpc: "2.0", method: "browser.register", params: { browser_instance_id: BROWSER_INSTANCE_ID } });
-    emit({ type: "bridge.hello", extensionVersion: chrome.runtime.getManifest().version, protocolVersion: 2 });
+    emit({ type: "bridge.hello", extensionVersion: chrome.runtime.getManifest().version, protocolVersion: 2, reloadSupported: true });
     trace("info", "socket-open", { endpoint: ENDPOINT });
     announceActiveTab().catch((error) => trace("error", "active-tab-read-failed", { error: error.message }));
     clearInterval(heartbeatTimer);
@@ -129,6 +129,26 @@ function connect() {
 }
 
 async function handleCommand(message) {
+  if (message.jsonrpc === "2.0" && message.method === "extension.reload" && message.id !== undefined) {
+    const expected = message.params?.expected_version;
+    try {
+      if (typeof expected !== "string" || !/^[0-9]{1,5}(?:\.[0-9]{1,5}){0,3}$/.test(expected))
+        throw Error("invalid_expected_version");
+      // Only local unpacked extension files, never a remote URL or code.
+      const response = await fetch(chrome.runtime.getURL("manifest.json"), {cache:"no-store"});
+      if (!response.ok || (await response.json()).version !== expected)
+        throw Error("installed_extension_version_unconfirmed");
+      if (expected === chrome.runtime.getManifest().version)
+        throw Error("extension_already_current");
+    } catch (error) {
+      emit({jsonrpc:"2.0",id:message.id,error:{code:-32028,message:error.message}});
+      return;
+    }
+    emit({jsonrpc:"2.0",id:message.id,result:{status:"reload_requested",expected_version:expected}});
+    chrome.runtime.reload();
+    return;
+  }
+
   if (message.jsonrpc === "2.0" && message.method === "tabs.list" && message.id !== undefined) {
     const tabs = await chrome.tabs.query({});
     emit({ jsonrpc: "2.0", id: message.id, result: {

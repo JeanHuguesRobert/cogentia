@@ -66,3 +66,110 @@ test('Fracta2 module refuses startup without opt-in and separate provider-channe
  await assert.rejects(createMcpBrowserLifecycle({browserInstanceId:'fracta2-hosted',
    env:{COGENTIA_MAGISTRAL_MCP_FIFO_ENABLE:'1'}}),/channel_or_transport_not_configured/);
 });
+
+test('reload is targeted, waits for idle, and is verified only by a new connection',async()=>{
+ const gateway=createNavigationGateway({instance:'reload-test'});
+ await gateway.listen(0,['127.0.0.1']);
+ const url='ws://127.0.0.1:'+gateway._bound[0].address().port;
+ const sessions=[],peers=[];
+ let reloadCalls=0,mode='accept';
+ async function connect(id,version,reloadSupported=true){
+   const peer=new WebSocket(url+'/extension');peers.push(peer);
+   await once(peer,'open');
+   const ack=once(peer,'message');
+   peer.send(JSON.stringify({jsonrpc:'2.0',id:1,method:'browser.register',params:{browser_instance_id:id}}));
+   assert.equal(JSON.parse((await ack)[0]).result.registered,true);
+   peer.send(JSON.stringify({type:'bridge.hello',extensionVersion:version,protocolVersion:2,reloadSupported}));
+   peer.on('message',raw=>{
+     const x=JSON.parse(raw);
+     if(x.method==='extension.reload'){
+       reloadCalls++;
+       assert.equal(id,'browser-a');
+       assert.deepEqual(Object.keys(x.params),['expected_version']);
+       peer.send(JSON.stringify(mode==='accept'?{jsonrpc:'2.0',id:x.id,result:{status:'reload_requested',expected_version:x.params.expected_version}}:{jsonrpc:'2.0',id:x.id,error:{code:-32028,message:'installed_extension_version_unconfirmed'}}));
+     }
+   });
+   return peer;
+ }
+ async function waitVersion(session,id,expected){
+   for(let i=0;i<60;i++){
+     const found=(await session.call('browser.instances')).browsers.find(p=>p.browser_instance_id===id);
+     if(found?.extension_version===expected)return found;
+     await new Promise(r=>setTimeout(r,10));
+   }
+   assert.fail('version not observed');
+ }
+ try{
+   let a=await connect('browser-a','1.0.20');
+   await connect('browser-b','1.0.19',false);
+   const session=await createGatewaySession(url+'/assistant',{WebSocketClass:WebSocket,timeoutMs:1000});sessions.push(session);
+   await waitVersion(session,'browser-a','1.0.20');
+   await waitVersion(session,'browser-b','1.0.19');
+   await assert.rejects(session.call('extension.reload',{browser_instance_id:'browser-b',expected_version:'1.0.20'}),/reload unsupported/);
+   const reload=(expected_version='1.0.21')=>session.call('extension.reload',{browser_instance_id:'browser-a',expected_version});
+   assert.equal((await reload('1.0.20')).status,'current');
+   await session.withTabLease('browser-a',42,async()=>assert.rejects(reload(),/browser busy/));
+   assert.equal(reloadCalls,0);
+   mode='refuse';await assert.rejects(reload(),/installed_extension_version_unconfirmed/);
+   assert.equal((await waitVersion(session,'browser-a','1.0.20')).reload_pending,undefined);
+   mode='accept';
+   assert.equal((await reload()).status,'reload_requested');
+   assert.equal((await waitVersion(session,'browser-a','1.0.20')).reload_pending,true);
+   await assert.rejects(reload(),/reload in progress/);
+   await assert.rejects(session.call('tabs.lease.acquire',{browser_instance_id:'browser-a',tabId:42}),/reload in progress/);
+   assert.equal((await waitVersion(session,'browser-b','1.0.19')).reload_pending,undefined);
+   const closed=once(a,'close');a.close();await closed;
+   a=await connect('browser-a','1.0.21');
+   const observed=await waitVersion(session,'browser-a','1.0.21');
+   assert.equal(observed.reload_outcome,'verified');assert.equal(observed.reload_pending,undefined);
+   assert.equal((await reload()).status,'current');assert.equal(reloadCalls,2);
+   await reload('1.0.22');
+   const closed2=once(a,'close');a.close();await closed2;
+   await connect('browser-a','1.0.21');
+   assert.equal((await waitVersion(session,'browser-a','1.0.21')).reload_outcome,'version_mismatch');
+ }finally{
+   for(const s of sessions)s.close();
+   for(const p of peers)p.terminate();
+   await gateway.close();
+ }
+});
+
+test('local reconciliation covers cold startup, hot reload, busy, offline and uninstalled releases',async()=>{
+ const {reconcileNavigationExtension}=await import('./ops/reconcile-navigation-extension.mjs');
+ const {mkdtemp,writeFile,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const dir=await mkdtemp(join(tmpdir(),'extension-convergence-'));
+ const m=v=>JSON.stringify({name:'Cogentia Navigation Assistant',manifest_version:3,version:v});
+ const desiredManifest=join(dir,'desired.json');
+ await writeFile(desiredManifest,m('1.0.21'));
+ const setInstalled=v=>writeFile(join(dir,'manifest.json'),m(v));
+ await writeFile(join(dir,'endpoint.json'),JSON.stringify({endpoint:'ws://127.0.0.1:8776/extension',browser_instance_id:'local-test'}));
+ let peers=[],calls=0,connections=0,closed=0;
+ const connect=async endpoint=>{connections++;assert.equal(endpoint,'ws://127.0.0.1:8776/assistant');return {
+  async call(method,params){
+   if(method==='browser.instances')return {browsers:peers};
+   assert.equal(method,'extension.reload');assert.deepEqual(params,{browser_instance_id:'local-test',expected_version:'1.0.21'});
+   calls++;return {status:'reload_requested',expected_version:'1.0.21'};
+  },close(){closed++;}
+ };};
+ const run=()=>reconcileNavigationExtension({installedDir:dir,desiredManifest,connect});
+ const peer=patch=>({registered:true,browser_instance_id:'local-test',extension_version:'1.0.20',reload_supported:true,...patch});
+ try{
+  await setInstalled('1.0.20');
+  assert.equal((await run()).state,'files_update_required');assert.equal(connections,0);
+  await setInstalled('1.0.21');
+  assert.equal((await run()).state,'awaiting_browser_connection');
+  peers=[peer({extension_version:'1.0.21'})];
+  assert.equal((await run()).state,'current');assert.equal(calls,0);
+  peers=[peer({busy:true})];assert.equal((await run()).state,'deferred_busy');
+  peers=[peer({reload_supported:false})];assert.equal((await run()).state,'bootstrap_required');
+  peers=[peer({extension_version:'1.0.22'})];assert.equal((await run()).state,'downgrade_not_automatic');
+  peers=[peer({reload_outcome:'version_mismatch',reload_expected_version:'1.0.21'})];
+  assert.equal((await run()).state,'reload_mismatch_requires_reconciliation');
+  peers=[peer({})];assert.equal((await run()).state,'reload_requested');assert.equal(calls,1);
+  peers=[peer({reload_pending:true})];assert.equal((await run()).state,'awaiting_reload_verification');assert.equal(calls,1);
+  peers=[peer({extension_version:'1.0.21'})];assert.equal((await run()).state,'current');
+  assert.equal(closed,connections);
+  assert.equal((await reconcileNavigationExtension({installedDir:dir,desiredManifest,connect:async()=>{throw Error('offline')}})).state,'gateway_unavailable');
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

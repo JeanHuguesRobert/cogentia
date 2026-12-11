@@ -3,7 +3,7 @@ title: "Navigation Assistant — local Brave and hosted browser operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-07"
-last_modified_at: "2026-11-27"
+last_modified_at: "2026-12-11"
 status: working-paper
 license: MIT
 language: en
@@ -105,7 +105,10 @@ versions.
 without restarting the resident process. `POST /stop` (aliases `POST /control/stop`, `POST /control/restart`)
 restarts the resident process, equivalent to `r`. `POST /quit` (alias
 `POST /control/quit`) stops it cleanly, equivalent to `q`.
-`POST /control/reload-extension` asks the unpacked extension to reload itself.
+`POST /control/reload-extension` accepts explicit `browser_instance_id` and
+`expected_version` in a JSON body. It requires the selected registered
+gateway, and returns a request acknowledgement, not proof of reload.
+The legacy fire-and-forget control message did not implement that effect.
 `POST /control/evaluate` with `{"expression":"..."}` sends JavaScript to the
 minimal extension bridge for execution in the active page and exposes the
 result through `GET /state` as `lastEvaluation`. Keep this endpoint
@@ -1068,3 +1071,65 @@ vérifie l’URL et consomme la preuve avant de tenter la fermeture.
 Dans Cogentia, John doit en plus vérifier le reçu COP de création
 et une autorisation distincte pour `close_owned_tab`. Les appels
 historiques `tabs.create` et `tabs.close` ne confèrent pas cette preuve.
+
+## Extension convergence — hot and cold (11 December 2026)
+
+The Principal requests ordinary automatic convergence for every enrolled
+installation, including browsers that were closed and computers that were
+offline at publication. Keep the published desired revision, locally
+installed files and the loaded extension version distinct. Operium owns
+distribution and local scheduling; Cogentia owns the browser protocol.
+An existing browser profile, installation directory and endpoint
+configuration are preserved. No additional browser debugging port is needed.
+
+The first increment introduces extension 1.0.20 and a version-aware gateway:
+`browser.instances` reports the version announced by each registered Chromium
+extension, its reload support, busy status and any pending reload. An
+`extension.reload` RPC requires an exact browser instance and expected
+version; it does not accept a URL, code or filesystem path. The gateway
+admits it only with no active tab lease or pending request for that browser.
+A reload fence prevents new tab leases and requests during reload; a fresh
+connection announcing the expected version verifies the outcome. A fresh
+connection with another version reports a mismatch instead. An ambiguous
+result on the old connection is not automatically retried; operator
+reconciliation is required if it never reconnects. Other browsers remain
+available. Legacy extensions without reload support are not dispatched.
+
+The extension checks the local unpacked manifest before calling
+`chrome.runtime.reload()`. The reply only acknowledges the request.
+The local reconciliation command (Windows or Unix, executed by the
+authorized installation owner) consumes the already synchronized
+desired manifest and the explicit installed directory:
+
+```sh
+node scripts/ops/reconcile-navigation-extension.mjs ABS_INSTALLED_DIR ABS_DESIRED_MANIFEST
+```
+
+It exports `runScheduledHeartbeat` for the existing Operium Node Agent
+script job interface (including Windows in-process jobs). An example
+per-installation entry for the existing `ONA_EXTRA_JOBS_JSON` configuration:
+
+```json
+[{"job_id":"convergence:navigation-extension:local","kind":"script","interval_ms":60000,"enabled":true,"config":{"script":"cogentia/scripts/ops/reconcile-navigation-extension.mjs","args":["ABS_INSTALLED_DIR","ABS_DESIRED_MANIFEST"]}}]
+```
+
+Run it under the locally authorized account, not by granting the generic
+node agent another user's filesystem or browser access. This job may run
+while the browser is closed: it reports awaiting connection, and verifies
+the loaded version on the first observation after startup. If the gateway
+is unreachable it reports that fact, not that the browser is offline.
+If files are old it returns `files_update_required`; the local Git/release
+distribution mechanism must first converge the installed files to the
+trusted desired release. The job deliberately does not fetch or overwrite
+code, inspect other profiles, or modify endpoint.json. Its `ok` means the
+observation completed, not that the desired version is installed/loaded.
+
+The next increment must connect the existing Git synchronization or
+owner release mechanism to this job and enroll each installation. The
+first upgrade from 1.0.19 must still use the existing owner procedure or
+manual reload, since that version cannot execute the new command.
+Fixture tests exercise version observation, busy deferral, targeted
+reload, explicit refusal, pending state, reconnect with correct or wrong
+version, cold startup, and isolation of a second browser. A real Chromium
+hot-reload of 1.0.20 to a later version, the local file distribution job
+and its deployment on Fracta2 and ThinkPad remain to be qualified.

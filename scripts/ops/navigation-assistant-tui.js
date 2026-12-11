@@ -560,15 +560,27 @@ function startBridge(state) {
       return;
     }
     if (request.method === "POST" && request.url === "/control/reload-extension") {
-      if (state.bridgeSocket) {
-        sendWebSocketText(state.bridgeSocket, { channel: "control", type: "extension.reload" });
-        recordDiagnostic(state, "info", "extension-reload-requested", "Extension self-reload requested.");
-        response.writeHead(202, { "content-type": "application/json; charset=utf-8" });
-        response.end(JSON.stringify({ ok: true, queued: true }));
-      } else {
-        response.writeHead(503, { "content-type": "application/json; charset=utf-8" });
-        response.end(JSON.stringify({ ok: false, error: "extension bridge is not connected" }));
-      }
+      let body = "";
+      request.on("data", chunk => { body += chunk.toString(); if (body.length > 4096) request.destroy(); });
+      request.on("end", async () => {
+        let params;
+        try { params = JSON.parse(body); } catch { params = null; }
+        const reply = (status, data) => {
+          response.writeHead(status, {"content-type":"application/json; charset=utf-8"});
+          response.end(JSON.stringify(data));
+        };
+        if (!params || typeof params.browser_instance_id !== "string" ||
+            typeof params.expected_version !== "string" || Object.keys(params).length !== 2)
+          return reply(400,{ok:false,error:"browser_instance_id and expected_version required"});
+        if (state.bridgeFocus === "hosted" ? !state.hostedSocket : !state.localAssistantSocket)
+          return reply(503,{ok:false,error:"registered gateway required"});
+        try {
+          const result = await invokeExtensionRpc(state,"extension.reload",params,"maintenance","http-control");
+          return reply(result?.status === "current" ? 200 : 202,{ok:true,...result});
+        } catch (error) {
+          return reply(409,{ok:false,error:error.message});
+        }
+      });
       return;
     }
     if (request.method === "POST" && request.url === "/control/connect") {
