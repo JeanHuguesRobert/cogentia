@@ -36,6 +36,7 @@ import {
   createMockTransport,
 } from "./lib/agent-jhn-whatsapp/baileys-transport.js";
 import { normalizeInboundEvent } from "./lib/agent-jhn-whatsapp/inbound-normalizer.js";
+import { withAuthenticatedSelfIdentity } from "./lib/agent-jhn-whatsapp/self-peer.js";
 import { draftIncludesNotice } from "./lib/agent-jhn-whatsapp/policy.js";
 import {
   AUDIENCE,
@@ -386,9 +387,9 @@ async function cmdRun(config, args) {
 
   let stopping = false;
   let pairingWait = null;
-  function waitForHumanPairing() {
+  function waitForHumanPairing(update = {}) {
     if (pairingWait !== null) return;
-    console.error(JSON.stringify({ event: "whatsapp_pairing_required", will_reconnect: false }));
+    console.error(JSON.stringify({ event: "whatsapp_pairing_required", reason: update.reason ?? "missing_signed_identity", status_code: update.statusCode ?? null, will_reconnect: false }));
     console.error("Session needs re-pair. Stop and run: pair --i-am-present --pairing-code");
     // systemd uses Restart=always: remain idle, not in a restart/socket loop.
     pairingWait = setInterval(() => {}, 60 * 60 * 1000);
@@ -396,7 +397,8 @@ async function cmdRun(config, args) {
   const transport = createBaileysTransport(config, {
     onMessage: async (msg) => {
       if (stopping) return;
-      const result = await handleInbound(msg, config, {
+      const runtimeConfig = withAuthenticatedSelfIdentity(config, transport.getAuthenticatedSelfIdentity());
+      const result = await handleInbound(msg, runtimeConfig, {
         source: "baileys",
         enableCognitiveSynthesis: true,
         transport,
@@ -420,7 +422,7 @@ async function cmdRun(config, args) {
         is_lid: result.normalized?.is_lid,
       }));
       if (config.send_enabled) {
-        const drained = await drainWhatsappOutbox(config, { transport, dryRun: false });
+        const drained = await drainWhatsappOutbox(runtimeConfig, { transport, dryRun: false });
         if (drained.sent > 0) {
           console.log(JSON.stringify({ event: "outbox_sent", count: drained.sent }));
         }
@@ -435,7 +437,7 @@ async function cmdRun(config, args) {
     },
     onConnectionUpdate: (u) => {
       if (u.connection) console.log(`[connection] ${u.connection}`);
-      if (u.connection === "pairing_required") waitForHumanPairing();
+      if (u.connection === "pairing_required") waitForHumanPairing(u);
       if (u.connection === "close") {
         console.log(JSON.stringify({ event: "whatsapp_connection_closed", status_code: u.statusCode ?? null,
           will_reconnect: u.willReconnect === true }));
@@ -610,6 +612,7 @@ async function cmdSend(config, args) {
 
   // Brief settle after open
   await new Promise((r) => setTimeout(r, 1500));
+  config = withAuthenticatedSelfIdentity(config, transport.getAuthenticatedSelfIdentity());
 
   const req = requestOutboundSendAuthorized({
     config,

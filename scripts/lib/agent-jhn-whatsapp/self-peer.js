@@ -55,10 +55,18 @@ export function rememberSelfPeer(config, normalized) {
 /**
  * Resolve destination for self-chat send: last LID/peer if known, else allowed self PN.
  */
+// Only a connected transport can supply this identity; never infer it from an inbound sender.
+export function withAuthenticatedSelfIdentity(config, identity) {
+  const self = bareJid(config.allowed_self_jid || "");
+  const pn = bareJid(identity?.id || "");
+  const lid = bareJid(identity?.lid || "");
+  return { ...config, authenticated_self_lid: self && pn === self && lid.endsWith("@lid") ? lid : null };
+}
+
 export function resolveSelfSendJid(config) {
   const preferred = loadPreferredSelfPeer(config);
   const self = String(config.allowed_self_jid || "").trim();
-  if (preferred?.confirmed_self === true && preferred.remote_jid) {
+  if (preferred?.confirmed_self === true && preferred.remote_jid && isAllowedSelfPeer({ remote_jid: preferred.remote_jid }, config).ok) {
     return preferred.remote_jid;
   }
   return self;
@@ -79,7 +87,8 @@ export function isAllowedSelfPeer(normalized, config, selfJid, peer) {
     return { ok: false, reason: "group jid" };
   }
   if (p === self) return { ok: true, via: "exact_jid" };
-  if (samePhoneAccount(p, self)) return { ok: true, via: "phone_digits" };
+  if (p === config.authenticated_self_lid && p.endsWith("@lid")) return { ok: true, via: "authenticated_lid" };
+  if (p.endsWith("@s.whatsapp.net") && self.endsWith("@s.whatsapp.net") && samePhoneAccount(p, self)) return { ok: true, via: "phone_digits" };
   return {
     ok: false,
     reason: `contact ${maskJid(p)} is not the allowed self JID`,

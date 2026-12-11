@@ -1116,6 +1116,27 @@ test("75f_poisoned_last_self_peer_is_not_a_send_target", async () => {
   assert.equal(resolveSelfSendJid(config), SELF_JID);
 });
 
+test("301_authenticated_lid_only_for_current_self_account", async () => {
+  const dir = fs.mkdtempSync(path.join(tmpRoot, "t301-lid-"));
+  const config = loadConfig(baseEnv({ AGENT_JHN_WHATSAPP_STATE_DIR: dir }));
+  ensureStateDirs(config);
+  const { withAuthenticatedSelfIdentity, isAllowedSelfPeer, rememberSelfPeer, resolveSelfSendJid } = await import("./lib/agent-jhn-whatsapp/self-peer.js");
+  const { admitTurn } = await import("./lib/agent-jhn-whatsapp/turn-admission.js");
+  const own = "123456789@lid", old = "987654321@lid";
+  const runtime = withAuthenticatedSelfIdentity(config, { id: SELF_JID.replace("@", ":2@"), lid: own });
+  const msg = lid => normalizeInboundEvent({ key: { remoteJid: lid, fromMe: true, id: "fixture" }, message: { conversation: "jj ping" } });
+  assert.equal(isAllowedSelfPeer(msg(own), runtime).ok, true);
+  assert.equal(admitTurn(msg(own), runtime).admitted, true);
+  assert.equal(admitTurn(msg(old), runtime).admitted, false);
+  assert.equal(admitTurn(msg(own), withAuthenticatedSelfIdentity(config, { id: THIRD_JID, lid: own })).admitted, false);
+  assert.equal(isAllowedSelfPeer(msg(SELF_JID.split("@")[0] + "@lid"), runtime).ok, false);
+  rememberSelfPeer(runtime, msg(own));
+  assert.equal(resolveSelfSendJid(runtime), own);
+  assert.equal(resolveSelfSendJid(config), SELF_JID);
+  fs.writeFileSync(path.join(dir, "last-self-peer.json"), JSON.stringify({ remote_jid: old, confirmed_self: true }));
+  assert.equal(resolveSelfSendJid(runtime), SELF_JID);
+});
+
 async function main() {
   const results = [];
   for (const t of tests) {

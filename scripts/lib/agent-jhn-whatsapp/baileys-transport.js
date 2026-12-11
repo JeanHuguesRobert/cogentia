@@ -113,7 +113,7 @@ export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
       }
     }, delayMs);
   }
-  function requirePairing(statusCode = null) {
+  function requirePairing(statusCode = null, reason = "missing_signed_identity") {
     reconnectEnabled = false;
     clearReconnectTimer();
     connected = false;
@@ -121,7 +121,7 @@ export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
     const old = sock;
     sock = null;
     old?.end?.(undefined);
-    hooks.onConnectionUpdate?.({ connection: "pairing_required", statusCode, willReconnect: false });
+    hooks.onConnectionUpdate?.({ connection: "pairing_required", statusCode, reason, willReconnect: false });
   }
   /** @type {((u: object) => void) | null} */
   let connectionWaiter = null;
@@ -226,7 +226,7 @@ export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
       if (generation !== socketGeneration || stopRequested) return;
       const { connection, lastDisconnect, qr } = update;
       if (qr && !openSocketOptions.allowPairing) {
-        requirePairing();
+        requirePairing(null, "unexpected_qr");
         return;
       }
       if (qr && typeof hooks.onQr === "function" && !suppressQrHooks) {
@@ -242,7 +242,7 @@ export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
         const DisconnectReason = B.DisconnectReason || {};
         const loggedOut = statusCode === (DisconnectReason.loggedOut ?? 401);
         if (loggedOut && !openSocketOptions.allowPairing) {
-          requirePairing(statusCode);
+          requirePairing(statusCode, "logged_out");
           return;
         }
         if (typeof hooks.onConnectionUpdate === "function") {
@@ -450,6 +450,9 @@ export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
 
     isConnected() {
       return connected;
+    },
+    getAuthenticatedSelfIdentity() {
+      return connected && sock?.user ? { id: sock.user.id, lid: sock.user.lid } : null;
     },
 
     /**
