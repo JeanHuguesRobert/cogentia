@@ -1691,6 +1691,7 @@ function inventoryDocsForOrient(ctx, view) {
     title: d.title,
     description: d.description || "",
     document_role: d.document_role || d.role,
+    document_function: d.frontmatter?.document_function,
     github_url: d.github_url || d.url,
     visibility: d.visibility,
   }));
@@ -1739,6 +1740,7 @@ async function runCorpusOrient(ctx, { query, view, max_seeds, max_hops, max_node
     concepts,
     documents,
     residualHits,
+    repositories: ctx.repos,
     policy,
     view: effectiveView,
   });

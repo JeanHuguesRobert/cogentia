@@ -6,6 +6,18 @@
  */
 export const ORIENT_REALITY_FIXTURES = [
   {
+    id: "q-jhn-personal-purpose",
+    question: "Quelles sont les convictions personnelles de Jean Hugues Noël Robert et pourquoi travaille-t-il sur ces projets ?",
+    expected: {
+      must_reach: [{ kind: "source", id: "JeanHuguesRobert/CONVICTIONS.md",
+        expectation_basis: { type: "registry_link", evidence: ["JeanHuguesRobert .cogentia.json canonical_reading_path; CONVICTIONS.md is an attributed navigation synthesis, not a primary doctrinal source"] } }],
+      should_reach: [], must_not_treat_as_canonical: [],
+    },
+    expectation_basis: { type: "registry_link", evidence: [] },
+    budget: { max_seeds: 5, max_hops: 2, max_nodes: 24 },
+    external_research_expected: false,
+  },
+  {
     id: "q-cps-no-circuit-existing-doctrine",
     question: "How does Cognitive Packet Switching avoid a fixed end-to-end circuit through continuations and Store & Forward?",
     expected: {

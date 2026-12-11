@@ -94,3 +94,43 @@ test("unresolved prose in concept Used in list cannot become a source path", () 
   assert.equal(p.then_read.length,0);
   assert.equal(p.implementation_evidence.length,0);
 });
+
+const purposeDoc = {repo:"AdaExample",rel:"PURPOSE.md",title:"Convictions and purposes",document_function:"orientation",document_role:"adapted"};
+const purposeRepo = {name:"AdaExample",kind:"entry_point",navigation:{canonical_reading_path:["PURPOSE.md","README.md"]}};
+const otherDoc = {...purposeDoc,repo:"OtherAuthor"};
+const otherRepo = {...purposeRepo,name:"OtherAuthor"};
+
+test("explicit personal purposes route to the declared visible reading path in both languages", () => {
+  for (const query of ["Quelles sont les convictions personnelles d'Ada Example ?", "Pourquoi son concepteur développe-t-il Cogentia ?", "What motivates the author? His convictions and purposes?", "Why does Ada Example work on these projects?"]) {
+    const p = orientCorpus({query,documents:[...docs,purposeDoc],repositories:[purposeRepo]});
+    assert.equal(p.read_first[0].path,"PURPOSE.md",query);
+    assert.equal(p.read_first[0].provenance,"derived_structurally");
+    assert.equal(projectOrientationForAgent(p).read_first[0].routing_signal,"purpose_reading_path");
+    assert.equal(p.routing_trace.find(x=>x.step==="purpose_reading_path").influence,"attention_only");
+    assert.equal(p.read_first.filter(x=>x.repo==="AdaExample"&&x.path==="PURPOSE.md").length,1);
+  }
+});
+
+test("purpose routing does not hijack technical why, code lookup or invisible sources", () => {
+  for(const query of ["Why does Cognitive Packet Switching avoid a fixed end-to-end circuit?", "Comment fonctionne Cogentia ?", "Pourquoi le code utilise SHA256 ?", "Quelle est la signature de putObject ?", "What is the purpose of this function?", "Why does principal effect admission reject this request?", "Why does the author's code throw this error?"]) {
+    const p = orientCorpus({query,documents:[...docs,purposeDoc],repositories:[purposeRepo]});
+    assert.ok(!p.routing_trace.some(x=>x.step==="purpose_reading_path"),query);
+  }
+  const p = orientCorpus({query:"What are the author's convictions?",documents:docs,repositories:[purposeRepo]});
+  assert.ok(!p.read_first.some(x=>x.repo==="AdaExample"));
+});
+
+test("ambiguous principals do not select an arbitrary purpose document", () => {
+  const options={documents:[...docs,purposeDoc,otherDoc],repositories:[purposeRepo,otherRepo]};
+  const ambiguous=orientCorpus({...options,query:"What are the author's convictions?"});
+  assert.ok(!ambiguous.routing_trace.some(x=>x.step==="purpose_reading_path"));
+  const named=orientCorpus({...options,query:"What are Ada Example's convictions?"});
+  assert.equal(named.read_first[0].repo,"AdaExample");
+});
+
+test("an explicitly referenced operational identity document remains readable", () => {
+  const doc={repo:"AdaExample",rel:"identity/INTENT_KERNEL.md",title:"Noyau d'intention",document_role:"operational"};
+  const p=orientCorpus({query:"Solidarité humaine",documents:[doc],concepts:[{repo:"AdaExample",name:"Solidarité humaine",documents:[doc.rel]}]});
+  assert.equal(p.read_first[0].path,doc.rel);
+  assert.equal(p.implementation_evidence.length,0);
+});

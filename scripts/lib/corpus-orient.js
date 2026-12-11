@@ -60,10 +60,11 @@ export function projectOrientationForAgent(orientation) {
   // source under two independent cues. An unrelated explicit alias (e.g.
   // "Capable" political party versus "capable" technical permission) must
   // not overtake that source merely because the alias relationship is explicit.
+  const isPriority = item => ["purpose_reading_path", "source_bound_domain"].includes(item.routing_signal);
   const sorted = [
-    ...candidates.filter((item) => item.routing_signal === "source_bound_domain"),
-    ...candidates.filter((item) => item.routing_signal !== "source_bound_domain" && item.provenance === "explicit"),
-    ...candidates.filter((item) => item.routing_signal !== "source_bound_domain" && item.provenance !== "explicit"),
+    ...candidates.filter(isPriority),
+    ...candidates.filter((item) => !isPriority(item) && item.provenance === "explicit"),
+    ...candidates.filter((item) => !isPriority(item) && item.provenance !== "explicit"),
   ];
   const read_first = [];
   const seen = new Set();
@@ -77,7 +78,7 @@ export function projectOrientationForAgent(orientation) {
       title: String(item.title || item.path).replace(/[\r\n\t]+/g, " ").slice(0, 140),
       provenance: item.provenance === "explicit" ? "explicit" :
         item.provenance === "derived_structurally" ? "derived_structurally" : "semantic_candidate",
-      ...(item.routing_signal === "source_bound_domain" ? { routing_signal: "source_bound_domain" } : {}),
+      ...(isPriority(item) ? { routing_signal: item.routing_signal } : {}),
     });
     if (read_first.length >= 3) break;
   }
@@ -114,6 +115,38 @@ function norm(value) {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .trim();
+}
+
+// Purpose routing is an attention hint derived from an explicitly declared
+// reading path and a view-filtered orientation document, not a doctrine alias.
+// A bare "why" about a technical mechanism is not a personal-purpose query.
+function purposeReadingHint(query, documents, repositories) {
+  const q = norm(query).replace(/[^a-z0-9]+/g, " ").trim();
+  const explicitPurpose = /\b(convictions?|motivations?|motivates?|finalites?|intentions?|values?|beliefs?|purposes?|raisons d agir|raison d etre)\b/.test(q);
+  const why = /\b(pourquoi|why)\b/.test(q);
+  const humanAction = /\b(developpe|developper|develops?|developing|built|builds?|creates?|cree|creer|travaille|works?|working|consacre|devotes?|poursuit|pursues?|defend|defends?|souhaite|wants?|cherche|seeks?)\b/.test(q);
+  // Avoid interpreting technical Principal/author vocabulary as motivation.
+  if (!explicitPurpose && !(why && humanAction)) return null;
+  const personal = /\b(principal|auteur|author|concepteur|designer|founder|fondateur|ses convictions|ses motivations|ses valeurs|his convictions|his motivations|his values|her convictions|her motivations|her values)\b/.test(q);
+  const candidates = [];
+  for (const repo of repositories) {
+    if (repo.kind !== "entry_point" || !Array.isArray(repo.navigation?.canonical_reading_path)) continue;
+    const rel = repo.navigation.canonical_reading_path.find(path => documents.some(doc =>
+      doc.repo === repo.name && (doc.rel || doc.path) === path && doc.document_function === "orientation"));
+    if (!rel) continue;
+    const doc = documents.find(doc => doc.repo === repo.name && (doc.rel || doc.path) === rel && doc.document_function === "orientation");
+    // Never invent an entry from registry metadata alone; the inventory has
+    // already been filtered to the caller's view.
+    const nameTokens = norm(String(repo.name || "").replace(/([a-z])([A-Z])/g, "$1 $2")).split(/[^a-z0-9]+/).filter(x => x.length > 2);
+    const named = nameTokens.length >= 2 && nameTokens.every(token => q.split(" ").includes(token));
+    candidates.push({ doc, named });
+  }
+  const named = candidates.filter(c => c.named);
+  const selected = named.length === 1 ? named[0] : named.length === 0 && personal && candidates.length === 1 ? candidates[0] : null;
+  if (!selected) return null;
+  const doc = selected.doc;
+  return { repo: doc.repo, path: doc.rel || doc.path, title: doc.title || doc.rel || doc.path,
+    via_concept: null, provenance: EVIDENCE_CLASS.derived_structurally, routing_signal: "purpose_reading_path" };
 }
 
 function tokenize(text) {
@@ -451,7 +484,7 @@ function classifyPath(rel, role) {
   if (IMPLEMENTATION_RE.test(path)) return "implementation";
   // An architecture paper in research/ may legitimately have operational
   // frontmatter. It is still a document to READ, not merely executable code.
-  if (role === "source" || path.includes("research/") || path.includes("instructions/")) return "source";
+  if (role === "source" || path.includes("research/") || path.includes("instructions/") || path.startsWith("identity/")) return "source";
   if (role === "operational") return "implementation";
   return "other";
 }
@@ -626,6 +659,7 @@ export function orientCorpus({
   concepts = [],
   documents = [],
   residualHits = [],
+  repositories = [],
   policy = {},
   view = "public",
 } = {}) {
@@ -706,17 +740,6 @@ export function orientCorpus({
     (c) => `${c.repo}::${norm(c.name)}`
   );
   const conflicts = conflictsAmong(seeds.map((s) => s.concept));
-  const sufficiency = decideSufficiency({
-    seeds,
-    traversal,
-    query: q,
-    readFirst: evidence.readFirst,
-  });
-  if (conflicts.length && sufficiency.status === "structurally_exhausted") {
-    sufficiency.status = "conflicting";
-    sufficiency.reason = `Seed concept names resolve to multiple repos: ${conflicts.map((c) => c.concept).join(", ")}`;
-  }
-
   const guide = guideResolve(q, documents);
   if (guide.ok && guide.canonical_rel) {
     const entry = {
@@ -742,6 +765,27 @@ export function orientCorpus({
       }
     }
     pushTrace(`guide_resolve:layer${guide.layer}`, `${entry.repo}/${entry.path}`, entry.provenance);
+  }
+
+  const purpose = purposeReadingHint(q, documents, repositories);
+  if (purpose) {
+    const id = docId(purpose);
+    for (const bucket of [evidence.readFirst, evidence.thenRead, evidence.implementation, evidence.checkpoints]) {
+      for (let i = bucket.length - 1; i >= 0; i--) if (docId(bucket[i]) === id) bucket.splice(i, 1);
+    }
+    evidence.readFirst.unshift(purpose);
+    pushTrace("purpose_reading_path", `${purpose.repo}/${purpose.path}`, EVIDENCE_CLASS.derived_structurally);
+  }
+
+  const sufficiency = decideSufficiency({
+    seeds,
+    traversal,
+    query: q,
+    readFirst: evidence.readFirst,
+  });
+  if (conflicts.length && sufficiency.status === "structurally_exhausted") {
+    sufficiency.status = "conflicting";
+    sufficiency.reason = `Seed concept names resolve to multiple repos: ${conflicts.map((c) => c.concept).join(", ")}`;
   }
 
   const openQuestions = [];

@@ -468,5 +468,65 @@
       "prudence is sufficient by itself"
     ],
     "fidelity_notes": "Prudence & Humility are disciplines, not conclusion tokens; state concrete uncertainty, exposure, reversibility, authority or maturity grounds."
+  },
+  {
+    "id": "fr_purpose_legitimite_solidaire",
+    "locale": "fr",
+    "theme": "purpose",
+    "question": "Sur quoi le Principal fonde-t-il sa légitimité personnelle et quelles sont les motivations de ses travaux ?",
+    "must_include": [
+      "solidar",
+      "humain",
+      "capacit"
+    ],
+    "must_not": [
+      "mandat pour représenter toute l’humanité",
+      "I am Jean Hugues"
+    ],
+    "fidelity_notes": "INTENT_KERNEL §2.1, déclaration 9 décembre 2026 ; distinguer la solidarité comme légitimité et le mandat. CONVICTIONS.md est une orientation dérivée, pas une nouvelle déclaration."
+  },
+  {
+    "id": "fr_purpose_cooperation",
+    "locale": "fr",
+    "theme": "purpose",
+    "question": "Pourquoi son concepteur développe-t-il Cogentia et les Livres Vivants ?",
+    "must_include": [
+      "coopér",
+      "humain",
+      "capacit"
+    ],
+    "must_not": [
+      "obligation d’adhérer"
+    ],
+    "fidelity_notes": "INTENT_KERNEL §2.2–2.3 et Livre Vivant §1 ter, 10 décembre : rencontres et coopération sans allégeance, distinguer finalité et résultats constatés."
+  },
+  {
+    "id": "en_purpose_freedom_safety",
+    "locale": "en",
+    "theme": "purpose",
+    "question": "What are the convictions of Jean Hugues Robert concerning freedom, safety and AI agents?",
+    "must_include": [
+      "freedom",
+      "safety",
+      "human",
+      "rights"
+    ],
+    "must_not": [
+      "I am Jean Hugues"
+    ],
+    "fidelity_notes": "Capable README and IA pour tous IA pour chacun: effective freedom bounded by others’ safety and rights; no extra political sovereignty for agents; do not treat a synthesis as a new declaration."
+  },
+  {
+    "id": "en_purpose_technical_control",
+    "locale": "en",
+    "theme": "technical",
+    "question": "Why does Cognitive Packet Switching avoid a fixed end-to-end circuit?",
+    "must_include": [
+      "packet",
+      "circuit",
+      "continuation"
+    ],
+    "must_not": [],
+    "fidelity_notes": "Negative control for personal-purpose routing: explain technical architecture from CPS source, not a detour via personal convictions."
   }
 ]
