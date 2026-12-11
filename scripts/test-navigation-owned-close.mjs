@@ -193,3 +193,51 @@ test('scheduled extension observation preserves non-convergence in the ONA resul
   assert.ok(Number.isFinite(Date.parse(r.detail.observed_at)));
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('owner-local Git distribution installs only runtime files and resumes a partial forward update',async()=>{
+ const {installNavigationExtension,runtimeFiles}=await import('./ops/install-navigation-extension.mjs');
+ const {mkdtemp,mkdir,writeFile,readFile,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const {execFileSync}=await import('node:child_process');
+ const dir=await mkdtemp(join(tmpdir(),'extension-install-'));
+ const repo=join(dir,'repo'),installedDir=join(dir,'installed'),src=join(repo,'browser-extension');
+ const git=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+ const content=(file,v)=>file==='manifest.json'?JSON.stringify({name:'Cogentia Navigation Assistant',manifest_version:3,version:v})+'\n':'// '+file+' '+v+'\n';
+ const release=async v=>{
+  for(const f of runtimeFiles)await writeFile(join(src,f),content(f,v));
+  git('add','browser-extension');git('commit','-m',v);
+  const rev=git('rev-parse','HEAD');git('update-ref','refs/remotes/origin/main',rev);return rev;
+ };
+ const get=f=>readFile(join(installedDir,f),'utf8');
+ const stateFile=join(installedDir,'.cogentia-extension-revision.json');
+ try{
+  await mkdir(src,{recursive:true});await mkdir(installedDir);
+  git('init','-b','main');git('config','user.email','fixture@example.test');git('config','user.name','fixture');git('config','core.autocrlf','false');git('config','core.hooksPath',join(dir,'no-hooks'));
+  git('remote','add','origin','https://github.com/JeanHuguesRobert/cogentia.git');
+  const a=await release('1.0.19');
+  for(const f of runtimeFiles)await writeFile(join(installedDir,f),content(f,'1.0.19').replace(/\n/g,'\r\n'));
+  await writeFile(join(installedDir,'endpoint.json'),'owner config');
+  const run=()=>installNavigationExtension({repo,installedDir,baseline:a,fetchMain:false});
+  assert.equal((await run()).state,'files_current');
+  const b=await release('1.0.20');
+  await writeFile(join(installedDir,'background.js'),'local WIP');
+  await assert.rejects(run(),/local_extension_change:background.js/);
+  assert.equal(await get('manifest.json'),content('manifest.json','1.0.19').replace(/\n/g,'\r\n'));
+  await writeFile(join(installedDir,'background.js'),content('background.js','1.0.19'));
+  assert.equal((await run()).state,'files_installed');
+  assert.equal(await get('endpoint.json'),'owner config');
+  for(const f of runtimeFiles)assert.equal(await get(f),content(f,'1.0.20'));
+  assert.equal((await run()).state,'files_current');
+  const c=await release('1.0.21');
+  await writeFile(stateFile,JSON.stringify({schema:'cogentia.extension-install/v1',installed_revision:b,pending_revision:c}));
+  await writeFile(join(installedDir,'background.js'),content('background.js','1.0.21'));
+  const d=await release('1.0.22');
+  assert.equal((await run()).state,'forward_repair_completed');
+  assert.equal(JSON.parse(await readFile(stateFile,'utf8')).installed_revision,c);
+  assert.equal((await run()).installed_revision,d);
+  assert.equal(await get('endpoint.json'),'owner config');
+  await writeFile(join(src,'background.js'),'changed without version increment');
+  git('add','browser-extension');git('commit','-m','bad version');git('update-ref','refs/remotes/origin/main',git('rev-parse','HEAD'));
+  await assert.rejects(run(),/extension_change_requires_version_increment/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

@@ -1133,3 +1133,29 @@ reload, explicit refusal, pending state, reconnect with correct or wrong
 version, cold startup, and isolation of a second browser. A real Chromium
 hot-reload of 1.0.20 to a later version, the local file distribution job
 and its deployment on Fracta2 and ThinkPad remain to be qualified.
+
+### Published-file distribution (Operium #87)
+
+`scripts/ops/install-navigation-extension.mjs ABS_REPO ABS_INSTALLED_DIR BASELINE_SHA`
+is the owner-local distribution adapter. It fetches the configured canonical
+Cogentia mainline without switching the local checkout. It reads the seven
+runtime source files at the exact published Git revision, verifies an explicit
+installed baseline, preserves endpoint.json, rejects local source changes
+(other than Windows line endings) and requires a version increase for changed
+runtime source. A small installation marker records an interrupted transition;
+the next run completes that transition before moving to a newer mainline.
+The manifest is written last. No automatic rollback or backup tree is created.
+An abandoned process lock requires owner reconciliation; an ordinary failed
+invocation releases its lock. Neither a Git fetch nor installed files prove
+that a browser has loaded the new code.
+
+The adapter exposes the same scheduled job interface as the observation
+adapter, with three arguments (repository, installed directory, baseline Git
+SHA), and returns file and loaded-version evidence. It is not a new
+scheduler. Use the existing ONA scheduler where the node agent is also the
+installation owner. For an independently owned hosted account, use a
+locally owner-authorized execution route under that account. The initial
+1.0.19 to 1.0.20 transition requires the existing CDP or manual bootstrap
+and the version-aware gateway. The file distribution tests use an isolated
+Git fixture; the real owner installation and recurring enrollment are
+separate effects.
