@@ -1159,3 +1159,22 @@ locally owner-authorized execution route under that account. The initial
 and the version-aware gateway. The file distribution tests use an isolated
 Git fixture; the real owner installation and recurring enrollment are
 separate effects.
+
+### Owner checkout installations (ThinkPad)
+
+When the unpacked extension is loaded directly from an existing clean
+Cogentia checkout, use `scripts/ops/reconcile-navigation-checkout.mjs`
+with absolute repository and local receipt paths. It reuses the clean Git
+fast-forward mechanism, checks the exact published revision before merging,
+refuses an upstream endpoint.json change, and observes/reloads the worker
+through the registered gateway. A dirty/divergent checkout remains an explicit
+blocked state. The local receipt distinguishes observation from convergence.
+
+On Windows, run under the interactive owner account, using Task Scheduler at
+logon and periodically. The existing ONA service runs as LocalSystem on the
+ThinkPad; do not extend its identity to manage the user's browser. The
+existing daily clean Git sync task remains unchanged. This specialized job
+adds a three-minute convergence cadence for Cogentia only, with an owner-local
+receipt in LocalAppData/Cogentia. The first 1.0.19 worker still needs a manual
+reload; subsequent versions use the gateway. The cold-start test must verify
+the actual loaded worker after the browser is reopened, not just the files.

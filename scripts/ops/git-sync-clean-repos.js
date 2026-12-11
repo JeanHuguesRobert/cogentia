@@ -18,7 +18,7 @@ export function runGit(repo,args,{optional=false}={}) {
   return p.stdout.trim();
 }
 
-export function syncExistingRepo(repo,{apply=false}={}) {
+export function syncExistingRepo(repo,{apply=false,beforeMerge}={}) {
   const result={repo:path.basename(repo),status:'UNKNOWN',before:null,after:null,ahead:null,behind:null};
   try {
     const name=runGit(repo,['branch','--show-current']);
@@ -40,7 +40,9 @@ export function syncExistingRepo(repo,{apply=false}={}) {
        runGit(repo,['status','--porcelain','--untracked-files=normal']))
       return {...result,status:'SKIP_CHANGED_DURING_FETCH'};
     if(behind===0)return {...result,status:'CURRENT',after:initial};
-    runGit(repo,['merge','--ff-only','refs/remotes/origin/'+name]);
+    if(beforeMerge&&!beforeMerge({repo,initial,remote}))return {...result,status:'SKIP_PROTECTED_PATH_CHANGED'};
+    // Merge the exact object checked above, not a concurrently moving ref.
+    runGit(repo,['merge','--ff-only',remote]);
     const after=runGit(repo,['rev-parse','HEAD']);
     if(after!==remote)throw Error('Post-merge commit differs from fetched remote');
     if(runGit(repo,['status','--porcelain','--untracked-files=normal']))throw Error('Unexpected post-merge worktree changes');

@@ -151,3 +151,27 @@ test('Only a fresh blocked sweep marks the oneshot service failed, cached attent
  assert.equal(sleepCycleCliExitCode({...cached,phases:[...cached.phases,{name:'other',status:'failed'}]}),1);
  assert.equal(sleepCycleCliExitCode({attention_required:false,repoSync:{status:'completed'},phases:[]}),0);
 });
+
+test('checkout sync can preserve the endpoint across published fast-forward',async()=>{
+ const {syncExistingRepo}=await import('./ops/git-sync-clean-repos.js');
+ const {preservesEndpoint}=await import('./ops/reconcile-navigation-checkout.mjs');
+ const base=await mkdtemp(path.join(tmpdir(),'extension-checkout-'));
+ try{
+  const origin=path.join(base,'origin.git'),source=path.join(base,'source'),local=path.join(base,'local');
+  run(base,'init','--bare',origin);run(base,'clone',origin,source);
+  run(source,'config','user.name','Fixture');run(source,'config','user.email','fixture@example.invalid');run(source,'checkout','-b','main');
+  await mkdir(path.join(source,'browser-extension'));
+  const endpoint=path.join(source,'browser-extension','endpoint.json');
+  await writeFile(endpoint,'owner configuration');
+  await writeFile(path.join(source,'manifest'),'1');
+  run(source,'add','.');run(source,'commit','-m','baseline');run(source,'push','-u','origin','main');
+  run(base,'clone','-b','main',origin,local);
+  await writeFile(path.join(source,'manifest'),'2');run(source,'add','.');run(source,'commit','-m','new runtime');run(source,'push');
+  const sync=()=>syncExistingRepo(local,{apply:true,beforeMerge:preservesEndpoint});
+  assert.equal(sync().status,'FAST_FORWARDED');
+  assert.equal(await readFile(path.join(local,'manifest'),'utf8'),'2');
+  await writeFile(endpoint,'changed config');run(source,'add','.');run(source,'commit','-m','endpoint change');run(source,'push');
+  assert.equal(sync().status,'SKIP_PROTECTED_PATH_CHANGED');
+  assert.equal(await readFile(path.join(local,'browser-extension','endpoint.json'),'utf8'),'owner configuration');
+ }finally{await rm(base,{recursive:true,force:true});}
+});
