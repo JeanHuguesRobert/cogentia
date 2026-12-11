@@ -80,7 +80,11 @@ export async function reconcileNavigationExtension({installedDir,desiredManifest
 }
 export async function runScheduledHeartbeat({args=[]}={}){
  if(args.length!==2)throw Error('usage: reconcile-navigation-extension.mjs ABS_INSTALLED_DIR ABS_DESIRED_MANIFEST');
- return reconcileNavigationExtension({installedDir:args[0],desiredManifest:args[1]});
+ const observation=await reconcileNavigationExtension({installedDir:args[0],desiredManifest:args[1]});
+ // ONA persists detail in its existing event journal. Job execution success
+ // is not deployment completion: a pending/blocked observation stays visible.
+ const detail={...observation,converged:observation.state==='current',observed_at:new Date().toISOString()};
+ return {...observation,exitCode:0,event:'operium.convergence.observed.v1',detail};
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  try{console.log(JSON.stringify(await runScheduledHeartbeat({args:process.argv.slice(2)})));}

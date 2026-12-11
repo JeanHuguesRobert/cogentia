@@ -173,3 +173,23 @@ test('local reconciliation covers cold startup, hot reload, busy, offline and un
   assert.equal((await reconcileNavigationExtension({installedDir:dir,desiredManifest,connect:async()=>{throw Error('offline')}})).state,'gateway_unavailable');
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('scheduled extension observation preserves non-convergence in the ONA result',async()=>{
+ const {runScheduledHeartbeat}=await import('./ops/reconcile-navigation-extension.mjs');
+ const {mkdtemp,writeFile,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const dir=await mkdtemp(join(tmpdir(),'extension-observation-'));
+ const m=v=>JSON.stringify({name:'Cogentia Navigation Assistant',manifest_version:3,version:v});
+ try{
+  await writeFile(join(dir,'manifest.json'),m('1.0.19'));
+  await writeFile(join(dir,'desired.json'),m('1.0.20'));
+  const r=await runScheduledHeartbeat({args:[dir,join(dir,'desired.json')]});
+  assert.equal(r.ok,true);
+  assert.equal(r.event,'operium.convergence.observed.v1');
+  assert.equal(r.detail.converged,false);
+  assert.equal(r.detail.state,'files_update_required');
+  assert.equal(r.detail.desired_version,'1.0.20');
+  assert.equal(r.detail.installed_version,'1.0.19');
+  assert.ok(Number.isFinite(Date.parse(r.detail.observed_at)));
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
