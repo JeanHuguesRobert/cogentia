@@ -28,12 +28,13 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { createBaileysTransport } from './lib/agent-jhn-whatsapp/baileys-transport.js';
 import { initFreshSQLiteAuth } from './ops/init-baileys-sqlite-fresh.js';
+import { openSQLiteAuthStore } from './lib/agent-jhn-whatsapp/sqlite-auth-store.js';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whatsapp-reconnect-'));
 const previousBackend = process.env.AGENT_JHN_WHATSAPP_AUTH_BACKEND;
 let socketCount = 0, ended = 0;
 const ev = new EventEmitter();
 const fake = {
-  useMultiFileAuthState: async () => ({ state: { creds: { me: { id: 'fixture@s.whatsapp.net' } } }, saveCreds() {} }),
+  useMultiFileAuthState: async () => ({ state: { creds: { me: { id: 'fixture@s.whatsapp.net' }, account: { accountSignature: Buffer.from([1]), deviceSignature: Buffer.from([2]) } } }, saveCreds() {} }),
   default: () => { socketCount++; return { ev, end() { ended++; } }; },
   DisconnectReason: { loggedOut: 401 },
 };
@@ -44,6 +45,16 @@ try {
   assert.deepEqual(await unpaired.connect({ allowUnattendedReconnect: true }), { ok: false, error: 'pairing_required' });
   assert.equal(socketCount, 0, 'unpaired SQLite must never open a socket');
   await unpaired.disconnect();
+  // requestPairingCode populates me before the signed pair-success handshake.
+  const pending = openSQLiteAuthStore(path.join(dir, 'baileys-sqlite', 'state.sqlite'));
+  pending.state.creds.me = { id: 'pending@s.whatsapp.net' };
+  pending.state.creds.pairingCode = 'TESTONLY';
+  await pending.saveCreds();
+  pending.close();
+  const incomplete = createBaileysTransport({ state_dir: dir }, {}, { baileysModule: fake });
+  assert.deepEqual(await incomplete.connect({ allowUnattendedReconnect: true }), { ok: false, error: 'pairing_required' });
+  assert.equal(socketCount, 0, 'pending pairing is not a signed device identity');
+  await incomplete.disconnect();
   process.env.AGENT_JHN_WHATSAPP_AUTH_BACKEND = 'multifile';
   const events = [], retries = [];
   const stale = createBaileysTransport({ state_dir: dir }, { onConnectionUpdate: u => events.push(u), onReconnectScheduled: u => retries.push(u) }, { baileysModule: fake });

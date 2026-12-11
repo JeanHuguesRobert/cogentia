@@ -166,9 +166,10 @@ export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
       authState = await B.useMultiFileAuthState(authDir);
     }
     const { state, saveCreds } = authState;
-    // Baileys selects its login handshake using creds.me. A fresh SQLite
-    // identity is not an authenticated session. Only explicit pair may use it.
-    if (!openSocketOptions.allowPairing && !state.creds?.me?.id) {
+    // requestPairingCode already sets me; only the signed device identity
+    // from pair-success proves pairing. QR pairing may not set registered.
+    const paired = Boolean(state.creds?.me?.id && state.creds?.account?.accountSignature?.length && state.creds?.account?.deviceSignature?.length);
+    if (!openSocketOptions.allowPairing && !paired) {
       if (sqliteStore) { sqliteStore.close(); sqliteStore = null; }
       const error = new Error("pairing_required");
       error.code = "pairing_required";
