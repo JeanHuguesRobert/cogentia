@@ -348,7 +348,9 @@ async function printPage(){
     'Des citoyens peuvent se mobiliser pour faire connaître les candidatures, faciliter les rencontres et informer les élus.</p>',
     '<div class="marche-tract-choice"><strong>Candidature concernée :</strong>',
     '<div class="marche-tract-value">'+esc(candidate?.name||'………………………………………………………')+'</div>',
-    '<div class="marche-tract-small">'+esc(candidate?.movement||'Choisie librement par le porteur de ce tract')+'</div></div>',
+    (candidate?.id==='baron-mariani'
+      ? '<div id="marche-tract-capable"><strong>Mouvement Capable</strong> · '+optionalLink(candidate.site,'capable.acorsica.org')+'</div>'
+      : '<div class="marche-tract-small">'+esc(candidate?.movement||'Choisie librement par le porteur de ce tract')+'</div>')+'</div>',
     '<p class="marche-tract-body">'+esc(candidate?.tract?.message||
       'Vous pouvez recopier ce document, lui donner un numéro propre et le faire circuler. Vous pourrez ensuite déclarer votre exemplaire, en gardant la maîtrise de votre participation. Chaque élu reste libre de sa décision : une présentation ne signifie pas un soutien politique.')+'</p>',
     '<div class="marche-tract-fields">',
