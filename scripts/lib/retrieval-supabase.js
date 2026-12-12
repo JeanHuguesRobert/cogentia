@@ -162,6 +162,9 @@ export async function retrievalSupabasePackBatch(queries, options = {}) {
 
   const packs = [];
   const warnings = [];
+  // Every query in this batch uses the same fulfiller configuration.
+  // A non-retryable query-embedding failure is not repaired by a new query.
+  let blockedEmbedding = null;
   for (const query of queries) {
     const normalized = String(query || "").trim();
     if (!normalized) {
@@ -176,7 +179,11 @@ export async function retrievalSupabasePackBatch(queries, options = {}) {
         corpusKey, indexHash, limit, budget, provider, modelName, dimensions, env,
         allowInlineEmbedFulfill: options.allowInlineEmbedFulfill === true,
         queryEmbedding: options.queryEmbedding,
+        blockedEmbedding,
       });
+      if (pack.diagnostic?.phase === "query_embedding" && pack.diagnostic.retryable === false) {
+        blockedEmbedding = { error: "query_embedding_blocked_for_batch", diagnostic: pack.diagnostic };
+      }
     }
     packs.push({ query: normalized, ...pack });
     warnings.push(...(pack.warnings || []));
@@ -193,7 +200,7 @@ export async function retrievalSupabasePackBatch(queries, options = {}) {
 }
 
 async function hybridSearchSupabase(supabaseUrl, serviceKey, query, options) {
-  const semantic = await semanticSearchSupabase(supabaseUrl, serviceKey, query, options);
+  const semantic = options.blockedEmbedding || await semanticSearchSupabase(supabaseUrl, serviceKey, query, options);
   if (semantic.ok && semantic.sources?.length) return semantic;
   const keyword = await keywordSearchSupabase(supabaseUrl, serviceKey, query, options);
   if (keyword.ok) {
@@ -418,6 +425,8 @@ async function requestEmbeddingEndpoint(url, apiKey, model, dimensions, query, o
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model, input: query, dimensions }),
+      signal: AbortSignal.timeout(Math.max(1000, Math.min(30000,
+        Number(options.env?.MAGISTRAL_EMBEDDING_TIMEOUT_MS) || 10000))),
     });
   } catch {
     return {
@@ -448,7 +457,7 @@ async function requestEmbeddingEndpoint(url, apiKey, model, dimensions, query, o
     };
   }
   const embedding = body?.data?.[0]?.embedding;
-  if (!Array.isArray(embedding)) {
+  if (!Array.isArray(embedding) || embedding.length !== dimensions || !embedding.every(value => typeof value === "number" && Number.isFinite(value))) {
     return {
       ok: false,
       error: "invalid_embedding_response",

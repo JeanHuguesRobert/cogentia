@@ -1077,7 +1077,8 @@ async function produceGuideTurn(question, history, payload = {}, options = {}) {
           capability: "corpus.orient",
           description: "Construct a bounded public-corpus orientation plan for the Agent John projection.",
           execute: async () => {
-            v2Intent = await parseUserIntent(question, cleanHistory, defaultLocale);
+            const chatCap = await guideChatCapability();
+            v2Intent = await parseUserIntent(question, cleanHistory, defaultLocale, { skipLlm: !chatCap.available });
             if (v2Intent.intent === "conversational") {
               v2Orientation = { ok: false, skipped: "conversational" };
               v2Plan = guideHeuristicPlan(question, "conversational_skip");
@@ -1365,19 +1366,15 @@ async function handleGuideChat(req, res) {
   }
 
   const history = normalizeGuideHistory(payload.history);
-  const chatCap = await guideChatCapability();
   const defaultLocale = normalizeLocale(payload.locale);
-  const intentResult = await parseUserIntent(question, history, defaultLocale, {
-    skipLlm: !chatCap.available,
-  });
-  const activeLocale = intentResult.detected_language || defaultLocale;
-
   if (guideWantsStream(req, payload)) {
-    return handleGuideChatStream(res, question, activeLocale, history, payload, intentResult, chatCap, profileResolution.profile);
+    return handleGuideChatStream(res, question, defaultLocale, history, payload, null, null, profileResolution.profile);
   }
 
+  // The governed turn resolves intent exactly once (V2 or legacy).
+  // Do not dispatch a second, discarded inference at the HTTP entry point.
   const result = await produceGuideTurn(question, history, payload, {
-    locale: activeLocale,
+    locale: defaultLocale,
     surface: resolvePublicChatSurface(payload, { surface: "fractavolta-public-guide" }),
     model: guideModel,
   });
@@ -1403,6 +1400,7 @@ async function handleGuideChatStream(res, question, locale, history = [], payloa
   if (!intentResult) {
     intentResult = await parseUserIntent(question, history, locale, { skipLlm: !chatCap.available });
   }
+  locale = intentResult.detected_language || locale;
   const resolvedQuestion = intentResult.resolved_search_query || question;
 
   writeSseHeaders(res);
@@ -1472,7 +1470,10 @@ async function handleGuideChatStream(res, question, locale, history = [], payloa
       trace("retrieval.planned", { planner: plan.source, queries: plan.queries || [] });
 
       emit("guide_status", guideProgress(locale, "retrieval"));
-      retrieval = await guideRetrievalRun(resolvedQuestion, plan, { progress: emit, locale, rawQuestion: question, profile });
+      // Stream and JSON use the same public structural source anchors.
+      const orientation = resolveGuideReasoningLoopV2(payload, process.env)
+        ? await guideCorpusOrientation(resolvedQuestion) : null;
+      retrieval = await guideRetrievalRun(resolvedQuestion, plan, { progress: emit, locale, rawQuestion: question, profile, orientation });
       observeGuideSemanticRetrieval(retrieval);
       retrieval = filterRetrievalForProfile(retrieval, profile);
       emit("guide_retrieval", {

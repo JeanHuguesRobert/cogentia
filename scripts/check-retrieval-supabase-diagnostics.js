@@ -120,4 +120,29 @@ const baseOptions = {
   }
 }
 
+// Credential failures must not issue another provider request for each query
+// in a batch; all keyword queries must still be executed.
+{
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push(String(url));
+    if (String(url).includes("/embeddings")) {
+      assert.ok(init.signal instanceof AbortSignal);
+      return new Response("{}", {status:401});
+    }
+    return new Response("[]", {status:200});
+  };
+  try {
+    const batch = await retrievalSupabasePackBatch(["one", "two", "three"], {
+      ...baseOptions, allowInlineEmbedFulfill:true,
+      env:{...baseOptions.env, OPENROUTER_API_KEY:"test-only-key"},
+    });
+    assert.equal(calls.filter(url => url.includes("/embeddings")).length,1);
+    assert.equal(calls.filter(url => url.includes("search_retrieval_chunks_fts")).length,3);
+    assert.ok(batch.packs.every(p=>p.ok && p.diagnostic.code==="embedding_auth_failed"));
+    assert.ok(batch.packs[1].warnings.some(w=>w.includes("query_embedding_blocked_for_batch")));
+  } finally {globalThis.fetch=originalFetch;}
+}
+
 console.log(JSON.stringify({ ok: true, test: "retrieval_supabase_diagnostics" }, null, 2));

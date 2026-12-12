@@ -431,6 +431,7 @@ try {
     assert.match(anchored.context.excerpts[0].text, excerpt);
   }
 
+  const intentCountBeforePurpose = seenMagistralPayloads.filter(p => p.response_format?.type === "json_object").length;
   const purpose = await postJson(mcpBase + "/guide/chat", { question:"PURPOSE_PROVENANCE_PROBE What motivates the author?", locale:"en" });
   assert.equal(purpose.ok,true);
   assert.equal(purpose.sources[0].path,"CONVICTIONS.md");
@@ -438,6 +439,11 @@ try {
   assert.equal(purpose.sources[1].github_url,provenanceUrl);
   assert.match(purpose.context.excerpts[1].text,/VERIFIED_ORIGINAL_DECLARATION/);
   assert.ok(purpose.warnings.includes("declared_provenance_used"));
+  assert.equal(seenMagistralPayloads.filter(p=>p.response_format?.type==="json_object").length - intentCountBeforePurpose,1);
+  const purposeStream = await postSse(mcpBase + "/guide/chat", { question:"PURPOSE_PROVENANCE_PROBE What motivates the author?", locale:"en", stream:true });
+  const purposeStreamAnswer = purposeStream.find(event=>event.name==="guide_answer")?.data;
+  assert.equal(purposeStreamAnswer?.sources?.[1]?.source_id,provenanceId);
+
 
   const observedHealth = await (await fetch(`${mcpBase}/guide/health`)).json();
   assert.equal(observedHealth.context.semantic_retrieval.state, "nominal");
