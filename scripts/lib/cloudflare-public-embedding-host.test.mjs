@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
+import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {createEventSourcedExecutionBudgetLedger,recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/execution-budget.js';
+import {resolveCallerAuth} from './cogentia-mcp-auth.js';
+import {createCanonicalStandingMissionResolver,STANDING_MANDATE_REF,STANDING_BUDGET_ID,STANDING_TRANSPORT_LABEL} from './john-standing-mission-authority.js';
+import {createJohnDailyNativePoolIssuer} from './john-native-resource-policy.mjs';
+import {JOHN_NATIVE_RESOURCE_POLICY} from './john-native-resource-scope.mjs';
+import {createHostCapabilityRouter} from './host-capability-router.js';
+import {createCloudflarePublicEmbeddingHost,publicEmbeddingRecipeCommand} from './cloudflare-public-embedding-host.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {CF_EMBEDDING_MODEL,CF_EMBEDDING_POLICY} from './cloudflare-governed-embedding-provider.js';
+
+test('public embeddings share admitted pool, persist without replacing OpenAI and replay without inference',async()=>{
+ const store=createSqliteCopEventStore(':memory:');
+ const verifyIssuer=()=>({verified:true,principal_ref:'principal:jhn',mandate_ref:STANDING_MANDATE_REF});
+ const vault={withSecret:async(ref,fn)=>fn(ref.endsWith('account_id')?'a'.repeat(32):'fixture-secret')};
+ const dir=mkdtempSync(join(tmpdir(),'cf-embedding-host-'));
+ const path=join(dir,'index.sqlite');
+ const openIndex=()=>new DatabaseSync(path);
+ const ref={chunk_id:1,content_hash:'public_hash_1'};
+ const db=openIndex();
+ db.exec('CREATE TABLE chunks(id INTEGER PRIMARY KEY,repo TEXT,path TEXT,content_hash TEXT,start_line INTEGER,end_line INTEGER,text TEXT,searchable_public INTEGER); CREATE TABLE embeddings(id INTEGER PRIMARY KEY,chunk_id INTEGER,content_hash TEXT,provider TEXT,repo TEXT,path TEXT,start_line INTEGER,end_line INTEGER,embedding TEXT,model_name TEXT,dimensions INTEGER,created_at TEXT,UNIQUE(chunk_id,provider,model_name));');
+ db.prepare('INSERT INTO chunks VALUES(1,?,?,?,?,?,?,1)').run('fixture','public.md',ref.content_hash,1,1,'public fixture');
+ db.prepare('INSERT INTO chunks VALUES(2,?,?,?,?,?,?,0)').run('fixture','private.md','private_hash',1,1,'private fixture');
+ db.prepare('INSERT INTO embeddings(chunk_id,content_hash,provider,repo,path,start_line,end_line,embedding,model_name,dimensions,created_at) VALUES(1,?,?,?,?,?,?,?,?,?,?)').run(ref.content_hash,'openai','fixture','public.md',1,1,'[0.1,0.2]','fixture-openai',2,'fixture');
+ db.close();
+ let posts=0,ordinary=0,leases=0,router;
+ try{
+ recordMandateDeclaration(store,{mandate_id:STANDING_MANDATE_REF,version:'v10',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
+  valid_from:'2026-01-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',
+  scope:{allowed_actions:['host.process.run','vault.secret.use'],budget_ceiling:{max_steps:30},vault_policy:{agent_visible_values:false},
+   standing_operations:[{profile:'host.process-general/v1',capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'}],
+   native_resource_allowance:JOHN_NATIVE_RESOURCE_POLICY}});
+ recordExecutionBudgetGrant(store,{budget_id:STANDING_BUDGET_ID,mandate_ref:STANDING_MANDATE_REF,principal_ref:'principal:jhn',limits:{max_steps:30}});
+ const funded=await createJohnDailyNativePoolIssuer({store,verifyIssuer,vault})();
+ assert.equal(funded.ok,true,JSON.stringify(funded));
+ const native=()=>createEventSourcedExecutionBudgetLedger({store,budget_id:funded.budget_id,require_authority_grant:true});
+ const resolver=createCloudflarePublicEmbeddingHost({store,verifyIssuer,openIndex,getVault:async()=>{leases++;return vault;},fetchImpl:async(url,opts)=>{
+   if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
+   posts++;
+   assert.equal(store.listTopic('execution-budget:'+funded.budget_id).at(-1).event_type,'ExecutionBudgetUsageUnknown');
+   assert.deepEqual(JSON.parse(opts.body),{input:['title: none | text: public fixture']});
+   return Response.json({success:true,result:{model:CF_EMBEDDING_MODEL,data:[{index:0,embedding:Array(768).fill(.2)}],usage:{neurons:.125,prompt_tokens:5}}});
+ }});
+ const auth=resolveCallerAuth({COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture-token'},{headers:{authorization:'Bearer fixture-token'},meta:{'cogentia.actor':'agent:jhn','cogentia.mandate_ref':STANDING_TRANSPORT_LABEL}});
+ const ctx={auth:{...auth,lockers:{private:{read:true,write:true}}},trustedCallerAuth:auth,actor:auth.actor,principal:auth.principal_ref,mandate:auth.mandate_ref,target:'node:fracta2',provider:'unix-process'};
+ router=createHostCapabilityRouter({cacheKey:'public-embedding-fixture',providerName:'unix-process',
+   missionAuthorityResolver:createCanonicalStandingMissionResolver({store,verifyIssuer}),
+   resolveAdmittedRecipe:resolver,
+   providerFactory:async()=>({start:async()=>{},invoke:async()=>{ordinary++;return {ok:true,exit_code:0,stdout:'ordinary',stderr:''}}})});
+ const call=command=>router.invoke('host.process.run',{command,execution_mode:'normal',timeout_ms:5000},ctx);
+ const direct=await resolver({command:publicEmbeddingRecipeCommand([ref]),capability:'host.process.run',target:'node:fracta2',provider:'unix-process',executionMode:'normal',callerAuth:auth,timeoutMs:5000});
+ assert.equal((await direct.invoke()).ok,false);
+ assert.equal(leases,0);assert.equal(posts,0);
+ for(const invalid of ['cogentia-internal public-embedding-v1 invalid',publicEmbeddingRecipeCommand([{chunk_id:2,content_hash:'private_hash'}]),publicEmbeddingRecipeCommand([{...ref,content_hash:'stale_hash'}])]){
+  assert.equal((await call(invalid)).ok,false);
+ }
+ assert.equal(leases,0);assert.equal(posts,0);assert.equal(ordinary,0);
+ const result=await call(publicEmbeddingRecipeCommand([ref]));
+ const report=JSON.parse(result.stdout);assert.equal(report.ok,true,JSON.stringify(report));assert.equal(report.stored,1);assert.equal(posts,1);
+ assert.equal(result.trace.verification.accounting_complete,true);
+ assert.equal(native().snapshot().settled[funded.dimension],1250);
+ assert.equal(native().snapshot().reserved[funded.dimension]??0,0);
+ const again=JSON.parse((await call(publicEmbeddingRecipeCommand([ref]))).stdout);
+ assert.equal(again.ok,true);assert.equal(again.reused,1);assert.equal(posts,1);assert.equal(leases,1);
+ const after=openIndex();
+ try{
+  assert.equal(after.prepare('SELECT count(*) n FROM embeddings').get().n,2);
+  assert.equal(after.prepare("SELECT embedding FROM embeddings WHERE provider='openai'").get().embedding,'[0.1,0.2]');
+  assert.equal(after.prepare("SELECT policy FROM embeddings WHERE provider='cloudflare'").get().policy,CF_EMBEDDING_POLICY);
+ }finally{after.close();}
+ assert.equal((await call('printf ordinary')).stdout,'ordinary');assert.equal(ordinary,1);
+ assert.equal(store.auditCommitments().ok,true);
+ }finally{await router?.stop();store.close();rmSync(dir,{recursive:true,force:true});}
+});

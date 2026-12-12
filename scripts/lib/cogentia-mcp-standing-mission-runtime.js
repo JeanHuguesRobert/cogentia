@@ -12,6 +12,7 @@ import {createOfflineJohnIssuerVerifier} from "./john-offline-issuer-verifier.js
 import {openConfiguredExistingWork,createCommissionedWorkDispatcher} from "./john-commission-existing-work.js";
 import {createCanonicalStandingMissionResolver} from "./john-standing-mission-authority.js";
 import {createCloudflarePublicJudgmentHost} from "./cloudflare-public-judgment-host.mjs";
+import {createCloudflarePublicEmbeddingHost} from "./cloudflare-public-embedding-host.mjs";
 
 const PINNED_STORE="/var/lib/cogentia/cop/john-root-v1.sqlite";
 const PINNED_ISSUER="SHA256:lG9BC3fIjurrBccYLO1w7VQpmc9ZMr8MvM1o3zJ6L3c";
@@ -55,12 +56,14 @@ export function createMcpStandingMissionRuntime(env=process.env) {
     // Only the trusted standing host can resolve the fixed public recipe.
     // Lazy Vault construction preserves ordinary host operations when the
     // provider is unavailable. No credential is passed into a Unix child.
-    const resolveAdmittedRecipe=createCloudflarePublicJudgmentHost({store,verifyIssuer,
-      getVault:async()=>{
-        const {createSupabaseClient}=await import("../../../inseme/apps/platform/scripts/lib/config.js");
-        const {createJhnVaultSecretLease}=await import("../../../inseme/apps/platform/scripts/lib/vault-secret-lease.js");
-        return createJhnVaultSecretLease({client:createSupabaseClient()});
-      }});
+    const getVault=async()=>{
+      const {createSupabaseClient}=await import("../../../inseme/apps/platform/scripts/lib/config.js");
+      const {createJhnVaultSecretLease}=await import("../../../inseme/apps/platform/scripts/lib/vault-secret-lease.js");
+      return createJhnVaultSecretLease({client:createSupabaseClient()});
+    };
+    const resolveJudgment=createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault});
+    const resolveEmbedding=createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault});
+    const resolveAdmittedRecipe=async input=>await resolveJudgment(input)??await resolveEmbedding(input);
     return {enabled:true,work,extras:{missionAuthorityResolver,resolveAdmittedRecipe,
       ...(work?{runCommissionedWork:work.run}:{})},
       close(){local?.close();store.close();}};
