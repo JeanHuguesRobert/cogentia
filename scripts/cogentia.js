@@ -83,6 +83,7 @@ import { checkSemanticMutation, MUTATION_STATUS } from "./lib/semantic-mutation-
 import { runConvergenceLoop } from "./lib/convergence-loop.js";
 import { snapshotChunkEmbeddings, restoreChunkEmbeddings } from "./lib/index-embedding-preservation.js";
 import { storeEmbeddingsSafely, ensureEmbeddingPolicyColumn } from "./lib/embedding-store-safety.js";
+import { QUERY_EMBEDDINGS_TABLE_SCHEMA, storeQueryEmbedding } from "./lib/query-embedding-cache.js";
 import { createSchedulerRunContext, runFractaCycle, SCHEDULER_CYCLE_MODES, SCHEDULER_STAGE_STATUS } from "./lib/fracta-scheduler.js";
 import { packDocumentToCapsule, verifyCapsule, unpackCapsule } from "./lib/packet-capsule.js";
 import { relatePacket } from "./lib/packet-relate.js";
@@ -13195,24 +13196,6 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_provider ON embeddings(provider);
 CREATE INDEX IF NOT EXISTS idx_embeddings_repo_path ON embeddings(provider, repo, path);
 `;
 
-const QUERY_EMBEDDINGS_TABLE_SCHEMA = `
-CREATE TABLE IF NOT EXISTS query_embeddings (
-  id INTEGER PRIMARY KEY,
-  query_hash TEXT NOT NULL,
-  provider TEXT NOT NULL,
-  model_name TEXT NOT NULL,
-  dimensions INTEGER NOT NULL,
-  policy TEXT NOT NULL,
-  embedding JSON NOT NULL,
-  source TEXT NOT NULL,
-  metadata JSON NOT NULL DEFAULT '{}',
-  created_at TEXT NOT NULL,
-  UNIQUE(query_hash, provider, model_name, dimensions, policy)
-);
-
-CREATE INDEX IF NOT EXISTS idx_query_embeddings_lookup
-  ON query_embeddings(query_hash, provider, model_name, dimensions, policy);
-`;
 
 const QUERY_SEMANTIC_RESULTS_TABLE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS query_semantic_results (
@@ -13928,17 +13911,7 @@ async function cacheQueryEmbedding(ctx, payload, options = {}) {
       decision: payload.decision || "",
       reason: payload.reason || "",
     });
-    const insert = db.prepare(`
-      INSERT INTO query_embeddings
-      (query_hash, provider, model_name, dimensions, policy, embedding, source, metadata, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(query_hash, provider, model_name, dimensions, policy) DO UPDATE SET
-        embedding = excluded.embedding,
-        source = excluded.source,
-        metadata = excluded.metadata,
-        created_at = excluded.created_at
-    `);
-    insert.run(query_hash, provider, model_name, dimensions, policy, JSON.stringify(embedding), source, metadata, new Date().toISOString());
+    storeQueryEmbedding(db,{query,provider,model_name,dimensions,policy,embedding,source,metadata});
     checkpointIndexDatabase(db);
     return {
       ok: true,
@@ -13983,7 +13956,7 @@ function loadCachedQueryEmbeddingFromDb(db, q, target) {
   const dimensions = Number(target.dimensions || 0) || 0;
   const table = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='query_embeddings'").get();
   if (!table) return { ok: false, error: "query_embedding_cache_miss" };
-  const policy = queryEmbeddingCachePolicy({ provider, model_name, dimensions });
+  const policy = target.policy || queryEmbeddingCachePolicy({ provider, model_name, dimensions });
   const query_hash = queryEmbeddingCacheHash(q);
   const row = db.prepare(`
     SELECT embedding, source, created_at, policy
@@ -14011,6 +13984,7 @@ function loadCachedQueryEmbeddingFromDb(db, q, target) {
 
 async function cacheSemanticQueryResults(ctx, queryCache, searchResult, options = {}) {
   if (!queryCache?.ok || !searchResult?.ok) return { ok: false, error: "invalid_semantic_result_cache_input" };
+  if(queryCache.policy !== queryEmbeddingCachePolicy(queryCache)) return {ok:false,error:"semantic_result_cache_requires_embedding_revision"};
   const resultItems = (searchResult.results || [])
     .map(result => ({
       id: String(result.id || contextSourceId(result)),
@@ -14094,12 +14068,13 @@ function loadCachedSemanticQueryResultsFromDb(db, q, target, options = {}) {
   const model_name = String(target.model_name || "").trim();
   const dimensions = Number(target.dimensions || 0) || 0;
   try {
+    if (target.policy) return { ok:false,error:"semantic_result_cache_requires_embedding_revision" };
     const table = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='query_semantic_results'").get();
     if (!table) return { ok: false, error: "semantic_result_cache_miss" };
     const state = readIndexState(db);
     const index_hash = state.index_hash || "";
     if (!index_hash) return { ok: false, error: "missing_index_hash" };
-    const policy = queryEmbeddingCachePolicy({ provider, model_name, dimensions });
+    const policy = target.policy || queryEmbeddingCachePolicy({ provider, model_name, dimensions });
     const query_hash = queryEmbeddingCacheHash(q);
     const view = normalizeDaemonView(options.view) === FULL_VIEW ? FULL_VIEW : PUBLIC_VIEW;
     const repo = String(options.repo || "all");
@@ -15009,6 +14984,7 @@ function emitSemanticSearchContinuation(ctx, q, options = {}) {
     provider,
     model_name: modelName,
     ...(dimensions ? { dimensions } : {}),
+    ...(target.policy ? { policy:target.policy } : {}),
   };
   return emitContinuation(ctx, {
     kind: "semantic-search",
@@ -15062,24 +15038,30 @@ function resolvePreferredContextEmbeddingTargetFromDb(db, options = {}) {
     ...(preferredModel ? [preferredModel] : []),
     ...(preferredDimensions ? [preferredDimensions] : []),
   ];
+  const hasPolicy=db.prepare("PRAGMA table_info(embeddings)").all().some(c=>c.name==="policy");
+  const policyExpr=hasPolicy?"e.policy":"NULL";
   const target = db.prepare(`
-    SELECT e.provider, e.model_name, e.dimensions, COUNT(*) AS count
+    SELECT e.provider, e.model_name, e.dimensions, MIN(${policyExpr}) AS policy, COUNT(*) AS count
     FROM embeddings e
     JOIN chunks c ON e.chunk_id = c.id
-    WHERE 1=1 ${publicClause} ${repoClause} ${preferredClause}
+    WHERE e.content_hash=c.content_hash ${publicClause} ${repoClause} ${preferredClause}
     GROUP BY e.provider, e.model_name, e.dimensions
     ORDER BY count DESC, e.provider, e.model_name
     LIMIT 1
   `).get(...preferredParams) || db.prepare(`
-    SELECT e.provider, e.model_name, e.dimensions, COUNT(*) AS count
+    SELECT e.provider, e.model_name, e.dimensions, MIN(${policyExpr}) AS policy, COUNT(*) AS count
     FROM embeddings e
     JOIN chunks c ON e.chunk_id = c.id
-    WHERE 1=1 ${publicClause} ${repoClause}
+    WHERE e.content_hash=c.content_hash ${publicClause} ${repoClause}
     GROUP BY e.provider, e.model_name, e.dimensions
     ORDER BY count DESC, e.provider, e.model_name
     LIMIT 1
   `).get(...(repo !== "all" ? [repo] : []));
   if (!target) return { ok: false, error: "no_matching_embeddings" };
+  if(hasPolicy){
+    const conflict=db.prepare("SELECT 1 FROM embeddings WHERE provider=? AND model_name=? AND (dimensions<>? OR policy IS NOT ?) LIMIT 1").get(target.provider,target.model_name,target.dimensions,target.policy);
+    if(conflict)return {ok:false,error:"ambiguous_embedding_policy"};
+  }
   return { ok: true, ...target };
 }
 

@@ -88,6 +88,27 @@ export async function runCloudflareEmbeddingBatch({vault,loadPublicChunks,persis
   const pending = chunks.filter(chunk=>chunk.existing_valid_embedding!==true);
   // Replays of valid same-hash vectors never contact Cloudflare.
   if(!pending.length)return {ok:true,stored:0,reused:chunks.length,usage:null};
+  const response=await requestCloudflareSearchVectors({vault,fetchImpl,
+    inputs:pending.map(c=>`title: none | text: ${c.text}`)});
+  if(!response.ok)return response;
+  const result=await persist(pending.map((chunk,i)=>({
+    chunk_id:chunk.id,content_hash:chunk.content_hash,
+    provider:'cloudflare',model_name:CF_EMBEDDING_MODEL,
+    dimensions:CF_EMBEDDING_DIMENSIONS,embedding:response.vectors[i],
+    embedding_policy_version:CF_EMBEDDING_POLICY,
+  })));
+  return {ok:result?.ok===true && result.stale===0 &&
+    Number(result.stored||0)+Number(result.reused||0)===pending.length,
+    stored:result?.stored??0,reused:(result?.reused??0)+chunks.length-pending.length,
+    stale:result?.stale??0,usage:response.usage};
+}
+
+/** Shared transport for already admitted public search inputs. No authority
+ * is created here; the native pool gate still controls the exact wire hash.
+ */
+export async function requestCloudflareSearchVectors({vault,inputs,fetchImpl=fetch}={}){
+  if(typeof vault?.withSecret!=='function'||!Array.isArray(inputs)||!inputs.length||inputs.length>8||
+     inputs.some(s=>typeof s!=='string'||!s.length||s.length>7100))return refuse();
   // No credential material leaves the callback, process logs or result.
   return vault.withSecret('jhn-vault:cloudflare_api_key',async secret=>{
     if(typeof secret!=='string'||!secret.trim())return refuse();
@@ -116,7 +137,7 @@ export async function runCloudflareEmbeddingBatch({vault,loadPublicChunks,persis
           `${API}/accounts/${accountId}/ai/run/${CF_EMBEDDING_MODEL}`,{
             method:'POST',headers:{...headers,'Content-Type':'application/json'},
             redirect:'error',signal:AbortSignal.timeout(25000),
-            body:JSON.stringify({input:pending.map(c=>`title: none | text: ${c.text}`)}),
+            body:JSON.stringify({input:inputs}),
           });
         } catch (error) { return {ok:false,outcome:error?.code==='COP_NATIVE_POOL_EXHAUSTED'
           ?'daily_quota_exhausted':error?.code==='COP_NATIVE_POOL_REFUSED'?'refused':'uncertain'}; }
@@ -132,7 +153,7 @@ export async function runCloudflareEmbeddingBatch({vault,loadPublicChunks,persis
         const body=await response.json().catch(()=>null);
         const data=body?.success===true&&body.result?.model===CF_EMBEDDING_MODEL
           ?body.result.data:null;
-        if(!Array.isArray(data)||data.length!==pending.length)return refuse();
+        if(!Array.isArray(data)||data.length!==inputs.length)return refuse();
         const rows=[...data];
         if(rows.some(row=>Number.isInteger(row?.index))){
           if(!rows.every(row=>Number.isSafeInteger(row?.index)&&
@@ -144,26 +165,13 @@ export async function runCloudflareEmbeddingBatch({vault,loadPublicChunks,persis
             row.embedding.length===CF_EMBEDDING_DIMENSIONS&&
             row.embedding.every(n=>typeof n==='number'&&Number.isFinite(n))))
           return refuse();
-        // Required: trusted callback uses storeEmbeddingsSafely and commits
-        // all values atomically. If it fails, the generic governed adapter
-        // settles a failed/uncertain effect, never reports success.
-        const result=await persist(pending.map((chunk,i)=>({
-          chunk_id:chunk.id,content_hash:chunk.content_hash,
-          provider:'cloudflare',model_name:CF_EMBEDDING_MODEL,
-          dimensions:CF_EMBEDDING_DIMENSIONS,embedding:rows[i].embedding,
-          embedding_policy_version:CF_EMBEDDING_POLICY,
-        })));
-        // A stale/partial/unknown DB acknowledgment is NOT success: replay
-        // from the durable projection must decide what remains to be done.
         const usage=Object.fromEntries(Object.entries(body.result.usage||{}).filter(([key,value])=>
           ['prompt_tokens','total_tokens','neurons'].includes(key)&&Number.isFinite(value)&&value>=0));
-        return {ok:result?.ok===true && result.stale===0 &&
-          Number(result.stored||0)+Number(result.reused||0)===pending.length,
-          stored:result?.stored??0,reused:(result?.reused??0)+chunks.length-pending.length,
-          stale:result?.stale??0,usage};
+        return {ok:true,vectors:rows.map(row=>row.embedding),usage};
     });
   });
 }
+
 
 /** Bind to the existing SQLite index; current source hashes are checkpoints. */
 export function createSqliteCloudflareEmbeddingProjection(db) {
