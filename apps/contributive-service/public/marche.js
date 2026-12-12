@@ -172,6 +172,8 @@ function startPage(data){
   const parent=urlParam('origine');
   if(parent){byId('marche-from-existing').checked=true;byId('marche-parent-panel').hidden=false;byId('marche-parent').value=parent;}
   if(!urlParam('nouveau'))restoreCopy().catch(()=>{});
+  if(urlParam('nouveau')&&location.hash==='#code'&&chosen)byId('code')?.scrollIntoView?.();
+  else if(urlParam('nouveau')&&location.hash==='#choix')byId('choix')?.scrollIntoView?.();
 }
 function prepareCandidateReport(event){
   event.preventDefault();
@@ -325,12 +327,20 @@ function howtoPage(){
 async function printPage(){
   const data=await catalog();
   const candidate=candidates.get(urlParam('c'))||null;
-  const own=!!candidate;
+  const next=HERE+'?nouveau=1'+(candidate?'&c='+encodeURIComponent(candidate.id)+'#code':'#choix');
   app.innerHTML=[
     '<div class="marche-print-tools"><p><a href="'+HERE+'">Retour à La Marche du Soleil</a></p>',
     '<h1>Le tract à reproduire</h1><p>Imprimez-le ou enregistrez-le en PDF. ',
     'Le QR code mène toujours au mode d’emploi commun. Vous écrirez les numéros de vos exemplaires dans les cadres prévus.</p>',
-    '<button id="marche-print">Imprimer ou enregistrer en PDF</button></div>',
+    '<button id="marche-print">Imprimer ou enregistrer en PDF</button>',
+    '<section class="panel" id="marche-after-print"><h2>Vous avez imprimé votre tract. Et maintenant ?</h2>',
+    '<ol class="marche-instructions">',
+    '<li>Créez un 3Code pour votre nouvel exemplaire.</li>',
+    '<li>Écrivez ce numéro à la main dans le cadre « Mon 3Code ». Si vous partez du modèle vierge, laissez le cadre d’origine vide.</li>',
+    '<li>Déclarez votre exemplaire sur le site.</li>',
+    '<li>Préparez puis envoyez le courriel d’enregistrement depuis votre messagerie. Vous pourrez en vérifier la réception.</li>',
+    '<li>Consultez le <a href="'+HOWTO+'">mode d’emploi</a> pour la circulation du document et la suite de la démarche.</li>',
+    '</ol><p><a class="button" id="marche-after-print-next" href="'+esc(next)+'">Poursuivre avec mon tract imprimé</a></p></section></div>',
     '<article class="marche-tract" id="marche-tract">',
     '<div class="marche-tract-title"><span>LA MARCHE DU SOLEIL</span><span>PRÉSIDENTIELLE 2027</span></div>',
     '<h1>'+esc(candidate?.tract?.title||'Et si chacun pouvait rendre une candidature possible ?')+'</h1>',
