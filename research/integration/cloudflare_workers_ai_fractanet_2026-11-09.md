@@ -1,7 +1,18 @@
 ---
 title: "Cloudflare Workers AI as a FractaNet inference provider — acquisition and integration"
 date: 2026-11-09
-last_modified_at: 2026-11-09
+last_modified_at: 2026-12-12
+author: unknown
+affiliation: unknown
+provenance:
+  origin_type: repository
+  origin_repository: JeanHuguesRobert/cogentia
+  origin_ref: unknown
+  origin_date: 2026-11-09
+  derived_from: []
+review:
+  status: unreviewed
+  reviewed_by: []
 status: working-paper
 document_role: source
 document_kind: architectural-report
@@ -141,3 +152,62 @@ adapter boundary or build a narrow governed adapter.
 **Status:** public offer and existing code interfaces inspected, integration
 plan documented. No Cloudflare account access, credential creation, token
 issuance, deployment, provider execution or inference request occurred.
+
+
+## Actualisation — 2026-12-12 : séparer usage personnel et service public
+
+Le Principal demande de distinguer les ressources de son atelier des
+ressources d'exploitation des Guides et autres services publics
+([Principal Instrumental Freedom, section 9](../principal_instrumental_freedom.md#9-application-aux-fournisseurs-dinférence--décision-du-principal-2026-12-12)).
+Le quota gratuit Cloudflare est un candidat prioritaire pour les
+inférences publiques, sans fallback payant ni consommation implicite
+des abonnements personnels.
+
+### Observations et état réel
+
+- Offre officielle vérifiée le 12 décembre : 10 000 neurons/jour à
+  coût nul, reset 00:00 UTC, certains modèles exclus du Free
+  (https://developers.cloudflare.com/workers-ai/platform/pricing/).
+- [Reality Test du 29 novembre](https://github.com/JeanHuguesRobert/cogentia/issues/350#issuecomment-7249447729) :
+  plan Free et token compte vérifiés, GLM-4.7-Flash a produit des appels
+  d'outils natifs. [Test C](https://github.com/JeanHuguesRobert/cogentia/issues/350#issuecomment-7250188370) :
+  véritable médiation MultiMCP, deux inférences, 1365 tokens et 18.0444
+  neurons. Ce sont des preuves historiques, pas un solde fournisseur
+  actuel ni une comptabilité COP de production.
+- Inseme c64b895 et Cogentia 91fd8b08 ont publié les adaptateurs de
+  Judgment et le pool partagé embeddings/Judgment (Inseme #197,
+  Cogentia #338/#350). Le résident de financement est en place :
+  lecture seule du journal canonique le 12 décembre, mandat v10 actif,
+  politique native égale à JOHN_NATIVE_RESOURCE_POLICY, dix grants
+  quotidiens du 3 au 12 décembre (v9 puis v10), chacun de 10 000
+  neurons (échelle fixe 4), aucun événement de réservation/règlement
+  dans ces dix topics. Solde comptable du jour 10 000 ; consommation
+  externe éventuelle non mesurée. Ne pas confondre grant et
+  disponibilité effective du compte fournisseur.
+- Fracta2 : Guide HTTP health positif, source MCP 5beb6473 active,
+  Magistral HTTP health/models 200, catalogue public seulement
+  fractavolta-guide. La dernière synthèse réelle documentée dans
+  [#195](https://github.com/JeanHuguesRobert/cogentia/issues/195#issuecomment-7649046780)
+  a mobilisé codex-local ; l'authentification OpenRouter pour les
+  embeddings a échoué HTTP 401 lors du contrôle de #195. La santé
+  du Guide ne constitue pas un test de Cloudflare. Aucun nouvel
+  appel d'inférence ni sondage authentifié Cloudflare dans cette reprise.
+
+### Prochain incrément, sans nouveau pool
+
+Raccorder au travail existant #195/#337 le port Cloudflare déjà publié
+(Inseme #197, Cogentia #350/#338). Réutiliser la vérification Free,
+le Vault et le grant quotidien canonique : pas de deuxième allocation
+de 10 000 neurons pour chaque Guide. Définir la sélection par
+finalité/bénéficiaire, l'admission de questions publiques et le budget
+de service à partir du même pool, avec priorité aux demandes publiques
+interactives et aux embeddings nécessaires ; les travaux de fond
+(Sleep Cycle #124) emploient le résiduel. Le port existant requiert
+une adaptation de la synthèse Guide ordinaire (ne pas confondre
+tool-calling Judgment avec chat de médiation publique). Tester une
+question publique réelle et citer ses sources, tracer les neurons
+réservés, mesurés ou inconnus, le coût et le reçu, vérifier la
+non-consommation des abonnements personnels, puis le fallback
+extractif lors d'un refus ou d'un épuisement. Aucun passage automatique
+au payant. Priorité FBF : le port et le pool existent, mais le
+raccordement réel et le rapprochement des mesures sont manquants.

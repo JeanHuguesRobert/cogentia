@@ -271,3 +271,104 @@ separately reviewed decision.
 - [Regulation (EU) 2022/1925 (DMA)](https://eur-lex.europa.eu/eli/reg/2022/1925/oj?locale=en).
 - [European Commission DMA interoperability information](https://digital-markets-act.ec.europa.eu/developer-portal/interoperability_en).
 - [Regulation (EU) 2024/1689 (AI Act)](https://eur-lex.europa.eu/eli/reg/2024/1689/oj?locale=en).
+
+
+## 9. Application aux fournisseurs d'inférence — décision du Principal, 2026-12-12
+
+### Le Réel Répond
+
+Le Principal retient comme doctrine d'action la présomption d'un usage
+personnel raisonnable des capacités auxquelles il a acquis accès, plutôt
+que l'autolimitation devant des restrictions hypothétiques. Il appartient
+au fournisseur qui entend restreindre cet usage d'en manifester la
+restriction et d'en expliciter le fondement. Observer les effets et
+restrictions réels, documenter les faits, demander une justification
+proportionnée lorsque nécessaire, puis rechercher une solution coopérative.
+Cette position est une méthode et une revendication normative du Principal,
+non un renversement automatique de la charge de la preuve en droit positif.
+Le silence du fournisseur n'établit pas à lui seul la licéité d'une pratique.
+Les interdictions identifiées et les contrôles effectivement opposés ne
+sont pas des obstacles à contourner ; privilégier les voies admises,
+documenter les restrictions contestées et leurs effets sur l'effectivité
+du service. Aucun nouveau mandat n'est créé par cette doctrine.
+
+### Droit applicable et questions à instruire
+
+- [RGPD art. 20](https://eur-lex.europa.eu/eli/reg/2016/679/ojv) :
+  portabilité conditionnelle des données personnelles fournies, traitement
+  automatisé fondé sur consentement ou contrat ; ne pas assimiler toute
+  inférence à une donnée portable au titre de cet article.
+- [Data Act, règlement 2023/2854, chapitre VI](https://eur-lex.europa.eu/eli/reg/2023/2854/oj?locale=fr)
+  (applicable depuis le 12 septembre 2025) : art. 23, 25, 30, 34 et 35,
+  changement de fournisseur et usage parallèle des services. L'art. 34
+  étend expressément certaines obligations d'interopérabilité à l'usage
+  parallèle ; l'art. 30 prévoit notamment des interfaces ouvertes pour les
+  services concernés. Examiner la qualification de chaque offre, les
+  exclusions et les obligations exactes. La suppression des frais de
+  changement au 12 janvier 2027 ne rend pas toute inférence gratuite.
+- Code de la consommation : L111-1 (information sur fonctionnalités,
+  compatibilité et interopérabilité), L121-2 et L121-3 (pratiques
+  trompeuses et omissions), L211-1 (clarté et interprétation),
+  [L212-1](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000032890812/)
+  (déséquilibre significatif), L224-25-14 (conformité objective),
+  L224-25-22 et suivants (effets de la résolution, dont récupération
+  des contenus numériques sous conditions). Voir
+  https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000044142438/
+  et le code en vigueur.
+- [Code civil art. 1104](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000032040772/)
+  : bonne foi de la négociation, formation et exécution.
+- [Rome I, règlement 593/2008, art. 6](https://eur-lex.europa.eu/eli/reg/2008/593/oj)
+  : protection impérative du consommateur sous les conditions d'application.
+- Le fair use américain en droit d'auteur n'est pas une exception générale
+  française ; les exceptions logicielles de la section 5 restent bornées.
+  L'usage loyal et raisonnable d'un abonnement relève ici plutôt de la
+  bonne foi, de la transparence et de l'équilibre contractuel.
+
+Comparer à consommation, identité et effets techniques comparables un
+acte personnel direct et le même acte assisté par un instrument. Examiner
+les justifications concrètes (disponibilité, coût, sécurité, droits de
+tiers, nature de l'offre). Une clause contestable n'est pas par ce seul
+fait réputée non écrite. Documenter les versions contractuelles, les
+promesses commerciales, les mesures réelles et les réponses éventuelles.
+
+Sources fournisseurs consultées le 12 décembre 2026 :
+[OpenAI Europe](https://openai.com/policies/eu-terms-of-use/) (extraction
+automatique des données/résultats, limites et protections) ;
+[Anthropic Consumer Terms](https://www.anthropic.com/legal/consumer-terms)
+(en vigueur depuis le 8 octobre 2025, section 3 : accès automatisé sauf
+API ou permission explicite ; section 12 : changement et portabilité) ;
+[Mistral EEE](https://legal.mistral.ai/terms/eu-consumers-terms-of-service/)
+(section 3 : extraction, intégration à des produits mis à disposition de
+tiers, limites et exceptions de connecteurs ; section 8 : changement).
+Appliquer le même examen à tous les fournisseurs. Le droit à la
+portabilité ne confère pas à lui seul l'accès à une API payante ou à
+toute automatisation de l'interface.
+
+### Deux finalités d'inférence et leurs budgets
+
+Distinguer les inférences propres au Principal et à son atelier (usage
+personnel de ses abonnements et capacités acquises, selon les canaux
+applicables) des inférences d'exploitation d'un service rendu à des
+tiers (Guides, Livres Vivants, autres services publics). La publication
+ultérieure d'un travail du Principal ne suffit pas à en faire une
+inférence d'exploitation publique ; classifier par finalité et bénéficiaire
+de la requête, non par simple visibilité du résultat.
+
+Magistral doit choisir les ressources selon la finalité, le bénéficiaire,
+la confidentialité, l'autorité, la qualité, le coût et les capacités
+effectives. Les services publics ont leurs propres allocations de
+service et utilisent en priorité les capacités admissibles à coût marginal
+nul (Cloudflare Workers AI, modèles locaux, autres offres admissibles).
+Ne pas consommer implicitement les abonnements conversationnels personnels
+pour répondre aux visiteurs ; préserver aussi leur disponibilité pour
+l'atelier. Un pool fournisseur partagé reste unique : les sous-budgets
+par finalité ne multiplient pas les quotas réels. Distinguer quota
+fournisseur, réservation COP, mesure native, dépense monétaire et
+résultat cognitif.
+
+Voir [intégration Cloudflare](integration/cloudflare_workers_ai_fractanet_2026-11-09.md),
+[#330](https://github.com/JeanHuguesRobert/cogentia/issues/330),
+[#195](https://github.com/JeanHuguesRobert/cogentia/issues/195),
+[#337](https://github.com/JeanHuguesRobert/cogentia/issues/337),
+[#350](https://github.com/JeanHuguesRobert/cogentia/issues/350) et
+[Inseme #197](https://github.com/JeanHuguesRobert/inseme/issues/197).
