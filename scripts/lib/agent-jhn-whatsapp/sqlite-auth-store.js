@@ -12,7 +12,7 @@ const SCHEMA_VERSION = 1;
 const KEY_TYPES = new Set([
   'pre-key', 'session', 'sender-key', 'sender-key-memory',
   'app-state-sync-key', 'app-state-sync-version', 'lid-mapping',
-  'device-list', 'tctoken', 'identity-key',
+  'device-list', 'tctoken', 'identity-key', 'message-secret',
 ]);
 const serialize = value => JSON.stringify(value, BufferJSON.replacer);
 const deserialize = text => JSON.parse(text, BufferJSON.reviver);
@@ -56,6 +56,7 @@ export function openSQLiteAuthStore(file, { create = false } = {}) {
     const writeKey = db.prepare('INSERT INTO signal_keys(type,id,value_json) VALUES(?,?,?) ON CONFLICT(type,id) DO UPDATE SET value_json=excluded.value_json');
     const deleteKey = db.prepare('DELETE FROM signal_keys WHERE type=? AND id=?');
     const countKeys = db.prepare('SELECT type,COUNT(*) AS count FROM signal_keys GROUP BY type');
+    const listKeyIds = db.prepare('SELECT id FROM signal_keys WHERE type=? ORDER BY id');
     let closed = false;
     let credentials = selectCreds.get()?.value_json;
     let creds = credentials === undefined ? null : deserialize(credentials);
@@ -83,6 +84,13 @@ export function openSQLiteAuthStore(file, { create = false } = {}) {
               result[id] = value;
             }
             return result;
+          },
+          async *listIds(type) {
+            ensureOpen();validType(type);
+            for (const {id} of listKeyIds.iterate(type)) {
+              // Same per-type legacy filename reversal as Baileys 7.2.
+              yield type === 'sender-key' ? id.replace(/--/g, '::') : type === 'app-state-sync-key' ? id.replace(/__/g, '/') : id;
+            }
           },
           async set(dataset) {
             transact(() => {

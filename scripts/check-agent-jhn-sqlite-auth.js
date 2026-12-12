@@ -39,6 +39,15 @@ try {
  assert.equal(reopened.integrityCheck(),true);
  await assert.rejects(async()=>{await reopened.state.keys.set({'unsupported':{'a':1}})},/unknown/);
  assert.equal(reopened.integrityCheck(),true);
+ // Baileys 7.2.0+ requires message-secret persistence and listIds for chat cleanup.
+ const record={secret:Buffer.alloc(32,7),timestampS:123};
+ const messageId='fixture@lid_fixture@s.whatsapp.net_message';
+ await reopened.state.keys.set({'message-secret':{[messageId]:record}});
+ assert.deepEqual([...(await reopened.state.keys.get('message-secret',[messageId]))[messageId].secret],[...record.secret]);
+ const ids=[];for await(const id of reopened.state.keys.listIds('message-secret')) ids.push(id);
+ assert.deepEqual(ids,[messageId]);
+ await reopened.state.keys.set({'message-secret':{[messageId]:null}});
+ assert.equal((await reopened.state.keys.get('message-secret',[messageId]))[messageId],null);
  reopened.close();
  const broken=path.join(tmp,'auth','broken.sqlite');fs.writeFileSync(broken,'not sqlite');
  assert.throws(()=>openSQLiteAuthStore(broken),/database|not a database|malformed/i);

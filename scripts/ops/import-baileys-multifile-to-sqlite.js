@@ -18,7 +18,7 @@ import { openSQLiteAuthStore } from '../lib/agent-jhn-whatsapp/sqlite-auth-store
 const TYPES = [
   'app-state-sync-version','app-state-sync-key','sender-key-memory',
   'identity-key','lid-mapping','device-list','sender-key',
-  'session','pre-key','tctoken',
+  'session','pre-key','tctoken','message-secret',
 ];
 
 export async function importOfflineAuth({ source, target, batchSize = 250, requireOffline = true }) {

@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { createBaileysTransport } from './lib/agent-jhn-whatsapp/baileys-transport.js';
+import { createBaileysTransport, describeDisconnect } from './lib/agent-jhn-whatsapp/baileys-transport.js';
 import { initFreshSQLiteAuth } from './ops/init-baileys-sqlite-fresh.js';
 import { openSQLiteAuthStore } from './lib/agent-jhn-whatsapp/sqlite-auth-store.js';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whatsapp-reconnect-'));
@@ -67,6 +67,18 @@ try {
   assert.equal(stale.isConnected(), false);
   await stale.disconnect();
   console.log('PASS: unpaired SQLite opens no socket; unexpected QR halts reconnects');
+  const revocations = [], revocationRetries = [];
+  const revoked = createBaileysTransport({ state_dir: dir }, { onConnectionUpdate: u => revocations.push(u), onReconnectScheduled: u => revocationRetries.push(u) }, { baileysModule: fake });
+  await revoked.connect({ allowUnattendedReconnect: true });
+  ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { message: 'Stream Errored (conflict)', output: { statusCode: 401 }, data: { tag: 'conflict', attrs: { type: 'device_removed', jid: 'private-fixture' }, content: 'private-fixture' } } } });
+  const report = revocations.find(u => u.connection === 'pairing_required');
+  assert.equal(report.statusCode, 401);
+  assert.equal(report.diagnostic.conflict_type, 'device_removed');
+  assert.equal(revocationRetries.length, 0);
+  assert.ok(!JSON.stringify(report).includes('private-fixture'));
+  await revoked.disconnect();
+  assert.deepEqual(describeDisconnect({message:'Connection Failure',data:{reason:'401',jid:'private-fixture'}}),{kind:'connection_failure',tag:null,conflict_type:null,server_code:null,server_reason:401});
+  console.log('PASS: 401 retains protocol cause without private fields, never reconnects');
 } finally {
   if (previousBackend === undefined) delete process.env.AGENT_JHN_WHATSAPP_AUTH_BACKEND;
   else process.env.AGENT_JHN_WHATSAPP_AUTH_BACKEND = previousBackend;

@@ -16,9 +16,11 @@ try {
  write('pre-key-42.json',{public:Buffer.from([9]),private:Buffer.from([8])});
  write('session-a-b__c.json',Buffer.from([5,6]));
  write('app-state-sync-key-test.json',{keyData:Buffer.from([7])});
+ write('message-secret-fixture.json',{secret:Buffer.alloc(32,7),timestampS:123});
  const dest=path.join(tmp,'sqlite','state.sqlite');
  const receipt=await importOfflineAuth({source,target:dest,batchSize:1,requireOffline:false});
- assert.equal(receipt.total,3);
+ assert.equal(receipt.total,4);
+ assert.equal(receipt.counts['message-secret'],1);
  const db=openSQLiteAuthStore(dest);
  assert.equal(db.state.creds.registered,false);
  assert.equal(db.state.creds.nextPreKeyId,123);
@@ -26,6 +28,7 @@ try {
  assert.deepEqual([...((await db.state.keys.get('pre-key',['42']))['42'].private)],[8]);
  assert.deepEqual([...((await db.state.keys.get('session',['a:b/c']))['a:b/c'])],[5,6]);
  assert.equal((await db.state.keys.get('app-state-sync-key',['test'])).test.keyData[0],7);
+ assert.equal((await db.state.keys.get('message-secret',['fixture'])).fixture.secret.length,32);
  assert.equal(db.integrityCheck(),true);
  db.close();
  await assert.rejects(importOfflineAuth({source,target:dest,requireOffline:false}),/already exists/);

@@ -309,7 +309,7 @@ async function cmdPair(config, args) {
     },
     onConnectionUpdate: (u) => {
       if (u.connection) console.log(`[connection] ${u.connection}`);
-      if (u.connection === "close") console.log(JSON.stringify({ event: "whatsapp_pairing_connection_closed", status_code: u.statusCode ?? null, will_reconnect: u.willReconnect === true }));
+      if (u.connection === "close") console.log(JSON.stringify({ event: "whatsapp_pairing_connection_closed", status_code: u.statusCode ?? null, diagnostic: u.diagnostic ?? null, will_reconnect: u.willReconnect === true }));
       if (u.connection === "open") {
         linked = true;
         clearPhoneOnlyPairFile(config.state_dir);
@@ -389,7 +389,7 @@ async function cmdRun(config, args) {
   let pairingWait = null;
   function waitForHumanPairing(update = {}) {
     if (pairingWait !== null) return;
-    console.error(JSON.stringify({ event: "whatsapp_pairing_required", reason: update.reason ?? "missing_signed_identity", status_code: update.statusCode ?? null, will_reconnect: false }));
+    console.error(JSON.stringify({ event: "whatsapp_pairing_required", reason: update.reason ?? "missing_signed_identity", status_code: update.statusCode ?? null, diagnostic: update.diagnostic ?? null, will_reconnect: false }));
     console.error("Session needs re-pair. Stop and run: pair --i-am-present --pairing-code");
     // systemd uses Restart=always: remain idle, not in a restart/socket loop.
     pairingWait = setInterval(() => {}, 60 * 60 * 1000);
@@ -440,7 +440,7 @@ async function cmdRun(config, args) {
       if (u.connection === "pairing_required") waitForHumanPairing(u);
       if (u.connection === "close") {
         console.log(JSON.stringify({ event: "whatsapp_connection_closed", status_code: u.statusCode ?? null,
-          will_reconnect: u.willReconnect === true }));
+          diagnostic: u.diagnostic ?? null, will_reconnect: u.willReconnect === true }));
       }
     },
     onReconnectScheduled: ({ delayMs, consecutiveFailures, reason }) => {

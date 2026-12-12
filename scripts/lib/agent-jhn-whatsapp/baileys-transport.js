@@ -70,6 +70,17 @@ export function createMockTransport(options = {}) {
  * @param {(msg: object) => void|Promise<void>} [hooks.onMessage]
  * @param {(update: object) => void} [hooks.onConnectionUpdate]
  */
+// Preserve only protocol diagnostics, never the raw error node, credentials or JIDs.
+export function describeDisconnect(error) {
+  const data = error?.data;
+  const numeric = value => /^\d{3}$/.test(String(value ?? "")) ? Number(value) : null;
+  const attrs = data?.attrs;
+  const tag = ["conflict", "stream:error", "failure", "ack", "xml-not-well-formed"].includes(data?.tag) ? data.tag : null;
+  const conflictType = tag === "conflict" && ["device_removed", "replaced"].includes(attrs?.type) ? attrs.type : null;
+  const kind = tag === "conflict" ? "stream_conflict" : error?.message === "Connection Failure" ? "connection_failure" : /^Stream Errored \(/.test(error?.message || "") ? "stream_error" : "other";
+  return { kind, tag, conflict_type: conflictType, server_code: numeric(attrs?.code ?? data?.code), server_reason: numeric(attrs?.reason ?? data?.reason) };
+}
+
 export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
   let sock = null;
   let connected = false;
@@ -113,7 +124,7 @@ export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
       }
     }, delayMs);
   }
-  function requirePairing(statusCode = null, reason = "missing_signed_identity") {
+  function requirePairing(statusCode = null, reason = "missing_signed_identity", diagnostic = null) {
     reconnectEnabled = false;
     clearReconnectTimer();
     connected = false;
@@ -121,7 +132,7 @@ export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
     const old = sock;
     sock = null;
     old?.end?.(undefined);
-    hooks.onConnectionUpdate?.({ connection: "pairing_required", statusCode, reason, willReconnect: false });
+    hooks.onConnectionUpdate?.({ connection: "pairing_required", statusCode, reason, diagnostic, willReconnect: false });
   }
   /** @type {((u: object) => void) | null} */
   let connectionWaiter = null;
@@ -241,14 +252,16 @@ export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
         const statusCode = lastDisconnect?.error?.output?.statusCode ?? null;
         const DisconnectReason = B.DisconnectReason || {};
         const loggedOut = statusCode === (DisconnectReason.loggedOut ?? 401);
+        const diagnostic = describeDisconnect(lastDisconnect?.error);
         if (loggedOut && !openSocketOptions.allowPairing) {
-          requirePairing(statusCode, "logged_out");
+          requirePairing(statusCode, "logged_out", diagnostic);
           return;
         }
         if (typeof hooks.onConnectionUpdate === "function") {
           hooks.onConnectionUpdate({
             connection,
             statusCode,
+            diagnostic,
             hasQr: Boolean(qr),
             willReconnect: reconnectEnabled && !stopRequested && !loggedOut,
           });
