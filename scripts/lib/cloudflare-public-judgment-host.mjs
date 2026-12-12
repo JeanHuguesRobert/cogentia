@@ -24,6 +24,24 @@ const fail=(code)=>({ok:false,outcome:'refused',code});
 const bodyHash=body=>createHash('sha256').update(JSON.stringify(body)).digest('hex');
 export const publicCarpoolRecipeCommand=id=>PREFIX+id;
 
+// Only finite usage measurements and protocol diagnostics, never the model's
+// text, account identifier, raw response, credentials or provider error body.
+async function observeProviderReply(response){
+ const diagnostic={http_status:response.status};
+ try{
+   const body=await response.clone().json();
+   const data=body?.choices?body:body?.result;
+   diagnostic.usage_fields=['prompt_tokens','completion_tokens','total_tokens','neurons'].filter(k=>typeof (data?.usage??body?.usage)?.[k]==='number');
+   diagnostic.usage=Object.fromEntries(diagnostic.usage_fields.filter(k=>Number.isFinite((data?.usage??body?.usage)[k])&&(data?.usage??body?.usage)[k]>=0).map(k=>[k,(data?.usage??body?.usage)[k]]));
+   diagnostic.error_codes=Array.isArray(body?.errors)?body.errors.map(e=>e?.code).filter(Number.isSafeInteger).slice(0,8):[];
+   diagnostic.choice_count=Array.isArray(data?.choices)?data.choices.length:null;
+   const choice=data?.choices?.[0];
+   diagnostic.finish_reason=['stop','tool_calls','length','content_filter'].includes(choice?.finish_reason)?choice.finish_reason:null;
+   diagnostic.tool_call_count=Array.isArray(choice?.message?.tool_calls)?choice.message.tool_calls.length:null;
+ }catch{diagnostic.json_unavailable=true;}
+ return diagnostic;
+}
+
 export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,fetchImpl=fetch}={}){
  if(store?.kind!=='sqlite'||typeof verifyIssuer!=='function'||typeof getVault!=='function')
    throw TypeError('trusted_public_judgment_host_required');
@@ -60,18 +78,32 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
        input.consumer==='judgment'&&input.request_hash===wireHash&&input.max_billable_usd==='0'&&await live()});
      if(!pool.ok)return {ok:false,outcome:pool.outcome??'refused',code:pool.code??pool.error};
      const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:STANDING_BUDGET_ID,require_authority_grant:true});
+     let providerDiagnostic=null,operationDiagnostic=null;
      const operation=createCloudflareFreeCopOperation({store,authorityStore:store,ledger,identity,packet_id,attempt_ref,
        verifyAdmission:async input=>!deadline.aborted&&input.packet_id===packet_id&&input.attempt_ref===attempt_ref&&
          hashPayload(input.identity)===hashPayload(identity)&&input.request_hash===requestHash&&
          input.capability==='host.process.run'&&input.target==='node:fracta2'&&input.execution_mode==='normal'&&
          input.provider==='cloudflare_workers_free'&&input.model===CF_FREE_CHAT_MODEL&&input.max_billable_usd==='0'&&await live(),
        vault,nativePool:{...pool.context,reserveQuantity:reserve},
-       fetchImpl:(url,opts)=>fetchImpl(url,{...opts,signal:AbortSignal.any([deadline,opts.signal].filter(Boolean))})});
+       fetchImpl:async(url,opts)=>{
+         try{
+           const response=await fetchImpl(url,{...opts,signal:AbortSignal.any([deadline,opts.signal].filter(Boolean))});
+           if(opts.method==='POST')providerDiagnostic=await observeProviderReply(response);
+           return response;
+         }catch(error){
+           if(opts.method==='POST')providerDiagnostic={transport_error:['AbortError','TimeoutError','TypeError'].includes(error?.name)?error.name:'other'};
+           throw error;
+         }
+       }});
      const port=createCloudflareFreeJudgmentPort(createRouter({map:[{...CF_FREE_CHAT_NODE}],log:()=>{},
-       invokeNode:createCloudflareFreeChatInvoker({invokeAdmitted:operation})}));
+       invokeNode:createCloudflareFreeChatInvoker({invokeAdmitted:async r=>{
+         const observed=await operation(r);
+         if(!observed.ok)operationDiagnostic={outcome:observed.outcome,code:observed.code};
+         return observed;
+       }})}));
      const result=await port(request);
      const latency_ms=Math.round(performance.now()-clock);
-     if(!result.ok)return {...result,case_id:c.id,latency_ms};
+     if(!result.ok)return {...result,case_id:c.id,latency_ms,provider_diagnostic:providerDiagnostic,operation_diagnostic:operationDiagnostic};
      const candidate=validateCarpoolJudgment(result,CONTEXT);
      return {ok:true,case_id:c.id,source_ref:SOURCE,model:CF_FREE_CHAT_MODEL,
        baseline:baselineCarpoolBenchmark().find(x=>x.id===c.id),

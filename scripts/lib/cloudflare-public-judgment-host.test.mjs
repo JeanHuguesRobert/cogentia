@@ -32,6 +32,7 @@ test('public carpool recipe requires actual host admission, shares native pool a
    posts++;
    const body=JSON.parse(opts.body);
    assert.equal(body.model,'@cf/zai-org/glm-4.7-flash');assert.equal(body.max_tokens,512);
+   if(posts===2)return Response.json({success:false,errors:[{code:3040,message:'fixture-private-body'}]},{status:429});
    assert.equal(JSON.parse(body.messages[1].content).message,'Je propose Corte → Bastia demain à 8h, 2 places.');
    return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'fixture',type:'function',function:{name:'extract_carpool',arguments:JSON.stringify({kind:'offer',from:'corte',to:'bastia',date:'2026-12-13',start:480,end:480,seats:2})}}]}}],usage:{prompt_tokens:200,completion_tokens:100,total_tokens:300,neurons:5}});
  }});
@@ -53,6 +54,13 @@ test('public carpool recipe requires actual host admission, shares native pool a
  assert.equal(native().snapshot().settled[funded.dimension],50000);
  assert.equal(root().snapshot().settled.max_steps,3); // rejected outer + successful outer + one inference
  assert.equal((await call(publicCarpoolRecipeCommand('formal'))).ok,false);assert.equal(posts,1);
+ const failure=await call(publicCarpoolRecipeCommand('colloquial'));
+ const failed=JSON.parse(failure.stdout);
+ assert.equal(failed.ok,false);assert.equal(failed.provider_diagnostic.http_status,429);
+ assert.deepEqual(failed.provider_diagnostic.error_codes,[3040]);
+ assert.equal(JSON.stringify(failed).includes('fixture-private-body'),false);
+ assert.equal(native().snapshot().reserved[funded.dimension],500000);
+ assert.equal((await call(publicCarpoolRecipeCommand('colloquial'))).ok,false);assert.equal(posts,2);
  assert.equal((await call('printf ordinary')).stdout,'ordinary');assert.equal(ordinary,1);
  assert.equal(store.auditCommitments().ok,true);
  }finally{await router?.stop();store.close();}
