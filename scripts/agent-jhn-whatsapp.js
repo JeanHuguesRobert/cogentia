@@ -36,6 +36,7 @@ import {
   createMockTransport,
 } from "./lib/agent-jhn-whatsapp/baileys-transport.js";
 import { inspectSQLiteAuthStatus } from "./lib/agent-jhn-whatsapp/sqlite-auth-store.js";
+import { createHealthCadence } from "./lib/agent-jhn-whatsapp/health-cadence.js";
 import { normalizeInboundEvent } from "./lib/agent-jhn-whatsapp/inbound-normalizer.js";
 import { withAuthenticatedSelfIdentity } from "./lib/agent-jhn-whatsapp/self-peer.js";
 import { draftIncludesNotice } from "./lib/agent-jhn-whatsapp/policy.js";
@@ -387,7 +388,12 @@ async function cmdRun(config, args) {
 
   let stopping = false;
   let pairingWait = null;
+  const healthCadence = createHealthCadence({
+    probe: () => transport.probeConnection(),
+    publish: result => console.log(JSON.stringify({ event: "whatsapp_health_probe", ...result })),
+  });
   function waitForHumanPairing(update = {}) {
+    healthCadence.stop();
     if (pairingWait !== null) return;
     console.error(JSON.stringify({ event: "whatsapp_pairing_required", reason: update.reason ?? "missing_signed_identity", status_code: update.statusCode ?? null, diagnostic: update.diagnostic ?? null, will_reconnect: false }));
     console.error("Session needs re-pair. Stop and run: pair --i-am-present --pairing-code");
@@ -437,6 +443,8 @@ async function cmdRun(config, args) {
     },
     onConnectionUpdate: (u) => {
       if (u.connection) console.log(`[connection] ${u.connection}`);
+      if (u.connection === "open") healthCadence.open();
+      if (u.connection === "connecting" || u.connection === "close") healthCadence.stop();
       if (u.connection === "pairing_required") waitForHumanPairing(u);
       if (u.connection === "close") {
         console.log(JSON.stringify({ event: "whatsapp_connection_closed", status_code: u.statusCode ?? null,
@@ -449,15 +457,6 @@ async function cmdRun(config, args) {
     },
   });
 
-  let healthProbeRunning = false;
-  async function publishHealthProbe() {
-    if (stopping || healthProbeRunning || !transport.isConnected()) return;
-    healthProbeRunning = true;
-    try {
-      const result = await transport.probeConnection();
-      console.log(JSON.stringify({ event: "whatsapp_health_probe", ...result }));
-    } finally { healthProbeRunning = false; }
-  }
   const conn = await transport.connect({ confirmHumanPresent: true });
   if (!conn.ok) {
     if (conn.error !== "pairing_required") {
@@ -467,12 +466,11 @@ async function cmdRun(config, args) {
     waitForHumanPairing();
   }
 
-  const healthTimer = setInterval(() => { void publishHealthProbe(); }, 30_000);
   console.log("Running. Ctrl+C for clean stop.");
   await new Promise((resolve) => {
     const onSig = async () => {
       stopping = true;
-      clearInterval(healthTimer);
+      healthCadence.stop();
       if (pairingWait !== null) clearInterval(pairingWait);
       await transport.disconnect();
       resolve();
