@@ -35,7 +35,7 @@ let socketCount = 0, ended = 0;
 const ev = new EventEmitter();
 const fake = {
   useMultiFileAuthState: async () => ({ state: { creds: { me: { id: 'fixture@s.whatsapp.net' }, account: { accountSignature: Buffer.from([1]), deviceSignature: Buffer.from([2]) } } }, saveCreds() {} }),
-  default: () => { socketCount++; return { ev, end() { ended++; } }; },
+  default: () => { socketCount++; return { ev, end() { ended++; }, query: async (node, timeout) => { assert.equal(node.attrs.xmlns, 'w:p'); assert.equal(timeout, 5000); return {tag:'iq',attrs:{type:'result'}}; } }; },
   DisconnectReason: { loggedOut: 401 },
 };
 try {
@@ -59,6 +59,9 @@ try {
   const events = [], retries = [];
   const stale = createBaileysTransport({ state_dir: dir }, { onConnectionUpdate: u => events.push(u), onReconnectScheduled: u => retries.push(u) }, { baileysModule: fake });
   assert.equal((await stale.connect({ allowUnattendedReconnect: true })).ok, true);
+  assert.equal((await stale.probeConnection()).ok, false);
+  ev.emit('connection.update', { connection: 'open' });
+  assert.equal((await stale.probeConnection()).reason, 'server_ack');
   ev.emit('connection.update', { qr: 'synthetic-only' });
   ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: 408 } } } });
   assert.equal(events.filter(u => u.connection === 'pairing_required').length, 1);

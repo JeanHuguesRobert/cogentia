@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { resolveAuthDir } from "./config.js";
 import { createReconnectPolicy } from "./reconnect-policy.js";
-import { openSQLiteAuthStore } from "./sqlite-auth-store.js";
+import { openSQLiteAuthStore, inspectSQLiteAuthStatus } from "./sqlite-auth-store.js";
 
 /**
  * Mock transport for offline tests and dry-run pipelines.
@@ -468,6 +468,21 @@ export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
       return connected && sock?.user ? { id: sock.user.id, lid: sock.user.lid } : null;
     },
 
+    // Protocol-level Reality Test, on the existing authenticated socket. No chat message.
+    async probeConnection(timeoutMs = 5000) {
+      const current = sock;
+      const generation = socketGeneration;
+      if (!connected || !current) return { ok: false, reason: "not_connected" };
+      const started = Date.now();
+      try {
+        const result = await current.query({ tag: "iq", attrs: { to: "s.whatsapp.net", type: "get", xmlns: "w:p" }, content: [{ tag: "ping", attrs: {} }] }, timeoutMs);
+        if (generation !== socketGeneration || !connected || current !== sock) return { ok: false, reason: "connection_changed" };
+        return { ok: result?.tag === "iq" && result?.attrs?.type === "result", reason: result?.tag === "iq" && result?.attrs?.type === "result" ? "server_ack" : "invalid_ack", latency_ms: Date.now() - started };
+      } catch (error) {
+        return { ok: false, reason: "ping_failed", status_code: Number.isInteger(error?.output?.statusCode) ? error.output.statusCode : null, latency_ms: Date.now() - started };
+      }
+    },
+
     /**
      * Material send — ONLY call from outbound-gate drain path.
      * Not exported for agents.
@@ -507,12 +522,14 @@ export function createBaileysTransport(config, hooks = {}, dependencies = {}) {
      */
     status() {
       const authDir = resolveAuthDir(config);
-      const hasCreds = fs.existsSync(path.join(authDir, "creds.json"));
+      const auth = process.env.AGENT_JHN_WHATSAPP_AUTH_BACKEND === "sqlite"
+        ? inspectSQLiteAuthStatus(path.join(config.state_dir, "baileys-sqlite", "state.sqlite"))
+        : { backend: "multifile", session_files_present: fs.existsSync(path.join(authDir, "creds.json")) };
       return {
         kind: "baileys",
         connected,
         auth_dir_configured: Boolean(config.state_dir),
-        session_files_present: hasCreds,
+        ...auth,
         // never return creds content
       };
     },

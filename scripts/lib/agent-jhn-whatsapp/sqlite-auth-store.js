@@ -20,6 +20,20 @@ const deserialize = text => JSON.parse(text, BufferJSON.reviver);
 // Retain them as the database key so that imported Signal sessions remain addressable.
 export const normalizeLegacySignalId = id => String(id).replace(/\//g, '__').replace(/:/g, '-');
 
+/** Metadata only; a signed local identity is not evidence of an open connection. */
+export function inspectSQLiteAuthStatus(file) {
+  const present = fs.existsSync(file);
+  if (!present) return { backend: 'sqlite', session_files_present: false, signed_identity_present: false };
+  let db;
+  try {
+    db = new DatabaseSync(file, { readOnly: true, timeout: 1000 });
+    const row = db.prepare('SELECT value_json FROM credentials WHERE id=1').get();
+    const creds = row ? deserialize(row.value_json) : null;
+    return { backend: 'sqlite', session_files_present: true, signed_identity_present: Boolean(creds?.me?.id && creds?.account?.accountSignature?.length && creds?.account?.deviceSignature?.length) };
+  } catch { return { backend: 'sqlite', session_files_present: true, signed_identity_present: null, error: 'auth_metadata_unavailable' }; }
+  finally { db?.close(); }
+}
+
 export function openSQLiteAuthStore(file, { create = false } = {}) {
   const resolved = path.resolve(file);
   if (!resolved.endsWith('.sqlite')) throw new Error('auth database must use .sqlite suffix');

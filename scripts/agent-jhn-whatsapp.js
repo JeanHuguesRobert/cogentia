@@ -35,6 +35,7 @@ import {
   createBaileysTransport,
   createMockTransport,
 } from "./lib/agent-jhn-whatsapp/baileys-transport.js";
+import { inspectSQLiteAuthStatus } from "./lib/agent-jhn-whatsapp/sqlite-auth-store.js";
 import { normalizeInboundEvent } from "./lib/agent-jhn-whatsapp/inbound-normalizer.js";
 import { withAuthenticatedSelfIdentity } from "./lib/agent-jhn-whatsapp/self-peer.js";
 import { draftIncludesNotice } from "./lib/agent-jhn-whatsapp/policy.js";
@@ -171,10 +172,9 @@ async function cmdStatus(config, args) {
       outbox = { pending: 0, failed: 0, error: "unreadable" };
     }
     const authDir = resolveAuthDir(config);
-    session = {
-      auth_dir_exists: fs.existsSync(authDir),
-      session_files_present: fs.existsSync(path.join(authDir, "creds.json")),
-    };
+    session = process.env.AGENT_JHN_WHATSAPP_AUTH_BACKEND === "sqlite"
+      ? inspectSQLiteAuthStatus(path.join(config.state_dir, "baileys-sqlite", "state.sqlite"))
+      : { backend: "multifile", auth_dir_exists: fs.existsSync(authDir), session_files_present: fs.existsSync(path.join(authDir, "creds.json")) };
   }
   const grant = evaluateUsageGrant(config.usage_grant, {
     requestedInstanceId: config.agent_id,
@@ -185,7 +185,7 @@ async function cmdStatus(config, args) {
     validation,
     config: snap,
     outbox,
-    session,
+    auth_status: session,
     usage_grant_send_check: grant,
     send_path: "outbound-gate only; agents cannot call sendMessage",
   });
@@ -449,6 +449,15 @@ async function cmdRun(config, args) {
     },
   });
 
+  let healthProbeRunning = false;
+  async function publishHealthProbe() {
+    if (stopping || healthProbeRunning || !transport.isConnected()) return;
+    healthProbeRunning = true;
+    try {
+      const result = await transport.probeConnection();
+      console.log(JSON.stringify({ event: "whatsapp_health_probe", ...result }));
+    } finally { healthProbeRunning = false; }
+  }
   const conn = await transport.connect({ confirmHumanPresent: true });
   if (!conn.ok) {
     if (conn.error !== "pairing_required") {
@@ -458,10 +467,12 @@ async function cmdRun(config, args) {
     waitForHumanPairing();
   }
 
+  const healthTimer = setInterval(() => { void publishHealthProbe(); }, 30_000);
   console.log("Running. Ctrl+C for clean stop.");
   await new Promise((resolve) => {
     const onSig = async () => {
       stopping = true;
+      clearInterval(healthTimer);
       if (pairingWait !== null) clearInterval(pairingWait);
       await transport.disconnect();
       resolve();
