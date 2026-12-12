@@ -113,7 +113,7 @@ export async function executeReleaseCollection(r,a){
  const prior=await a.readReceipt(r.request_id);
  if(prior)return match(prior)?{...prior,duplicate:true}:fail('collection_request_id_conflict');
  if(!await a.lock(r.request_id))return fail('deployment_busy_or_reconciliation_required');
- let retain=false,dispatched=false;
+ let retain=false,dispatched=false,ready=false,effectGranted=false;
  const prefix=r.service===ONA_SERVICE?'ona-self-gc-':'ona-gc-';
  const revision=r.request_id.slice(prefix.length,prefix.length+40);
  const receiptPattern=r.service===ONA_SERVICE?/^\/srv\/cogentia\/state\/maintenance\/ona-self-gc-[0-9TZ-]+\.jsonl$/:/^\/srv\/cogentia\/state\/maintenance\/mcp-gc-[0-9TZ-]+\.jsonl$/;
@@ -127,28 +127,58 @@ export async function executeReleaseCollection(r,a){
    !await a.releaseValid(revision)||!await a.failureStateKnown(before,revision))
    return fail('collection_active_revision_changed');
   if(!await a.authorized())return fail('owner_collection_delegation_required');
-  await a.saveReceipt({...receipt,state:'executing',executed:true});
+  receipt={...receipt,state:'executing',executed:true,phase:'awaiting_ready'};
+  await a.saveReceipt(receipt);
   dispatched=true;
-  const outcome=await a.collect(r.request_id);
-  if(outcome?.terminated!==true)throw Error('collection_exit_uncertain');
+  const outcome=await a.collect(r.request_id,{
+   onReady:async()=>{
+    if(ready||effectGranted)throw Error('unexpected_collection_ready');
+    ready=true;receipt={...receipt,phase:'qualification'};
+    await a.saveReceipt(receipt);
+   },
+   onIntent:async hash=>{
+    if(!ready||effectGranted||!/^([a-f0-9]{64})$/.test(hash))throw Error('unexpected_collection_intent');
+    if(!await a.authorized())throw Error('owner_collection_delegation_required');
+    // Set the uncertainty boundary before persisting, and never acknowledge
+    // deletion until the protected receipt is durable.
+    effectGranted=true;
+    receipt={...receipt,phase:'deletion_authorized',plan_sha256:hash};
+    await a.saveReceipt(receipt);
+   }});
+  const diagnostics=outcome?.diagnostics;
+  receipt={...receipt,worker:diagnostics??null};
+  if(outcome?.gone!==true)throw Error('collection_exit_uncertain');
   const after=await a.inspect();
   if(!safeUnit(after,revision,{hardened:true,service:r.service})||after.MainPID!==before.MainPID||
    !await a.failureStateKnown(after,revision))throw Error('collection_runtime_uncertain');
   const result=outcome.result;
+  if(!ready)throw Error('collection_protocol_unconfirmed');
+  // The actual child and its descendants are gone, the application identity
+  // is unchanged and no protected deletion acknowledgement was issued.
+  if(!effectGranted&&(outcome.terminated!==true||outcome.code!==0)){
+   receipt={...receipt,executed:true,ok:false,state:'deferred_interrupted',
+    phase:'reconciled_before_deletion',removed:0,complete:false,
+    error:'collection_interrupted_before_deletion'};
+   await a.saveReceipt(receipt);return receipt;
+  }
+  if(outcome.terminated!==true||outcome.code!==0)throw Error('collection_exit_uncertain');
   const verified=outcome.code===0&&result?.ok===true&&result.active===revision&&
    ['verified','current'].includes(result.state)&&typeof result.complete==='boolean'&&
-   Number.isSafeInteger(result.removed)&&result.removed>=0&&result.removed<=16;
-  const blocked=outcome.code===0&&result?.ok===false&&['busy','preparation_present'].includes(result.state);
+   Number.isSafeInteger(result.removed)&&result.removed>=0&&result.removed<=4&&
+   (result.removed>0?effectGranted&&result.state==='verified'&&result.complete===false&&typeof result.receipt==='string'&&receiptPattern.test(result.receipt):!effectGranted&&result.state==='current'&&result.complete===true);
+  const blocked=!effectGranted&&outcome.code===0&&result?.ok===false&&['busy','preparation_present'].includes(result.state)&&result.removed===0;
+  if(!verified&&!blocked)throw Error('collection_result_uncertain');
   receipt={...receipt,executed:true,ok:verified,state:verified?result.state:blocked?result.state:'collection_failed',
-   removed:verified?result.removed:blocked?0:null,complete:verified&&result.complete,
+   phase:effectGranted?'deletion_verified':'reconciled_before_deletion',removed:verified?result.removed:0,complete:verified&&result.complete,
+   reason:blocked&&result.reason==='scan_budget_exhausted'?'scan_budget_exhausted':null,
    reclaimed_bytes:verified&&Number.isSafeInteger(result.reclaimed_bytes)?result.reclaimed_bytes:null,
    receipt:verified&&typeof result.receipt==='string'&&receiptPattern.test(result.receipt)?result.receipt:null,
    error:verified||blocked?null:'collection_worker_failed'};
   await a.saveReceipt(receipt);return receipt;
- }catch{
+ }catch(error){
   retain=dispatched;
   receipt={...receipt,executed:dispatched,state:dispatched?'attention_required':'failed_before_change',
-   error:'collection_outcome_uncertain'};
+   error:'collection_outcome_uncertain',cause:['collection_exit_uncertain','collection_runtime_uncertain','collection_protocol_unconfirmed','collection_result_uncertain'].includes(error?.message)?error.message:'collection_supervision_failed'};
   await a.saveReceipt(receipt);return receipt;
  }finally{if(!retain)await a.unlock(r.request_id);}
 }
@@ -314,28 +344,89 @@ function authorized(d,service,restart=false,collection=false){
 }
 // The protected broker only lends its lock while running fixed, ordinary
 // owner code. No client command, path, plan, uid or arbitrary args.
-function runCollectionWorker(lock,id,service){
+// A detached process group contains the fixed unprivileged worker and its
+// subprocesses. Only an observed empty group and broker cgroup can support
+// automatic recovery; a mere timeout or a returned exit code cannot.
+function collectionProcessesGone(pid){
+ try{
+  if(pid){
+   try{process.kill(-pid,0);return false;}catch(e){if(e.code!=='ESRCH')return false;}
+  }
+  const group='/sys/fs/cgroup/system.slice/cogentia-super.service';
+  const members=fs.readFileSync(group+'/cgroup.procs','utf8').trim().split(/\s+/);
+  return members.length===1&&members[0]===String(process.pid)&&
+   !fs.readdirSync(group,{withFileTypes:true}).some(x=>x.isDirectory());
+ }catch{return false;}
+}
+export function superviseCollectionChild(child,id,hooks,{timeoutMs=125000,observeGone=collectionProcessesGone}={}){
+ return new Promise(resolve=>{
+  let pending='',received=0,result=null,ready=false,intent=false,failure=null,closed=false;
+  let chain=Promise.resolve();
+  const terminate=reason=>{
+   failure??=reason;
+   if(child.pid&&child.exitCode===null&&child.signalCode===null){
+    try{process.kill(-child.pid,'SIGKILL');}catch{}
+   }
+   child.stdin.destroy();
+   child.stdout.destroy();
+  };
+  const timer=setTimeout(()=>terminate('timeout'),timeoutMs);
+  const handle=async line=>{
+   if(failure)return;
+   let frame;try{frame=JSON.parse(line);}catch{throw Error('invalid_frame');}
+   if(!frame||typeof frame!=='object'||Array.isArray(frame)||result)throw Error('unexpected_frame');
+   if(frame.phase==='ready'){
+    if(ready||intent||frame.request_id!==id||Object.keys(frame).length!==2)throw Error('invalid_ready');
+    await hooks.onReady();ready=true;return;
+   }
+   if(frame.phase==='delete'){
+    if(!ready||intent||frame.request_id!==id||Object.keys(frame).length!==3||
+       !/^[a-f0-9]{64}$/.test(frame.plan_sha256||''))throw Error('invalid_intent');
+    intent=true;
+    await hooks.onIntent(frame.plan_sha256);
+    if(failure||closed)return;
+    child.stdin.write('DELETE '+frame.plan_sha256+'\n');
+    return;
+   }
+   if(!ready||Object.hasOwn(frame,'phase'))throw Error('invalid_result');
+   result=frame;
+  };
+  child.stdout.on('data',b=>{
+   received+=b.length;
+   if(received>65536){terminate('output_limit');return;}
+   pending+=b.toString('utf8');
+   let n;
+   while((n=pending.indexOf('\n'))>=0){
+    const line=pending.slice(0,n);pending=pending.slice(n+1);
+    chain=chain.then(()=>handle(line)).catch(()=>terminate('protocol_error'));
+   }
+  });
+  child.stdin.on('error',()=>{if(!closed)terminate('pipe_error');});
+  child.on('error',()=>terminate('spawn_error'));
+  child.on('close',async(code,signal)=>{
+   closed=true;
+   clearTimeout(timer);
+   await chain;
+   child.stdin.destroy();
+   if(pending.trim())failure??='incomplete_frame';
+   let gone=false;try{gone=await observeGone(child.pid);}catch{}
+   const diagnostics={cause:failure??(signal?'signal':code===0?'exit':'nonzero_exit'),
+    exit_code:Number.isInteger(code)?code:null,signal:typeof signal==='string'&&/^SIG[A-Z0-9]+$/.test(signal)?signal:null,
+    process_group_gone:gone};
+   resolve({terminated:!failure&&!signal&&Number.isInteger(code),gone,code,result,diagnostics});
+  });
+ });
+}
+function runCollectionWorker(lock,id,service,hooks){
  const fd=fs.openSync(lock,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
  try{
   if(fs.fstatSync(fd).uid!==0||fs.readFileSync(lock,'utf8')!==id+'\n')throw Error('collection_lock_missing');
-  return new Promise(resolve=>{
-   let text='',overflow=false,timedOut=false,spawnFailed=false;
-   const child=spawn('/usr/bin/setpriv',['--reuid=ubuntu','--regid=ubuntu','--clear-groups',
-    '--bounding-set=-all','--inh-caps=-all','--ambient-caps=-all','--no-new-privs','--reset-env',
-    '/usr/bin/python3','-B','/srv/cogentia/repos/operium/scripts/ops/mcp-release-gc.py','--collect-request',id,'--target',service===ONA_SERVICE?'operium-node-agent':'mcp-cogentia'],
-    {cwd:'/',env:{PATH:'/usr/bin:/bin',HOME:'/home/ubuntu',GIT_TERMINAL_PROMPT:'0'},stdio:['ignore','pipe','ignore',fd]});
-   const timer=setTimeout(()=>{timedOut=true;child.kill('SIGKILL');},125000);
-   child.stdout.on('data',b=>{
-    if(text.length+b.length>65536){overflow=true;child.kill('SIGKILL');}
-    else text+=b.toString('utf8');
-   });
-   child.on('error',()=>{spawnFailed=true;});
-   child.on('close',(code,signal)=>{
-    clearTimeout(timer);
-    let result=null;try{result=JSON.parse(text);}catch{}
-    resolve({terminated:!timedOut&&!overflow&&(spawnFailed||!signal&&Number.isInteger(code)),code,result});
-   });
-  });
+  const child=spawn('/usr/bin/setpriv',['--reuid=ubuntu','--regid=ubuntu','--clear-groups',
+   '--bounding-set=-all','--inh-caps=-all','--ambient-caps=-all','--no-new-privs','--reset-env',
+   '/usr/bin/python3','-B','/srv/cogentia/repos/operium/scripts/ops/mcp-release-gc.py','--collect-request',id,
+   '--target',service===ONA_SERVICE?'operium-node-agent':'mcp-cogentia','--phase-protocol-v1'],
+   {cwd:'/',detached:true,env:{PATH:'/usr/bin:/bin',HOME:'/home/ubuntu',GIT_TERMINAL_PROMPT:'0'},stdio:['pipe','pipe','ignore',fd]});
+  return superviseCollectionChild(child,id,hooks);
  }finally{fs.closeSync(fd);}
 }
 export async function deployFromProtectedBroker(r){
@@ -351,7 +442,7 @@ export async function deployFromProtectedBroker(r){
   const receiptPath=id=>path.join(RECEIPTS,id+'.json');
   const lock=path.join(RECEIPTS,'active.lock');
   const adapter={
-    authorized:()=>authorized(d,service,restart,collection),collect:id=>runCollectionWorker(lock,id,service),inspect:()=>inspect(service),releaseValid:revision=>releaseValid(revision,d),
+    authorized:()=>authorized(d,service,restart,collection),collect:(id,hooks)=>runCollectionWorker(lock,id,service,hooks),inspect:()=>inspect(service),releaseValid:revision=>releaseValid(revision,d),
     readConfig:()=>fs.readFileSync(d.drop,'utf8'),
     writeConfig:content=>atomic(d.drop,content,0o644),
     reload:()=>systemctl('daemon-reload'),restart:()=>systemctl('restart',service),

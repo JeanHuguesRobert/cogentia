@@ -342,3 +342,30 @@ preserving the original receipt. No service is restarted and no release is
 removed by this procedure. The ordinary collector subsequently performs its
 normal fresh qualification. A partial deletion journal requires different
 actual-state reconciliation and must not be bypassed.
+
+### FBF: protected collection phase and automatic no-effect reconciliation
+
+The collector is started as the existing unprivileged user in a separate
+process group, with the fixed `--phase-protocol-v1` option. It declares
+readiness and later requests a deletion acknowledgement bound to the exact
+plan digest. Before replying, the broker durably records the
+`deletion_authorized` phase in the original protected request receipt.
+No deletion is authorized by the broker before this boundary. The older
+collector rejects the new option instead of silently running the old
+protocol.
+
+The supervisor records bounded exit, signal, timeout and protocol
+diagnostics. An interrupted qualification is automatically reconciled
+only after readiness, disappearance of the worker/process group,
+an idle broker cgroup and observation of the unchanged confined service.
+Its protected terminal receipt records `reconciled_before_deletion`,
+zero removals and `deferred_interrupted`. A nonzero exit, malformed
+result or interruption after deletion authorization retains the lock
+for actual-effect reconciliation; no automatic rollback. A successful
+deletion result requires the matching protected boundary, bounded count
+and target-specific receipt name. Neither deployment/restart nor the
+owner policies are changed.
+
+The current improvement handles a supervised collection interruption,
+not a crash of the broker itself or a partially removed release.
+Those require further exact-effect reconciliation.

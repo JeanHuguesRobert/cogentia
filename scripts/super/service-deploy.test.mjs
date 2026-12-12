@@ -293,7 +293,7 @@ test('collection has exact request shape, distinct owner decision and existing d
   assert.equal(validateCollectionRequest({...r,...x}),false);
  const f=fixture({oldHardened:true});
  let calls=0;
- f.adapter.collect=async id=>{calls++;assert.equal(id,r.request_id);assert.equal(f.locked(),true);return {terminated:true,code:0,result:{ok:true,state:'verified',active:a,complete:false,removed:2,reclaimed_bytes:100}};};
+ f.adapter.collect=async (id,hooks)=>{calls++;assert.equal(id,r.request_id);assert.equal(f.locked(),true);await hooks.onReady();await hooks.onIntent('a'.repeat(64));return {gone:true,terminated:true,code:0,result:{ok:true,state:'verified',active:a,complete:false,removed:2,reclaimed_bytes:100,receipt:'/srv/cogentia/state/maintenance/mcp-gc-20261212T120000Z-123.jsonl'}};};
  const denied=await executeReleaseCollection(r,{...f.adapter,authorized:()=>false});
  assert.equal(denied.error,'owner_collection_delegation_required');assert.equal(calls,0);
  assert.equal(f.adapter.lock(),true);
@@ -318,11 +318,11 @@ test('collection does not hide a changed active revision or uncertain worker exi
 test('collection busy and clean worker error release exclusion without restart',async()=>{
  const r={op:'service.collect',service:SERVICE,request_id:'ona-gc-'+a+'-1797066000002'};
  const f=fixture({oldHardened:true});
- f.adapter.collect=async()=>({terminated:true,code:0,result:{ok:false,state:'busy'}});
+ f.adapter.collect=async(id,hooks)=>{await hooks.onReady();return {gone:true,terminated:true,code:0,result:{ok:false,state:'busy',removed:0,reason:'scan_budget_exhausted'}};};
  assert.equal((await executeReleaseCollection(r,f.adapter)).state,'busy');
  assert.equal(f.locked(),false);
- f.adapter.collect=async()=>({terminated:true,code:1});
- assert.equal((await executeReleaseCollection({...r,request_id:'ona-gc-'+a+'-1797066000003'},f.adapter)).state,'collection_failed');
+ f.adapter.collect=async(id,hooks)=>{await hooks.onReady();return {gone:true,terminated:true,code:1};};
+ assert.equal((await executeReleaseCollection({...r,request_id:'ona-gc-'+a+'-1797066000003'},f.adapter)).state,'deferred_interrupted');
  assert.equal(f.locked(),false);assert.deepEqual(f.calls,[]);
 });
 
@@ -332,7 +332,7 @@ test('ONA collection uses a distinct request namespace and owner policy without 
  assert.equal(validateCollectionRequest({...r,service:SERVICE}),false);
  const f=fixture({service:ONA_SERVICE,oldHardened:true});
  let calls=0;
- f.adapter.collect=async id=>{calls++;assert.equal(id,r.request_id);assert.equal(f.locked(),true);return {terminated:true,code:0,result:{ok:true,state:'verified',active:a,complete:false,removed:2,reclaimed_bytes:100,receipt:'/srv/cogentia/state/maintenance/ona-self-gc-20261212T120000Z-123.jsonl'}};};
+ f.adapter.collect=async (id,hooks)=>{calls++;assert.equal(id,r.request_id);assert.equal(f.locked(),true);await hooks.onReady();await hooks.onIntent('a'.repeat(64));return {gone:true,terminated:true,code:0,result:{ok:true,state:'verified',active:a,complete:false,removed:2,reclaimed_bytes:100,receipt:'/srv/cogentia/state/maintenance/ona-self-gc-20261212T120000Z-123.jsonl'}};};
  assert.equal((await executeReleaseCollection(r,{...f.adapter,authorized:()=>false})).error,'owner_collection_delegation_required');
  assert.equal(calls,0);
  const done=await executeReleaseCollection(r,f.adapter);
@@ -340,4 +340,54 @@ test('ONA collection uses a distinct request namespace and owner policy without 
  assert.match(done.receipt,/ona-self-gc-/);assert.equal(f.locked(),false);
  assert.equal((await executeReleaseCollection(r,f.adapter)).duplicate,true);assert.equal(calls,1);
  assert.deepEqual(f.calls,[]);
+});
+
+test('collection timeout is reconciled automatically only before a durable deletion intent and after worker disappearance',async()=>{
+ const r={op:'service.collect',service:SERVICE,request_id:'ona-gc-'+a+'-1797066000006'};
+ for(const [gone,intent,state] of [[true,false,'deferred_interrupted'],[false,false,'attention_required'],[true,true,'attention_required']]){
+  const f=fixture({oldHardened:true});
+  f.adapter.collect=async(id,hooks)=>{
+   await hooks.onReady();
+   if(intent){await hooks.onIntent('d'.repeat(64));assert.equal(f.receipts.get(id).phase,'deletion_authorized');}
+   return {gone,terminated:false,code:null,diagnostics:{cause:'timeout',signal:'SIGKILL',exit_code:null,process_group_gone:gone}};
+  };
+  const result=await executeReleaseCollection(r,f.adapter);
+  assert.equal(result.state,state);
+  assert.equal(result.worker.cause,'timeout');
+  assert.equal(f.locked(),state==='attention_required');
+  if(intent)assert.equal(result.plan_sha256,'d'.repeat(64));
+  if(state==='deferred_interrupted')assert.equal(result.removed,0);
+ }
+});
+test('nonzero exit after deletion intent retains lock, and false success without intent is refused',async()=>{
+ const r={op:'service.collect',service:SERVICE,request_id:'ona-gc-'+a+'-1797066000007'};
+ for(const intent of [true,false]){
+  const f=fixture({oldHardened:true});
+  f.adapter.collect=async(id,hooks)=>{
+   await hooks.onReady();if(intent)await hooks.onIntent('a'.repeat(64));
+   return {gone:true,terminated:true,code:intent?1:0,result:{ok:true,state:'verified',removed:1,active:a,complete:false,receipt:'/srv/cogentia/state/maintenance/mcp-gc-20261212T120000Z-123.jsonl'}};
+  };
+  assert.equal((await executeReleaseCollection(r,f.adapter)).state,'attention_required');
+  assert.equal(f.locked(),true);
+ }
+});
+
+import {spawn} from 'node:child_process';
+import {superviseCollectionChild} from './service-deploy.mjs';
+test('real child phase protocol requires persisted acknowledgement before reporting a deletion',async()=>{
+ const id='fixture-ticket',hash='a'.repeat(64),phases=[];
+ const source=`console.log(JSON.stringify({phase:'ready',request_id:${JSON.stringify(id)}}));
+ console.log(JSON.stringify({phase:'delete',request_id:${JSON.stringify(id)},plan_sha256:${JSON.stringify(hash)}}));
+ process.stdin.once('data',b=>{if(b.toString()!==${JSON.stringify('DELETE '+hash+'\n')})process.exit(2);console.log(JSON.stringify({ok:true}));process.exit(0)});`;
+ const child=spawn(process.execPath,['-e',source],{detached:true,stdio:['pipe','pipe','ignore']});
+ const result=await superviseCollectionChild(child,id,{onReady:()=>phases.push('ready'),onIntent:async h=>{assert.equal(h,hash);phases.push('persisted');}},{timeoutMs:3000,observeGone:()=>true});
+ assert.deepEqual(phases,['ready','persisted']);assert.equal(result.result.ok,true);assert.equal(result.terminated,true);
+});
+test('real timed-out child is killed before effect and produces typed diagnosis',async()=>{
+ const id='fixture-timeout';
+ const child=spawn(process.execPath,['-e',`console.log(JSON.stringify({phase:'ready',request_id:${JSON.stringify(id)}}));setInterval(()=>{},1000);`],{detached:true,stdio:['pipe','pipe','ignore']});
+ let ready=false;
+ const r=await superviseCollectionChild(child,id,{onReady:()=>{ready=true;},onIntent:()=>{throw Error('unexpected effect');}},
+  {timeoutMs:600,observeGone:pid=>{try{process.kill(-pid,0);return false;}catch(e){return e.code==='ESRCH';}}});
+ assert.equal(ready,true);assert.equal(r.diagnostics.cause,'timeout');assert.equal(r.gone,true);assert.equal(r.terminated,false);
 });
