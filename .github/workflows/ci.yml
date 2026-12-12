@@ -43,6 +43,16 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Magistral imports workspace packages by name, not just sibling source files.
+      # Install the pinned Inseme dependency closure and build COP core's entry point.
+      - name: Install pinned Inseme COP dependency closure
+        working-directory: inseme
+        run: pnpm --filter '@inseme/magistral...' install --frozen-lockfile
+
+      - name: Build pinned Inseme COP core
+        working-directory: inseme
+        run: pnpm --filter @inseme/cop-core run build
+
       - name: Run tests (typed FBF result)
         run: node scripts/ci/fbf-test-suite.js
 
