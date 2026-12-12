@@ -6,7 +6,8 @@ author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-06-09'
 status: working-paper — first draft for stabilization
-version: '0.1'
+version: '0.2'
+last_modified_at: '2026-12-12'
 license: CC BY-SA 4.0
 language: en
 canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/cogentia_commons_living_corpus.md
@@ -62,7 +63,7 @@ Depends on: the current `scripts/cogentia.js` CLI, the registry of tracked repos
 
 Continuation: refine this document into a sharper behavioral specification as the CLI and future Web surface stabilize.
 
-Last consolidation: 2026-06-09 — orientation block added during corpus digestion.
+Last consolidation: 2026-12-12 — explicit definition of Our Corpus (Notre Corpus), following the Principal's decision in conversation.
 
 ## Status
 
@@ -123,7 +124,7 @@ A **Living Corpus** is a versioned, navigable, agent-readable, human-governed se
 
 Shorter:
 
-> A Living Corpus is a Git-based knowledge commons whose structure is alive enough to answer: what exists, what matters, what derives from what, what changed, what remains open, and who or what must judge next.
+> A Living Corpus is a versioned knowledge commons whose structure is alive enough to answer: what exists, what matters, what derives from what, what changed, what remains open, and who or what must judge next.
 
 This definition has an important negative side.
 
@@ -137,6 +138,18 @@ A Living Corpus is not:
 - a generated website detached from its sources.
 
 The corpus is alive because its relationships, roles, continuations, and public surfaces are maintained. It is not alive because an AI model is continuously rewriting it.
+
+### Our Corpus (Notre Corpus) — Principal decision, 2026-12-12
+
+> **Our Corpus** is the living, structured, distributed, traceable and governed body of knowledge, experiences, methods, intentions, decisions, creations and formalized capabilities that we constitute, maintain and transmit through cooperation between humans and artificial agents. Independent of its technical substrates, it is a common memory, an instrument of collective cognition and a means of durably increasing our capacity to act.
+
+In our collaboration, unqualified references to "the Corpus" or "Our Corpus" designate this particular Living Corpus, rather than the general class of Living Corpora or the `cogentia` repository alone.
+
+Its membership includes source documents, archives, evidence, software, specifications, methods, Skills, Patterns, work-in-progress, issues and materially relevant comments, Cognitive Packets, decisions, Reality Tests, corrections, derived products and their relationships. Governed references to resources stored elsewhere can belong to it without duplicating those resources. Membership is not canonical authority, doctrinal adoption, public visibility or permission to access or disclose a resource; preserve provenance, epistemic status and effective access boundaries.
+
+The Corpus is the durable cognitive substrate of cooperation, not an agent, an inference provider, a hosting service or a particular storage technology. Cogentia provides infrastructure for constituting and using Living Corpora; Git and GitHub are current implementation substrates; Living Books are situated editorial and interactive projections. Agents and infrastructure can change without losing the continuity of the Corpus. The Corpus may include knowledge of capabilities and their implementations without being identical to the running capabilities themselves.
+
+The compact operational definition belongs in [AGENTS.shared.md, invariant 9](../instructions/AGENTS.shared.md#9-living-corpus-source-before-projection). See also [Cogentigraphic Distillation — Corpus Layer](cogentigraphic_distillation.md#63-corpus-layer) and [Cogentia Commons — The Generative Corpus](cogentia_commons_method_packets.md#6-the-generative-corpus).
 
 ### Stabilization note: the anti-Ubik function
 
@@ -191,7 +204,7 @@ If yes, the boundary is structurally sound. If no, the tool has absorbed a judgm
 
 ## 3. Repository Structure
 
-The corpus is made of registered repositories. Today the registry is loaded from a `.cogentia.json` file, usually held by the profile/registry repository.
+The current Git-backed portion of the Corpus is organized into registered repositories. Today the registry is loaded from a `.cogentia.json` file, usually held by the profile/registry repository. Repository registration is an implementation mechanism, not the conceptual limit of Corpus membership.
 
 A registered repository normally contains:
 
