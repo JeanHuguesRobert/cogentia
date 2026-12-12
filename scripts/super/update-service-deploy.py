@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Owner-operated replacement of the two broker modules, with no new grant.
+"""Owner-operated forward update of the two broker modules.
+An explicit --enable-collection enrolls only the bounded MCP collector.
 
 Use a reviewed root-private stage. The owner pauses callers during the short
 maintenance window: the historical broker has no atomic drain API.
@@ -63,8 +64,8 @@ def hashes(modules):
 def transition(current, before, after):
     if current == after:
         return 'already_current'
-    require(current == before, 'installed_pair_changed_since_review')
-    return 'upgrade'
+    require(set(current)==set(before)==set(after) and all(current[n] in (before[n],after[n]) for n in current), 'installed_pair_changed_since_review')
+    return 'upgrade' if current==before else 'forward_repair'
 
 
 def active_peers(output):
@@ -139,10 +140,43 @@ def probe():
                     response = json.loads(reply.readline(65536))
             require(response.get('error') == 'invalid_deployment_request' and response.get('executed') is False,
                     'new_restart_route_not_observed')
+            with socket.socket(socket.AF_UNIX) as conn:
+                conn.settimeout(3)
+                conn.connect(str(SOCKET))
+                conn.sendall(b'{"op":"service.collect","service":"invalid.service","request_id":"upgrade-probe"}\n')
+                with conn.makefile('rb') as reply:
+                    response = json.loads(reply.readline(65536))
+            require(response.get('error') == 'invalid_deployment_request' and response.get('executed') is False,
+                    'new_collection_route_not_observed')
             return
         except (ConnectionError, FileNotFoundError, TimeoutError):
             time.sleep(.25)
     raise RuntimeError('broker_readiness_timeout')
+
+
+def collection_policy():
+    p=STATE/POLICIES[0]
+    protected(p,private=True)
+    value=json.loads(p.read_bytes())
+    require(value.get('schema')=='cogentia.service-deploy.owner-policy/v1'
+            and value.get('enabled') is True and value.get('service')=='mcp-cogentia.service'
+            and value.get('target')=='node:fracta2' and value.get('authority')=='node-owner-local-role'
+            and value.get('socket_gid')==grp.getgrnam('ubuntu').gr_gid
+            and isinstance(value.get('collection_enabled',False),bool),
+            'unexpected_mcp_owner_policy')
+    return value
+
+
+def enable_collection(before):
+    require(policies()==before,'owner_policy_changed')
+    value=collection_policy()
+    if value.get('collection_enabled') is True:return False
+    value['collection_enabled']=True
+    install_file(STATE/POLICIES[0],(json.dumps(value,sort_keys=True,indent=2)+'\n').encode(),0o600)
+    require(collection_policy()==value,'collection_policy_verification_failed')
+    after=policies()
+    require(all(after[n]==before[n] for n in POLICIES[1:]),'unrelated_policy_changed')
+    return True
 
 
 def main():
@@ -152,6 +186,7 @@ def main():
     action.add_argument('--apply', action='store_true')
     for arg in ('old-broker', 'old-deploy', 'new-broker', 'new-deploy'):
         parser.add_argument('--' + arg, required=True)
+    parser.add_argument('--enable-collection',action='store_true')
     args = parser.parse_args()
     require(os.geteuid() == 0 and socket.gethostname().split('.')[0] == 'fracta2', 'owner_on_fracta2_required')
     src = Path(__file__).absolute().parent
@@ -170,50 +205,58 @@ def main():
     decision = transition(current, old, new)
     before = policies()
     units = service_state()
-    run('/usr/bin/systemctl', 'is-active', UNIT)
-    idle()
-    receipt = {'schema': 'cogentia.broker-module-update/v1', 'old': current, 'new': new,
-               'policy_sha256': before, 'decision': decision, 'applied': False}
-    if args.check or decision == 'already_current':
-        if decision == 'already_current':
-            probe()
-        print(json.dumps({**receipt, 'ok': True}))
-        return
-    backup = Path(tempfile.mkdtemp(prefix='broker-module-update.', dir=STATE))
-    for name, mode in MODULES.items():
-        install_file(backup / name, previous[name], mode)
-    changed = False
     try:
-        idle()
-        run('/usr/bin/systemctl', 'stop', UNIT)
-        idle()
-        require(policies() == before, 'policy_changed_during_maintenance')
-        read_modules(BASE, old)
-        changed = True
-        for name, mode in reversed(tuple(MODULES.items())):
-            install_file(BASE / name, candidate[name], mode)
-        run('/usr/bin/systemctl', 'start', UNIT)
+        running = run('/usr/bin/systemctl', 'is-active', UNIT)=='active'
+    except subprocess.CalledProcessError as e:
+        require(e.returncode==3 and decision in ('already_current','forward_repair','upgrade'),
+                'unexpected_broker_state')
+        running=False
+    idle()
+    if args.enable_collection:
+        collection_policy()
+    receipt = {'schema': 'cogentia.broker-module-update/v1', 'old': current, 'new': new,
+               'policy_sha256': before, 'decision': decision, 'applied': False,
+               'collection_requested':args.enable_collection}
+    if args.check:
+        if decision=='already_current' and running:probe()
+        print(json.dumps({**receipt,'ok':True}))
+        return
+    if decision=='already_current' and running and not args.enable_collection:
         probe()
-        read_modules(BASE, new)
-        require(policies() == before, 'owner_policy_changed')
-        require(service_state() == units, 'application_service_changed_during_maintenance')
+        print(json.dumps({**receipt,'ok':True}))
+        return
+    journal=Path(tempfile.mkdtemp(prefix='broker-module-update.',dir=STATE))/'receipt.json'
+    receipt['receipt']=str(journal)
+    def record():
+        install_file(journal,(json.dumps(receipt,sort_keys=True)+'\n').encode(),0o600)
+    record()
+    try:
+        if decision!='already_current' or not running:
+            idle()
+            if running:run('/usr/bin/systemctl','stop',UNIT)
+            idle()
+            require(policies()==before,'policy_changed_during_maintenance')
+            require(hashes(read_modules(BASE))==current,'installed_pair_changed_during_maintenance')
+            for name,mode in reversed(tuple(MODULES.items())):
+                if current[name]!=new[name]:install_file(BASE/name,candidate[name],mode)
+            run('/usr/bin/systemctl','start',UNIT)
+        probe()
+        read_modules(BASE,new)
+        require(policies()==before,'owner_policy_changed')
+        require(service_state()==units,'application_service_changed_during_maintenance')
+        if args.enable_collection:
+            idle()
+            receipt['collection_policy_changed']=enable_collection(before)
+        receipt.update(ok=True,applied=decision!='already_current' or not running,
+                       policy_after_sha256=policies(),application_services=units)
+        record()
+        print(json.dumps(receipt,sort_keys=True))
     except Exception as exc:
-        receipt.update(ok=False, error=str(exc), backup=str(backup), recovery='inspection_required')
-        try:
-            if changed:
-                run('/usr/bin/systemctl', 'stop', UNIT)
-                for name, mode in MODULES.items():
-                    install_file(BASE / name, previous[name], mode)
-            run('/usr/bin/systemctl', 'start', UNIT)
-            require(hashes(read_modules(BASE)) == current, 'recovery_module_mismatch')
-            require(policies() == before, 'recovery_policy_mismatch')
-            receipt['recovery'] = 'previous_modules_restored' if changed else 'previous_modules_unchanged'
-        finally:
-            install_file(backup / 'receipt.json', (json.dumps(receipt, sort_keys=True) + '\n').encode(), 0o600)
+        # Keep the actual pair for forward repair; do not reinstall old code.
+        receipt.update(ok=False,error=str(exc),recovery='forward_repair_required',
+                       observed_modules=hashes(read_modules(BASE)),policy_after_sha256=policies())
+        record()
         raise
-    receipt.update(ok=True, applied=True, backup=str(backup), application_services=units)
-    install_file(backup / 'receipt.json', (json.dumps(receipt, sort_keys=True) + '\n').encode(), 0o600)
-    print(json.dumps(receipt, sort_keys=True))
 
 
 if __name__ == '__main__':

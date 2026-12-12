@@ -288,3 +288,24 @@ against the actual files and receipt before retrying.
 The Python fixture suite exercises the update, non-effectful check, busy
 refusal, exact-byte validation, repeat and recovery without root effects.
 The source checkpoint is not a live installation or an authority change.
+
+### 12 December — bounded source-only collection (Operium #82/#87)
+
+The existing protected deployment broker accepts the fixed
+`service.collect` operation for the currently observed MCP revision only.
+The node owner must explicitly set `collection_enabled: true` in the
+existing MCP owner policy; no grant is inferred from deployment permission.
+No path, shell, deletion list or identity is accepted from a client.
+The broker holds its existing deployment lock and lends a read-only file
+descriptor while launching the ordinary Operium collector as ubuntu with
+empty capability sets and no-new-privileges. The child takes the shared
+owner-local preparation flock nonblocking. Known terminal outcomes
+release the protected lock; uncertain termination retains it for
+reconciliation. Collection and deployment receipts are distinct.
+
+The reviewed owner module updater supports the explicit
+`--enable-collection` decision. It preserves all other policy fields and
+application services, and records the actual installed hashes. A failed
+module update is repaired forward from the reviewed old/new pair, not
+automatically rolled back. The owner still pauses independent broker
+callers for the short module installation window. No new scheduler.

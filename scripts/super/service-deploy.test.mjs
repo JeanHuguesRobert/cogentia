@@ -284,3 +284,44 @@ test('explicit restart refuses an unprepared release or unexpected drop-in',asyn
   assert.equal((await executeServiceRestart(r,altered.adapter)).error,'unexpected_release_dropin');
   assert.deepEqual(missing.calls,[]);assert.deepEqual(altered.calls,[]);
 });
+
+import {validateCollectionRequest,executeReleaseCollection} from './service-deploy.mjs';
+test('collection has exact request shape, distinct owner decision and existing deployment lock',async()=>{
+ const r={op:'service.collect',service:SERVICE,request_id:'ona-gc-'+a+'-1797066000000'};
+ assert.equal(validateCollectionRequest(r),true);
+ for(const x of [{service:ONA_SERVICE},{path:'/tmp'},{command:'id'},{request_id:'../unsafe'},{revision:a}])
+  assert.equal(validateCollectionRequest({...r,...x}),false);
+ const f=fixture({oldHardened:true});
+ let calls=0;
+ f.adapter.collect=async id=>{calls++;assert.equal(id,r.request_id);assert.equal(f.locked(),true);return {terminated:true,code:0,result:{ok:true,state:'verified',active:a,complete:false,removed:2,reclaimed_bytes:100}};};
+ const denied=await executeReleaseCollection(r,{...f.adapter,authorized:()=>false});
+ assert.equal(denied.error,'owner_collection_delegation_required');assert.equal(calls,0);
+ assert.equal(f.adapter.lock(),true);
+ assert.equal((await executeReleaseCollection(r,f.adapter)).error,'deployment_busy_or_reconciliation_required');
+ f.adapter.unlock();
+ const done=await executeReleaseCollection(r,f.adapter);
+ assert.equal(done.ok,true);assert.equal(done.removed,2);assert.equal(f.locked(),false);
+ assert.equal((await executeReleaseCollection(r,f.adapter)).duplicate,true);assert.equal(calls,1);
+ assert.deepEqual(f.calls,[]);
+});
+test('collection does not hide a changed active revision or uncertain worker exit',async()=>{
+ const r={op:'service.collect',service:SERVICE,request_id:'ona-gc-'+a+'-1797066000001'};
+ const f=fixture({oldHardened:true});
+ f.adapter.collect=async()=>({terminated:false,code:null});
+ const done=await executeReleaseCollection(r,f.adapter);
+ assert.equal(done.state,'attention_required');assert.equal(f.locked(),true);
+ const g=fixture({oldHardened:true});
+ g.adapter.collect=async()=>{throw Error('must not dispatch')};
+ assert.equal((await executeReleaseCollection({...r,request_id:'ona-gc-'+b+'-1797066000001'},g.adapter)).error,'collection_active_revision_changed');
+ assert.equal(g.locked(),false);
+});
+test('collection busy and clean worker error release exclusion without restart',async()=>{
+ const r={op:'service.collect',service:SERVICE,request_id:'ona-gc-'+a+'-1797066000002'};
+ const f=fixture({oldHardened:true});
+ f.adapter.collect=async()=>({terminated:true,code:0,result:{ok:false,state:'busy'}});
+ assert.equal((await executeReleaseCollection(r,f.adapter)).state,'busy');
+ assert.equal(f.locked(),false);
+ f.adapter.collect=async()=>({terminated:true,code:1});
+ assert.equal((await executeReleaseCollection({...r,request_id:'ona-gc-'+a+'-1797066000003'},f.adapter)).state,'collection_failed');
+ assert.equal(f.locked(),false);assert.deepEqual(f.calls,[]);
+});

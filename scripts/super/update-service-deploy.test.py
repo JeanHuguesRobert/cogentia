@@ -19,8 +19,9 @@ class UpgradeTests(unittest.TestCase):
         new = {'broker.mjs': 'c', 'service-deploy.mjs': 'd'}
         self.assertEqual(upgrade.transition(old, old, new), 'upgrade')
         self.assertEqual(upgrade.transition(new, old, new), 'already_current')
+        self.assertEqual(upgrade.transition({'broker.mjs':'a','service-deploy.mjs':'d'},old,new),'forward_repair')
         with self.assertRaisesRegex(RuntimeError, 'installed_pair_changed'):
-            upgrade.transition({'broker.mjs': 'a', 'service-deploy.mjs': 'd'}, old, new)
+            upgrade.transition({'broker.mjs':'unknown','service-deploy.mjs':'d'},old,new)
 
     def test_exact_bytes_and_no_symlink_or_writable_source(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -127,11 +128,11 @@ class UpgradeTests(unittest.TestCase):
         self.assertTrue(result['applied'])
         self.assertEqual(records, [result])
 
-    def test_probe_failure_recovers_previous_pair_with_evidence(self):
+    def test_probe_failure_preserves_new_pair_for_forward_repair(self):
         calls, changed, records, _ = self.scenario('--apply', failed_probe=True)
-        self.assertFalse(changed)
-        self.assertEqual(calls[-2:], [('stop', upgrade.UNIT), ('start', upgrade.UNIT)])
-        self.assertEqual(records[0]['recovery'], 'previous_modules_restored')
+        self.assertTrue(changed)
+        self.assertEqual(calls,[('stop',upgrade.UNIT),('start',upgrade.UNIT),('probe',)])
+        self.assertEqual(records[0]['recovery'],'forward_repair_required')
         self.assertFalse(records[0]['ok'])
 
     def test_busy_or_already_current_does_not_restart(self):
@@ -142,6 +143,29 @@ class UpgradeTests(unittest.TestCase):
         self.assertTrue(changed)
         self.assertEqual(records, [])
         self.assertFalse(result['applied'])
+
+    def test_collection_opt_in_preserves_unrelated_policy_fields(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            value={'schema':'cogentia.service-deploy.owner-policy/v1','enabled':True,
+                'service':'mcp-cogentia.service','target':'node:fracta2',
+                'authority':'node-owner-local-role','socket_gid':123,'restart_enabled':False}
+            for n in upgrade.POLICIES:
+                (root/n).write_text(json.dumps(value if n==upgrade.POLICIES[0] else {'unrelated':n}))
+                (root/n).chmod(0o600)
+            real_protected=upgrade.protected
+            def protected(path,**kw):
+                kw['uid']=os.getuid()
+                return real_protected(path,**kw)
+            def install(path,data,mode):
+                path.write_bytes(data);path.chmod(mode)
+            with patch.multiple(upgrade,STATE=root,protected=protected,install_file=install),patch.object(upgrade.grp,'getgrnam',return_value=type('Group',(),{'gr_gid':123})()):
+                before=upgrade.policies()
+                self.assertTrue(upgrade.enable_collection(before))
+                after=upgrade.policies()
+                self.assertEqual(upgrade.collection_policy(),{**value,'collection_enabled':True})
+                self.assertEqual({n:before[n] for n in upgrade.POLICIES[1:]},{n:after[n] for n in upgrade.POLICIES[1:]})
+                self.assertFalse(upgrade.enable_collection(after))
 
 
 if __name__ == '__main__':
