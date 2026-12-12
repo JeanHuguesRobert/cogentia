@@ -342,15 +342,14 @@ async function printPage(){
     '<li>Consultez le <a href="'+HOWTO+'">mode d’emploi</a> pour la circulation du document et la suite de la démarche.</li>',
     '</ol><p><a class="button" id="marche-after-print-next" href="'+esc(next)+'">Poursuivre avec mon tract imprimé</a></p></section></div>',
     '<article class="marche-tract" id="marche-tract">',
-    '<div class="marche-tract-title"><span>LA MARCHE DU SOLEIL</span><span>PRÉSIDENTIELLE 2027</span></div>',
+    '<div><div class="marche-tract-title"><span>LA MARCHE DU SOLEIL</span><span>PRÉSIDENTIELLE 2027</span></div>',
+    '<div id="marche-tract-organizer">Une initiative transpartisane du <strong><a href="https://capable.acorsica.org/">Mouvement Capable</a></strong>, ouverte à toutes les candidatures.</div></div>',
     '<h1>'+esc(candidate?.tract?.title||'Et si chacun pouvait rendre une candidature possible ?')+'</h1>',
     '<p class="marche-tract-lead">Un candidat à la présidentielle doit réunir 500 présentations d’élus habilités. ',
     'Des citoyens peuvent se mobiliser pour faire connaître les candidatures, faciliter les rencontres et informer les élus.</p>',
     '<div class="marche-tract-choice"><strong>Candidature concernée :</strong>',
     '<div class="marche-tract-value">'+esc(candidate?.name||'………………………………………………………')+'</div>',
-    (candidate?.id==='baron-mariani'
-      ? '<div id="marche-tract-capable"><strong>Mouvement Capable</strong> · '+optionalLink(candidate.site,'capable.acorsica.org')+'</div>'
-      : '<div class="marche-tract-small">'+esc(candidate?.movement||'Choisie librement par le porteur de ce tract')+'</div>')+'</div>',
+    '<div class="marche-tract-small">'+esc(candidate?.movement||'Choisie librement par le porteur de ce tract')+'</div></div>',
     '<p class="marche-tract-body">'+esc(candidate?.tract?.message||
       'Vous pouvez recopier ce document, lui donner un numéro propre et le faire circuler. Vous pourrez ensuite déclarer votre exemplaire, en gardant la maîtrise de votre participation. Chaque élu reste libre de sa décision : une présentation ne signifie pas un soutien politique.')+'</p>',
     '<div class="marche-tract-fields">',
@@ -363,7 +362,7 @@ async function printPage(){
     '<p class="marche-tract-url">services.acorsica.org/3code/marche-du-soleil</p></div>',
     '<div class="marche-tract-qr"><img id="marche-qr" src="'+ROOT+'/api/qr?url='+encodeURIComponent('https://services.acorsica.org'+HOWTO)+'" alt="QR code vers le mode d’emploi">',
     '<small>Scannez pour lire le mode d’emploi</small></div></div>',
-    '<footer>La Marche du Soleil est une initiative citoyenne transpartisane. Ce document ne constitue ni une présentation officielle ni un soutien présumé du candidat ou de son équipe.</footer>',
+    '<footer>Ce document ne constitue ni une présentation officielle ni un soutien présumé du candidat ou de son équipe.</footer>',
     '</article>'
   ].join('');
   byId('marche-print').onclick=()=>window.print();
