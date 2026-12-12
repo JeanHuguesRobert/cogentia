@@ -103,6 +103,7 @@ import {
   registerSenatorialesModule,
 } from "./lib/senatoriales-ioc.js";
 import {
+  extractFrontmatter,
   validateFrontmatterPaths,
   validateFrontmatterText,
   formatValidationReport,
@@ -3526,11 +3527,16 @@ function cmdAgentMandates(sub) {
     const target = path.join(repo.path, "AGENTS.md");
     const exists = fs.existsSync(target);
     const text = exists ? fs.readFileSync(target, "utf8") : "";
+    const reference = extractFrontmatter(text).data?.shared_instructions;
+    const declaresShared = reference === CANONICAL_SHARED_AGENT_INSTRUCTIONS ||
+      (typeof reference === "string" && reference.length > 0 &&
+        !/^[a-z][a-z0-9+.-]*:/i.test(reference) &&
+        path.resolve(path.dirname(target), reference) === path.resolve(sharedPath));
     return {
       repo: repo.name,
       path: target,
       exists,
-      declares_shared: text.includes(`shared_instructions: ${CANONICAL_SHARED_AGENT_INSTRUCTIONS}`),
+      declares_shared: declaresShared,
     };
   });
   const missing = mandateState.filter(item => !item.exists);
