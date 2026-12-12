@@ -102,26 +102,28 @@ export async function executeServiceRestart(r,a){
 
 // Collection is owner-local maintenance, not a generic root delete API.
 export function validateCollectionRequest(r){
- return !!r&&typeof r==='object'&&!Array.isArray(r)&&r.op==='service.collect'&&r.service===SERVICE&&
+ return !!r&&typeof r==='object'&&!Array.isArray(r)&&r.op==='service.collect'&&[SERVICE,ONA_SERVICE].includes(r.service)&&
   Object.keys(r).every(k=>['op','service','request_id'].includes(k))&&
-  typeof r.request_id==='string'&&/^ona-gc-[a-f0-9]{40}-[0-9]{13}$/.test(r.request_id);
+  typeof r.request_id==='string'&&(r.service===ONA_SERVICE?/^ona-self-gc-[a-f0-9]{40}-[0-9]{13}$/:/^ona-gc-[a-f0-9]{40}-[0-9]{13}$/).test(r.request_id);
 }
 export async function executeReleaseCollection(r,a){
  if(!validateCollectionRequest(r))return fail('invalid_collection_request');
  if(!await a.authorized())return fail('owner_collection_delegation_required');
- const match=p=>p?.schema==='cogentia.release-collection.receipt/v1'&&p.request_id===r.request_id;
+ const match=p=>p?.schema==='cogentia.release-collection.receipt/v1'&&p.request_id===r.request_id&&p.service===r.service;
  const prior=await a.readReceipt(r.request_id);
  if(prior)return match(prior)?{...prior,duplicate:true}:fail('collection_request_id_conflict');
  if(!await a.lock(r.request_id))return fail('deployment_busy_or_reconciliation_required');
  let retain=false,dispatched=false;
- const revision=r.request_id.slice(7,47);
- let receipt={schema:'cogentia.release-collection.receipt/v1',request_id:r.request_id,service:SERVICE,revision,
+ const prefix=r.service===ONA_SERVICE?'ona-self-gc-':'ona-gc-';
+ const revision=r.request_id.slice(prefix.length,prefix.length+40);
+ const receiptPattern=r.service===ONA_SERVICE?/^\/srv\/cogentia\/state\/maintenance\/ona-self-gc-[0-9TZ-]+\.jsonl$/:/^\/srv\/cogentia\/state\/maintenance\/mcp-gc-[0-9TZ-]+\.jsonl$/;
+ let receipt={schema:'cogentia.release-collection.receipt/v1',request_id:r.request_id,service:r.service,revision,
   authority:'node-owner-local-role',at:new Date().toISOString(),state:'prepared',ok:false,executed:false};
  try{
   const existing=await a.readReceipt(r.request_id);
   if(existing)return match(existing)?{...existing,duplicate:true}:fail('collection_request_id_conflict');
   const before=await a.inspect();
-  if(!safeUnit(before,revision,{hardened:true,service:SERVICE})||before.ActiveState!=='active'||
+  if(!safeUnit(before,revision,{hardened:true,service:r.service})||before.ActiveState!=='active'||
    !await a.releaseValid(revision)||!await a.failureStateKnown(before,revision))
    return fail('collection_active_revision_changed');
   if(!await a.authorized())return fail('owner_collection_delegation_required');
@@ -130,7 +132,7 @@ export async function executeReleaseCollection(r,a){
   const outcome=await a.collect(r.request_id);
   if(outcome?.terminated!==true)throw Error('collection_exit_uncertain');
   const after=await a.inspect();
-  if(!safeUnit(after,revision,{hardened:true,service:SERVICE})||after.MainPID!==before.MainPID||
+  if(!safeUnit(after,revision,{hardened:true,service:r.service})||after.MainPID!==before.MainPID||
    !await a.failureStateKnown(after,revision))throw Error('collection_runtime_uncertain');
   const result=outcome.result;
   const verified=outcome.code===0&&result?.ok===true&&result.active===revision&&
@@ -140,7 +142,7 @@ export async function executeReleaseCollection(r,a){
   receipt={...receipt,executed:true,ok:verified,state:verified?result.state:blocked?result.state:'collection_failed',
    removed:verified?result.removed:blocked?0:null,complete:verified&&result.complete,
    reclaimed_bytes:verified&&Number.isSafeInteger(result.reclaimed_bytes)?result.reclaimed_bytes:null,
-   receipt:verified&&typeof result.receipt==='string'&&/^\/srv\/cogentia\/state\/maintenance\/mcp-gc-[0-9TZ-]+\.jsonl$/.test(result.receipt)?result.receipt:null,
+   receipt:verified&&typeof result.receipt==='string'&&receiptPattern.test(result.receipt)?result.receipt:null,
    error:verified||blocked?null:'collection_worker_failed'};
   await a.saveReceipt(receipt);return receipt;
  }catch{
@@ -312,7 +314,7 @@ function authorized(d,service,restart=false,collection=false){
 }
 // The protected broker only lends its lock while running fixed, ordinary
 // owner code. No client command, path, plan, uid or arbitrary args.
-function runCollectionWorker(lock,id){
+function runCollectionWorker(lock,id,service){
  const fd=fs.openSync(lock,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
  try{
   if(fs.fstatSync(fd).uid!==0||fs.readFileSync(lock,'utf8')!==id+'\n')throw Error('collection_lock_missing');
@@ -320,7 +322,7 @@ function runCollectionWorker(lock,id){
    let text='',overflow=false,timedOut=false,spawnFailed=false;
    const child=spawn('/usr/bin/setpriv',['--reuid=ubuntu','--regid=ubuntu','--clear-groups',
     '--bounding-set=-all','--inh-caps=-all','--ambient-caps=-all','--no-new-privs','--reset-env',
-    '/usr/bin/python3','-B','/srv/cogentia/repos/operium/scripts/ops/mcp-release-gc.py','--collect-request',id],
+    '/usr/bin/python3','-B','/srv/cogentia/repos/operium/scripts/ops/mcp-release-gc.py','--collect-request',id,'--target',service===ONA_SERVICE?'operium-node-agent':'mcp-cogentia'],
     {cwd:'/',env:{PATH:'/usr/bin:/bin',HOME:'/home/ubuntu',GIT_TERMINAL_PROMPT:'0'},stdio:['ignore','pipe','ignore',fd]});
    const timer=setTimeout(()=>{timedOut=true;child.kill('SIGKILL');},125000);
    child.stdout.on('data',b=>{
@@ -349,7 +351,7 @@ export async function deployFromProtectedBroker(r){
   const receiptPath=id=>path.join(RECEIPTS,id+'.json');
   const lock=path.join(RECEIPTS,'active.lock');
   const adapter={
-    authorized:()=>authorized(d,service,restart,collection),collect:id=>runCollectionWorker(lock,id),inspect:()=>inspect(service),releaseValid:revision=>releaseValid(revision,d),
+    authorized:()=>authorized(d,service,restart,collection),collect:id=>runCollectionWorker(lock,id,service),inspect:()=>inspect(service),releaseValid:revision=>releaseValid(revision,d),
     readConfig:()=>fs.readFileSync(d.drop,'utf8'),
     writeConfig:content=>atomic(d.drop,content,0o644),
     reload:()=>systemctl('daemon-reload'),restart:()=>systemctl('restart',service),

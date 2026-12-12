@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Owner-operated forward update of the two broker modules.
-An explicit --enable-collection enrolls only the bounded MCP collector.
+An explicit --enable-collection or --enable-ona-collection enrolls only the
+selected bounded source-release collector.
 
 Use a reviewed root-private stage. The owner pauses callers during the short
 maintenance window: the historical broker has no atomic drain API.
@@ -154,28 +155,29 @@ def probe():
     raise RuntimeError('broker_readiness_timeout')
 
 
-def collection_policy():
-    p=STATE/POLICIES[0]
+def collection_policy(index=0):
+    require(index in (0,1),'unsupported_collection_policy')
+    p=STATE/POLICIES[index]
     protected(p,private=True)
     value=json.loads(p.read_bytes())
     require(value.get('schema')=='cogentia.service-deploy.owner-policy/v1'
-            and value.get('enabled') is True and value.get('service')=='mcp-cogentia.service'
+            and value.get('enabled') is True and value.get('service')==SERVICES[index]
             and value.get('target')=='node:fracta2' and value.get('authority')=='node-owner-local-role'
             and value.get('socket_gid')==grp.getgrnam('ubuntu').gr_gid
             and isinstance(value.get('collection_enabled',False),bool),
-            'unexpected_mcp_owner_policy')
+            'unexpected_collection_owner_policy')
     return value
 
 
-def enable_collection(before):
+def enable_collection(before,index=0):
     require(policies()==before,'owner_policy_changed')
-    value=collection_policy()
+    value=collection_policy(index)
     if value.get('collection_enabled') is True:return False
     value['collection_enabled']=True
-    install_file(STATE/POLICIES[0],(json.dumps(value,sort_keys=True,indent=2)+'\n').encode(),0o600)
-    require(collection_policy()==value,'collection_policy_verification_failed')
+    install_file(STATE/POLICIES[index],(json.dumps(value,sort_keys=True,indent=2)+'\n').encode(),0o600)
+    require(collection_policy(index)==value,'collection_policy_verification_failed')
     after=policies()
-    require(all(after[n]==before[n] for n in POLICIES[1:]),'unrelated_policy_changed')
+    require(all(after[n]==before[n] for i,n in enumerate(POLICIES) if i!=index),'unrelated_policy_changed')
     return True
 
 
@@ -186,8 +188,11 @@ def main():
     action.add_argument('--apply', action='store_true')
     for arg in ('old-broker', 'old-deploy', 'new-broker', 'new-deploy'):
         parser.add_argument('--' + arg, required=True)
-    parser.add_argument('--enable-collection',action='store_true')
+    collection=parser.add_mutually_exclusive_group()
+    collection.add_argument('--enable-collection',action='store_true')
+    collection.add_argument('--enable-ona-collection',action='store_true')
     args = parser.parse_args()
+    collection_index=0 if args.enable_collection else 1 if args.enable_ona_collection else None
     require(os.geteuid() == 0 and socket.gethostname().split('.')[0] == 'fracta2', 'owner_on_fracta2_required')
     src = Path(__file__).absolute().parent
     protected(src, directory=True, private=True)
@@ -212,16 +217,17 @@ def main():
                 'unexpected_broker_state')
         running=False
     idle()
-    if args.enable_collection:
-        collection_policy()
+    if collection_index is not None:
+        collection_policy(collection_index)
     receipt = {'schema': 'cogentia.broker-module-update/v1', 'old': current, 'new': new,
                'policy_sha256': before, 'decision': decision, 'applied': False,
-               'collection_requested':args.enable_collection}
+               'collection_requested':collection_index is not None,
+               'collection_target':SERVICES[collection_index] if collection_index is not None else None}
     if args.check:
         if decision=='already_current' and running:probe()
         print(json.dumps({**receipt,'ok':True}))
         return
-    if decision=='already_current' and running and not args.enable_collection:
+    if decision=='already_current' and running and collection_index is None:
         probe()
         print(json.dumps({**receipt,'ok':True}))
         return
@@ -244,9 +250,9 @@ def main():
         read_modules(BASE,new)
         require(policies()==before,'owner_policy_changed')
         require(service_state()==units,'application_service_changed_during_maintenance')
-        if args.enable_collection:
+        if collection_index is not None:
             idle()
-            receipt['collection_policy_changed']=enable_collection(before)
+            receipt['collection_policy_changed']=enable_collection(before,collection_index)
         receipt.update(ok=True,applied=decision!='already_current' or not running,
                        policy_after_sha256=policies(),application_services=units)
         record()

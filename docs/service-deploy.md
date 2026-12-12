@@ -309,3 +309,15 @@ application services, and records the actual installed hashes. A failed
 module update is repaired forward from the reviewed old/new pair, not
 automatically rolled back. The owner still pauses independent broker
 callers for the short module installation window. No new scheduler.
+
+### ONA release collection
+
+The existing collection operation also recognizes the exact
+`operium-node-agent.service` target with an `ona-self-gc-` request ID.
+It requires the separate ONA owner policy's collection opt-in
+(`--enable-ona-collection` in the owner updater), independently of
+MCP. It holds the existing global deployment lock, dispatches the same
+unprivileged collector with a fixed target, and verifies the selected
+service has not changed. Its receipts are target-specific. Consent
+collection and arbitrary paths remain unsupported. The owner updater
+changes only the selected policy. See Operium #82/#87.

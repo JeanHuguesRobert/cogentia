@@ -166,6 +166,16 @@ class UpgradeTests(unittest.TestCase):
                 self.assertEqual(upgrade.collection_policy(),{**value,'collection_enabled':True})
                 self.assertEqual({n:before[n] for n in upgrade.POLICIES[1:]},{n:after[n] for n in upgrade.POLICIES[1:]})
                 self.assertFalse(upgrade.enable_collection(after))
+                ona={**value,'service':upgrade.SERVICES[1]}
+                (root/upgrade.POLICIES[1]).write_text(json.dumps(ona))
+                before=upgrade.policies()
+                self.assertTrue(upgrade.enable_collection(before,1))
+                after=upgrade.policies()
+                self.assertEqual(upgrade.collection_policy(1),{**ona,'collection_enabled':True})
+                self.assertEqual({n:before[n] for i,n in enumerate(upgrade.POLICIES) if i!=1},
+                                 {n:after[n] for i,n in enumerate(upgrade.POLICIES) if i!=1})
+                self.assertFalse(upgrade.enable_collection(after,1))
+
 
 
 if __name__ == '__main__':

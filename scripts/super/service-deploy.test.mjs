@@ -325,3 +325,19 @@ test('collection busy and clean worker error release exclusion without restart',
  assert.equal((await executeReleaseCollection({...r,request_id:'ona-gc-'+a+'-1797066000003'},f.adapter)).state,'collection_failed');
  assert.equal(f.locked(),false);assert.deepEqual(f.calls,[]);
 });
+
+test('ONA collection uses a distinct request namespace and owner policy without restart',async()=>{
+ const r={op:'service.collect',service:ONA_SERVICE,request_id:'ona-self-gc-'+a+'-1797066000000'};
+ assert.equal(validateCollectionRequest(r),true);
+ assert.equal(validateCollectionRequest({...r,service:SERVICE}),false);
+ const f=fixture({service:ONA_SERVICE,oldHardened:true});
+ let calls=0;
+ f.adapter.collect=async id=>{calls++;assert.equal(id,r.request_id);assert.equal(f.locked(),true);return {terminated:true,code:0,result:{ok:true,state:'verified',active:a,complete:false,removed:2,reclaimed_bytes:100,receipt:'/srv/cogentia/state/maintenance/ona-self-gc-20261212T120000Z-123.jsonl'}};};
+ assert.equal((await executeReleaseCollection(r,{...f.adapter,authorized:()=>false})).error,'owner_collection_delegation_required');
+ assert.equal(calls,0);
+ const done=await executeReleaseCollection(r,f.adapter);
+ assert.equal(done.ok,true);assert.equal(done.service,ONA_SERVICE);assert.equal(done.revision,a);
+ assert.match(done.receipt,/ona-self-gc-/);assert.equal(f.locked(),false);
+ assert.equal((await executeReleaseCollection(r,f.adapter)).duplicate,true);assert.equal(calls,1);
+ assert.deepEqual(f.calls,[]);
+});
