@@ -1,3 +1,4 @@
+import {createContinuationSqliteRepository} from '../scripts/lib/continuation-sqlite-repository.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -5,17 +6,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { relatePacket } from '../scripts/lib/packet-relate.js';
 
-function fixture(fn){const root=fs.mkdtempSync(path.join(os.tmpdir(),'packet-relate-'));try{return fn(root);}finally{fs.rmSync(root,{recursive:true,force:true});}}
+function fixture(fn){const root=fs.mkdtempSync(path.join(os.tmpdir(),'packet-relate-'));const previous=process.env.COGENTIA_CONTINUATIONS_DB;process.env.COGENTIA_CONTINUATIONS_DB=path.join(root,'fixture.sqlite');try{return fn(root);}finally{if(previous===undefined)delete process.env.COGENTIA_CONTINUATIONS_DB;else process.env.COGENTIA_CONTINUATIONS_DB=previous;fs.rmSync(root,{recursive:true,force:true});}}
+const repository=root=>createContinuationSqliteRepository({registryRoot:root,dbPath:path.join(root,'fixture.sqlite')});
 const write=(root,name,text)=>{const file=path.join(root,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,text);};
 test('suggests existing and completed packets without mutations',()=>fixture(root=>{
-  write(root,'.cogentia/continuations/a.json',JSON.stringify({id:'ctn-a',status:'completed',subject:'packet routing',description:'rattachement conversation paquet cognitif'}));
+  const store=repository(root);store.save({id:'ctn-a',status:'completed',subject:'packet routing',description:'rattachement conversation paquet cognitif'});
   write(root,'.cogentia/issues/issues/issue-00001.md','---\ntitle: Réconciliation conversation paquet\nstatus: open\n---\nDescription du rattachement conversation et paquets');
-  const before=fs.readFileSync(path.join(root,'.cogentia/continuations/a.json'),'utf8');
+  const before=store.snapshot('ctn-a');
   const x=relatePacket({text:'rattachement conversation paquet',roots:[root],source:'test'});
   assert.equal(x.read_only,true);assert.equal(x.packet_creation_assessed,false);
   assert.ok(x.candidates.length>=1);assert.ok(x.candidates.some(c=>c.status==='completed'));
   assert.ok(x.candidates.every(c=>c.relation==='semantic_candidate'&&c.decision==='review_required'));
-  assert.equal(fs.readFileSync(path.join(root,'.cogentia/continuations/a.json'),'utf8'),before);
+  assert.deepEqual(store.snapshot('ctn-a'),before);store.close();
 }));
 test('excludes private dirs, explicit private visibility and symlink escape',()=>fixture(root=>{
   write(root,'research/private/hidden.md','---\ntitle: hidden secret\n---\nsecret packet routing');
@@ -62,16 +64,15 @@ test('CLI preview stays read-only; emit deduplicates in real continuation store'
   const run=more=>JSON.parse(execFileSync(process.execPath,[...base,...more],{encoding:'utf8',cwd:path.resolve('') }));
   const preview=run(['--judgment-preview']);
   assert.equal(preview.read_only,true);
-  assert.ok(!fs.existsSync(path.join(root,'.cogentia/continuations')));
+  assert.ok(!fs.existsSync(path.join(root,'fixture.sqlite')));
   const created=run(['--emit-continuation']);
   assert.equal(created.created,true);
   assert.match(created.continuation_id,/^ctn_[a-f0-9]+$/);
   const again=run(['--emit-continuation']);
   assert.equal(again.created,false);
   assert.equal(again.continuation_id,created.continuation_id);
-  const store=path.join(root,'.cogentia/continuations');
-  assert.equal(fs.readdirSync(store).length,1);
-  const record=JSON.parse(fs.readFileSync(path.join(store,`${created.continuation_id}.json`),'utf8'));
+  const store=repository(root);assert.equal(store.list().length,1);
+  const record=store.load(created.continuation_id);store.close();
   assert.equal(record.kind,'judgment');
   assert.equal(record.result_recipient.address,'packet:issuer-42');
   assert.equal(record.delegation.transfers_work_ownership,false);
@@ -107,12 +108,12 @@ test('generic emit and resolve leave result in return slot without false deliver
   const run=(sub)=>JSON.parse(execFileSync(process.execPath,['scripts/cogentia.js',...sub,'--registry',path.join(root,'registry.json'),'--json'],{encoding:'utf8',cwd:path.resolve('')}));
   const emitted=run(['continuation','emit','--question','Please judge bounded claim']);
   const id=emitted.continuation.id;
-  const stored=JSON.parse(fs.readFileSync(path.join(root,'.cogentia/continuations',`${id}.json`),'utf8'));
+  const store=repository(root);const stored=store.load(id);
   assert.equal(stored.return_contract.result_ref,`continuation:${id}/resolution`);
   assert.equal(stored.return_contract.ownership_transferred,false);
   const resolved=run(['continuation','resolve',id,'--decision','no_attachment','--reason','No matching work']);
   assert.equal(resolved.continuation.status,'resolved');
-  const after=JSON.parse(fs.readFileSync(path.join(root,'.cogentia/continuations',`${id}.json`),'utf8'));
+  const after=store.load(id);store.close();
   assert.equal(after.resolution.return_state.result_available,true);
   assert.equal(after.resolution.return_state.delivered,false);
 }));

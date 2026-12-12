@@ -3,21 +3,23 @@
 // Launches a local headless Chrome/Chromium and reads the rendered React DOM via CDP.
 // Requires a local preview server at KYS_SMOKE_URL (default 127.0.0.1:4177).
 import { spawn } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const base = process.env.KYS_SMOKE_URL || 'http://127.0.0.1:4177'
-const port = 19339
 const profile = await mkdtemp(join(tmpdir(), 'kys-smoke-'))
 const browser = process.env.CHROME_BIN || 'google-chrome'
 const child = spawn(browser, [
   '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
   '--no-first-run', '--no-default-browser-check',
-  '--remote-allow-origins=*', `--remote-debugging-port=${port}`,
+  '--remote-allow-origins=*', '--remote-debugging-port=0',
   `--user-data-dir=${profile}`, 'about:blank',
-], { stdio: 'ignore' })
+], { stdio: ['ignore','ignore','pipe'] })
+let startupError=null, browserStderr=''
+child.on('error', error=>{startupError=error})
+child.stderr.on('data', chunk=>{browserStderr=(browserStderr+chunk.toString()).slice(-4000)})
 
 let ws
 let seq = 0
@@ -31,10 +33,14 @@ const call = (method, params = {}) => new Promise((resolve, reject) => {
 const check = (ok, why) => { if (!ok) throw new Error(why) }
 
 async function connect() {
-  for (let attempt = 0; attempt < 35; attempt++) {
-    if (child.exitCode !== null) throw new Error(`Chrome exited: ${child.exitCode}`)
+  const deadline=Date.now()+25000
+  while(Date.now()<deadline) {
+    if(startupError)throw startupError
+    if(child.exitCode!==null||child.signalCode!==null)throw new Error(`Chrome exited: ${child.exitCode ?? child.signalCode}`)
     try {
-      const response = await fetch(`http://127.0.0.1:${port}/json/list`)
+      const port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0])
+      if(!Number.isInteger(port)||port<1||port>65535)throw Error('DevTools port not ready')
+      const response = await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(1000)})
       if (response.ok) {
         const tabs = await response.json()
         const page = tabs.find(tab => tab.type === 'page')
@@ -108,6 +114,7 @@ try {
   }
 } catch (error) {
   console.error('FAIL browser smoke:', error.message)
+  if(browserStderr)console.error('Chrome diagnostic:',browserStderr)
   process.exitCode = 1
 } finally {
   ws?.close()

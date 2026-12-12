@@ -1,3 +1,4 @@
+import {createContinuationSqliteRepository} from "../scripts/lib/continuation-sqlite-repository.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -11,7 +12,7 @@ const cli = path.join(repoRoot, "scripts", "cogentia.js");
 function run(args, registry) {
   const result = spawnSync(process.execPath, [cli, ...args], {
     cwd: repoRoot,
-    env: { ...process.env, COGENTIA_REGISTRY: registry },
+    env: { ...process.env, COGENTIA_REGISTRY: registry, COGENTIA_CONTINUATIONS_DB: path.join(path.dirname(registry),"fixture.sqlite") },
     encoding: "utf8",
   });
   assert.equal(result.status, 0, result.stderr || result.stdout);
@@ -34,9 +35,9 @@ test("continuation terminal states receive one durable audit event and can be ba
   try {
     const registry = path.join(root, ".cogentia.json");
     fs.writeFileSync(registry, JSON.stringify({ repos: [] }));
-    const store = path.join(root, ".cogentia", "continuations");
-    fs.mkdirSync(store, { recursive: true });
-    fs.writeFileSync(path.join(store, "ctn_deadbeef.json"), JSON.stringify(continuation("ctn_deadbeef")));
+    const store = createContinuationSqliteRepository({registryRoot:root,dbPath:path.join(root,'fixture.sqlite')});
+    store.save(continuation("ctn_deadbeef"));
+    store.close();
 
     run(["continuation", "resolve", "ctn_deadbeef", "--decision", "source", "--reason", "fixture", "--json"], registry);
     const auditPath = path.join(root, ".cogentia", "audit.jsonl");
@@ -45,7 +46,8 @@ test("continuation terminal states receive one durable audit event and can be ba
     assert.equal(first[0].event, "continuation.resolved");
     assert.equal(first[0].continuation_id, "ctn_deadbeef");
 
-    fs.writeFileSync(path.join(store, "ctn_cafebabe.json"), JSON.stringify(continuation("ctn_cafebabe", "resolved")));
+    const next = createContinuationSqliteRepository({registryRoot:root,dbPath:path.join(root,"fixture.sqlite")});
+    next.save(continuation("ctn_cafebabe", "resolved")); next.close();
     const backfill = run(["continuation", "audit-backfill", "ctn_cafebabe", "--json"], registry);
     assert.deepEqual(backfill.written, ["ctn_cafebabe"]);
     const repeated = run(["continuation", "audit-backfill", "ctn_cafebabe", "--json"], registry);

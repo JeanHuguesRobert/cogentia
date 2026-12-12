@@ -4,6 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {mkdirSync,writeFileSync,appendFileSync} from 'node:fs';
 import {join} from 'node:path';
 const commands=[
+ ['node','--test','scripts/ci/check-fbf-receipt.test.js'],
  ['pnpm','test'],
  ['node','--test','scripts/lib/living-book-factory/projection-selection.test.js','scripts/lib/living-book-factory/living-tract.test.js','scripts/lib/living-book-factory/book-biography.test.js','scripts/lib/living-book-factory/biography-contributive-adapter.test.js'],
  ['pnpm','--filter','@cogentia/personal','build'],
@@ -45,7 +46,7 @@ const failed=entries.filter(e=>e.status==='failed');
 const receipt={schema:'cogentia.ci-suite-result.v1',status:failed.length?'failed':'completed',phase:'test-suite',errors:failed.map(({command,exit_code,error_code})=>({code:error_code||'TEST_COMMAND_FAILED',command,exit_code})),entries};
 mkdirSync('ci-receipts',{recursive:true});
 writeFileSync(join('ci-receipts','test-suite.json'),JSON.stringify(receipt,null,2)+'\n');
-const summary=`### FBF test-suite: **${receipt.status.toUpperCase()}**\n\n${entries.map(e=>`- ${e.status==='completed'?'PASS':'FAIL'}: \`${e.command}\``).join('\n')}\n\nMachine-readable receipt: \`ci-receipts/test-suite.json\`. GitHub check status is transport, not this test result.\n`;
+const summary=`### FBF test-suite: **${receipt.status.toUpperCase()}**\n\n${entries.map(e=>`- ${e.status==='completed'?'PASS':'FAIL'}: \`${e.command}\``).join('\n')}\n\nMachine-readable receipt: \`ci-receipts/test-suite.json\`. GitHub qualification checks this receipt after artifact upload.\n`;
 if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary);
 if(failed.length) console.log(`::warning title=FBF test result FAILED::${failed.length} command(s) failed; see test-suite.json artifact and job summary`);
 // Intentionally return 0: expected task failure is a durable result, not CI transport failure.

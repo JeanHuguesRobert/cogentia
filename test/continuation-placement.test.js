@@ -1,3 +1,4 @@
+import {createContinuationSqliteRepository} from '../scripts/lib/continuation-sqlite-repository.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {projectContinuationPlacement} from '../scripts/lib/continuation-placement.js';
@@ -31,17 +32,18 @@ import {execFileSync} from 'node:child_process';
 test('CLI projection reads shared continuation store and never claims or mutates',()=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'placement-'));
  try{
-   const store=path.join(root,'.cogentia','continuations');fs.mkdirSync(store,{recursive:true});
+   const dbPath=path.join(root,'fixture.sqlite');
+   const store=createContinuationSqliteRepository({registryRoot:root,dbPath});
    const original={id:'ctn_7777aaaa',status:'active',created_at:'2026-11-01T00:00:00Z',required_capabilities:['semantic_judgment'],context:{home_node:'fracta2',parentRef:'packet:parent-42'}};
-   const file=path.join(store,'ctn_7777aaaa.json');const content=JSON.stringify(original);fs.writeFileSync(file,content);
+   store.save(original);const before=store.snapshot(original.id);
    const manifest=path.join(root,'handlers.json');fs.writeFileSync(manifest,JSON.stringify({handlers:[{id:'chatgpt-current',available:true,node:'fracta2',capabilities:['semantic_judgment']}]}));
    const registry=path.join(root,'registry.json');fs.writeFileSync(registry,JSON.stringify({repos:[]}));
-   const raw=execFileSync(process.execPath,['scripts/cogentia.js','continuation','placement','--registry',registry,'--handlers-file',manifest,'--home-node','fracta2','--json'],{encoding:'utf8'});
+   const raw=execFileSync(process.execPath,['scripts/cogentia.js','continuation','placement','--registry',registry,'--handlers-file',manifest,'--home-node','fracta2','--json'],{encoding:'utf8',env:{...process.env,COGENTIA_CONTINUATIONS_DB:dbPath}});
    const result=JSON.parse(raw);
    assert.equal(result.entries[0].packet_ref,'packet:parent-42');
    assert.equal(result.entries[0].handler_candidates[0].handler_id,'chatgpt-current');
    assert.equal(result.entries[0].claim_acquired,false);
-   assert.equal(fs.readFileSync(file,'utf8'),content);
+   assert.deepEqual(store.snapshot(original.id),before);store.close();
    assert.ok(!fs.existsSync(path.join(root,'.cogentia','resolvers')));
  } finally {fs.rmSync(root,{recursive:true,force:true});}
 });

@@ -1,6 +1,6 @@
 /** Read-only candidate packet attachment. No new packet, mutation or authority. */
 import fs from 'node:fs';
-import {continuationRepository} from './continuation-sqlite-repository.mjs';
+import {continuationRepository,continuationDatabasePath} from './continuation-sqlite-repository.mjs';
 import path from 'node:path';
 
 const STOP = new Set('the and for from with that this have into about work issue notes source status title type should would after before when where which comme dans pour avec cette sont plus nous vous mais sans donc aussi cela dont chaque tout leur tres etre avoir vers elle entre puis parce cette ses des les une aux par sur est ont qui que un du de la le en au ce et ou pas its not are was one can may our new use all any has why how what when been work possible possible'.split(' '));
@@ -24,12 +24,13 @@ function candidates(root){
   // Canonical continuations are now SQLite records, not JSON files.
   for(const p of ['.cogentia/issues','research'])
     enumerate(path.join(root,p),p==='research'?1:3,files);
+  if(!fs.existsSync(continuationDatabasePath(root)))return files;
   const store=continuationRepository(root);
-  const continuations=store.list({limit:3500}).map(c=>({
+  const continuations=store.list({limit:3500}).filter(c=>c.context?.protocol!=='cogentia.packet_relation_judgment.v1').map(c=>({
     virtual:true,rel:`continuation:${c.id}`,file:`sqlite:${c.id}.json`,
     content:JSON.stringify({
       id:c.id,packet_id:c.packet_id,title:c.title,subject:c.subject,
-      status:c.status,kind:c.kind,visibility:c.visibility,
+      status:c.status,kind:c.kind,visibility:c.visibility,description:c.description,
     }),
   }));
   return [...files,...continuations];

@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: JeanHuguesRobert/inseme
-          ref: d3c8d0a5a71ed51e2ec1f9e142727c003650ab13
+          ref: c5f22bf38ff06ac4f3d941c14313ee7f34d64e34
           path: inseme
           persist-credentials: false
 
@@ -54,3 +54,9 @@ jobs:
           path: ci-receipts/test-suite.json
           if-no-files-found: warn
           retention-days: 7
+
+      # Keep the durable task result distinct from transport, but make the
+      # GitHub check reflect test qualification after uploading the receipt.
+      - name: Require successful FBF qualification
+        if: always()
+        run: node scripts/ci/check-fbf-receipt.js ci-receipts/test-suite.json
