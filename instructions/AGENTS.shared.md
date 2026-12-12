@@ -3,9 +3,9 @@ title: Cogentia Shared Agent Constitution
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 status: "working-paper — active operational mandate"
-version: 61
+version: 62
 date: 2026-10-02
-last_modified_at: "2026-11-28"
+last_modified_at: "2026-12-12"
 license: CC BY-SA 4.0
 language: en
 canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/instructions/AGENTS.shared.md
@@ -77,6 +77,8 @@ Distinguish prepared, dispatched, observed and verified results. Record attribut
 Use optimistic concurrency for shared state; inspect the current revision, reconcile real conflicts and never silently overwrite other work.
 
 ### 9. Living Corpus, source before projection
+
+**Our Corpus (Notre Corpus)** is the living, structured, distributed, traceable and governed body of knowledge, experience, methods, intentions, decisions, creations and formalized capabilities that we build and transmit through human–agent cooperation. It is our common memory and instrument of collective cognition, independent of any repository, provider or technical substrate. Membership does not confer canonical authority or access rights. See [the canonical definition](../research/cogentia_commons_living_corpus.md#our-corpus-notre-corpus--principal-decision-2026-12-12).
 
 Durable knowledge, decisions and evidence belong in the versioned Corpus, with proper provenance and visibility. Agent instructions, prompts, derived products and caches are governed projections.
 Change a canonical source or generator, not a generated publication by hand. Avoid capture in opaque, vendor-specific memory silos.
