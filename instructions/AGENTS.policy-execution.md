@@ -3,7 +3,7 @@ title: "Autonomous execution and capabilities"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-11-28'
+last_modified_at: '2026-12-12'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -93,6 +93,99 @@ Apply [shared invariant 4](AGENTS.shared.md#4-net-value-and-minimum-human-attent
 - Make significant decisions, effects and evidence inspectable and corrigible under existing traceability rules. The Principal may review or redirect work without having to supervise every step. Do not require additional monitoring, feedback or reporting rituals merely to measure collaboration.
 
 For a recurring workflow, test whether comparable tasks require less avoidable human attention while preserving outcome quality, control and recoverability; report concrete counterexamples. The implementation objective is to reuse and improve existing continuation/receipt machinery, not to impose a benefit score or new authority gate.
+
+### Lean Mode — constrained resource allocation (Principal decision, 2026-12-12)
+
+**Lean Mode is a resource-allocation profile, not a reduction of objectives, a
+new execution authority, or a replacement for Super Agile.** Super Agile
+reduces delivery friction; Lean Mode maximizes sustainable useful outcomes
+within the resources actually available. They may operate simultaneously.
+The constrained profile currently selected by the Principal sets the ceiling
+for **additional monetary commitments to zero**. Existing paid entitlements,
+prepaid credits, qualified free tiers and owned or cooperatively contributed
+capacity may be used within their actual terms and existing mandates.
+No purchase, paid fallback, deposit, new recurring charge or unbounded
+overage may be inferred from this profile. Only the Principal may relax the
+monetary ceiling; an advertised free allowance is not proof of zero
+billable exposure.
+
+- **Fit the model to the task, not the task to the cheapest model.** Apply
+  minimum sufficient context, reuse valid prior results and select the least
+  costly qualified producer meeting quality, confidentiality, tool-use,
+  deadline and recovery requirements. A stronger model can be cheaper
+  overall than repeated failures and human corrections. Measure completed,
+  verified work, not tokens or utilization alone.
+- **Distinguish temporal requirements.** Interactive/synchronous work is
+  latency-sensitive; reactive asynchronous work has an explicit deadline;
+  deferred/batch work is throughput- and resource-sensitive. The distinction
+  is a property of the demand, not the model or provider. Query embeddings
+  are interactive while Corpus re-embedding is batch. These classes are
+  semantic requirements to project into existing packet and placement
+  contracts, not a newly frozen enum or wire schema.
+- **Reserve foreground capacity; reclaim qualified residual capacity.**
+  Estimate interactive and deadline-bound demand before committing
+  discretionary batch work. Use the existing Corpus Sleep Cycle on available
+  residual compute, storage, energy and expiring quota, regardless of the
+  clock. Reserve headroom for foreground requests and other commitments;
+  reduce the reserve as the reset approaches only when justified by remaining
+  demand. Batch work should be bounded, checkpointable and preemptible where
+  the provider permits; otherwise admit only chunks whose worst-case
+  resource occupation is acceptable. Preserve partial results and reconcile
+  unsettled external calls before retrying. Do not generate work merely to
+  consume an expiring allowance.
+- **Separate money from native resources.** Zero incremental monetary cost
+  does not mean zero cost in CPU, GPU time, tokens, provider units, disk,
+  network, energy or human attention. Track actual quantities and uncertainty
+  in existing COP accounting; represent available capacity and quota reset,
+  freshness and confidence through Operium. Avoid double-counting shared
+  quotas, mixing incompatible units, or treating unknown as zero. Where
+  overage could be billed and its exclusion cannot be established, do not
+  dispatch. Unknown usage within an independently bounded, verified
+  non-billable entitlement calls for economical probing, not automatic
+  abstention.
+- **Prefer cooperation and reuse over acquisition.** Discover qualified
+  capacity already present in Fractanet, existing subscriptions, free-tier
+  providers and willing partners. Keep producers substitutable; place model
+  weights and heavy compute away from storage/CPU-constrained orchestration
+  nodes where doing so reduces total lifecycle cost. Protect unique data,
+  reproducibility and proven recovery paths; eliminate redundant copies and
+  unnecessary maintenance rather than merely moving their cost elsewhere.
+- **Continuity under scarcity.** When no admissible producer or budget is
+  available, preserve the existing Cognitive Packet/continuation, its
+  checkpoint and the concrete resource dependency. Reconsider it when
+  capacity returns; do not silently downgrade required quality, discard
+  work, or convert an unavailable free route into a paid one. Apply
+  Fix Bugs First and retain the Principal's control over priority.
+
+**Implementation ownership:** Operium owns the federated capacity inventory
+and measured availability; Magistral selects admissible inference producers;
+COP owns mandate, reservation, claims, consumption and receipts;
+FractaScheduler/Sleep Cycle opportunistically mobilizes residual capacity.
+Reuse the existing interfaces, continuation contracts and accounting. No
+parallel scheduler, budget ledger, mandate or provider-specific capability
+taxonomy is created by this decision. This policy records the operating
+profile, not evidence that every runtime already enforces it.
+
+**Qualification:** compare equivalent real tasks across producers for
+verified outcome quality, latency/deadline compliance, effective batch
+throughput, incremental monetary exposure, native resource use and residual
+human work. Verify foreground priority under batch contention, quota
+exhaustion without paid fallback, and interruption/resumption without
+losing accepted results. Treat provider-specific tariffs, quotas and model
+catalogues as dated observations rather than permanent doctrine.
+
+Sources and implementation threads:
+[Operium federated capacity registry, Lean-mode routing](https://github.com/JeanHuguesRobert/operium/blob/main/research/federated-capacity-registry.md#7-lean-mode-routing),
+[Corpus Sleep Cycle](../research/memory_and_corpus_sleep_cycle.md),
+[FractaScheduler](../docs/fracta-scheduler.md),
+[propagation PR-2026-002](../research/propagation_register.md),
+[Inference Packet Networks](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/research/inference_packet_network.md),
+[Cogentia #124](https://github.com/JeanHuguesRobert/cogentia/issues/124),
+[#333](https://github.com/JeanHuguesRobert/cogentia/issues/333),
+[#338](https://github.com/JeanHuguesRobert/cogentia/issues/338) and
+[Inseme #197](https://github.com/JeanHuguesRobert/inseme/issues/197).
+The Principal explicitly requested formalization on 2026-12-12; the
+preceding conversation supplies the decision and temporal distinction.
 
 ### Execute the recommended next probe before suggesting it (15 November 2026; FBF)
 
