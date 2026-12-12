@@ -14,9 +14,10 @@ import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envel
 import {CF_FREE_CHAT_MODEL,CF_FREE_CHAT_NODE,createCloudflareFreeChatInvoker,createCloudflareFreeJudgmentPort} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
 import {createRouter} from '../../../inseme/packages/magistral/src/router.js';
 import {CASES,baselineCarpoolBenchmark} from './agent-jhn-whatsapp/carpool-judgment-benchmark.js';
-import {createCarpoolJudgmentRequest,validateCarpoolJudgment} from './agent-jhn-whatsapp/carpool-judgment.js';
+import {createCarpoolJudgmentRequest,validateCarpoolJudgment,describeCarpoolJudgmentArguments} from './agent-jhn-whatsapp/carpool-judgment.js';
 
-const PREFIX='cogentia-internal public-carpool-judgment-v1 ';
+const RECIPE='cogentia-internal public-carpool-judgment-';
+const PREFIX=RECIPE+'v2 ';
 const SOURCE='https://github.com/JeanHuguesRobert/cogentia/issues/373';
 const CONTEXT=Object.freeze({civilDate:'2026-12-12',places:Object.freeze(['Corte','Bastia','Ajaccio','Calvi','Île-Rousse'])});
 const reserve=cloudflareQuantity(50);
@@ -46,7 +47,7 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
  if(store?.kind!=='sqlite'||typeof verifyIssuer!=='function'||typeof getVault!=='function')
    throw TypeError('trusted_public_judgment_host_required');
  return async function resolveRecipe({command,capability,target,provider,executionMode,missionAuthority,callerAuth,packetRef,timeoutMs}={}){
-   if(typeof command!=='string'||!command.startsWith(PREFIX))return null;
+   if(typeof command!=='string'||!command.startsWith(RECIPE))return null;
    // Recognition does not confer authority. A failed gate does not fall
    // through to shell or an alternative inference provider.
    const c=CASES.find(x=>command===PREFIX+x.id);
@@ -66,7 +67,7 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
      // This is a fixed public Issue correlation, not an asserted new COP
      // commissioned work allocation. The signed root Step budget is used.
      const packet_id=SOURCE;
-     const attempt_ref='public-carpool-judgment-v1:'+c.id;
+     const attempt_ref='public-carpool-judgment-v2:'+c.id;
      const identity={principal_ref:callerAuth.principal_ref,logical_agent_ref:callerAuth.actor,
        mandate_ref:STANDING_MANDATE_REF,version_pin:missionAuthority.mandate_version};
      const clock=performance.now();
@@ -107,7 +108,7 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
      const candidate=validateCarpoolJudgment(result,CONTEXT);
      return {ok:true,case_id:c.id,source_ref:SOURCE,model:CF_FREE_CHAT_MODEL,
        baseline:baselineCarpoolBenchmark().find(x=>x.id===c.id),
-       expected:c.expected,candidate,correct:!!candidate.receipt_ref&&Object.entries(c.expected).every(([k,v])=>candidate[k]===v),
+       expected:c.expected,candidate,argument_shape:describeCarpoolJudgmentArguments(result),correct:!!candidate.receipt_ref&&Object.entries(c.expected).every(([k,v])=>candidate[k]===v),
        usage:result.usage,receipt_ref:result.receipt_ref,latency_ms};
    }
    return {async invoke(){

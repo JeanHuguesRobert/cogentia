@@ -6,12 +6,13 @@ assert.equal(req.tools.length,1);assert.equal(req.max_tokens,512);assert.equal(r
 assert.deepEqual(JSON.parse(req.messages[1].content).places,['corte','bastia']);
 assert.throws(()=>createCarpoolJudgmentRequest({...context,text:'x'.repeat(2001)}));
 const candidate={kind:'offer',from:'corte',to:'bastia',date:'2026-12-13',start:480,end:480,seats:2};
-const response=(value=candidate)=>({ok:true,receipt_ref:'cop:event:fixture',usage:{neurons:5},choice:{finish_reason:'tool_calls',message:{tool_calls:[{type:'function',function:{name:'extract_carpool',arguments:JSON.stringify(value)}}]}}});
+const wire={kind:candidate.kind,from:candidate.from,to:candidate.to,date:candidate.date,start_time:'08:00',end_time:'08:00',seats:candidate.seats};
+const response=(value=wire)=>({ok:true,receipt_ref:'cop:event:fixture',usage:{neurons:5},choice:{finish_reason:'tool_calls',message:{tool_calls:[{type:'function',function:{name:'extract_carpool',arguments:JSON.stringify(value)}}]}}});
 assert.deepEqual(validateCarpoolJudgment(response(),context),{...candidate,epistemic_status:'candidate',receipt_ref:'cop:event:fixture'});
-for(const value of [{...candidate,seats:null},{...candidate,start:1440},{...candidate,end:479},{...candidate,date:'2026-02-31'},{...candidate,date:'2026-12-20'},{...candidate,to:'paris'},{...candidate,name:'unexpected'}])assert.equal(validateCarpoolJudgment(response(value),context).kind,'review');
+for(const value of [{...wire,seats:null},{...wire,start_time:'24:00'},{...wire,end_time:'07:59'},{...wire,date:'2026-02-31'},{...wire,date:'2026-12-20'},{...wire,to:'paris'},{...wire,name:'unexpected'},{...wire,end_time:undefined}])assert.equal(validateCarpoolJudgment(response(value),context).kind,'review');
 assert.equal(validateCarpoolJudgment({...response(),receipt_ref:null},context).kind,'review');
 assert.equal(validateCarpoolJudgment({...response(),usage:{}},context).kind,'review');
 assert.equal(validateCarpoolJudgment({ok:false,outcome:'daily_quota_exhausted'},context).kind,'review');
 const invalid=response();invalid.choice.message.tool_calls[0].function.name='send_message';assert.equal(validateCarpoolJudgment(invalid,context).kind,'review');
-assert.equal(validateCarpoolJudgment(response({...candidate,kind:'change'}),context).kind,'change');
+assert.equal(validateCarpoolJudgment(response({kind:'change'}),context).kind,'change');
 console.log('PASS: bounded semantic request, receipt required, schema and local validation, refusal, no effect');

@@ -3,7 +3,9 @@ import {CASES,baselineCarpoolBenchmark,runCarpoolJudgmentBenchmark} from './lib/
 const baseline=baselineCarpoolBenchmark();
 let count=0;
 const fixture=c=>{
- const fields={kind:c.expected.kind,from:null,to:null,date:null,start:null,end:null,seats:null,...c.expected};
+ const hhmm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+ const {start,end,...fields}=c.expected;
+ if(start!==undefined){fields.start_time=hhmm(start);fields.end_time=hhmm(end);}
  return {ok:true,usage:{neurons:5},receipt_ref:'cop:event:synthetic-'+c.id,choice:{finish_reason:'tool_calls',message:{tool_calls:[{type:'function',function:{name:'extract_carpool',arguments:JSON.stringify(fields)}}]}}};
 };
 const r=await runCarpoolJudgmentBenchmark({invoke:async({caseId,request})=>{

@@ -34,7 +34,7 @@ test('public carpool recipe requires actual host admission, shares native pool a
    assert.equal(body.model,'@cf/zai-org/glm-4.7-flash');assert.equal(body.max_tokens,512);
    if(posts===2)return Response.json({success:false,errors:[{code:3040,message:'fixture-private-body'}]},{status:429});
    assert.equal(JSON.parse(body.messages[1].content).message,'Je propose Corte → Bastia demain à 8h, 2 places.');
-   return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'fixture',type:'function',function:{name:'extract_carpool',arguments:JSON.stringify({kind:'offer',from:'corte',to:'bastia',date:'2026-12-13',start:480,end:480,seats:2})}}]}}],usage:{prompt_tokens:200,completion_tokens:100,total_tokens:300,neurons:5}});
+   return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'fixture',type:'function',function:{name:'extract_carpool',arguments:JSON.stringify({kind:'offer',from:'corte',to:'bastia',date:'2026-12-13',start_time:'08:00',end_time:'08:00',seats:2})}}]}}],usage:{prompt_tokens:200,completion_tokens:100,total_tokens:300,neurons:5}});
  }});
  const auth=resolveCallerAuth({COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture-token'},{headers:{authorization:'Bearer fixture-token'},meta:{'cogentia.actor':'agent:jhn','cogentia.mandate_ref':STANDING_TRANSPORT_LABEL}});
  const ctx={auth:{...auth,lockers:{private:{read:true,write:true}}},trustedCallerAuth:auth,actor:auth.actor,principal:auth.principal_ref,mandate:auth.mandate_ref,target:'node:fracta2',provider:'unix-process'};
