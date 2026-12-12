@@ -4,7 +4,7 @@ author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 language: en
 date: 2026-11-18
-last_modified_at: 2026-11-19
+last_modified_at: 2026-12-12
 license: CC BY-SA 4.0
 status: "working-paper — experimental MVP; deployment evidence separate"
 document_role: operational
@@ -96,7 +96,13 @@ HTTP endpoints under /3code/api: GET health, generate, resolve, campaigns, campa
 
 ## Fracta2 deployment
 
-Use existing general host administration and actual governed authority. Idempotent recipe in deploy/install-fracta2.sh uses an identified Git SHA in /srv/cogentia/services/contributive/releases, persists the database in /srv/cogentia/data/contributive, launches as ubuntu via systemd, adds only /3code route on existing services.acorsica.org. Does not replace KYS SPA.
+Since 12 December 2026 (Super Agile), the production unit runs directly from `/srv/cogentia/repos/cogentia/apps/contributive-service` on canonical main. The owner installation recipe `deploy/install-fracta2.sh` uses that checkout, preserves the database under `/srv/cogentia/data/contributive`, and runs as ubuntu with the existing systemd protections. It adds only the /3code route; it does not replace KYS SPA. Install workspace dependencies as the normal checkout owner (root pnpm workspace, frozen lockfile); do not build a parallel production copy.
+
+- Static changes: validate and synchronize the canonical checkout, then verify the public bytes; no restart.
+- Backend or loaded dependency changes: validate dependencies, use an authorized targeted restart, verify health and record the actual loaded identity. The existing Operium managed restart worker is the owner-run receipt route; a separate standing agent restart authorization is not yet installed for this unit.
+- `bash deploy/upgrade-fracta2.sh "$(git rev-parse HEAD)" --preflight` qualifies a clean application checkout. Without the flag (or with `--verify`) it also verifies the effective unit directory, public static digests and health. It never deploys a release or restarts a unit. Static verification does not attest a loaded backend revision.
+- Legacy release directories are retired only after their references and reproducibility have been checked. SQLite data, mail configuration and evidence are outside this source cleanup.
+- Migration evidence: [Cogentia #323](https://github.com/JeanHuguesRobert/cogentia/issues/323#issuecomment-7661107003).
 
 Live Reality Test: correct /3code HTML and JSON health, create/activate campaign, create copy and fork, same 3Code ambiguity, pending and reviewed contributions, restart persistence, regression of existing KYS routes. Test data is marked as synthetic. Source implementation, HTTP reachability, deployed revision and durable persistence are separate claims.
 
@@ -296,4 +302,4 @@ Persistance :
 
 Vérification : suite npm test, tests de création de copies, de validation, de reprise de la campagne après redémarrage ; test isolé Chromium et génération d'un PDF A4 d'une page avec QR vers le mode d'emploi.
 
-Déploiement de la version ciblée : utiliser deploy/upgrade-fracta2.sh avec le SHA Git publié, puis contrôler les routes publiques /3code/api/marche, /3code/marche-du-soleil/tract et /3code/marche-du-soleil/mode-emploi.
+Mode Super Agile : les fichiers statiques sont servis depuis le checkout canonique. Utiliser le contrôle en lecture seule `deploy/upgrade-fracta2.sh <SHA>` puis vérifier les routes publiques /3code/api/marche, /3code/marche-du-soleil/tract et /3code/marche-du-soleil/mode-emploi. Redémarrage ciblé uniquement pour une modification du backend chargé.

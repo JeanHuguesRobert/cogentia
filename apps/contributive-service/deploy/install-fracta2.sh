@@ -3,22 +3,12 @@
 set -euo pipefail
 test "$(id -u)" -eq 0 || { echo "requires authorized root execution" >&2; exit 77; }
 REPO=/srv/cogentia/repos/cogentia
-APP=apps/contributive-service
-sha="$(git -C "$REPO" rev-parse HEAD)"
-stable=/srv/cogentia/services/contributive
-release="$stable/releases/$sha"
-mkdir -p "$stable/releases" /srv/cogentia/data/contributive
-if [ ! -e "$release/server.mjs" ]; then
-  mkdir -p "$release"
-  cp -a "$REPO/$APP"/server.mjs "$REPO/$APP"/references.mjs "$REPO/$APP"/registrations.mjs "$REPO/$APP"/mail-receive.mjs "$REPO/$APP"/package.json "$REPO/$APP"/package-lock.json "$REPO/$APP"/public "$release/"
-  cd "$release"
-  /usr/local/bin/npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent
-  chown -R root:root "$release"
-fi
-chown ubuntu:ubuntu /srv/cogentia/data/contributive
-chmod 750 /srv/cogentia/data/contributive
-ln -sfn "releases/$sha" "$stable/.next"
-mv -Tf "$stable/.next" "$stable/current"
+APP="$REPO/apps/contributive-service"
+sha="$(git -c safe.directory="$REPO" -C "$REPO" rev-parse HEAD)"
+test "$(git -c safe.directory="$REPO" -C "$REPO" branch --show-current)" = main
+# Dependencies are maintained in the canonical workspace by its normal owner.
+runuser -u ubuntu -- bash "$APP/deploy/upgrade-fracta2.sh" "$sha" --preflight
+install -d -o ubuntu -g ubuntu -m 750 /srv/cogentia/data/contributive
 cat > /etc/systemd/system/cogentia-contributive.service <<'UNIT'
 [Unit]
 Description=Cogentia neutral contributive campaigns / 3Code MVP
@@ -27,13 +17,13 @@ After=network.target
 Type=simple
 User=ubuntu
 Group=ubuntu
-WorkingDirectory=/srv/cogentia/services/contributive/current
+WorkingDirectory=/srv/cogentia/repos/cogentia/apps/contributive-service
 Environment=HOST=127.0.0.1
 Environment=PORT=8879
 Environment=CAMPAIGNS_DB=/srv/cogentia/data/contributive/campaigns.sqlite
 # Optional operator-configured dedicated inbound address; never assume a mailbox exists.
 EnvironmentFile=-/etc/cogentia/contributive.env
-ExecStart=/usr/local/bin/node /srv/cogentia/services/contributive/current/server.mjs
+ExecStart=/usr/local/bin/node /srv/cogentia/repos/cogentia/apps/contributive-service/server.mjs
 Restart=always
 RestartSec=3
 UMask=0077
@@ -45,11 +35,14 @@ PrivateTmp=true
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now cogentia-contributive.service
+systemctl enable cogentia-contributive.service
 systemctl restart cogentia-contributive.service
 # FBF: never accept an HTTP 200 from a leftover standalone process as proof
-# that the new systemd unit actually started the pinned release.
-sleep 1
+# that the new systemd unit actually started the canonical checkout.
+for i in $(seq 1 20); do
+  if curl -fsS --max-time 2 http://127.0.0.1:8879/3code/api/health >/dev/null 2>&1; then break; fi
+  sleep 0.5
+done
 systemctl is-active --quiet cogentia-contributive.service || {
   echo "Installed service is not active: $(systemctl is-active cogentia-contributive.service)" >&2
   exit 80
