@@ -84,14 +84,20 @@ export async function resolveCloudflareDailyPool({store,account,verifyGrant,veri
  }catch{return fail('refused','canonical_daily_pool_unavailable')}
 }
 const fault=(message,code)=>Object.assign(Error(message),{code});
-function update(ledger,method,input){
+function update(ledger,method,input,headroom=null){
  for(let i=0;i<4;i++){
-   const r=ledger[method]({...input,expected_version:ledger.snapshot().version});
+   const snapshot=ledger.snapshot();
+   // Check the foreground reserve against the SAME version as the
+   // reservation CAS. Recheck after every conflict with another consumer.
+   if(headroom&&snapshot.limits[headroom.dimension]-(snapshot.settled[headroom.dimension]??0)-
+      (snapshot.reserved[headroom.dimension]??0)-input.demand[headroom.dimension]<headroom.minimum)
+     return {ok:false,error:'foreground_headroom'};
+   const r=ledger[method]({...input,expected_version:snapshot.version});
    if(r.ok||r.error!=='budget_version_conflict')return r;
  }
  return {ok:false,error:'budget_version_conflict'};
 }
-export function createCloudflareNativePoolGate({store,ledger,dimension,demand,reserveQuantity,attempt_ref,packet_ref,consumer,verifyAdmission,fetchImpl=fetch,now=Date.now}={}){
+export function createCloudflareNativePoolGate({store,ledger,dimension,demand,reserveQuantity,attempt_ref,packet_ref,consumer,verifyAdmission,fetchImpl=fetch,now=Date.now,minRemaining=0}={}){
  const spec=parseNativeBudgetDimension(dimension);
  if(demand===undefined&&reserveQuantity)demand=encodeNativeBudgetQuantity(dimension,reserveQuantity);
  if(!spec||spec.resource!=='neurons'||spec.unit!=='neurons'||!spec.scope.startsWith('cf-')||
@@ -102,6 +108,7 @@ export function createCloudflareNativePoolGate({store,ledger,dimension,demand,re
    throw TypeError('native_pool_context_required');
  const ceiling=encodeNativeBudgetQuantity(dimension,cloudflareQuantity(10000));
  if(demand>ceiling)throw TypeError('native_pool_demand_exceeds_free_ceiling');
+ if(!Number.isSafeInteger(minRemaining)||minRemaining<0||minRemaining>ceiling)throw TypeError('invalid_native_pool_headroom');
  const key='cloudflare-native:'+refHash({packet_ref,attempt_ref,consumer});
  let disposition=null,started=false;
  const guardedFetch=async(url,options={})=>{
@@ -129,7 +136,8 @@ export function createCloudflareNativePoolGate({store,ledger,dimension,demand,re
    if(authorized!==true){
      disposition=fail('refused','native_pool_admission_refused');throw fault(disposition.code,'COP_NATIVE_POOL_REFUSED');
    }
-   const r=update(ledger,'reserve',{idempotency_key:key,demand:{[dimension]:demand}});
+   const r=update(ledger,'reserve',{idempotency_key:key,demand:{[dimension]:demand}},
+     minRemaining?{dimension,minimum:minRemaining}:null);
    if(!r.ok||r.duplicate){
      disposition=fail(r.duplicate?'uncertain':r.error==='budget_exhausted'?'daily_quota_exhausted':'refused',
        r.duplicate?'native_attempt_already_reserved':r.error);

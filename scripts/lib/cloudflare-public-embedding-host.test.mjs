@@ -10,6 +10,7 @@ import {JOHN_NATIVE_RESOURCE_POLICY} from './john-native-resource-scope.mjs';
 import {createHostCapabilityRouter} from './host-capability-router.js';
 import {createCloudflarePublicEmbeddingHost,publicEmbeddingRecipeCommand,PUBLIC_EMBEDDING_QUERY_FIXTURES} from './cloudflare-public-embedding-host.mjs';
 import {DatabaseSync} from 'node:sqlite';
+import {runConfiguredEmbeddings} from './corpus-sleep-cycle/configured-embeddings.mjs';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -30,7 +31,7 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
  db.prepare('INSERT INTO embeddings(chunk_id,content_hash,provider,repo,path,start_line,end_line,embedding,model_name,dimensions,created_at) VALUES(1,?,?,?,?,?,?,?,?,?,?)').run(ref.content_hash,'openai','fixture','public.md',1,1,'[0.1,0.2]','fixture-openai',2,'fixture');
  db.prepare('INSERT INTO chunks VALUES(3,?,?,?,?,?,?,1)').run('fixture','second.md','public_hash_3',1,1,'second public fixture');
  db.close();
- let posts=0,ordinary=0,leases=0,router;
+ let posts=0,ordinary=0,leases=0,router,backgroundGate=()=>null;
  try{
  recordMandateDeclaration(store,{mandate_id:STANDING_MANDATE_REF,version:'v10',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
   valid_from:'2026-01-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',
@@ -41,12 +42,12 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
  const funded=await createJohnDailyNativePoolIssuer({store,verifyIssuer,vault})();
  assert.equal(funded.ok,true,JSON.stringify(funded));
  const native=()=>createEventSourcedExecutionBudgetLedger({store,budget_id:funded.budget_id,require_authority_grant:true});
- const resolver=createCloudflarePublicEmbeddingHost({store,verifyIssuer,openIndex,getVault:async()=>{leases++;return vault;},fetchImpl:async(url,opts)=>{
+ const resolver=createCloudflarePublicEmbeddingHost({store,verifyIssuer,openIndex,backgroundGate:()=>backgroundGate(),getVault:async()=>{leases++;return vault;},fetchImpl:async(url,opts)=>{
    if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
    posts++;
    assert.equal(store.listTopic('execution-budget:'+funded.budget_id).at(-1).event_type,'ExecutionBudgetUsageUnknown');
    assert.deepEqual(JSON.parse(opts.body),{input:[posts===1?'title: none | text: public fixture':
-     posts===2?'task: search result | query: '+PUBLIC_EMBEDDING_QUERY_FIXTURES['fractavolta-packets']:'title: none | text: second public fixture']});
+     posts===2?'task: search result | query: '+PUBLIC_EMBEDDING_QUERY_FIXTURES['fractavolta-packets']:posts===3?'title: none | text: second public fixture':'title: none | text: third public fixture']});
    return Response.json({success:true,result:{model:CF_EMBEDDING_MODEL,data:[{index:0,embedding:Array(768).fill(.2)}],usage:{neurons:.125,prompt_tokens:5}}});
  }});
  const auth=resolveCallerAuth({COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture-token'},{headers:{authorization:'Bearer fixture-token'},meta:{'cogentia.actor':'agent:jhn','cogentia.mandate_ref':STANDING_TRANSPORT_LABEL}});
@@ -89,6 +90,39 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
   assert.equal(finalDb.prepare("SELECT count(*) n FROM embeddings WHERE provider='cloudflare'").get().n,2);
   assert.equal(finalDb.prepare("SELECT count(*) n FROM embeddings WHERE chunk_id=2").get().n,0);
  }finally{finalDb.close();}
+ // Actual scheduled composition, with fixture authority and the same native
+ // ledger, router and public provider. A separate public repo is discoverable
+ // without any new task list. The private fixture must remain unembedded.
+ const fresh=openIndex();
+ try{fresh.prepare('INSERT INTO chunks VALUES(4,?,?,?,?,?,?,1)').run('other','third.md','public_hash_4',1,1,'third public fixture');}finally{fresh.close();}
+ let checks=0,closed=0;
+ const env={COGENTIA_SLEEP_EMBEDDINGS_ENABLED:'1',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture-token'};
+ const scheduled=()=>runConfiguredEmbeddings({env,maxWallTimeMs:30000,isIdle:()=>++checks<4,hasDisk:()=>true,
+  openRuntime:async(_env,opts)=>{backgroundGate=opts.embeddingBackgroundGate;return {enabled:true,extras:{
+    missionAuthorityResolver:createCanonicalStandingMissionResolver({store,verifyIssuer}),resolveAdmittedRecipe:resolver,
+  },close(){closed++;}};},
+  createRouter:async opts=>createHostCapabilityRouter({...opts,providerFactory:async()=>({start:async()=>{},invoke:async()=>{assert.fail('unexpected Unix fallback')}})}),
+ });
+ const scheduledReceipt=await scheduled();
+ assert.equal(scheduledReceipt.status,'deferred',JSON.stringify(scheduledReceipt));
+ assert.equal(scheduledReceipt.code,'foreground_or_system_demand');
+ assert.equal(scheduledReceipt.stored,1);
+ assert.equal(scheduledReceipt.batches.length,1);
+ assert.ok(scheduledReceipt.batches[0].reservation_id);
+ assert.equal(posts,4);
+ assert.equal(closed,1);
+ // Fresh invocation resumes from the durable index and does not replay the POST.
+ checks=0;
+ const resumed=await scheduled();
+ assert.equal(resumed.status,'completed',JSON.stringify(resumed));
+ assert.equal(resumed.complete_eligible,true);
+ assert.equal(resumed.stored,0);
+ assert.equal(posts,4);
+ assert.equal(closed,2);
+ const finished=openIndex();
+ try{assert.equal(finished.prepare("SELECT count(*) n FROM embeddings WHERE provider='cloudflare'").get().n,3);
+  assert.equal(finished.prepare("SELECT count(*) n FROM embeddings WHERE chunk_id=2").get().n,0);
+ }finally{finished.close();}
  assert.equal((await call('printf ordinary')).stdout,'ordinary');assert.equal(ordinary,1);
  assert.equal(store.auditCommitments().ok,true);
  }finally{await router?.stop();store.close();rmSync(dir,{recursive:true,force:true});}

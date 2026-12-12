@@ -31,7 +31,7 @@ export function createConfiguredStandingIssuerVerifier(keyFile){
   return createOfflineJohnIssuerVerifier({trustedSshPublicKey:sshKey,expectedSshFingerprint:PINNED_ISSUER});
 }
 
-export function createMcpStandingMissionRuntime(env=process.env) {
+export function createMcpStandingMissionRuntime(env=process.env,{embeddingBackgroundGate}={}) {
   if(env.COGENTIA_MCP_STANDING_MISSION_ENABLED!=="1")
     return {enabled:false,extras:{},close(){}};
   const storePath=String(env.COGENTIA_JHN_CANONICAL_STORE_PATH||"");
@@ -62,7 +62,7 @@ export function createMcpStandingMissionRuntime(env=process.env) {
       return createJhnVaultSecretLease({client:createSupabaseClient()});
     };
     const resolveJudgment=createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault});
-    const resolveEmbedding=createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault});
+    const resolveEmbedding=createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault,backgroundGate:embeddingBackgroundGate});
     const resolveAdmittedRecipe=async input=>await resolveJudgment(input)??await resolveEmbedding(input);
     return {enabled:true,work,extras:{missionAuthorityResolver,resolveAdmittedRecipe,
       ...(work?{runCommissionedWork:work.run}:{})},

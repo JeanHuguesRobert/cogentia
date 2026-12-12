@@ -6,7 +6,7 @@ affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: "2026-08-31"
 status: "working-paper — architecture specification"
 version: "1.3"
-last_modified_at: "2026-12-03"
+last_modified_at: "2026-12-12"
 license: CC BY-SA 4.0
 language: en
 update_policy: UP-DEFAULT-REVIEWED
@@ -102,6 +102,49 @@ the Git adapter independently of the future S3 adapter. On Fracta2 the observed
 published public corpus totals 413.8 MiB uncompressed, of which about 39.1 MiB
 is eligible Markdown before final visibility/projection filtering; the roughly
 90% reduction is a logical-byte estimate, not a measured network saving.
+
+## Optional Lean Mode public embedding mission (#124 / #338, 2026-12-12)
+
+The existing Sleep Cycle runner can execute one bounded public-index fill
+before repository refresh. No separate timer, queue, checkpoint database,
+credential or quota is created. The durable embedding projection (current
+chunk hash plus model/dimensions/policy) is the progress frontier.
+This realizes the batch side of the [Lean Mode execution policy](../instructions/AGENTS.policy-execution.md#lean-mode--constrained-resource-allocation-principal-decision-2026-12-12).
+
+- Off by default. A host owner enables the phase with
+  `COGENTIA_SLEEP_EMBEDDINGS_ENABLED=1` and provisions the service's existing
+  JHN identity through the authorized Operium configuration path.
+  It does not import credentials from another running process.
+- It reuses the canonical standing host router, issuer verification, Vault
+  and daily Cloudflare native pool, with zero billable USD and public
+  visibility only. The existing root standing budget funds the host call;
+  the #338 issue URL is a correlation reference, not a separately
+  commissioned COP work allocation.
+- The initial default is at most four batches per wake, eight eligible
+  chunks per batch, at most 60 seconds within the cycle's own wall budget,
+  and at least 2 GiB available on the index filesystem. The optional
+  `COGENTIA_SLEEP_EMBEDDINGS_REPO` selects a repository (default `*` for all
+  public eligible chunks); `COGENTIA_SLEEP_EMBEDDINGS_MAX_BATCHES` allows 1–16.
+  Chunks exceeding the provider recipe's input bounds remain separate
+  re-chunking work.
+- Recheck the existing local resource qualification and disk headroom
+  before every batch. The pool preserves 2,000 neurons of foreground
+  headroom, checking the same ledger version as the reservation CAS,
+  including conflict retries. A running provider request is bounded, not
+  arbitrarily preempted; persist valid results before continuing.
+  Unknown or unsettled provider usage is never retried blindly.
+- Emit a typed phase receipt and canonical COP references. No successful
+  inference is asserted from an absent or unverified receipt. The
+  foreground gate is currently the existing host resource qualification
+  plus shared quota headroom, not proof of live per-request telemetry.
+
+Activation is an operational effect owned by Operium and the node owner;
+a published source or passing fixture does not establish that the real
+Sleep Cycle service has been configured or that autonomous inference has
+occurred. Reality Test: inspect the service's next actual wake, typed
+phase receipt and independent vector counts, verify the existing OpenAI
+space is preserved, then observe continued progress on a later wake
+without an interactive ChatGPT dispatch.
 
 ## Optional interaction-evidence mission
 

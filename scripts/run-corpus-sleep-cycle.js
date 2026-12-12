@@ -15,6 +15,7 @@ import {refreshPublishedCorpus} from "./lib/corpus-sleep-cycle/published-corpus.
 import { cadencedRepoSync, DEFAULT_REPO_SYNC_INTERVAL_MS } from "./lib/repo-sync-cadence.js";
 import { assessSleepCycleCompletion, sleepCycleCliExitCode } from "./lib/repo-sync-health.js";
 import { runConfiguredInteractions } from "./lib/corpus-sleep-cycle/configured-interactions.js";
+import { runConfiguredEmbeddings } from "./lib/corpus-sleep-cycle/configured-embeddings.mjs";
 
 function nowMs() {
   return Date.now();
@@ -143,6 +144,20 @@ export async function runCorpusSleepCycle(options = {}) {
     phases.push({ name: "interaction_evidence", status: receipt.status, evidence: receipt });
     if (receipt.status === "PREEMPTED") return { status: "preempted", reason: receipt.code, phases };
     if (options.interactionsOnly) return { status: receipt.status === "COMPLETED" ? "completed" : "completed_partial", phases };
+  }
+
+  // #124/#338: one bounded, optional residual-capacity consumer, no new clock.
+  // Run before network refresh so recurring synchronization cannot starve it.
+  if (!options.interactionsOnly && process.env.COGENTIA_SLEEP_EMBEDDINGS_ENABLED === "1") {
+    const remaining = budget.maxWallTimeMs === null ? 60000 : Math.max(0, budget.maxWallTimeMs - budgetStatus(budget).elapsedMs);
+    const receipt = await runConfiguredEmbeddings({
+      maxWallTimeMs: remaining,
+      isIdle: () => qualifySystemAvailability(options).is_idle,
+    });
+    phases.push({ name: "public_embedding_fill", status: receipt.status, evidence: receipt });
+    if (receipt.code === "foreground_or_system_demand") {
+      return { status: "preempted", reason: receipt.code, availability, budget: budgetStatus(budget), phases };
+    }
   }
 
   // Phase 2: refresh published Git refs, without checkout/pull or worktree mutation.
@@ -390,7 +405,8 @@ export async function runCorpusSleepCycle(options = {}) {
           cognitive_gain_score: result.metrics?.cognitive_yield?.cognitive_gain_score || 0,
           elapsed_ms: finalBudget.elapsedMs || 0,
           preempted: false,
-          interaction_evidence: phases.find((p) => p.name === "interaction_evidence")?.evidence || null
+          interaction_evidence: phases.find((p) => p.name === "interaction_evidence")?.evidence || null,
+          public_embedding_fill: phases.find((p) => p.name === "public_embedding_fill")?.evidence || null
         }
       });
       result.cop_evidence = copResult;

@@ -25,7 +25,7 @@ function parseFill(command){
  try{
   const args=JSON.parse(command.slice(FILL.length));
   if(!args||Object.keys(args).length!==2||typeof args.repo!=='string'||
-    !/^[a-zA-Z0-9._-]{1,100}$/.test(args.repo)||!Number.isSafeInteger(args.max_batches)||
+    !/^(?:\*|[a-zA-Z0-9._-]{1,100})$/.test(args.repo)||!Number.isSafeInteger(args.max_batches)||
     args.max_batches<1||args.max_batches>16)return null;
   return args;
  }catch{return null;}
@@ -34,10 +34,10 @@ function selectPublicBatch(db,repo){
  const hasPolicy=db.prepare("PRAGMA table_info(embeddings)").all().some(c=>c.name==='policy');
  const policyExpr=hasPolicy?'e.policy':'NULL';
  const rows=db.prepare(`SELECT c.id AS chunk_id,c.content_hash,length(c.text) AS chars
-    FROM chunks c WHERE c.searchable_public=1 AND c.repo=? AND length(c.text) BETWEEN 1 AND 7000
+    FROM chunks c WHERE c.searchable_public=1 AND (c.repo=? OR ?='*') AND length(c.text) BETWEEN 1 AND 7000
     AND NOT EXISTS(SELECT 1 FROM embeddings e WHERE e.chunk_id=c.id AND e.content_hash=c.content_hash
       AND e.provider='cloudflare' AND e.model_name=? AND e.dimensions=? AND ${policyExpr}=?)
-    ORDER BY c.id LIMIT 8`).all(repo,PROFILE.model,PROFILE.dimensions,PROFILE.policy);
+    ORDER BY c.id LIMIT 8`).all(repo,repo,PROFILE.model,PROFILE.dimensions,PROFILE.policy);
  let chars=0;
  const refs=[];
  for(const r of rows){
@@ -63,7 +63,7 @@ function parse(command){
 }
 export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault,
  openIndex=()=>new DatabaseSync('/var/lib/cogentia/.cogentia/index/corpus.sqlite',{timeout:5000}),
- fetchImpl=fetch}={}){
+ fetchImpl=fetch,backgroundGate=()=>null}={}){
  if(store?.kind!=='sqlite'||typeof verifyIssuer!=='function'||typeof getVault!=='function')
   throw TypeError('trusted_public_embedding_host_required');
  return async function resolveRecipe({command,capability,target,provider,executionMode,missionAuthority,callerAuth,packetRef,timeoutMs}={}){
@@ -101,7 +101,7 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
       if(!foreground && snapshot.limits[d]-(snapshot.settled[d]??0)-(snapshot.reserved[d]??0)<(RESERVED_FOREGROUND_NEURONS+50)*10000)
         return fail('foreground_headroom');
       const gate=createCloudflareNativePoolGate({...pool.context,packet_ref:SOURCE,attempt_ref,consumer:'embedding',
-        reserveQuantity:cloudflareQuantity(50),fetchImpl:async(url,opts)=>fetchImpl(url,{...opts,
+        reserveQuantity:cloudflareQuantity(50),minRemaining:foreground?0:RESERVED_FOREGROUND_NEURONS*10000,fetchImpl:async(url,opts)=>fetchImpl(url,{...opts,
           signal:AbortSignal.any([deadline,opts.signal].filter(Boolean))})});
       const result=gate.result(await work(gate));
       const accounting=gate.accounting();
@@ -144,6 +144,8 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
       const progress={ok:true,repo:fill.repo,stored:0,reused:0,batches:[],neurons:0,prompt_tokens:0,...profile};
       for(let i=0;i<fill.max_batches;i++){
         if(deadline.aborted||performance.now()-start>timeoutMs-12000){progress.paused='deadline';break;}
+        const blocked=backgroundGate();
+        if(blocked){progress.paused=blocked;break;}
         const next=selectPublicBatch(db,fill.repo);
         if(!next.length){progress.complete_eligible=true;break;}
         const result=await batch(next);

@@ -150,3 +150,32 @@ test('actual Cloudflare float32 usage settles at grant scale without losing raw 
    assert.equal(store.auditCommitments().ok,true);
  }finally{store.close()}
 });
+
+test('batch foreground reserve is rechecked after a competing reservation CAS',async()=>{
+ const store=createSqliteCopEventStore(':memory:');
+ try{
+  const start=Math.floor(Date.now()/86400000)*86400000;
+  const dimension=nativeBudgetDimension({scope:cloudflarePoolScope(account),resource:'neurons',unit:'neurons',scale:4,start,end:start+86400000});
+  recordExecutionBudgetGrant(store,{budget_id:'fixture-reserve',mandate_ref:'mandate:fixture',principal_ref:'principal:fixture',limits:{[dimension]:100000}});
+  const base=createEventSourcedExecutionBudgetLedger({store,budget_id:'fixture-reserve',require_authority_grant:true});
+  let competed=false,posts=0;
+  // Simulate another admitted caller between snapshot and the reservation CAS.
+  const ledger={...base,reserve(input){
+   if(!competed){competed=true;assert.equal(base.reserve({idempotency_key:'foreground',expected_version:input.expected_version,demand:{[dimension]:50000}}).ok,true);}
+   return base.reserve(input);
+  }};
+  const gate=createCloudflareNativePoolGate({store,ledger,dimension,demand:20000,minRemaining:40000,
+   attempt_ref:'background',packet_ref:'fixture',consumer:'embedding',verifyAdmission:async()=>true,
+   fetchImpl:async(url,opts)=>{
+    if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
+    posts++;assert.fail('batch must not consume foreground reserve');
+   }});
+  const result=gate.result(await runCloudflareEmbeddingBatch({vault,fetchImpl:gate.fetch,chunkRefs:[ref],
+   loadPublicChunks:async()=>[{id:1,content_hash:ref.content_hash,searchable_public:1,text:'public fixture'}],
+   persist:async()=>assert.fail('no provider output')}));
+  assert.equal(result.code,'foreground_headroom');
+  assert.equal(competed,true);
+  assert.equal(posts,0);
+  assert.equal(base.snapshot().reserved[dimension],50000);
+ }finally{store.close()}
+});
