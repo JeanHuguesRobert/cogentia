@@ -119,3 +119,34 @@ test('daily pool resolution is deterministic, read-only, and independently verif
    assert.deepEqual(store.replay(),before);
  }finally{store.close()}
 });
+
+test('actual Cloudflare float32 usage settles at grant scale without losing raw measurement or under-debiting',async()=>{
+ const {ceilCloudflareMeasuredQuantity,cloudflareQuantity}=await import('./cloudflare-native-pool.mjs');
+ const store=createSqliteCopEventStore(':memory:');
+ try{
+   const start=Math.floor(Date.now()/86400000)*86400000;
+   const d=nativeBudgetDimension({scope:cloudflarePoolScope(account),resource:'neurons',unit:'neurons',scale:4,start,end:start+86400000});
+   const observed=11.775199890136719;
+   assert.equal(Math.fround(11.7752),observed);
+   const measured=cloudflareQuantity(observed);
+   assert.deepEqual(ceilCloudflareMeasuredQuantity(d,measured),{coefficient:'117752',scale:4,unit:'neurons'});
+   assert.deepEqual(ceilCloudflareMeasuredQuantity(d,cloudflareQuantity(11.775200843811035)),{coefficient:'117753',scale:4,unit:'neurons'});
+   assert.deepEqual(ceilCloudflareMeasuredQuantity(d,cloudflareQuantity(0.0000001)),{coefficient:'1',scale:4,unit:'neurons'});
+   assert.equal(ceilCloudflareMeasuredQuantity(d,cloudflareQuantity(0)).coefficient,'0');
+   recordExecutionBudgetGrant(store,{budget_id:'fixture-float32',mandate_ref:'mandate:fixture',principal_ref:'principal:fixture',limits:{[d]:1000000}});
+   const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:'fixture-float32',require_authority_grant:true});
+   const gate=createCloudflareNativePoolGate({store,ledger,dimension:d,demand:500000,attempt_ref:'float32',packet_ref:'fixture',consumer:'judgment',
+     verifyAdmission:async()=>true,fetchImpl:async(url,opts)=>{
+       if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
+       return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'call',type:'function',function:{name:'observe',arguments:'{}'}}]}}],usage:{neurons:observed,prompt_tokens:632,completion_tokens:228,total_tokens:860}});
+     }});
+   const result=gate.result(await runCloudflareFreeChat({vault,request,fetchImpl:gate.fetch}));
+   assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.usage.neurons,observed);
+   assert.equal(ledger.snapshot().settled[d],117752);assert.equal(ledger.snapshot().reserved[d],0);
+   const evidence=store.listTopic('execution-budget:fixture-float32').findLast(e=>e.event_type==='ExecutionBudgetSettlement').payload.evidence;
+   assert.deepEqual(evidence.measurement.quantity,measured);
+   assert.deepEqual(evidence.accounting_quantity,{coefficient:'117752',scale:4,unit:'neurons'});
+   assert.equal(evidence.accounting_rounding,'ceiling_at_grant_scale');
+   assert.equal(store.auditCommitments().ok,true);
+ }finally{store.close()}
+});

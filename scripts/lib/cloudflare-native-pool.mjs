@@ -22,6 +22,21 @@ export function cloudflareQuantity(value){
  const measured=assessCloudflareUsage({neurons:value});
  return measured.status==='measured'?measured.quantity:null;
 }
+/** Provider float32 observations can carry more digits than the signed pool.
+ * Retain the observation unchanged; conservatively debit the smallest exact
+ * grant-scale amount not less than it. Never round grants or forecasts.
+ */
+export function ceilCloudflareMeasuredQuantity(dimension,quantity){
+ const spec=parseNativeBudgetDimension(dimension);
+ if(!spec||spec.resource!=='neurons'||spec.unit!=='neurons'||quantity?.unit!==spec.unit||
+    typeof quantity.coefficient!=='string'||!/^\d+$/.test(quantity.coefficient)||
+    !Number.isInteger(quantity.scale)||quantity.scale<0||quantity.scale>18)
+   throw TypeError('invalid_cloudflare_measured_quantity');
+ if(quantity.scale<=spec.scale)return quantity;
+ const divisor=10n**BigInt(quantity.scale-spec.scale);
+ const n=BigInt(quantity.coefficient);
+ return {coefficient:((n+divisor-1n)/divisor).toString(),scale:spec.scale,unit:spec.unit};
+}
 /**
  * One deterministic pool identifier per account and UTC day, resolved in
  * the existing canonical authority store. Resolution is read-only and
@@ -141,11 +156,14 @@ export function createCloudflareNativePoolGate({store,ledger,dimension,demand,re
      const usage=body?.usage??body?.result?.usage;
      const measurement=assessCloudflareUsage(usage);
      if(measurement.status!=='measured'){unknown();if(response.ok)throw fault('native_usage_unknown','COP_NATIVE_POOL_UNCERTAIN');return response;}
-     let amount;
-     try{amount=encodeNativeBudgetQuantity(dimension,measurement.quantity);}
-     catch{unknown();throw Error('native_usage_not_representable');}
+     let amount, accounting_quantity;
+     try{
+       accounting_quantity=ceilCloudflareMeasuredQuantity(dimension,measurement.quantity);
+       amount=encodeNativeBudgetQuantity(dimension,accounting_quantity);
+     }catch{unknown();throw Error('native_usage_not_representable');}
      const settled=update(ledger,'settle',{reservation_id,usage:{[dimension]:amount},
-       evidence:{evidence_ref,measurement,http_status:response.status,observation_hash:refHash({request_hash,measurement,status:response.status})}});
+       evidence:{evidence_ref,measurement,accounting_quantity,accounting_rounding:'ceiling_at_grant_scale',
+         http_status:response.status,observation_hash:refHash({request_hash,measurement,accounting_quantity,status:response.status})}});
      if(!settled.ok){unknown();throw Error('native_settlement_unconfirmed');}
      disposition={ok:true,reservation_id,measurement};
      return response;
