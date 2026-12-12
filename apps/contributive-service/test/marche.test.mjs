@@ -112,6 +112,8 @@ test('public master tract and how-to are served; QR always points to shared inst
   assert.equal(js.status,200);
   const code=await js.text();
   assert.ok(code.includes('/mode-emploi'));
+  assert.match(code,/Un nom manque \? Signaler une candidature/);
+  assert.match(code,/Préparer le courriel de signalement/);
   assert.ok(code.includes('Mon 3Code'));
   assert.ok(code.includes('3Code de l’exemplaire d’origine'));
   const qr=await fetch(base+'/api/qr?url='+encodeURIComponent('https://services.acorsica.org/3code/marche-du-soleil/mode-emploi'));

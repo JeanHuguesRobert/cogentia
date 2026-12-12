@@ -2,6 +2,8 @@
 const ROOT='/3code';
 const HERE=ROOT+'/marche-du-soleil';
 const HOWTO=HERE+'/mode-emploi';
+const CANDIDATE_REPORT_TO='3code@acorsica.org';
+const CANDIDATE_REPORT_SUBJECT='Marche du Soleil : candidature à vérifier';
 const app=document.getElementById('marche-app');
 const byId=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -44,8 +46,8 @@ function showPreparedEmail(rec,restored=false){
   byId('marche-email').disabled=true;
   return true;
 }
-async function copyPreparedValue(id,label){
-  const field=byId(id),feedback=byId('marche-copy-feedback');
+async function copyPreparedValue(id,label,feedbackId='marche-copy-feedback'){
+  const field=byId(id),feedback=byId(feedbackId);
   if(!field||!feedback)return;
   try{
     if(!navigator.clipboard?.writeText)throw Error('Presse-papiers indisponible');
@@ -88,7 +90,26 @@ function startPage(data){
     '<select id="marche-candidate"><option value="">— Choisissez un nom —</option>'+options+'</select>',
     '<div id="marche-candidate-details" class="marche-details" aria-live="polite">',
     '<p>Cette liste rassemble des candidatures déclarées ou envisagées dans des sources publiques ; elle peut évoluer. Elle ne constitue pas la liste officielle des candidats qualifiés.</p></div>',
-    '<p class="note">Un nom manque ? <a href="mailto:3code@acorsica.org?subject=Marche%20du%20Soleil%20-%20candidature%20a%20ajouter">Signalez-nous cette candidature</a> avec une source publique.</p></section>',
+    '<details id="candidature-manquante"><summary>Un nom manque ? Signaler une candidature</summary>',
+    '<p>Indiquez le nom et un lien public où la candidature ou l’intention de se présenter est annoncée. Le signalement sera examiné avant tout ajout à la liste.</p>',
+    '<form id="marche-report-form">',
+    '<label for="marche-report-name">Prénom et nom</label>',
+    '<input id="marche-report-name" required maxlength="120">',
+    '<label for="marche-report-source">Lien vers l’annonce publique</label>',
+    '<input id="marche-report-source" type="url" required maxlength="1000" placeholder="https://…">',
+    '<p><button type="submit">Préparer le courriel de signalement</button></p>',
+    '<p id="marche-report-error" role="status"></p></form>',
+    '<div id="marche-report-draft" class="output" hidden>',
+    '<p>Relisez le message et envoyez-le depuis votre messagerie. Rien n’est envoyé automatiquement.</p>',
+    '<p><a id="marche-report-open" class="button">Ouvrir mon application de messagerie</a></p>',
+    '<p>Vous utilisez une messagerie web ? Copiez ces éléments dans un nouveau message.</p>',
+    '<label for="marche-report-to">Destinataire</label><input id="marche-report-to" readonly>',
+    '<button type="button" class="secondary" id="marche-report-copy-to">Copier l’adresse</button>',
+    '<label for="marche-report-subject">Objet</label><input id="marche-report-subject" readonly>',
+    '<button type="button" class="secondary" id="marche-report-copy-subject">Copier l’objet</button>',
+    '<label for="marche-report-body">Message</label><textarea id="marche-report-body" rows="8" readonly></textarea>',
+    '<button type="button" class="secondary" id="marche-report-copy-body">Copier le message</button>',
+    '<p id="marche-report-feedback" role="status"></p></div></details></section>',
     '<section class="panel marche-step" id="copie"><span class="marche-number">2</span><h2>Prenez un tract, ou faites-en une copie</h2>',
     '<p>Vous pouvez imprimer notre modèle gratuit. Si vous avez déjà un tract de La Marche du Soleil, faites-en une copie. ',
     'Le nouveau document aura son propre numéro.</p>',
@@ -128,6 +149,11 @@ function startPage(data){
     'Les candidatures n’ont pas nécessairement demandé à figurer ici.</p>'
   ].join('');
   byId('marche-candidate').onchange=updateCandidate;
+  byId('marche-report-form').onsubmit=prepareCandidateReport;
+  byId('marche-report-form').oninput=()=>{byId('marche-report-draft').hidden=true;};
+  for(const [part,label] of [['to','Adresse'],['subject','Objet'],['body','Message']]){
+    byId('marche-report-copy-'+part).onclick=()=>copyPreparedValue('marche-report-'+part,label,'marche-report-feedback');
+  }
   byId('marche-from-existing').onchange=()=>{byId('marche-parent-panel').hidden=!byId('marche-from-existing').checked;};
   byId('marche-generate').onclick=async()=>{
     try{
@@ -146,6 +172,34 @@ function startPage(data){
   const parent=urlParam('origine');
   if(parent){byId('marche-from-existing').checked=true;byId('marche-parent-panel').hidden=false;byId('marche-parent').value=parent;}
   if(!urlParam('nouveau'))restoreCopy().catch(()=>{});
+}
+function prepareCandidateReport(event){
+  event.preventDefault();
+  const draft=byId('marche-report-draft');
+  draft.hidden=true;
+  const name=field('marche-report-name');
+  const source=field('marche-report-source');
+  try{
+    if(!name||name.length>120||/[\r\n]/.test(name))throw Error('Indiquez le prénom et le nom de la personne.');
+    let link;
+    try{link=new URL(source);}catch{}
+    if(!link||!['https:','http:'].includes(link.protocol)||link.username||link.password||source.length>1000){
+      throw Error('Indiquez le lien public de l’annonce, commençant par https:// ou http://.');
+    }
+    const body=[
+      'Bonjour,','','Je vous signale une candidature ou une intention de candidature à la présidentielle de 2027 qui ne figure pas dans le répertoire de la Marche du Soleil.','',
+      'Prénom et nom : '+name,'Source publique : '+link.href,'',
+      'Pouvez-vous vérifier cette information en vue de mettre à jour le répertoire ?','','Merci.'
+    ].join('\r\n');
+    byId('marche-report-to').value=CANDIDATE_REPORT_TO;
+    byId('marche-report-subject').value=CANDIDATE_REPORT_SUBJECT;
+    byId('marche-report-body').value=body;
+    byId('marche-report-open').href='mailto:'+CANDIDATE_REPORT_TO+'?subject='+encodeURIComponent(CANDIDATE_REPORT_SUBJECT)+'&body='+encodeURIComponent(body);
+    byId('marche-report-feedback').textContent='';
+    byId('marche-report-error').textContent='';
+    draft.hidden=false;
+    byId('marche-report-open').focus();
+  }catch(e){put('marche-report-error',e.message,true);}
 }
 function updateCandidate(){
   const id=field('marche-candidate');
