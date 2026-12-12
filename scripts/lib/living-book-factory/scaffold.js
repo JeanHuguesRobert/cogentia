@@ -637,6 +637,19 @@ blockquote {
   margin-bottom: 0.25rem;
 }
 
+/* Narrow-screen layout: keep the page width bounded, not its contents hidden. */
+header.site { flex-wrap: wrap; gap: .75rem; }
+header.site nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; min-width: 0; }
+header.site nav a { margin-left: 0; }
+main, footer { overflow-wrap: anywhere; }
+img, svg { max-width: 100%; height: auto; }
+input, textarea, select { box-sizing: border-box; max-width: 100%; }
+@media screen and (max-width: 760px) {
+  header.site { padding: .8rem 1rem; align-items: flex-start; }
+  header.site nav { width: 100%; }
+  main table { display: block; max-width: 100%; overflow-x: auto; }
+  main pre { max-width: 100%; overflow-x: auto; }
+}
 footer {
   border-top: 1px solid var(--border);
   margin-top: 4rem;

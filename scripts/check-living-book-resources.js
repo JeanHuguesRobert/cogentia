@@ -42,6 +42,7 @@ try {
   const html = fs.readFileSync(path.join(root, 'out1/site/ressources/dossier.html'), 'utf8');
   assert.match(html, /href="\/ressources\/evidence.html"/);
   assert.match(html, /href="https:\/\/example.org"/);
+  assert.match(html, /@media screen and \(max-width:760px\)\{table\{display:block;max-width:100%;overflow-x:auto\}/);
   assert.match(html, /href="\/"/);
   assert.doesNotMatch(html, /secret\.md|private\.png|href="javascript:|<script>|github\.com/);
   assert.equal(first.unresolved.length, 3);

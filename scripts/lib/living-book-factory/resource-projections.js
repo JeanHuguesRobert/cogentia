@@ -39,7 +39,8 @@ function page(title, book, body) {
     '<title>' + escape(title) + ' — ' + escape(book.title) + '</title>' +
     '<style>body{font:1.05rem/1.65 system-ui,sans-serif;max-width:48rem;margin:auto;padding:1.5rem}' +
     'a{color:#174a78}table{border-collapse:collapse;max-width:100%}td,th{border:1px solid #ccc;padding:.4rem}' +
-    'pre{overflow:auto}nav{margin-bottom:2rem}footer{margin-top:2rem}</style>' +
+    'pre{overflow:auto}nav{margin-bottom:2rem}footer{margin-top:2rem}' +
+    'main{overflow-wrap:anywhere}img{max-width:100%;height:auto}@media screen and (max-width:760px){table{display:block;max-width:100%;overflow-x:auto}}</style>' +
     '<body><nav aria-label="Navigation"><a href="/">Accueil du Livre Vivant</a> · ' +
     '<a href="' + indexRoute + '">Ressources</a></nav><main>' + body +
     '</main><footer>Projection de travail du Corpus · ' + escape(book.title) + '</footer></body></html>\n';
