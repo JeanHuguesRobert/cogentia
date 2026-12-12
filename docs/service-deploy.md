@@ -321,3 +321,24 @@ unprivileged collector with a fixed target, and verifies the selected
 service has not changed. Its receipts are target-specific. Consent
 collection and arbitrary paths remain unsupported. The owner updater
 changes only the selected policy. See Operium #82/#87.
+
+### Reconcile an interrupted collection before deletion
+
+An ended collection can retain the global broker lock even though its
+unprivileged worker has exited before creating a deletion journal. The
+owner-only `scripts/super/reconcile-release-collection.py` handles precisely
+this case. It reads the exact protected lock and original receipt, requires
+an ended `attention_required` collection for the expected active revision,
+checks the reviewed collector and broker-module hashes, holds the ordinary
+lifecycle flock, proves the broker cgroup contains only its main process,
+checks the confined runtime and four health endpoints, and verifies that no
+deletion journal was created or modified since dispatch. It refuses a
+deployment lock, a live worker, a partial journal, or a changed incident.
+
+Run a reviewed root-owned copy with the expected revision and both SHA256
+values. Without `--apply` it only diagnoses; with `--apply` it writes a
+protected reconciliation intent and result and releases that exact lock,
+preserving the original receipt. No service is restarted and no release is
+removed by this procedure. The ordinary collector subsequently performs its
+normal fresh qualification. A partial deletion journal requires different
+actual-state reconciliation and must not be bypassed.
