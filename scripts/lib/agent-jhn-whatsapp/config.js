@@ -155,7 +155,7 @@ export function loadConfig(env = process.env, overrides = {}) {
       overrides.grantScope ?? env.AGENT_JHN_WHATSAPP_GRANT_SCOPE,
       "self_only",
     ),
-    permissions: groupsExplicitlyEnabled
+    permissions: groupsExplicitlyEnabled && Object.values(groupPolicies).some(mode => [GROUP_POLICY_MODES.REPLY_ON_ADDRESS, GROUP_POLICY_MODES.MANDATED_AUTONOMY].includes(mode))
       ? ["receive", "draft", "send_when_locally_enabled", PERM_SEND_GROUP_WHEN_POLICY_ALLOWS]
       : ["receive", "draft", "send_when_locally_enabled"],
     transferable: false,
@@ -182,9 +182,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     group_runtime_mode: groupsExplicitlyEnabled
       ? "reply_on_address_or_emergency"
       : "disabled_for_first_real_test",
-    default_group_policy_mode: groupsExplicitlyEnabled
-      ? GROUP_POLICY_MODES.REPLY_ON_ADDRESS
-      : GROUP_POLICY_MODES.DISABLED,
+    default_group_policy_mode: GROUP_POLICY_MODES.DISABLED,
     media: "forbidden",
     links_and_attachments: "ignored_or_escalated",
     third_party_send: "channel_policy",

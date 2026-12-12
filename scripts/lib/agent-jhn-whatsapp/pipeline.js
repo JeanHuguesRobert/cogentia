@@ -5,7 +5,7 @@
 
 import { createHash } from "node:crypto";
 import { normalizeInboundEvent } from "./inbound-normalizer.js";
-import { evaluatePolicy, resolveChannelPolicy } from "./policy.js";
+import { evaluatePolicy, resolveChannelPolicy, restrictedGroupPolicy } from "./policy.js";
 import { isExplicitlyAddressed } from "./mention-address.js";
 import { buildDeterministicDraft, buildCognitiveDraft } from "./draft.js";
 import { admitTurn } from "./turn-admission.js";
@@ -71,6 +71,29 @@ export async function handleInbound(rawEvent, config, options = {}) {
   const normalized = normalizeInboundEvent(rawEvent, {
     source: options.source || "runtime",
   });
+
+  // Refused groups never enter raw storage, conversation memory, synthesis,
+  // composing presence, or the send path. Observe-only is a distinct local hook.
+  const restrictedGroup = restrictedGroupPolicy(normalized, config, { now: options.now });
+  if (restrictedGroup) {
+    const admitted = restrictedGroup.rule_id === "policy.group_observe";
+    let observation = "not_admitted";
+    if (admitted) {
+      observation = "no_observer_configured";
+      if (typeof options.observeGroupLocal === "function") {
+        await options.observeGroupLocal(normalized);
+        observation = "local_observer_completed";
+      }
+    }
+    return {
+      ok: true,
+      normalized: { ok: true, conversation_kind: "group", from_me: normalized.from_me, has_media: normalized.has_media },
+      policy: { decision: restrictedGroup.decision, rule_id: restrictedGroup.rule_id, reason: restrictedGroup.reason, allow_send: false, group_policy_mode: restrictedGroup.group_policy_mode },
+      draft: null, outbound: null, receive_occurrence_id: null,
+      group_observation: observation,
+      turn_admission: { admitted: false, trigger: "none", rule_id: restrictedGroup.rule_id },
+    };
+  }
 
   if (normalized.ok && config.state_dir) {
     storeRawPrivate(

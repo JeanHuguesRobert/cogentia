@@ -76,6 +76,11 @@ export function evaluatePolicy(normalized, config, context = {}) {
     );
   }
 
+  // Group boundaries must precede rate limiting, turn admission and emergency
+  // overrides. Observation is not a permission to intervene.
+  const restrictedGroup = restrictedGroupPolicy(normalized, config, context);
+  if (restrictedGroup) return restrictedGroup;
+
   // 3b. pure protocol / empty sync noise — hold without media false-positive
   if (normalized.is_protocol_noise) {
     return {
@@ -353,7 +358,23 @@ export function resolveGroupPolicyMode(normalized, config) {
   if (rawKey && config.group_policies && config.group_policies[rawKey]) {
     return config.group_policies[rawKey];
   }
-  return GROUP_POLICY_MODES.REPLY_ON_ADDRESS;
+  return GROUP_POLICY_MODES.DISABLED;
+}
+
+/** Early group gate, shared by inbound and pure policy evaluation. */
+export function restrictedGroupPolicy(normalized, config, context = {}) {
+  if (!normalized?.ok || normalized.conversation_kind !== CONVERSATION_KINDS.GROUP) return null;
+  const mode = resolveGroupPolicyMode(normalized, config);
+  const details = { group_policy_mode: mode };
+  if (mode === GROUP_POLICY_MODES.DISABLED) {
+    return reject(config.groups_explicitly_enabled ? "policy.group_mode_disabled" : "policy.group_disabled", "group not explicitly admitted", details);
+  }
+  if (mode !== GROUP_POLICY_MODES.OBSERVE) return null;
+  if (config.persona_id != null || config.mode !== "self_chat_only") return reject("policy.group_observation_config", "invalid observation configuration", details);
+  const grant = evaluateUsageGrant(config.usage_grant, { now: context.now, requestedInstanceId: config.agent_id, requiredScope: "self_and_groups" });
+  if (!grant.ok) return reject(grant.rule_id, grant.reason, details);
+  if (normalized.has_media || normalized.is_protocol_only || !normalized.text_length) return reject("policy.group_observation_nontext", "no eligible text to observe", details);
+  return { decision: DECISIONS.HOLD_FOR_HUMAN, rule_id: "policy.group_observe", reason: "local observation only; no presence, synthesis or send", allow_send: false, group_policy_mode: mode, details };
 }
 
 /**

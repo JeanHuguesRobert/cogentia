@@ -427,7 +427,7 @@ async function cmdRun(config, args) {
         remote_suffix: result.normalized?.remote_jid_suffix,
         is_lid: result.normalized?.is_lid,
       }));
-      if (config.send_enabled) {
+      if (config.send_enabled && !result.group_observation) {
         const drained = await drainWhatsappOutbox(runtimeConfig, { transport, dryRun: false });
         if (drained.sent > 0) {
           console.log(JSON.stringify({ event: "outbox_sent", count: drained.sent }));
