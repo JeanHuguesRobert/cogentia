@@ -22,6 +22,9 @@ const seenOpenRouterPayloads = [];
 const seenPlannerPayloads = [];
 const seenMagistralPayloads = [];
 const seenOrientationQueries = [];
+const provenanceRevision = "a".repeat(40);
+const provenanceUrl = "https://github.com/JeanHuguesRobert/barons-Mariani/blob/" + provenanceRevision + "/identity/INTENT_KERNEL.md#L81-L104";
+const provenanceId = "barons-Mariani:identity/INTENT_KERNEL.md@" + provenanceRevision + "#L81-L104";
 let seenBrave = 0;
 
 const daemon = http.createServer(async (req, res) => {
@@ -61,11 +64,21 @@ const daemon = http.createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/api/context/lines") {
     const ref = url.searchParams.get("ref") || "";
+    if (ref === "barons-Mariani:identity/INTENT_KERNEL.md" &&
+        url.searchParams.get("revision") === provenanceRevision) {
+      assert.equal(url.searchParams.get("start"), "81");
+      assert.equal(url.searchParams.get("end"), "104");
+      return sendJson(res, 200, { ok:true, view:"public", source_kind:"published_git_blob",
+        revision:provenanceRevision, blob_id:"b".repeat(40), content_sha256:"c".repeat(64),
+        source_id:provenanceId, github_url:provenanceUrl, start_line:81, end_line:104,
+        text:"VERIFIED_ORIGINAL_DECLARATION: solidarity and human cooperation." });
+    }
     const anchor = mockOrientationAnchorForRef(ref);
     if (anchor) {
       return sendJson(res, 200, {
         ok: true,
         source_id: `${anchor.repo}:${anchor.path}#L1-L8`,
+        view: "public",
         text: anchor.text,
       });
     }
@@ -417,6 +430,14 @@ try {
     assert.equal(anchored.sources[0].path, sourcePath);
     assert.match(anchored.context.excerpts[0].text, excerpt);
   }
+
+  const purpose = await postJson(mcpBase + "/guide/chat", { question:"PURPOSE_PROVENANCE_PROBE What motivates the author?", locale:"en" });
+  assert.equal(purpose.ok,true);
+  assert.equal(purpose.sources[0].path,"CONVICTIONS.md");
+  assert.equal(purpose.sources[1].source_id,provenanceId);
+  assert.equal(purpose.sources[1].github_url,provenanceUrl);
+  assert.match(purpose.context.excerpts[1].text,/VERIFIED_ORIGINAL_DECLARATION/);
+  assert.ok(purpose.warnings.includes("declared_provenance_used"));
 
   const observedHealth = await (await fetch(`${mcpBase}/guide/health`)).json();
   assert.equal(observedHealth.context.semantic_retrieval.state, "nominal");
@@ -826,6 +847,13 @@ function mockSourceForQuery(query) {
 }
 
 function mockOrientationAnchor(query) {
+  if (/PURPOSE_PROVENANCE_PROBE/.test(query)) {
+    return {
+      repo:"JeanHuguesRobert", path:"CONVICTIONS.md", title:"Convictions and purposes",
+      provenance:"derived_structurally", routing_signal:"purpose_reading_path",
+      text:["---","visibility: public","document_function: orientation","provenance:","  derived_from:","    - "+provenanceUrl,"---","# Orientation","This is an editorial synthesis."].join("\n"),
+    };
+  }
   if (/PRIVAI_ANCHOR_PROBE/.test(query)) {
     return {
       repo: "barons-Mariani",
@@ -867,6 +895,7 @@ function mockOrientationAnchor(query) {
 
 function mockOrientationAnchorForRef(ref) {
   return [
+    mockOrientationAnchor("PURPOSE_PROVENANCE_PROBE"),
     mockOrientationAnchor("DHITL"),
     mockOrientationAnchor("locality principle"),
     mockOrientationAnchor("control/data plane separation"),

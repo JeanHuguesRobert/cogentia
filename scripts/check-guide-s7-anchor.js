@@ -6,7 +6,7 @@
  */
 
 import assert from "node:assert/strict";
-import { stripS7AnchorLabel } from "./lib/guide-s7-anchor.js";
+import { stripS7AnchorLabel, pinnedGuideProvenanceRef, fetchPinnedGuideProvenance } from "./lib/guide-s7-anchor.js";
 
 function test(name, fn) {
   try {
@@ -51,3 +51,29 @@ test("does not touch parentheses that are not a trailing label", () => {
     "research/notes (draft).md",
   );
 });
+
+const revision = "a".repeat(40);
+const url = "https://github.com/owner/example/blob/" + revision + "/identity/INTENT_KERNEL.md#L81-L104";
+const orientation = value => "---\nvisibility: public\ndocument_function: orientation\nprovenance:\n  derived_from:\n    - " + value + "\n---\n# Orientation\n";
+const ref = pinnedGuideProvenanceRef(orientation(url));
+test("only bounded explicitly versioned public orientation provenance is followed", () => {
+  assert.deepEqual(ref, {repo:"example",path:"identity/INTENT_KERNEL.md",revision,start:81,end:104,url});
+  for (const bad of [url.replace(revision,"main"),url.replace("L104","L500"),url.replace("identity/","../"),url.replace("github.com","example.invalid")])
+    assert.equal(pinnedGuideProvenanceRef(orientation(bad)),null);
+  assert.equal(pinnedGuideProvenanceRef(orientation(url).replace("visibility: public","visibility: private")),null);
+  assert.equal(pinnedGuideProvenanceRef(orientation(url).replace("function: orientation","function: source")),null);
+});
+const source_id = "example:identity/INTENT_KERNEL.md@" + revision + "#L81-L104";
+const receipt = { ok:true, view:"public", source_kind:"published_git_blob",revision,source_id,github_url:url,start_line:81,end_line:104,text:"Original declaration." };
+let reads = 0;
+const readLines = async args => { reads++; assert.deepEqual(args,{ref:"example:identity/INTENT_KERNEL.md",revision,start:81,end:104}); return receipt; };
+assert.equal(await fetchPinnedGuideProvenance(ref,{readLines,allowed:()=>false}),null);
+assert.equal(reads,0);
+const found=await fetchPinnedGuideProvenance(ref,{readLines,allowed:()=>true});
+assert.equal(found.source.source_id,source_id);
+assert.equal(found.context.text,"Original declaration.");
+assert.equal(reads,1);
+for (const bad of [{...receipt,view:"private"},{...receipt,github_url:url.replace("owner/","other/")},{...receipt,revision:"b".repeat(40)},{...receipt,text:""},{...receipt,end_line:103}]) {
+  assert.equal(await fetchPinnedGuideProvenance(ref,{readLines:async()=>bad,allowed:()=>true}),null);
+}
+console.log("ok - immutable public provenance receipt and profile boundary");

@@ -50,7 +50,7 @@ import { createAgentGatewayClient } from "./lib/agent-gateway-client.js";
 import { handleOpsNodeProxyRequest, opsReadToken } from "./lib/ona-proxy.js";
 import { handleEdgeTrapPost, handleEdgeTrapsGet } from "./lib/edge-trap-ops.js";
 import { createJhnOpenAiSurface, isTwinOpenAiPath } from "./lib/jhn-openai-surface.js";
-import { stripS7AnchorLabel } from "./lib/guide-s7-anchor.js";
+import { stripS7AnchorLabel, pinnedGuideProvenanceRef, fetchPinnedGuideProvenance } from "./lib/guide-s7-anchor.js";
 import { guideIssueLookupEnabled, detectIssueReference, fetchIssueAsGuideSource } from "./lib/guide-issue-lookup.js";
 import { verifyOperationalClaims } from "./lib/guide-claim-verification.js";
 import {
@@ -1872,9 +1872,16 @@ async function guideRetrievalRun(question, plan = guideHeuristicPlan(question), 
 
   // If S7 resolved a canonical file, pull a bounded public excerpt via MCP get_lines.
   let s7Anchor = null;
+  let provenanceAnchor = null;
   if (s7.ok && s7.ref) {
     const anchorStartedAt = performance.now();
     s7Anchor = await guideS7FetchAnchorExcerpt(s7);
+    if (s7.routing_signal === "purpose_reading_path" && guideLimit >= 2 && s7Anchor?.pinned_provenance) {
+      provenanceAnchor = await fetchPinnedGuideProvenance(s7Anchor.pinned_provenance, {
+        readLines: args => core.callTool("cogentia_get_lines", args),
+        allowed: source => sourceAllowedByProfile(source, options.profile),
+      });
+    }
     timings_ms.s7_anchor = Math.round(performance.now() - anchorStartedAt);
   }
 
@@ -2025,6 +2032,24 @@ async function guideRetrievalRun(question, plan = guideHeuristicPlan(question), 
     }
   }
 
+  // Keep the editorial orientation first, its verified source passage second,
+  // and fit the remaining retrieval within the existing count/token budget.
+  if (provenanceAnchor && s7Anchor &&
+      estimateGuideTokens(s7Anchor.context.text) + estimateGuideTokens(provenanceAnchor.context.text) <= guideBudget) {
+    const prioritized = [s7Anchor, provenanceAnchor];
+    const seen = new Set(prioritized.map(item => item.source.source_id));
+    let used = prioritized.reduce((sum, item) => sum + estimateGuideTokens(item.context.text), 0);
+    for (const source of result.sources) {
+      if (prioritized.length >= guideLimit || seen.has(source.source_id)) continue;
+      const context = result.context.find(item => item.source_id === source.source_id);
+      if (!context?.text || used + estimateGuideTokens(context.text) > guideBudget) continue;
+      prioritized.push({ source, context }); seen.add(source.source_id); used += estimateGuideTokens(context.text);
+    }
+    result.sources = prioritized.map(item => item.source);
+    result.context = prioritized.map(item => item.context);
+    result.warnings = [...new Set([...(result.warnings || []), "declared_provenance_used"])];
+  }
+
   // Live GitHub issue lookup, added on top of corpus retrieval regardless
   // of whether it already found something -- an issue reference is an
   // authoritative signal the question needs live data, not a corpus fact.
@@ -2114,6 +2139,7 @@ function guideOrientationAnchor(orientation) {
     query: orientation.query || "",
     layer: "orientation",
     mode: "corpus_orient",
+    routing_signal: source.routing_signal || null,
     canonical_repo,
     canonical_rel,
     canonical_url,
@@ -2248,6 +2274,8 @@ async function guideS7FetchAnchorExcerpt(s7) {
     return {
       source,
       context: { source_id, text: excerpt },
+      ...(lines?.ok === true && lines.view === "public" && s7.routing_signal === "purpose_reading_path"
+        ? { pinned_provenance: pinnedGuideProvenanceRef(bodyText) } : {}),
     };
   } catch {
     return {
