@@ -1456,7 +1456,7 @@ export function createMcpCore(env = process.env, extras = {}) {
   let hostRouter = extras.hostRouter || null;
   function getHostRouter() {
     if (hostRouter) return hostRouter;
-    hostRouter = createHostCapabilityRouter({ env, missionAuthorityResolver: extras.missionAuthorityResolver, privilegedExecutor: extras.privilegedExecutor || (env.COGENTIA_SUPER_COP_ENABLED === "1" ? createSuperCopClient() : undefined) });
+    hostRouter = createHostCapabilityRouter({ env, missionAuthorityResolver: extras.missionAuthorityResolver, resolveAdmittedRecipe: extras.resolveAdmittedRecipe, privilegedExecutor: extras.privilegedExecutor || (env.COGENTIA_SUPER_COP_ENABLED === "1" ? createSuperCopClient() : undefined) });
     return hostRouter;
   }
   const communicationTransport = extras.communicationTransport || createDryRunTransport();

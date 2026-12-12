@@ -418,6 +418,13 @@ export function createHostCapabilityRouter(options = {}) {
         }
       }
 
+      const admittedRecipe = !isSuper && typeof options.resolveAdmittedRecipe === "function"
+        ? await options.resolveAdmittedRecipe({
+            command: args.command, capability, target, provider: providerName,
+            executionMode: args.execution_mode ?? "normal", timeoutMs: args.timeout_ms,
+            missionAuthority, callerAuth: ctx.trustedCallerAuth, packetRef: ctx.packet_ref ?? null,
+          })
+        : null;
       const providerInstance = isSuper
         ? { invoke: (_capability, governedArgs) => options.privilegedExecutor.invoke({
             command: governedArgs.command,
@@ -427,7 +434,7 @@ export function createHostCapabilityRouter(options = {}) {
             provider: providerName,
             authorization_id: ctx.authorization?.authorization_id,
           }) }
-        : ctx.providerInstance || await resolveProvider(providerName);
+        : admittedRecipe || ctx.providerInstance || await resolveProvider(providerName);
       if (missionAuthority?.beforeDispatch) {
         const current = await missionAuthority.beforeDispatch();
         if (current !== true) {

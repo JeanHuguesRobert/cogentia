@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
+import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {createEventSourcedExecutionBudgetLedger,recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/execution-budget.js';
+import {resolveCallerAuth} from './cogentia-mcp-auth.js';
+import {createCanonicalStandingMissionResolver,STANDING_MANDATE_REF,STANDING_BUDGET_ID,STANDING_TRANSPORT_LABEL} from './john-standing-mission-authority.js';
+import {createJohnDailyNativePoolIssuer} from './john-native-resource-policy.mjs';
+import {JOHN_NATIVE_RESOURCE_POLICY} from './john-native-resource-scope.mjs';
+import {createHostCapabilityRouter} from './host-capability-router.js';
+import {createCloudflarePublicJudgmentHost,publicCarpoolRecipeCommand} from './cloudflare-public-judgment-host.mjs';
+
+test('public carpool recipe requires actual host admission, shares native pool and never repeats an uncertain or settled case',async()=>{
+ const store=createSqliteCopEventStore(':memory:');
+ const verifyIssuer=()=>({verified:true,principal_ref:'principal:jhn',mandate_ref:STANDING_MANDATE_REF});
+ const vault={withSecret:async(ref,fn)=>fn(ref.endsWith('account_id')?'a'.repeat(32):'fixture-secret')};
+ let posts=0,ordinary=0,leases=0;
+ let router;
+ try{
+ recordMandateDeclaration(store,{mandate_id:STANDING_MANDATE_REF,version:'v10',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
+  valid_from:'2026-01-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',
+  scope:{allowed_actions:['host.process.run','vault.secret.use'],budget_ceiling:{max_steps:30},vault_policy:{agent_visible_values:false},
+   standing_operations:[{profile:'host.process-general/v1',capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'}],
+   native_resource_allowance:JOHN_NATIVE_RESOURCE_POLICY}});
+ recordExecutionBudgetGrant(store,{budget_id:STANDING_BUDGET_ID,mandate_ref:STANDING_MANDATE_REF,principal_ref:'principal:jhn',limits:{max_steps:30}});
+ const funded=await createJohnDailyNativePoolIssuer({store,verifyIssuer,vault})();
+ assert.equal(funded.ok,true,JSON.stringify(funded));
+ const root=()=>createEventSourcedExecutionBudgetLedger({store,budget_id:STANDING_BUDGET_ID,require_authority_grant:true});
+ const native=()=>createEventSourcedExecutionBudgetLedger({store,budget_id:funded.budget_id,require_authority_grant:true});
+ const resolver=createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault:async()=>{leases++;return vault;},fetchImpl:async(url,opts)=>{
+   if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
+   posts++;
+   const body=JSON.parse(opts.body);
+   assert.equal(body.model,'@cf/zai-org/glm-4.7-flash');assert.equal(body.max_tokens,512);
+   assert.equal(JSON.parse(body.messages[1].content).message,'Je propose Corte → Bastia demain à 8h, 2 places.');
+   return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'fixture',type:'function',function:{name:'extract_carpool',arguments:JSON.stringify({kind:'offer',from:'corte',to:'bastia',date:'2026-12-13',start:480,end:480,seats:2})}}]}}],usage:{prompt_tokens:200,completion_tokens:100,total_tokens:300,neurons:5}});
+ }});
+ const auth=resolveCallerAuth({COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture-token'},{headers:{authorization:'Bearer fixture-token'},meta:{'cogentia.actor':'agent:jhn','cogentia.mandate_ref':STANDING_TRANSPORT_LABEL}});
+ const ctx={auth:{...auth,lockers:{private:{read:true,write:true}}},trustedCallerAuth:auth,actor:auth.actor,principal:auth.principal_ref,mandate:auth.mandate_ref,target:'node:fracta2',provider:'unix-process'};
+ router=createHostCapabilityRouter({cacheKey:'public-judgment-fixture',providerName:'unix-process',
+   missionAuthorityResolver:createCanonicalStandingMissionResolver({store,verifyIssuer}),
+   resolveAdmittedRecipe:resolver,
+   providerFactory:async()=>({start:async()=>{},invoke:async()=>{ordinary++;return {ok:true,exit_code:0,stdout:'ordinary',stderr:''}}})});
+ const call=command=>router.invoke('host.process.run',{command,execution_mode:'normal',timeout_ms:5000},ctx);
+ const direct=await resolver({command:publicCarpoolRecipeCommand('formal'),capability:'host.process.run',target:'node:fracta2',provider:'unix-process',executionMode:'normal',callerAuth:auth,timeoutMs:5000});
+ assert.equal((await direct.invoke()).ok,false);
+ assert.equal(leases,0);assert.equal(posts,0);
+ const missing=await call(publicCarpoolRecipeCommand('unknown'));
+ assert.equal(missing.ok,false);assert.equal(posts,0);assert.equal(ordinary,0);
+ const result=await call(publicCarpoolRecipeCommand('formal'));
+ const report=JSON.parse(result.stdout);assert.equal(report.ok,true,JSON.stringify(report));assert.equal(report.correct,true);assert.equal(posts,1);
+ assert.equal(result.trace.verification.accounting_complete,true);
+ assert.equal(native().snapshot().settled[funded.dimension],50000);
+ assert.equal(root().snapshot().settled.max_steps,3); // rejected outer + successful outer + one inference
+ assert.equal((await call(publicCarpoolRecipeCommand('formal'))).ok,false);assert.equal(posts,1);
+ assert.equal((await call('printf ordinary')).stdout,'ordinary');assert.equal(ordinary,1);
+ assert.equal(store.auditCommitments().ok,true);
+ }finally{await router?.stop();store.close();}
+});

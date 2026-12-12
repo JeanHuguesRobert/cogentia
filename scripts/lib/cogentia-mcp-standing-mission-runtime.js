@@ -11,6 +11,7 @@ import {sshFingerprint} from "./john-sshsig-approval.js";
 import {createOfflineJohnIssuerVerifier} from "./john-offline-issuer-verifier.js";
 import {openConfiguredExistingWork,createCommissionedWorkDispatcher} from "./john-commission-existing-work.js";
 import {createCanonicalStandingMissionResolver} from "./john-standing-mission-authority.js";
+import {createCloudflarePublicJudgmentHost} from "./cloudflare-public-judgment-host.mjs";
 
 const PINNED_STORE="/var/lib/cogentia/cop/john-root-v1.sqlite";
 const PINNED_ISSUER="SHA256:lG9BC3fIjurrBccYLO1w7VQpmc9ZMr8MvM1o3zJ6L3c";
@@ -51,7 +52,16 @@ export function createMcpStandingMissionRuntime(env=process.env) {
     const missionAuthorityResolver=createCanonicalStandingMissionResolver({
       store,verifyIssuer,resolvePacketContext:work?.resolvePacketContext??null,
     });
-    return {enabled:true,work,extras:{missionAuthorityResolver,
+    // Only the trusted standing host can resolve the fixed public recipe.
+    // Lazy Vault construction preserves ordinary host operations when the
+    // provider is unavailable. No credential is passed into a Unix child.
+    const resolveAdmittedRecipe=createCloudflarePublicJudgmentHost({store,verifyIssuer,
+      getVault:async()=>{
+        const {createSupabaseClient}=await import("../../../inseme/apps/platform/scripts/lib/config.js");
+        const {createJhnVaultSecretLease}=await import("../../../inseme/apps/platform/scripts/lib/vault-secret-lease.js");
+        return createJhnVaultSecretLease({client:createSupabaseClient()});
+      }});
+    return {enabled:true,work,extras:{missionAuthorityResolver,resolveAdmittedRecipe,
       ...(work?{runCommissionedWork:work.run}:{})},
       close(){local?.close();store.close();}};
   }catch(e){local?.close();store.close();throw e;}
