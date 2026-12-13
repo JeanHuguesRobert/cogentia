@@ -31,6 +31,7 @@ import { finished } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import {searchExactSemanticSnapshot,validSearchVector} from "./lib/exact-semantic-retrieval.js";
 import {chunkMarkdown,MARKDOWN_CHUNK_POLICY} from "./lib/markdown-chunker.js";
+import {createDeltaIndexWriter} from "./lib/index-delta-projection.js";
 import { createGunzip, createGzip } from "node:zlib";
 import * as js_yaml from "js-yaml";
 import { DAEMON_PLUGINS, DAEMON_PLUGIN_ROUTES, loadDaemonPlugins, dispatchPluginRoute } from "./daemon_plugins/registry.js";
@@ -9216,19 +9217,20 @@ async function indexRebuild(ctx, options = {}) {
     const continuations = emitIndexContinuations(ctx, boundaries);
     const boundaryKeys = new Set(boundaries.filter(b => b.blocks_index).map(b => `${b.repo}/${b.path}`));
     const repoByName = new Map(ctx.repos.map(repo => [repo.name, repo]));
-    db.exec("BEGIN");
+    db.exec("BEGIN IMMEDIATE");
     try {
       initIndexSchema(db);
-      const embeddingSnapshot = snapshotChunkEmbeddings(db);
-      clearIndex(db);
-      const insertDocument = db.prepare(`
+      const delta=mode==="update"?createDeltaIndexWriter(db):null;
+      const embeddingSnapshot=delta?null:snapshotChunkEmbeddings(db);
+      if(!delta)clearIndex(db);
+      const insertDocument = delta?{run:delta.putDocument}:db.prepare(`
         INSERT INTO documents (
           repo, branch, path, title, role, role_source, role_confidence,
           visibility, public_presence, trace_level, github_url, full_path,
           content_hash, indexed_at, searchable_public, ignored
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      const insertChunk = db.prepare(`
+      const insertChunk = delta?{run:delta.putChunk}:db.prepare(`
         INSERT INTO chunks (
           document_id, repo, path, title, heading_path, start_line, end_line,
           text, word_estimate, content_hash, role, visibility, public_presence,
@@ -9294,7 +9296,7 @@ async function indexRebuild(ctx, options = {}) {
             searchablePublic ? 1 : 0,
           );
           const chunkId = Number(chunkResult.lastInsertRowid);
-          insertFts.run(chunkId, doc.repo, doc.rel, doc.title, chunk.heading_path, chunk.text);
+          if(!delta)insertFts.run(chunkId, doc.repo, doc.rel, doc.title, chunk.heading_path, chunk.text);
           indexedChunks++;
         }
       }
@@ -9305,7 +9307,7 @@ async function indexRebuild(ctx, options = {}) {
         if (!from || !to) continue;
         insertEdge.run(from.repo, from.rel, to.repo, to.rel, edge.url || "");
       }
-      const embeddingRetention = restoreChunkEmbeddings(db, embeddingSnapshot);
+      const embeddingRetention = delta?delta.finish():restoreChunkEmbeddings(db, embeddingSnapshot);
       const indexHash = computeIndexHash(db);
       const indexState = {
         schema_version: INDEX_SCHEMA_VERSION,
