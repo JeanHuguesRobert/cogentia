@@ -73,7 +73,9 @@ function loadResources(projectReal, data) {
     if (metadata?.visibility !== 'public' || typeof metadata.title !== 'string' ||
         !metadata.title.trim())
       throw new Error('Resource requires explicit public visibility and title: ' + id);
-    return { id, route, source, absolute, title: metadata.title,
+    if (metadata.interactive_table !== undefined && typeof metadata.interactive_table !== 'boolean')
+      throw new Error('interactive_table must be boolean: ' + id);
+    return { id, route, source, absolute, title: metadata.title, interactiveTable: metadata.interactive_table === true,
       body: raw.slice(match[0].length),
       sha256: crypto.createHash('sha256').update(raw).digest('hex') };
   });

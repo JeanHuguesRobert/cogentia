@@ -33,17 +33,22 @@ function verifiedSourceRevision(file, expectedDigest) {
   }
 }
 
-function page(title, book, body) {
+// Opt-in progressive enhancement of ordinary semantic HTML tables. No raw
+// source HTML or executable Markdown is admitted by this adapter.
+const tableAssets = '<link rel="stylesheet" href="https://cdn.datatables.net/3.1.8/css/dataTables.dataTables.min.css" integrity="sha384-IkYzSBi8dm4Cg6IWFobByqhtleZ+PI1q8HYZXz9QgfRw+9LiJ3uVKcGDIWZFa+0k" crossorigin="anonymous">' +
+  '<script defer src="https://cdn.datatables.net/3.1.8/js/dataTables.min.js" integrity="sha384-db9oumPM423EegB6BjeUhpz9Z4frvJn1awTYn6d+g4tWBZR2yCZJapTLThWOLHCd" crossorigin="anonymous"></script>';
+const tableInit = '<script>document.addEventListener("DOMContentLoaded",()=>{if(typeof DataTable!=="function")return;for(const table of document.querySelectorAll("main table"))new DataTable(table,{order:[],pageLength:25,lengthMenu:[10,25,50,100],language:{search:"Rechercher :",lengthMenu:"Afficher _MENU_ lignes",info:"_START_ à _END_ sur _TOTAL_",infoEmpty:"Aucun résultat",infoFiltered:"(sur _MAX_ au total)",zeroRecords:"Aucun résultat",emptyTable:"Aucune donnée"}});});</script>';
+function page(title, book, body, interactiveTable=false) {
   return '<!doctype html>\n<html lang="' + escape(book.language || 'fr') +
     '"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-    '<title>' + escape(title) + ' — ' + escape(book.title) + '</title>' +
+    '<title>' + escape(title) + ' — ' + escape(book.title) + '</title>' + (interactiveTable ? tableAssets : '') +
     '<style>body{font:1.05rem/1.65 system-ui,sans-serif;max-width:48rem;margin:auto;padding:1.5rem}' +
     'a{color:#174a78}table{border-collapse:collapse;max-width:100%}td,th{border:1px solid #ccc;padding:.4rem}' +
     'pre{overflow:auto}nav{margin-bottom:2rem}footer{margin-top:2rem}' +
     'main{overflow-wrap:anywhere}img{max-width:100%;height:auto}@media screen and (max-width:760px){table{display:block;max-width:100%;overflow-x:auto}}</style>' +
     '<body><nav aria-label="Navigation"><a href="/">Accueil du Livre Vivant</a> · ' +
     '<a href="' + indexRoute + '">Ressources</a></nav><main>' + body +
-    '</main><footer>Projection de travail du Corpus · ' + escape(book.title) + '</footer></body></html>\n';
+    '</main><footer>Projection de travail du Corpus · ' + escape(book.title) + '</footer>' + (interactiveTable ? tableInit : '') + '</body></html>\n';
 }
 
 export function prepareResourceProjection(projectDir, { selection } = {}) {
@@ -118,7 +123,7 @@ export function renderPreparedResourceProjection({ root, book, selected, inputs,
     // consequence of projecting a Markdown source.
     renderer.image = token => { omit(token.href, 'image_not_projected'); return escape(token.text); };
     const body = marked.parse(resource.body, { renderer, async: false });
-    files.set(resource.route, page(resource.title, book, body));
+    files.set(resource.route, page(resource.title, book, body, resource.interactiveTable));
   }
   files.set(indexRoute, page('Ressources', book, '<h1>Ressources</h1><ul>' +
     selected.resources.map(r => '<li><a href="' + r.route + '">' + escape(r.title) + '</a></li>').join('') +
