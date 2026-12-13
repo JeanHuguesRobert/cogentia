@@ -234,3 +234,11 @@ test('lost inference response is uncertain and must not claim durable success',a
   await assert.rejects(f.driver.invoke(req),e=>e.outcome==='uncertain'&&!JSON.stringify(e).includes(token));
   assert.equal(f.saved.length,0);
 });
+
+test('bulk transport rejects excess UTF-8 bytes and item count before leasing credentials',async()=>{
+ const {requestCloudflareSearchVectors}=await import('./cloudflare-governed-embedding-provider.js');
+ const vault={withSecret:async()=>assert.fail('no credential lease for invalid payload')};
+ for(const inputs of [Array(129).fill('a'),Array(64).fill('é'.repeat(2000))]){
+  assert.equal((await requestCloudflareSearchVectors({vault,inputs})).ok,false);
+ }
+});

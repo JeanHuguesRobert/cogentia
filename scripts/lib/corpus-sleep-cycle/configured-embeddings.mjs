@@ -2,6 +2,7 @@
 // No credentials are loaded from another process; the service must already
 // have its own configured JHN identity and the canonical standing runtime.
 import {statfsSync} from 'node:fs';
+import {CF_EMBEDDING_MAX_BATCH} from '../cloudflare-governed-embedding-provider.js';
 import {resolveCallerAuth,isResolvedCallerAuth} from '../cogentia-mcp-auth.js';
 import {STANDING_TRANSPORT_LABEL} from '../john-standing-host-policy.js';
 
@@ -24,7 +25,9 @@ export async function runConfiguredEmbeddings({
  if(env.COGENTIA_SLEEP_EMBEDDINGS_ENABLED!=='1')return report('skipped','not_configured');
  const repo=env.COGENTIA_SLEEP_EMBEDDINGS_REPO||'*';
  const max_batches=Number(env.COGENTIA_SLEEP_EMBEDDINGS_MAX_BATCHES||4);
- if(!/^(?:\*|[a-zA-Z0-9._-]{1,100})$/.test(repo)||!Number.isSafeInteger(max_batches)||max_batches<1||max_batches>16)
+ const batch_size=Number(env.COGENTIA_SLEEP_EMBEDDINGS_BATCH_SIZE||8);
+ if(!/^(?:\*|[a-zA-Z0-9._-]{1,100})$/.test(repo)||!Number.isSafeInteger(max_batches)||max_batches<1||max_batches>16||
+    !Number.isSafeInteger(batch_size)||batch_size<1||batch_size>CF_EMBEDDING_MAX_BATCH)
   return report('failed','invalid_embedding_configuration');
  if(!Number.isFinite(maxWallTimeMs)||maxWallTimeMs<MIN_TIME_MS)return report('deferred','wall_time_budget_exhausted');
  const deadline=Date.now()+Math.min(MAX_TIME_MS,Math.floor(maxWallTimeMs));
@@ -49,7 +52,7 @@ export async function runConfiguredEmbeddings({
   const current=resourceGate();
   if(current)return report('deferred',current);
   const result=await router.invoke('host.process.run',{
-   command:'cogentia-internal public-embedding-fill-v1 '+JSON.stringify({repo,max_batches}),
+   command:'cogentia-internal public-embedding-fill-v1 '+JSON.stringify({repo,max_batches,batch_size}),
    execution_mode:'normal',timeout_ms,
   },{auth,trustedCallerAuth:auth,actor:auth.actor,principal:auth.principal_ref,mandate:auth.mandate_ref,
    target:'node:fracta2',provider:'unix-process'});
@@ -60,7 +63,7 @@ export async function runConfiguredEmbeddings({
   try{progress=JSON.parse(result.stdout);}catch{return report('failed','embedding_receipt_invalid',{trace_id});}
   if(!Number.isSafeInteger(progress.stored)||progress.stored<0||!Array.isArray(progress.batches))
    return report('failed','embedding_receipt_invalid',{trace_id});
-  const extra={trace_id,repo,stored:progress.stored,reused:progress.reused??0,
+  const extra={trace_id,repo,batch_size,stored:progress.stored,reused:progress.reused??0,
    prompt_tokens:progress.prompt_tokens??0,neurons:progress.neurons??0,
    complete_eligible:progress.complete_eligible===true,batches:progress.batches.map(b=>({
     ok:b.ok===true,stored:b.stored??0,attempt_ref:b.attempt_ref??null,

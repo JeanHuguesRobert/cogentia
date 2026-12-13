@@ -21,6 +21,13 @@ export const HOST_PROCESS_RUN_CAPABILITY = 'host.process.run';
 export const CF_EMBEDDING_MODEL = '@cf/google/embeddinggemma-2';
 export const CF_EMBEDDING_DIMENSIONS = 768;
 export const CF_EMBEDDING_POLICY = 'cloudflare-gemma2-public-search-v1';
+// Opt-in bulk qualification: bound UTF-8 input including task prefixes.
+// Keep the default fill size and explicit small recipe unchanged.
+export const CF_EMBEDDING_MAX_BATCH = 128;
+export const CF_EMBEDDING_MAX_INPUT_BYTES = 128000;
+export const CF_EMBEDDING_DOCUMENT_PREFIX = 'title: none | text: ';
+export const embeddingInputBytes = inputs => inputs.reduce((n,s)=>n+Buffer.byteLength(s,'utf8'),0);
+
 const API='https://api.cloudflare.com/client/v4';
 const accountPattern=/^[a-f0-9]{32}$/i;
 const safeChunkId=n=>Number.isSafeInteger(n)&&n>0;
@@ -64,9 +71,9 @@ export function createCloudflareFreeEmbeddingProvider({
  * Does not issue authority, reserve COP steps or accept caller claims of authority.
  * The caller owns admission and settlement; this function owns provider work.
  */
-export async function runCloudflareEmbeddingBatch({vault,loadPublicChunks,persist,fetchImpl=fetch,chunkRefs}={}) {
+export async function runCloudflareEmbeddingBatch({vault,loadPublicChunks,persist,fetchImpl=fetch,chunkRefs,bulk=false}={}) {
   if(typeof vault?.withSecret!=='function'||typeof loadPublicChunks!=='function'||typeof persist!=='function')throw new TypeError('cloudflare_recipe_dependencies_required');
-  if(!Array.isArray(chunkRefs)||chunkRefs.length<1||chunkRefs.length>8||chunkRefs.some(ref=>!safeChunkId(ref?.chunk_id)||!safeHash(ref?.content_hash)))return refuse();
+  if(!Array.isArray(chunkRefs)||chunkRefs.length<1||chunkRefs.length>(bulk?CF_EMBEDDING_MAX_BATCH:8)||chunkRefs.some(ref=>!safeChunkId(ref?.chunk_id)||!safeHash(ref?.content_hash)))return refuse();
   const seen=new Set();
   for(const ref of chunkRefs) {
     if(seen.has(ref.chunk_id))return refuse();
@@ -76,20 +83,21 @@ export async function runCloudflareEmbeddingBatch({vault,loadPublicChunks,persis
   const chunks=await loadPublicChunks(chunkRefs);
   if(!Array.isArray(chunks)||chunks.length!==chunkRefs.length)
     return refuse();
-  let totalChars=0;
+  let totalBytes=0,totalChars=0;
   for(let i=0;i<chunks.length;i++) {
     const expected=chunkRefs[i],chunk=chunks[i];
     if(chunk?.id!==expected.chunk_id||chunk.content_hash!==expected.content_hash||
        chunk.searchable_public!==1||chunk.incompatible_embedding_space===true||typeof chunk.text!=='string'||
        chunk.text.length<1||chunk.text.length>7000) return refuse();
+    totalBytes+=Buffer.byteLength(CF_EMBEDDING_DOCUMENT_PREFIX+chunk.text,'utf8');
     totalChars+=chunk.text.length;
   }
-  if(totalChars>24000)return refuse();
+  if(totalBytes>CF_EMBEDDING_MAX_INPUT_BYTES||(!bulk&&totalChars>24000))return refuse();
   const pending = chunks.filter(chunk=>chunk.existing_valid_embedding!==true);
   // Replays of valid same-hash vectors never contact Cloudflare.
   if(!pending.length)return {ok:true,stored:0,reused:chunks.length,usage:null};
   const response=await requestCloudflareSearchVectors({vault,fetchImpl,
-    inputs:pending.map(c=>`title: none | text: ${c.text}`)});
+    inputs:pending.map(c=>CF_EMBEDDING_DOCUMENT_PREFIX+c.text)});
   if(!response.ok)return response;
   const result=await persist(pending.map((chunk,i)=>({
     chunk_id:chunk.id,content_hash:chunk.content_hash,
@@ -107,8 +115,9 @@ export async function runCloudflareEmbeddingBatch({vault,loadPublicChunks,persis
  * is created here; the native pool gate still controls the exact wire hash.
  */
 export async function requestCloudflareSearchVectors({vault,inputs,fetchImpl=fetch}={}){
-  if(typeof vault?.withSecret!=='function'||!Array.isArray(inputs)||!inputs.length||inputs.length>8||
-     inputs.some(s=>typeof s!=='string'||!s.length||s.length>7100))return refuse();
+  if(typeof vault?.withSecret!=='function'||!Array.isArray(inputs)||!inputs.length||inputs.length>CF_EMBEDDING_MAX_BATCH||
+     inputs.some(s=>typeof s!=='string'||!s.length||s.length>7100)||
+     embeddingInputBytes(inputs)>CF_EMBEDDING_MAX_INPUT_BYTES)return refuse();
   // No credential material leaves the callback, process logs or result.
   return vault.withSecret('jhn-vault:cloudflare_api_key',async secret=>{
     if(typeof secret!=='string'||!secret.trim())return refuse();

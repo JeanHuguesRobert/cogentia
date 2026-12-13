@@ -46,6 +46,12 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
    if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
    posts++;
    assert.equal(store.listTopic('execution-budget:'+funded.budget_id).at(-1).event_type,'ExecutionBudgetUsageUnknown');
+   if(posts>4){
+     const inputs=JSON.parse(opts.body).input;
+     assert.equal(inputs.length,32);
+     assert.ok(inputs.every((v,i)=>v==='title: none | text: bulk fixture '+i));
+     return Response.json({success:true,result:{model:CF_EMBEDDING_MODEL,data:inputs.map((_,i)=>({index:i,embedding:Array(768).fill(.2)})).reverse(),usage:{neurons:.5,prompt_tokens:128}}});
+   }
    assert.deepEqual(JSON.parse(opts.body),{input:[posts===1?'title: none | text: public fixture':
      posts===2?'task: search result | query: '+PUBLIC_EMBEDDING_QUERY_FIXTURES['fractavolta-packets']:posts===3?'title: none | text: second public fixture':'title: none | text: third public fixture']});
    return Response.json({success:true,result:{model:CF_EMBEDDING_MODEL,data:[{index:0,embedding:Array(768).fill(.2)}],usage:{neurons:.125,prompt_tokens:5}}});
@@ -123,6 +129,19 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
  try{assert.equal(finished.prepare("SELECT count(*) n FROM embeddings WHERE provider='cloudflare'").get().n,3);
   assert.equal(finished.prepare("SELECT count(*) n FROM embeddings WHERE chunk_id=2").get().n,0);
  }finally{finished.close();}
+ // Bulk qualification shares the same guarded transport, quota and replay
+ // semantics. Invalid size is refused without opening the provider.
+ const bulkDb=openIndex();
+ try{for(let i=0;i<32;i++)bulkDb.prepare('INSERT INTO chunks VALUES(?,?,?,?,?,?,?,1)').run(100+i,'bulk','bulk.md','bulk_hash_'+i,1,1,'bulk fixture '+i);}finally{bulkDb.close();}
+ const invalidSize=await call('cogentia-internal public-embedding-fill-v1 {"repo":"bulk","max_batches":1,"batch_size":129}');
+ assert.equal(invalidSize.ok,false);assert.equal(posts,4);
+ backgroundGate=()=>null;
+ const bulkCommand='cogentia-internal public-embedding-fill-v1 {"repo":"bulk","max_batches":1,"batch_size":32}';
+ const bulk=JSON.parse((await call(bulkCommand)).stdout);
+ assert.equal(bulk.ok,true,JSON.stringify(bulk));assert.equal(bulk.stored,32);assert.equal(bulk.batch_size,32);assert.equal(posts,5);
+ assert.equal(native().snapshot().reserved[funded.dimension]??0,0);
+ const replay=JSON.parse((await call(bulkCommand)).stdout);
+ assert.equal(replay.complete_eligible,true);assert.equal(replay.stored,0);assert.equal(posts,5);
  assert.equal((await call('printf ordinary')).stdout,'ordinary');assert.equal(ordinary,1);
  assert.equal(store.auditCommitments().ok,true);
  }finally{await router?.stop();store.close();rmSync(dir,{recursive:true,force:true});}

@@ -7,7 +7,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {isResolvedCallerAuth} from './cogentia-mcp-auth.js';
 import {resolveJohnDailyNativePool} from './john-native-resource-policy.mjs';
 import {createCloudflareNativePoolGate,cloudflareQuantity} from './cloudflare-native-pool.mjs';
-import {createSqliteCloudflareEmbeddingProjection,runCloudflareEmbeddingBatch,requestCloudflareSearchVectors,CF_EMBEDDING_MODEL,CF_EMBEDDING_DIMENSIONS,CF_EMBEDDING_POLICY} from './cloudflare-governed-embedding-provider.js';
+import {createSqliteCloudflareEmbeddingProjection,runCloudflareEmbeddingBatch,requestCloudflareSearchVectors,CF_EMBEDDING_MODEL,CF_EMBEDDING_DIMENSIONS,CF_EMBEDDING_POLICY,CF_EMBEDDING_MAX_BATCH,CF_EMBEDDING_MAX_INPUT_BYTES,CF_EMBEDDING_DOCUMENT_PREFIX,embeddingInputBytes} from './cloudflare-governed-embedding-provider.js';
 
 import {queryEmbeddingHash,storeQueryEmbedding} from './query-embedding-cache.js';
 
@@ -24,25 +24,28 @@ function parseFill(command){
  if(!command.startsWith(FILL)||command.length>300)return null;
  try{
   const args=JSON.parse(command.slice(FILL.length));
-  if(!args||Object.keys(args).length!==2||typeof args.repo!=='string'||
+  if(!args||Object.keys(args).some(k=>!['repo','max_batches','batch_size'].includes(k))||typeof args.repo!=='string'||
     !/^(?:\*|[a-zA-Z0-9._-]{1,100})$/.test(args.repo)||!Number.isSafeInteger(args.max_batches)||
     args.max_batches<1||args.max_batches>16)return null;
-  return args;
+  const batch_size=Object.hasOwn(args,'batch_size')?args.batch_size:8;
+  if(!Number.isSafeInteger(batch_size)||batch_size<1||batch_size>CF_EMBEDDING_MAX_BATCH)return null;
+  return {...args,batch_size};
  }catch{return null;}
 }
-function selectPublicBatch(db,repo){
+function selectPublicBatch(db,repo,batchSize){
  const hasPolicy=db.prepare("PRAGMA table_info(embeddings)").all().some(c=>c.name==='policy');
  const policyExpr=hasPolicy?'e.policy':'NULL';
- const rows=db.prepare(`SELECT c.id AS chunk_id,c.content_hash,length(c.text) AS chars
+ const rows=db.prepare(`SELECT c.id AS chunk_id,c.content_hash,length(c.text) AS chars,length(CAST(c.text AS BLOB)) AS bytes
     FROM chunks c WHERE c.searchable_public=1 AND (c.repo=? OR ?='*') AND length(c.text) BETWEEN 1 AND 7000
     AND NOT EXISTS(SELECT 1 FROM embeddings e WHERE e.chunk_id=c.id AND e.content_hash=c.content_hash
       AND e.provider='cloudflare' AND e.model_name=? AND e.dimensions=? AND ${policyExpr}=?)
-    ORDER BY c.id LIMIT 8`).all(repo,repo,PROFILE.model,PROFILE.dimensions,PROFILE.policy);
- let chars=0;
+    ORDER BY c.id LIMIT ?`).all(repo,repo,PROFILE.model,PROFILE.dimensions,PROFILE.policy,batchSize);
+ let chars=0,bytes=0;
  const refs=[];
  for(const r of rows){
-  if(chars+r.chars>24000)break;
-  chars+=r.chars;refs.push({chunk_id:r.chunk_id,content_hash:r.content_hash});
+  const nextBytes=r.bytes+Buffer.byteLength(CF_EMBEDDING_DOCUMENT_PREFIX);
+  if((batchSize<=8&&chars+r.chars>24000)||bytes+nextBytes>CF_EMBEDDING_MAX_INPUT_BYTES)break;
+  chars+=r.chars;bytes+=nextBytes;refs.push({chunk_id:r.chunk_id,content_hash:r.content_hash});
  }
  return refs;
 }
@@ -108,16 +111,17 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
       return {...result,...profile,attempt_ref,accounting:accounting?.ok===true?
         {reservation_id:accounting.reservation_id,measurement:accounting.measurement}:accounting};
     }
-    async function batch(refs){
+    async function batch(refs,bulk=false){
       const chunks=await projection.loadPublicChunks(refs);
       if(chunks.some((c,i)=>!c||c.id!==refs[i].chunk_id||c.content_hash!==refs[i].content_hash||
         c.searchable_public!==1||c.incompatible_embedding_space||typeof c.text!=='string'||!c.text.length||c.text.length>7000)||
-        chunks.reduce((n,c)=>n+c.text.length,0)>24000)return fail('public_embedding_source_invalid');
+        (!bulk&&chunks.reduce((n,c)=>n+c.text.length,0)>24000)||
+        embeddingInputBytes(chunks.map(c=>CF_EMBEDDING_DOCUMENT_PREFIX+c.text))>CF_EMBEDDING_MAX_INPUT_BYTES)return fail('public_embedding_source_invalid');
       const pending=chunks.filter(c=>!c.existing_valid_embedding);
       if(!pending.length)return {ok:true,stored:0,reused:chunks.length,usage:null,...profile};
-      const wireHash=hash(JSON.stringify({input:pending.map(c=>'title: none | text: '+c.text)}));
+      const wireHash=hash(JSON.stringify({input:pending.map(c=>CF_EMBEDDING_DOCUMENT_PREFIX+c.text)}));
       const attempt_ref='public-embedding-v1:'+hash({refs,profile});
-      return withPool({wireHash,attempt_ref},gate=>runCloudflareEmbeddingBatch({...projection,chunkRefs:refs,vault,fetchImpl:gate.fetch}));
+      return withPool({wireHash,attempt_ref},gate=>runCloudflareEmbeddingBatch({...projection,chunkRefs:refs,bulk,vault,fetchImpl:gate.fetch}));
     }
     if(query){
       const query_hash=queryEmbeddingHash(query);
@@ -141,14 +145,14 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
       });
     }
     if(fill){
-      const progress={ok:true,repo:fill.repo,stored:0,reused:0,batches:[],neurons:0,prompt_tokens:0,...profile};
+      const progress={ok:true,repo:fill.repo,batch_size:fill.batch_size,stored:0,reused:0,batches:[],neurons:0,prompt_tokens:0,...profile};
       for(let i=0;i<fill.max_batches;i++){
         if(deadline.aborted||performance.now()-start>timeoutMs-12000){progress.paused='deadline';break;}
         const blocked=backgroundGate();
         if(blocked){progress.paused=blocked;break;}
-        const next=selectPublicBatch(db,fill.repo);
+        const next=selectPublicBatch(db,fill.repo,fill.batch_size);
         if(!next.length){progress.complete_eligible=true;break;}
-        const result=await batch(next);
+        const result=await batch(next,fill.batch_size>8);
         progress.batches.push({refs:next,...result});
         if(!result.ok){progress.ok=false;progress.paused=result.code??result.outcome??'batch_failed';break;}
         progress.stored+=result.stored??0;progress.reused+=result.reused??0;
