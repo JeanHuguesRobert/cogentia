@@ -27,6 +27,8 @@ class BundleChecks(unittest.TestCase):
             self.assertIn('issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/fractalog.js',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',trusted['members'])
+            self.assertIn('issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',trusted['members'])
+            self.assertIn('issuer/repos/inseme/packages/cop-core/src/sqlite-append-only-budget.js',trusted['members'])
             self.assertTrue(install.verify_bundle(a,digest)['ok'])
             corrupt=bytearray(a.read_bytes());corrupt[len(corrupt)//2]^=1
             a.write_bytes(corrupt)
@@ -40,6 +42,8 @@ class BundleChecks(unittest.TestCase):
                 members={m.name:tar.extractfile(m).read() for m in tar if m.isfile()}
             manifest=json.loads(members['issuer/manifest.json'])
             for removed in [
+                'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',
+                'issuer/repos/inseme/packages/cop-core/src/sqlite-append-only-budget.js',
                 'issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',
                 'issuer/repos/cogentia/scripts/super/root-bounded-mcp-restart.mjs',
                 'issuer/repos/inseme/packages/cop-core/src/fractalog.js',
@@ -85,12 +89,19 @@ for(const name of ['broker.mjs','root-principal-effect-issue.mjs',
 }
 const {createSqliteCopEventStore}=await load(core,'sqlite-cop-event-store.js');
 const {createFractalogActRecord}=await load(core,'fractalog.js');
-const store=createSqliteCopEventStore(':memory:');
+const store=createSqliteCopEventStore(':memory:',{guardBudgetHistory:true});
 try{
  const payload=createFractalogActRecord({record_id:'fixture:r',act_id:'fixture:a',
  act_kind:'fixture',owner_instance_ref:'fixture:node'});
  assert.equal(store.append({topic_id:'packet:fixture',payload}).ok,true);
  assert.equal(store.auditTopicCommitment('packet:fixture').ok,true);
+ const {recordExecutionBudgetGrant}=await load(core,'execution-budget.js');
+ const {readMandateEvents}=await load(core,'governed-act.js');
+ assert.deepEqual(readMandateEvents(store,'mandate:fixture'),[]);
+ recordExecutionBudgetGrant(store,{budget_id:'fixture',mandate_ref:'mandate:fixture',
+ principal_ref:'principal:fixture',limits:{max_steps:1}});
+ assert.equal(store.verifyAppendOnlyBudgetHead('execution-budget:fixture').ok,true);
+ assert.equal(store.lastBudgetGrant('execution-budget:fixture').payload.budget_id,'fixture');
 }finally{store.close()}
 console.log('ISSUER_ARCHIVE_IMPORT_AND_COP_OK');
 '''

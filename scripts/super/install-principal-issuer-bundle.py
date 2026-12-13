@@ -31,10 +31,14 @@ EXPECTED={
     'issuer/repos/inseme/packages/cop-core/src/resource-assessment.js',
     'issuer/repos/inseme/packages/cop-core/src/sqlite-budget-projection.js',
     'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-store.js',
+    'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',
+    'issuer/repos/inseme/packages/cop-core/src/sqlite-append-only-budget.js',
     'issuer/repos/inseme/packages/cop-core/src/fractalog.js',
 }
 # Preserve the exact historical initial-install recovery archive shape.
 PREVIOUS_EXPECTED=EXPECTED-{
+    'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',
+    'issuer/repos/inseme/packages/cop-core/src/sqlite-append-only-budget.js',
     'issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',
     'issuer/repos/cogentia/scripts/super/root-bounded-mcp-restart.mjs',
     'issuer/repos/inseme/packages/cop-core/src/fractalog.js',
