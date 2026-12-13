@@ -159,7 +159,7 @@ export function loadWorkingSelection(projectDir, manifest, { resourcesOnly = fal
   }
   if (data.source_scope !== undefined && data.source_scope !== 'corpus-public')
     throw new Error('Unsupported projection source scope');
-  const sources = [];
+  const sources = [], editorialNotes = [];
   const seen = new Set();
   for (const [key, part] of [
     ['chapters', 'Livre'], ['magazine', 'Magazine'], ['cases', 'Cas du Réel'], ['annexes', 'Annexes'], ['editorial_notes', 'Notes éditoriales']
@@ -173,7 +173,11 @@ export function loadWorkingSelection(projectDir, manifest, { resourcesOnly = fal
       const absolute = resolveSelectedMarkdown(projectReal, declaredPath, data.source_scope === 'corpus-public');
       if (seen.has(absolute)) throw new Error('Duplicate selected source: ' + declaredPath);
       seen.add(absolute);
-      sources.push({ absolute, declaredPath, part });
+      // A fabrication note may be public and versioned, but is not reader copy.
+      if (key === 'editorial_notes') {
+        editorialNotes.push({ absolute, declaredPath,
+          sha256: crypto.createHash('sha256').update(fs.readFileSync(absolute)).digest('hex') });
+      } else sources.push({ absolute, declaredPath, part });
     }
   }
   if (!resourcesOnly && !sources.some(x => x.part === 'Livre')) {
@@ -185,7 +189,7 @@ export function loadWorkingSelection(projectDir, manifest, { resourcesOnly = fal
     editionIdentity, editionIdentityFile,
     selectionFile: file,
     selectionSha256: crypto.createHash('sha256').update(buffer).digest('hex'),
-    sources,
+    sources, editorialNotes,
     resources: loadResources(projectReal, data),
     dispositions: loadDispositions(data)
   };

@@ -28,7 +28,11 @@ test('ordered public selection and registered edition identity', () => {
     write('projects/fixture/projections/edition-identity.json',JSON.stringify(identity));
     const load=data=>{write('projects/fixture/projections/working.yml',JSON.stringify(data));return loadWorkingSelection(project,manifest)};
     const result=load(selection);
-    assert.deepEqual(result.sources.map(x=>x.part),['Livre','Cas du Réel','Annexes','Notes éditoriales']);
+    assert.deepEqual(result.sources.map(x=>x.part),['Livre','Cas du Réel','Annexes']);
+    assert.equal(result.editorialNotes.length,1);
+    assert.equal(result.editorialNotes[0].declaredPath,'projects/fixture/note.md');
+    assert.match(result.editorialNotes[0].sha256,/^[a-f0-9]{64}$/);
+    assert.throws(()=>load({...selection,annexes:['projects/fixture/note.md']}),/Duplicate selected source/);
     assert.deepEqual(result.editionIdentity,identity);
     for(const invalid of ['research/private.md','projects/other/source.md','research/../research/source.md','projects/fixture/chapter.md'])
       assert.throws(()=>load({...selection,annexes:[invalid]}));

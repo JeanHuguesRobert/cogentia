@@ -502,6 +502,7 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
     },
     source_selection: selection ? { path: path.relative(projectDir, selection.selectionFile), sha256: selection.selectionSha256 } : null,
     sources: chapters.map(ch => ({ path: ch.file, part: ch.part, sha256: ch.sourceSha256 })),
+    ...(selection?.editorialNotes.length ? { editorial_inputs: selection.editorialNotes.map(n => ({path:n.declaredPath,sha256:n.sha256})) } : {}),
     ...(detached ? { tract_model: detached.manifest } : {}),
     rule: 'This projection is a working preview in preparation. It does not constitute a frozen edition.'
   };
@@ -518,7 +519,7 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
       return rel;
     };
     const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-    const inputFiles = [manifestPath, selection.selectionFile, ...inputs.map(i => i.absolute)];
+    const inputFiles = [manifestPath, selection.selectionFile, ...inputs.map(i => i.absolute), ...selection.editorialNotes.map(i=>i.absolute)];
     if (selection.editionIdentityFile) inputFiles.push(selection.editionIdentityFile);
     if (tractConfig?.profileFile) inputFiles.push(tractConfig.profileFile);
     const biographyFile=path.join(projectDir,'projections','biography-references.json');
@@ -538,6 +539,7 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
       schema: 'living-book.working-projection/v1', book_id: bookMeta.id,
       canonical_host: manifest.book.canonical_host, status: 'working-non-frozen',
       projection_date: bookMeta.date, inputs: inputsByPath, files,
+      ...(selection.editorialNotes.length ? { editorial_inputs: selection.editorialNotes.map(n=>({path:relative(n.absolute),sha256:n.sha256})) } : {}),
       ...(detached ? { tract_model: detached.manifest } : {}),
       ...(bookMeta.editionIdentity ? {
         edition_identity: bookMeta.editionIdentity,
