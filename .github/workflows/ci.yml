@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: JeanHuguesRobert/inseme
-          ref: c5f22bf38ff06ac4f3d941c14313ee7f34d64e34
+          ref: c5dee0d0fd27ad83ca089a6f20ffc0e0d93169d4
           path: inseme
           persist-credentials: false
 
@@ -66,6 +66,26 @@ jobs:
       - name: Build pinned Inseme COP core
         working-directory: inseme
         run: pnpm --filter @inseme/cop-core run build
+
+      - name: Verify Inseme authority and budget dependency
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import {readMandateEvents} from "../inseme/packages/cop-core/src/governed-act.js";
+          import {createSqliteCopEventLookup} from "../inseme/packages/cop-core/src/sqlite-cop-event-lookup.js";
+          import {createSqliteCopEventStore} from "../inseme/packages/cop-core/src/sqlite-cop-event-store.js";
+          import "./scripts/lib/john-cop-existing-store.js";
+          import "./scripts/lib/john-protected-standing-issuer.js";
+          assert.equal(typeof readMandateEvents, "function");
+          assert.equal(typeof createSqliteCopEventLookup, "function");
+          const store = createSqliteCopEventStore(":memory:", {guardBudgetHistory: true});
+          try {
+            assert.equal(typeof store.verifyAppendOnlyBudgetHead, "function");
+            assert.equal(typeof store.lastBudgetGrant, "function");
+          } finally {
+            store.close();
+          }
+          JS
 
       - name: Verify Operium dependency resolves through Cogentia
         run: |
