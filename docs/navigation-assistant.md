@@ -3,7 +3,7 @@ title: "Navigation Assistant — local Brave and hosted browser operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-07"
-last_modified_at: "2026-12-11"
+last_modified_at: "2026-12-13"
 status: working-paper
 license: MIT
 language: en
@@ -200,6 +200,10 @@ Whether a slice is worth turning into a macro is a separate, operator-activated
 [`research/navigation_assistant_macro_opportunity.md`](../research/navigation_assistant_macro_opportunity.md),
 schema [`schemas/navigation.macro-opportunity.v0.schema.json`](../schemas/navigation.macro-opportunity.v0.schema.json).
 All endpoints are loopback-only.
+
+## Cooperative pages and assisted navigation (direction, 2026-12-13)
+
+The [Agent Accessibility and Cooperative Navigation direction](../research/cogentia_commons_living_corpus.md#cooperative-navigation--deterministic-assistance-and-judgment-principal-direction-2026-12-13) proposes consuming semantic application events, state, questions and available actions from our programmable WikiPages, in addition to observing arbitrary pages through accessibility signatures. Reuse the same signals for tests and interactive user assistance. Resolve known facts and explicit procedural rules deterministically; package a portable Continuation only at a genuine Judgment or human-input boundary. The assistant may guide, propose or fill under the applicable mandate, with submission and consequential acts separately governed. Start with the Gaffory search and fiche navigation; this section is a direction, not a claim of implemented extension support.
 
 ## Hosted Browser (same protocol, later extension)
 
