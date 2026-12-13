@@ -7,6 +7,7 @@
  * Publishing/updating the global search index remains a separate authorized Act.
  */
 import {createHash} from 'node:crypto';
+import {MARKDOWN_CHUNK_POLICY} from './markdown-chunker.js';
 import {readFileSync,realpathSync,statSync} from 'node:fs';
 import {resolve,relative,isAbsolute,sep} from 'node:path';
 
@@ -102,13 +103,16 @@ export function resumePublicIndexJudgment({continuation,repository,repoRoot,
     artifact={profile:'cogentia.public-index-reentry/v1',status:'computed',
       continuation_id:c.id,repo:c.subject.repo,path:c.subject.path,
       source_sha256:original.digest,judgment:{decision,reason},
-      index_eligible:indexable.has(decision),chunk_count:chunks.length,
+      index_eligible:indexable.has(decision),chunk_policy:MARKDOWN_CHUNK_POLICY,chunk_count:chunks.length,
       chunk_hashes:chunks.map(x=>sha([x.heading_path,x.start_line,x.end_line,x.text].join('\n')))};
   }
   const input_hash=sha(JSON.stringify({id:c.id,source_sha256:original.digest,
     target:c.resumption_target,decision,reason}));
   const memo=repository.remember(c.id,slot,input_hash,artifact);
   if(!memo.ok)return {ok:false,status:memo.code||'memo_conflict'};
+  // The slot's actual committed result is authoritative across version changes.
+  if(memo.existing)artifact=memo.result;
+
   const artifact_ref='continuation:'+c.id+'/slot:'+slot;
   const receipt_ref=artifact_ref+'#sha256:'+sha(JSON.stringify(artifact));
   const current=repository.load(c.id);

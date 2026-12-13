@@ -30,6 +30,7 @@ import { once } from "node:events";
 import { finished } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import {searchExactSemanticSnapshot,validSearchVector} from "./lib/exact-semantic-retrieval.js";
+import {chunkMarkdown,MARKDOWN_CHUNK_POLICY} from "./lib/markdown-chunker.js";
 import { createGunzip, createGzip } from "node:zlib";
 import * as js_yaml from "js-yaml";
 import { DAEMON_PLUGINS, DAEMON_PLUGIN_ROUTES, loadDaemonPlugins, dispatchPluginRoute } from "./daemon_plugins/registry.js";
@@ -9309,7 +9310,7 @@ async function indexRebuild(ctx, options = {}) {
       const indexState = {
         schema_version: INDEX_SCHEMA_VERSION,
         index_hash: indexHash,
-        indexing_policy_version: "markdown-v1",
+        indexing_policy_version: MARKDOWN_CHUNK_POLICY,
         updated_at: startedAt,
         mode,
         registry: ctx.configPath,
@@ -9535,7 +9536,7 @@ function computeIndexHash(db) {
     FROM documents
     ORDER BY repo, path
   `).all();
-  return sha256(stableJson(rows));
+  return sha256(stableJson({chunk_policy:MARKDOWN_CHUNK_POLICY,documents:rows}));
 }
 
 function classifyIndexableFile(filePath, repoPolicy = {}, globalPolicy = DEFAULT_INDEXING_POLICY) {
@@ -9694,50 +9695,6 @@ function emitIndexContinuations(ctx, boundaries) {
   return emitted;
 }
 
-function chunkMarkdown(raw, fallbackTitle) {
-  const lines = String(raw || "").split(/\r?\n/);
-  let startIndex = 0;
-  if (lines[0] === "---") {
-    const end = lines.findIndex((line, index) => index > 0 && line === "---");
-    if (end > 0) startIndex = end + 1;
-  }
-  const chunks = [];
-  const stack = [];
-  let current = null;
-  const closeCurrent = endLine => {
-    if (!current) return;
-    const text = lines.slice(current.start_line - 1, Math.max(current.start_line - 1, endLine)).join("\n").trim();
-    if (text) chunks.push({ ...current, end_line: endLine, text });
-  };
-  for (let i = startIndex; i < lines.length; i++) {
-    const m = lines[i].match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
-    if (!m) continue;
-    closeCurrent(i);
-    const level = m[1].length;
-    const heading = m[2].trim();
-    while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
-    stack.push({ level, heading });
-    current = {
-      title: heading,
-      heading_path: stack.map(h => h.heading).join(" > "),
-      start_line: i + 1,
-    };
-  }
-  closeCurrent(lines.length);
-  if (!chunks.length) {
-    const text = lines.slice(startIndex).join("\n").trim();
-    if (text) {
-      chunks.push({
-        title: fallbackTitle || "Document",
-        heading_path: fallbackTitle || "Document",
-        start_line: startIndex + 1,
-        end_line: lines.length,
-        text,
-      });
-    }
-  }
-  return chunks;
-}
 
 function ftsQueryFromText(text) {
   const tokens = String(text || "").match(/[\p{L}\p{N}_'-]+/gu) || [];
@@ -14376,6 +14333,7 @@ async function semanticSearchWithEmbedding(ctx, queryEmbedding, options = {}) {
       const results=rows.map(({chunk_id,text,...row})=>({
         ...row,
         id:contextSourceId(row),
+        fragment_id:contextFragmentId(row),
         snippet:text?text.slice(0,200).replace(/\n/g," ")+"...":"",
         github_url:row.github_url?row.github_url+"#L"+row.start_line+"-L"+row.end_line:"",
         ...(options.includeText?{text}:{}),
@@ -14770,7 +14728,7 @@ async function contextKeywordSearch(ctx, q, options = {}) {
     const rows = db.prepare(`
       SELECT
         c.repo, c.path, c.title, c.heading_path, c.start_line, c.end_line,
-        c.text, snippet(chunks_fts, -1, '[', ']', '...', 24) AS snippet,
+        c.content_hash, c.text, snippet(chunks_fts, -1, '[', ']', '...', 24) AS snippet,
         bm25(chunks_fts) AS raw_rank, c.role, c.visibility, c.public_presence,
         c.github_url, c.searchable_public
       FROM chunks_fts
@@ -14788,6 +14746,7 @@ async function contextKeywordSearch(ctx, q, options = {}) {
       const boosts = contextMetadataBoosts(row, terms, repo, mode);
       return {
         id: contextSourceId(row),
+        fragment_id: contextFragmentId(row),
         repo: row.repo,
         path: row.path,
         title: row.title,
@@ -15301,6 +15260,12 @@ function contextMetadataBoosts(row, terms, requestedRepo, mode) {
 
 function contextSourceId(row) {
   return `${row.repo}:${row.path}#L${row.start_line}-L${row.end_line}`;
+}
+
+// A citation names a physical line interval, whereas a fragment can be a
+// strict subrange of one line. Keep the existing citation contract intact.
+function contextFragmentId(row) {
+  return contextSourceId(row)+"#fragment:"+row.content_hash;
 }
 
 function parseContextSourceId(value) {

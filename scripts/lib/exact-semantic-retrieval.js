@@ -36,7 +36,7 @@ export function searchExactSemanticSnapshot(db,queryVector,{provider,model_name,
   let examined=0;
   const better=(a,b)=>b.score-a.score||a.chunk_id-b.chunk_id;
   const rows=db.prepare(`SELECT c.id AS chunk_id,c.repo,c.path,c.title,c.heading_path,c.start_line,c.end_line,
-   c.role,c.visibility,c.public_presence,c.github_url,c.text,e.embedding
+   c.role,c.visibility,c.public_presence,c.github_url,c.content_hash,c.text,e.embedding
    FROM embeddings e JOIN chunks c ON c.id=e.chunk_id WHERE ${where} AND ${policyExpr} IS ?`).iterate(...args,actualPolicy);
   for(const row of rows){
    let vector;try{vector=JSON.parse(row.embedding)}catch{return fail('invalid_stored_embedding_vector')}

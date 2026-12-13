@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {chunkMarkdown,MARKDOWN_CHUNK_POLICY} from './markdown-chunker.js';
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync,readFileSync,copyFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -12,10 +15,10 @@ const cli=resolve('scripts/cogentia.js');
 const sample=['---','title: Public document','visibility: public','---',
  '# Public document','## Content','This is a meaningful paragraph for indexing.',''].join('\n');
 const reason='Verified public reference suitable for searchable indexing';
-function setup(){
+function setup(raw=sample){
  const root=mkdtempSync(join(tmpdir(),'cpkt010-integration-'));
  mkdirSync(join(root,'documents'));
- writeFileSync(join(root,'documents','public.md'),sample);
+ writeFileSync(join(root,'documents','public.md'),raw);
  writeFileSync(join(root,'.cogentia.json'),JSON.stringify({repos:[{
   name:'cogentia',path:'documents',branch:'main',kind:'public',
  }]}));
@@ -331,5 +334,53 @@ test('H1: updated document version cannot reuse an active stale Judgment',()=>{
   assert.equal(next.status,'active');
   assert.notEqual(first.context.source_sha256,next.context.source_sha256);
   db.close();
+ }finally{c.cleanup()}
+});
+
+test('v2 index and Judgment reentry share one complete bounded projection',()=>{
+ const raw=['---','title: Public document','visibility: public','---','preamble sentinel','# Heading','```md','# example not heading','```','oversize '+ 'abc '.repeat(3500)].join('\n');
+ const c=setup(raw);
+ try{
+  const result=c.run('continuation','resolve',c.id,'--decision','source','--reason',reason);
+  assert.equal(result.status,0,result.stdout);
+  const a=result.data.reentry.artifact;
+  const expected=chunkMarkdown(raw,'Public document');
+  assert.equal(a.chunk_policy,MARKDOWN_CHUNK_POLICY);
+  assert.equal(a.chunk_count,expected.length);
+  assert.equal(c.run('index','update').status,0);
+  const db=new DatabaseSync(join(c.env.COGENTIA_DATA_DIR,'.cogentia','index','corpus.sqlite'),{readOnly:true});
+  try{
+   assert.equal(db.prepare("SELECT value FROM index_state WHERE key='indexing_policy_version'").get().value,MARKDOWN_CHUNK_POLICY);
+   const rows=db.prepare("SELECT heading_path,start_line,end_line,text,content_hash FROM chunks WHERE path='public.md' ORDER BY id").all();
+   assert.deepEqual(rows.map(({content_hash,...x})=>x),expected.map(({title,...x})=>x));
+   assert.deepEqual(a.chunk_hashes,rows.map(x=>createHash('sha256').update([x.heading_path,x.start_line,x.end_line,x.text].join('\n')).digest('hex')));
+   assert.equal(rows[0].text,'preamble sentinel');
+   assert.ok(rows.every(x=>x.text.length<=7000));
+   assert.equal(new Set(rows.map(x=>x.content_hash)).size,rows.length);
+  }finally{db.close()}
+ }finally{c.cleanup()}
+});
+test('reentry after an upgrade uses the actual previously committed memo artifact',()=>{
+ const c=setup();
+ try{
+  const repo=c.repo(),row=repo.load(c.id);
+  row.status='resolved';
+  row.resolution={decision:'source',reason,payload:{},resolved_at:new Date().toISOString(),
+    return_state:{result_available:true,delivered:false,result_ref:'continuation:'+c.id+'/resolution'}};
+  row.history.push({event:'resolved',at:new Date().toISOString()});
+  repo.save(row);
+  const old={profile:'cogentia.public-index-reentry/v1',status:'computed',continuation_id:c.id,
+   repo:row.subject.repo,path:row.subject.path,source_sha256:row.context.source_sha256,
+   judgment:{decision:'source',reason},index_eligible:true,chunk_count:1,chunk_hashes:['legacy']};
+  const digest=createHash('sha256').update(JSON.stringify({id:c.id,source_sha256:row.context.source_sha256,
+   target:row.resumption_target,decision:'source',reason})).digest('hex');
+  assert.equal(repo.remember(c.id,'reentry:public-document-index',digest,old).ok,true);
+  repo.close();
+  const recovered=c.run('continuation','reenter',c.id);
+  assert.equal(recovered.status,0,recovered.stdout);
+  assert.deepEqual(recovered.data.reentry.artifact,old);
+  assert.ok(recovered.data.reentry.receipt_ref.endsWith(createHash('sha256').update(JSON.stringify(old)).digest('hex')));
+  const again=c.run('continuation','reenter',c.id);
+  assert.deepEqual(again.data.reentry.artifact,old);
  }finally{c.cleanup()}
 });
