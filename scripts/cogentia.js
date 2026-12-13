@@ -13913,6 +13913,10 @@ function loadCachedQueryEmbeddingFromDb(db, q, target) {
     LIMIT 1
   `).get(query_hash, provider, model_name, dimensions, policy);
   if (!row) return { ok: false, error: "query_embedding_cache_miss", query_hash, provider, model_name, dimensions, policy };
+  if(policy==="cloudflare-gemma2-public-search-v1"&&
+     !["governed-public-query-v1","public-reality-test-338"].includes(row.source))
+    return {ok:false,error:"query_embedding_cache_unqualified",query_hash,provider,model_name,dimensions,policy};
+
   let embedding;
   try {embedding=JSON.parse(row.embedding)} catch {embedding=null}
   if (!validSearchVector(embedding,dimensions)) {
@@ -14340,7 +14344,7 @@ async function semanticSearchWithEmbedding(ctx, queryEmbedding, options = {}) {
         github_url:row.github_url?row.github_url+"#L"+row.start_line+"-L"+row.end_line:"",
         ...(options.includeText?{text}:{}),
       }));
-      return {...evidence,query:q,mode:"semantic",view,repo,count:results.length,results,
+      return {...evidence,query:q,mode:"semantic",view,repo,count:results.length,results,retrieval_backend:"exact-cosine",
         warnings:["Semantic retrieval used exact cosine scan; legacy sqlite-vec projection and ranked-result cache are unqualified.",
           ...(!exact.coverage_complete?["Embedding coverage is partial ("+exact.examined+"/"+exact.eligible_chunks+")."]:[])]};
     }catch(error){return {...fail("semantic_search_failed"),...(view===FULL_VIEW?{message:error.message}:{})};}
@@ -14557,6 +14561,12 @@ async function contextSemanticSearch(ctx, q, options = {}) {
       ],
     };
   }
+  // Public Gemma cache misses are read-only: do not persist a visitor's
+  // question in a continuation or send it to a provider. The governed
+  // semantic tool is an explicit separate act under authenticated authority.
+  if(view!==FULL_VIEW&&target.policy==="cloudflare-gemma2-public-search-v1")
+    return {ok:false,error:"semantic_query_requires_admission",continuation_emitted:false,
+      query:q,mode, warnings:["Qualified Gemma query vector unavailable; use governed semantic search with explicit public disclosure or keyword retrieval."]};
   // IoC / Fix Bugs First: never call AI-router or OpenAI for query embed on the
   // public context path. Emit a semantic-search continuation; hybrid falls back
   // to keyword. Fulfill via embeddings search-with / worker, then retry.
@@ -14637,6 +14647,22 @@ function resolvePreferredContextEmbeddingTargetFromDb(db, options = {}) {
   if (!tables.length) return { ok: false, error: "no_embeddings_table" };
   const publicClause = view === FULL_VIEW ? "" : "AND c.searchable_public = 1";
   const repoClause = repo === "all" ? "" : "AND c.repo = ?";
+  const explicitProfile=Boolean(process.env.COGENTIA_QUERY_EMBEDDING_MODEL||process.env.COGENTIA_EMBEDDING_MODEL||
+    process.env.COGENTIA_QUERY_EMBEDDING_PROVIDER||process.env.COGENTIA_EMBEDDINGS_PROVIDER||
+    process.env.COGENTIA_QUERY_EMBEDDING_DIMENSIONS||process.env.COGENTIA_EMBEDDING_DIMENSIONS);
+  if(view!==FULL_VIEW&&!explicitProfile&&db.prepare("PRAGMA table_info(embeddings)").all().some(c=>c.name==="policy")){
+    const gemma=db.prepare(`SELECT e.provider,e.model_name,e.dimensions,e.policy,COUNT(*) AS count
+      FROM embeddings e JOIN chunks c ON c.id=e.chunk_id AND c.content_hash=e.content_hash
+      WHERE c.searchable_public=1 ${repoClause} AND e.provider='cloudflare'
+      AND e.model_name='@cf/google/embeddinggemma-2' AND e.dimensions=768
+      AND e.policy='cloudflare-gemma2-public-search-v1' GROUP BY e.provider,e.model_name,e.dimensions,e.policy`)
+      .get(...(repo!=="all"?[repo]:[]));
+    if(gemma){
+      const conflict=db.prepare("SELECT 1 FROM embeddings WHERE provider=? AND model_name=? AND (dimensions<>? OR policy IS NOT ?) LIMIT 1")
+        .get(gemma.provider,gemma.model_name,gemma.dimensions,gemma.policy);
+      return conflict?{ok:false,error:"ambiguous_embedding_policy"}:{ok:true,...gemma};
+    }
+  }
   const preferredProfile = DEFAULT_EMBEDDING_PROFILES.openai;
   const preferredModel = process.env.COGENTIA_QUERY_EMBEDDING_MODEL || process.env.COGENTIA_EMBEDDING_MODEL || preferredProfile.model_name || "";
   const preferredProvider = process.env.COGENTIA_QUERY_EMBEDDING_PROVIDER || process.env.COGENTIA_EMBEDDINGS_PROVIDER || preferredProfile.provider || "";
@@ -14911,7 +14937,7 @@ function summarizeContextRetrieval(search, requestedMode) {
     result_count: Number(search?.count || 0),
     ranked_result_cache: /cached ranked results/i.test(joined),
     query_embedding_cache: /cached query embedding/i.test(joined),
-    sqlite_vec: /sqlite-vec/i.test(joined),
+    sqlite_vec: search?.retrieval_backend==="sqlite-vec",
     keyword_fallback: /fell back to keyword/i.test(joined),
     continuation_required: search?.error === "semantic_continuation_required" || /continuation/i.test(joined),
   };

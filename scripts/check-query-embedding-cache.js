@@ -152,6 +152,30 @@ try {
         /continuation|keyword|fts|empty/i,
       );
     }
+    // A qualified public Gemma space is preferred even when historical
+    // OpenAI is still present. Guide packs and ordinary search share it.
+    const gemmaDb=new DatabaseSync(path.join(tempRoot,'.cogentia','index','corpus.sqlite'));
+    const gemmaModel='@cf/google/embeddinggemma-2',gemmaPolicy='cloudflare-gemma2-public-search-v1';
+    const vector=JSON.stringify([1,...Array(767).fill(0)]);
+    try{
+      gemmaDb.prepare(`INSERT INTO embeddings(chunk_id,content_hash,provider,repo,path,start_line,end_line,embedding,model_name,dimensions,created_at,policy)
+        SELECT id,content_hash,'cloudflare',repo,path,start_line,end_line,?, ?,768,'fixture',? FROM chunks WHERE id=2`).run(vector,gemmaModel,gemmaPolicy);
+      const crypto=await import('node:crypto');
+      const hash=crypto.createHash('sha256').update('gemma known query').digest('hex');
+      gemmaDb.prepare("INSERT INTO query_embeddings(query_hash,provider,model_name,dimensions,policy,embedding,source,created_at) VALUES(?,'cloudflare',?,768,?,?,'governed-public-query-v1','fixture')").run(hash,gemmaModel,gemmaPolicy,vector);
+    }finally{gemmaDb.close()}
+    const ranked=await getJson("/api/context/search?q=gemma%20known%20query&mode=semantic&limit=2");
+    assert.equal(ranked.provider,'cloudflare');assert.equal(ranked.model_name,gemmaModel);
+    assert.equal(ranked.results[0].path,'beta.md');assert.equal(ranked.coverage_complete,false);
+    const pack=await getJson("/api/context/pack?q=gemma%20known%20query&mode=hybrid&limit=2");
+    assert.equal(pack.ok,true);assert.equal(pack.retrieval.query_embedding_cache,true);
+    assert.equal(pack.retrieval.sqlite_vec,false);assert.equal(pack.sources[0].path,'beta.md');
+    const fresh=await (await fetch(base+"/api/context/search?q=gemma%20not%20cached&mode=semantic")).json();
+    assert.equal(fresh.error,"semantic_query_requires_admission");assert.equal(fresh.continuation_emitted,false);
+    const unqualified=new DatabaseSync(path.join(tempRoot,'.cogentia','index','corpus.sqlite'));
+    try{unqualified.prepare("UPDATE query_embeddings SET source='generic-import' WHERE model_name=?").run(gemmaModel)}finally{unqualified.close()}
+    const refusedCache=await (await fetch(base+"/api/context/search?q=gemma%20known%20query&mode=semantic")).json();
+    assert.equal(refusedCache.error,"semantic_query_requires_admission");
   } finally {
     await stopDaemon(daemon);
   }

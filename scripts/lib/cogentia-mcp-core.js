@@ -102,6 +102,7 @@ export const MUTATE_TOOLS = new Set([
   "cogentia_concepts_init",
   "cogentia_host_fs_write",
   "cogentia_host_process_run",
+  "cogentia_semantic_search",
   "cogentia_work_turn",
   "cogentia_communication_send",
   "cogentia_agent_mail_send",
@@ -489,6 +490,20 @@ export const TOOLS = [
       },
       required: ["query"],
       additionalProperties: false,
+    },
+  },
+  {
+    name: "cogentia_semantic_search",
+    description: "Governed exact Gemma search of public corpus sources for authenticated John. Explicitly declare disclosure=public for the query text; a cache miss may send it to Cloudflare and consume existing free quota. No private queries or paid fallback. Use cogentia_search for read-only retrieval.",
+    inputSchema: {
+      type:"object",
+      properties:{
+        query:{type:"string",minLength:1,maxLength:2000},
+        disclosure:{type:"string",enum:["public"]},
+        repo:{type:"string",pattern:"^(?:all|[a-zA-Z0-9._-]{1,100})$"},
+        limit:{type:"integer",minimum:1,maximum:20},
+      },
+      required:["query","disclosure"],additionalProperties:false,
     },
   },
   {
@@ -2261,6 +2276,33 @@ export function createMcpCore(env = process.env, extras = {}) {
         });
       case "cogentia_search":
         return searchCorpus(args);
+      case "cogentia_semantic_search": {
+        // A public corpus view is not consent to disclose a query. Preserve
+        // the exact authenticated caller, never construct service authority.
+        if(!isResolvedCallerAuth(auth)||auth.auth!=="jhn"||auth.actor!=="agent:jhn"||
+           auth.principal_ref!=="principal:jhn"||auth.allowMutate!==true)
+          return {ok:false,error:"semantic_search_authority_required"};
+        if(typeof extras.resolveAdmittedRecipe!=="function"||typeof extras.missionAuthorityResolver!=="function")
+          return {ok:false,error:"semantic_search_runtime_unavailable"};
+        const {query,disclosure,repo="all",limit=10}=args;
+        if(Object.keys(args).some(k=>!["query","disclosure","repo","limit"].includes(k))||
+           typeof query!=="string"||!query.trim()||query.length>2000||disclosure!=="public"||
+           typeof repo!=="string"||!/^(?:all|[a-zA-Z0-9._-]{1,100})$/.test(repo)||
+           !Number.isSafeInteger(limit)||limit<1||limit>20)
+          return {ok:false,error:"invalid_public_semantic_search"};
+        const result=await callHostCapability("host.process.run",{
+          command:"cogentia-internal public-embedding-search-v1 "+JSON.stringify({query,disclosure,repo,limit}),
+          execution_mode:"normal",target:"node:fracta2",provider:"unix-process",timeout_ms:45000,
+        },auth);
+        if(result?.ok!==true||result.upstream_tool!=="cloudflare.public-embedding"||
+           result.trace?.verification?.accounting_complete!==true)
+          return {ok:false,error:"semantic_search_not_verified",trace:result?.trace??null};
+        let body;try{body=JSON.parse(result.stdout)}catch{return {ok:false,error:"semantic_search_invalid_receipt"}}
+        if(body?.ok!==true||!Array.isArray(body.results))
+          return {ok:false,error:body?.code||"semantic_search_failed",trace:result.trace};
+        return {...body,mode:"semantic",view:"public",count:body.results.length,trace:result.trace};
+      }
+
       case "cogentia_context_pack":
         requireString(args.query, "query");
         return daemonGet("/api/context/pack", {

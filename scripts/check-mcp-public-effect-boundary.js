@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createMcpCore, MUTATE_TOOLS } from "./lib/cogentia-mcp-core.js";
 
 const names = [
+  "cogentia_semantic_search",
   "cogentia_scheduler_run",
   "cogentia_emit_static",
   "cogentia_publish_registry",

@@ -4,6 +4,7 @@ import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/s
 import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {createEventSourcedExecutionBudgetLedger,recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {resolveCallerAuth} from './cogentia-mcp-auth.js';
+import {createMcpCore} from './cogentia-mcp-core.js';
 import {createCanonicalStandingMissionResolver,STANDING_MANDATE_REF,STANDING_BUDGET_ID,STANDING_TRANSPORT_LABEL} from './john-standing-mission-authority.js';
 import {createJohnDailyNativePoolIssuer} from './john-native-resource-policy.mjs';
 import {JOHN_NATIVE_RESOURCE_POLICY} from './john-native-resource-scope.mjs';
@@ -171,6 +172,19 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
  const repeated=JSON.parse((await call(searchCommand({...args,query:'Question publique nouvelle ?'}))).stdout);
  assert.equal(repeated.ok,true);assert.equal(repeated.reused,1);assert.equal(posts,6);
  assert.deepEqual(repeated.results,r.results);
+ // Ordinary MCP operation must reuse this same router and caller identity.
+ const core=createMcpCore({COGENTIA_MCP_VIEW:'public'},{
+   hostRouter:router,resolveAdmittedRecipe:resolver,
+   missionAuthorityResolver:createCanonicalStandingMissionResolver({store,verifyIssuer})});
+ await assert.rejects(core.callTool('cogentia_semantic_search',args),/tier_forbidden/);
+ const forged=await core.callTool('cogentia_semantic_search',args,{auth:{...auth}});
+ assert.equal(forged.error,'semantic_search_authority_required');
+ const bad=await core.callTool('cogentia_semantic_search',{...args,disclosure:'private'},{auth});
+ assert.equal(bad.error,'invalid_public_semantic_search');
+ const surfaced=await core.callTool('cogentia_semantic_search',args,{auth});
+ assert.equal(surfaced.ok,true,JSON.stringify(surfaced));assert.equal(surfaced.reused,1);
+ assert.equal(surfaced.trace.verification.accounting_complete,true);
+ assert.deepEqual(surfaced.results,r.results);assert.equal(posts,6);
  assert.equal((await call('printf ordinary')).stdout,'ordinary');assert.equal(ordinary,1);
  assert.equal(store.auditCommitments().ok,true);
  }finally{await router?.stop();store.close();rmSync(dir,{recursive:true,force:true});}
