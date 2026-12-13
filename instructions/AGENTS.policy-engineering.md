@@ -3,7 +3,7 @@ title: "Engineering and publication operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-04'
+last_modified_at: '2026-12-13'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -160,6 +160,14 @@ regime, not the privileged shell execution mode called super, not an exemption
 from the applicable mandate, and not a deletion rule for irreplaceable data.
 See the [main-first delivery policy](#delivery-policy--optimistic-locking) and
 [no ritual backups](#no-ritual-backups-copies-or-precautionary-isolation).
+
+### Operational coherence — closed loops first (Principal decision, 2026-12-13)
+
+Prefer useful end-to-end vertical increments over independently optimizing every architectural layer. Close the smallest real loop from human purpose through available capabilities to an observed effect, with a durable result and a resumable remainder. Use existing Cognitive Packets and Reality Tests as the coordination mechanism, not a parallel project ledger. Identify the outcome, existing capability owners, actual missing links, next test, evidence and continuation. A successful component test is an intermediate milestone, not proof of integration. Generalize from a second concrete consumer; factor common capabilities rather than duplicating providers, schedulers or protocols.
+
+Use FixBugsFirst to repair failures on the active critical path; keep unrelated work and genuinely independent progress moving within budget. Optimize verified useful outcomes, reusable capabilities, time to Reality and repair, avoidable repeated inference, and avoidable Principal interventions using existing receipts and COP accounting. Do not invent a universal score. In Lean Mode reserve foreground capacity; use the existing Sleep Cycle for bounded regression, reconciliation, maintenance and capitalization when resources permit. Wake/Sleep are workload roles, not compulsory clock schedules. Surface only material evidence, decisions and blockers in the existing operational briefing.
+
+Current application: close the real ChatGPT MCP/CPS Judgment return loop (#335/#330/#368) first among provider integrations, then qualify Claude and Mistral. In parallel advance the deterministic Wiki Renaissance loop on the deployed Gaffory directory (barons-Mariani#122, Navigation Assistant #291): Agent Accessibility, contextual help, cooperative navigation, then a genuinely ambiguous Judgment and correlated resumption. Report demonstrated maturity to the existing Christmas Reality Test inventory (#357 under #354); the 25 December announcement does not turn a planned capability into an effective one. This prioritization neither creates a new authority nor suspends other mandated missions.
 
 ## No ritual backups, copies, or precautionary isolation
 
