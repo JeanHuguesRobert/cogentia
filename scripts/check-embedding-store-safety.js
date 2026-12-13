@@ -54,5 +54,24 @@ assert.equal(db.prepare("SELECT policy FROM embeddings WHERE provider='openai'")
 assert.throws(()=>storeEmbeddingsSafely(db,[{...known,embedding_policy_version:"document-v2"}]),/policy_conflict/);
 assert.throws(()=>storeEmbeddingsSafely(db,[{...known,chunk_id:2,content_hash:"hash-b",embedding_policy_version:"document-v2"}]),/policy_conflict/);
 assert.throws(()=>storeEmbeddingsSafely(db,[{...known,policy:"different"}]),/conflicting_embedding_policy/);
+// Count the expensive global compatibility query, not noisy elapsed time.
+const model="batch-compatibility";
+const rows=[item(1,"hash-a-new","cloudflare",model,[.1,.2]),item(2,"hash-b","cloudflare",model,[.3,.4])];
+let scans=0;
+const counted={exec:sql=>db.exec(sql),prepare(sql){
+ const stmt=db.prepare(sql);
+ if(sql.startsWith("SELECT 1 FROM embeddings WHERE provider = ? AND model_name = ?"))
+  return {get(...args){scans++;return stmt.get(...args)}};
+ return stmt;
+}};
+assert.equal(storeEmbeddingsSafely(counted,rows).stored,2);
+assert.equal(scans,1,"one compatibility check per transaction and provider/model");
+const fresh=rows.map(r=>({...r,model_name:"new-space",embedding_policy_version:"v1"}));
+assert.throws(()=>storeEmbeddingsSafely(db,[fresh[0],{...fresh[1],embedding_policy_version:"v2"}]),/policy_conflict/);
+assert.equal(db.prepare("SELECT count(*) AS n FROM embeddings WHERE model_name='new-space'").get().n,0);
+assert.throws(()=>storeEmbeddingsSafely(db,[fresh[0],{...fresh[1],embedding:[.1,.2,.3],dimensions:3}]),/policy_conflict/);
+assert.equal(db.prepare("SELECT count(*) AS n FROM embeddings WHERE model_name='new-space'").get().n,0);
+// A stale incompatible input must not contaminate the transaction's space.
+assert.equal(storeEmbeddingsSafely(db,[{...fresh[0],content_hash:"stale",embedding_policy_version:"v2"},fresh[1]]).stored,1);
 db.close();
 console.log("embedding-store-safety: PASS (replay, stale-hash, rollback, model coexistence, baseline)");

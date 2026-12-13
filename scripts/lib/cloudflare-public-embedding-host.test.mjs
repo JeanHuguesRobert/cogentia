@@ -115,6 +115,11 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
  assert.equal(scheduledReceipt.stored,1);
  assert.equal(scheduledReceipt.batches.length,1);
  assert.ok(scheduledReceipt.batches[0].reservation_id);
+ for(const k of ['selection','source_load','pool_resolution','persistence','batch']){
+   const v=scheduledReceipt.batches[0].performance[k];
+   assert.ok(Number.isFinite(v.node_cpu_ms)&&v.node_cpu_ms>=0);
+   assert.ok(Number.isFinite(v.wall_ms)&&v.wall_ms>=0);
+ }
  assert.equal(posts,4);
  assert.equal(closed,1);
  // Fresh invocation resumes from the durable index and does not replay the POST.

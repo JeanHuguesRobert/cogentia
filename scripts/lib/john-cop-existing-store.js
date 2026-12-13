@@ -27,12 +27,14 @@ export function openExistingJohnCopStore(filename){
   // Same byte-chain and canonical validation as Inseme's writer audit.
   // A read snapshot prevents a concurrent append from racing head vs rows;
   // never open the writer (which can perform schema maintenance) for audit.
-  function auditTopicCommitment(id){
+  function auditTopicCommitment(id,{canContinue=()=>true}={}){
    db.exec('BEGIN');
    try{
     const head=readHead.get(id),errors=[];
     let seq=0,hash='';
+    if(!canContinue())return {topic:id,ok:false,preempted:true,events:0};
     for(const row of auditRows.iterate(id)){
+     if(seq>0&&seq%128===0&&!canContinue())return {topic:id,ok:false,preempted:true,events:seq};
      seq++;
      if(row.seq!==seq)errors.push('sequence_gap_or_reordering_at:'+seq);
      let event;
@@ -55,6 +57,7 @@ export function openExistingJohnCopStore(filename){
    ...createSqliteCopEventLookup(db),
    listTopic:id=>byTopic.all(id).map(row=>JSON.parse(row.envelope)),
    replay:()=>replay.all().map(row=>JSON.parse(row.envelope)),
+   listBudgetTopics:()=>db.prepare("SELECT topic FROM cop_topic_commitments WHERE topic LIKE 'execution-budget:%' UNION SELECT DISTINCT topic FROM cop_events WHERE topic LIKE 'execution-budget:%' ORDER BY topic").all().map(row=>row.topic),
    auditTopicCommitment,
    append:()=>({ok:false,error:'read_only_cop_store'}),
   });

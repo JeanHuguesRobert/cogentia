@@ -69,6 +69,9 @@ export function storeEmbeddingsSafely(db, incoming) {
       WHERE embeddings.content_hash <> excluded.content_hash
     `);
     const incompatibleSpace = db.prepare("SELECT 1 FROM embeddings WHERE provider = ? AND model_name = ? AND (policy IS NOT ? OR dimensions <> ?) LIMIT 1");
+    // BEGIN IMMEDIATE excludes another writer. This memo is valid only for
+    // this transaction; every later non-stale row must match its checked space.
+    const checkedSpaces = new Map();
     for (const item of byKey.values()) {
       const chunk = chunkLookup.get(item.chunkId);
       if (!chunk || chunk.content_hash !== item.hash) {
@@ -82,7 +85,16 @@ export function storeEmbeddingsSafely(db, incoming) {
       if (existing && existing.policy !== item.policy) throw new Error("embedding_space_policy_conflict");
       // Until policy becomes part of the unique key, one provider/model pair
       // must not accumulate heterogeneous policies across different chunks.
-      if (incompatibleSpace.get(item.provider,item.model,item.policy,item.dimensions)) throw new Error("embedding_space_policy_conflict");
+      const spaceKey = JSON.stringify([item.provider,item.model]);
+      const checked = checkedSpaces.get(spaceKey);
+      if (checked) {
+        if (checked.policy !== item.policy || checked.dimensions !== item.dimensions)
+          throw new Error("embedding_space_policy_conflict");
+      } else {
+        if (incompatibleSpace.get(item.provider,item.model,item.policy,item.dimensions))
+          throw new Error("embedding_space_policy_conflict");
+        checkedSpaces.set(spaceKey,{policy:item.policy,dimensions:item.dimensions});
+      }
       if (existing?.content_hash === item.hash) {
         outcome.reused++;
         continue;

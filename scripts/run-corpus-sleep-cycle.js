@@ -16,6 +16,7 @@ import { cadencedRepoSync, DEFAULT_REPO_SYNC_INTERVAL_MS } from "./lib/repo-sync
 import { assessSleepCycleCompletion, sleepCycleCliExitCode } from "./lib/repo-sync-health.js";
 import { runConfiguredInteractions } from "./lib/corpus-sleep-cycle/configured-interactions.js";
 import { runConfiguredEmbeddings } from "./lib/corpus-sleep-cycle/configured-embeddings.mjs";
+import { runConfiguredBudgetAudit } from "./lib/corpus-sleep-cycle/configured-budget-audit.mjs";
 
 function nowMs() {
   return Date.now();
@@ -149,6 +150,19 @@ export async function runCorpusSleepCycle(options = {}) {
       budget: budgetStatus(budget),
       phases
     };
+  }
+
+  // Independent full budget audit in the ordinary idle cycle only.
+  // Never run this at the temporary embedding backfill cadence.
+  if (!options.interactionsOnly && process.env.COGENTIA_MCP_STANDING_MISSION_ENABLED === "1") {
+    const remaining = budget.maxWallTimeMs === null ? 10000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
+    const run = options.budgetAuditRunner || runConfiguredBudgetAudit;
+    const receipt = await run({maxWallTimeMs:remaining,isIdle:()=>qualifySystemAvailability(options).is_idle});
+    phases.push({name:"cop_budget_integrity",status:receipt.status,evidence:receipt});
+    if(receipt.status==="failed")
+      return {status:"completed_partial",attention_required:true,reason:receipt.code,availability,budget:budgetStatus(budget),phases};
+    if(receipt.status==="deferred")
+      return {status:"preempted",reason:receipt.code,availability,budget:budgetStatus(budget),phases};
   }
 
   const context = { root, options, availability, budget };
@@ -427,7 +441,8 @@ export async function runCorpusSleepCycle(options = {}) {
           elapsed_ms: finalBudget.elapsedMs || 0,
           preempted: false,
           interaction_evidence: phases.find((p) => p.name === "interaction_evidence")?.evidence || null,
-          public_embedding_fill: phases.find((p) => p.name === "public_embedding_fill")?.evidence || null
+          public_embedding_fill: phases.find((p) => p.name === "public_embedding_fill")?.evidence || null,
+          cop_budget_integrity: phases.find((p) => p.name === "cop_budget_integrity")?.evidence || null
         }
       });
       result.cop_evidence = copResult;

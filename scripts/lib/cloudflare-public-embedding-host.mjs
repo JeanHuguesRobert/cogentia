@@ -111,8 +111,15 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
       return {...result,...profile,attempt_ref,accounting:accounting?.ok===true?
         {reservation_id:accounting.reservation_id,measurement:accounting.measurement}:accounting};
     }
-    async function batch(refs,bulk=false){
+    // Per-lot process CPU (excludes ssh-keygen child CPU), elapsed wall
+    // and synchronous SQL persistence. No credentials or input text.
+    const clock=()=>({t:performance.now(),cpu:process.cpuUsage()});
+    const elapsed=started=>{const u=process.cpuUsage(started.cpu);return {
+      wall_ms:Math.round(performance.now()-started.t),node_cpu_ms:(u.user+u.system)/1000};};
+    async function batch(refs,bulk=false,metrics={}){
+      const loaded=clock();
       const chunks=await projection.loadPublicChunks(refs);
+      metrics.source_load=elapsed(loaded);
       if(chunks.some((c,i)=>!c||c.id!==refs[i].chunk_id||c.content_hash!==refs[i].content_hash||
         c.searchable_public!==1||c.incompatible_embedding_space||typeof c.text!=='string'||!c.text.length||c.text.length>7000)||
         (!bulk&&chunks.reduce((n,c)=>n+c.text.length,0)>24000)||
@@ -121,7 +128,14 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
       if(!pending.length)return {ok:true,stored:0,reused:chunks.length,usage:null,...profile};
       const wireHash=hash(JSON.stringify({input:pending.map(c=>CF_EMBEDDING_DOCUMENT_PREFIX+c.text)}));
       const attempt_ref='public-embedding-v1:'+hash({refs,profile});
-      return withPool({wireHash,attempt_ref},gate=>runCloudflareEmbeddingBatch({...projection,chunkRefs:refs,bulk,vault,fetchImpl:gate.fetch}));
+      const admitted=clock();
+      const result=await withPool({wireHash,attempt_ref},async gate=>{
+        metrics.pool_resolution=elapsed(admitted);
+        return runCloudflareEmbeddingBatch({...projection,chunkRefs:refs,bulk,vault,fetchImpl:gate.fetch,
+          persist:async rows=>{const started=clock();try{return await projection.persist(rows);}
+            finally{metrics.persistence=elapsed(started);}}});
+      });
+      return result;
     }
     if(query){
       const query_hash=queryEmbeddingHash(query);
@@ -150,10 +164,14 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
         if(deadline.aborted||performance.now()-start>timeoutMs-12000){progress.paused='deadline';break;}
         const blocked=backgroundGate();
         if(blocked){progress.paused=blocked;break;}
+        const selected=clock();
         const next=selectPublicBatch(db,fill.repo,fill.batch_size);
+        const metrics={selection:elapsed(selected)};
         if(!next.length){progress.complete_eligible=true;break;}
-        const result=await batch(next,fill.batch_size>8);
-        progress.batches.push({refs:next,...result});
+        const started=clock();
+        const result=await batch(next,fill.batch_size>8,metrics);
+        metrics.batch=elapsed(started);
+        progress.batches.push({refs:next,...result,performance:metrics});
         if(!result.ok){progress.ok=false;progress.paused=result.code??result.outcome??'batch_failed';break;}
         progress.stored+=result.stored??0;progress.reused+=result.reused??0;
         progress.neurons+=result.usage?.neurons??0;progress.prompt_tokens+=result.usage?.prompt_tokens??0;

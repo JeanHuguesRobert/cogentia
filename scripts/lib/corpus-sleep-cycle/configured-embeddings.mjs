@@ -19,6 +19,12 @@ async function pendingEligible(repo,batchSize){
  try{return selectPublicBatch(db,repo,batchSize).length>0;}finally{db.close();}
 }
 const report=(status,code,extra={})=>({status,code,phase,...extra});
+const safePerformance=m=>Object.fromEntries(
+ ['selection','source_load','pool_resolution','persistence','batch'].flatMap(key=>{
+  const v=m?.[key];
+  return Number.isFinite(v?.wall_ms)&&v.wall_ms>=0&&Number.isFinite(v?.node_cpu_ms)&&v.node_cpu_ms>=0
+    ?[[key,{wall_ms:v.wall_ms,node_cpu_ms:v.node_cpu_ms}]]:[];
+ }));
 const safeCode=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(x)?x:'embedding_fill_failed';
 function diskAvailable(){
  try{const s=statfsSync(INDEX_DIR);return s.bavail*s.bsize>=MIN_DISK_BYTES;}catch{return false;}
@@ -85,6 +91,7 @@ export async function runConfiguredEmbeddings({
    complete_eligible:progress.complete_eligible===true,batches:progress.batches.map(b=>({
     ok:b.ok===true,stored:b.stored??0,attempt_ref:b.attempt_ref??null,
     reservation_id:b.accounting?.reservation_id??null,code:b.ok===true?null:safeCode(b.code??b.outcome),
+    performance:safePerformance(b.performance),
    }))};
   const reason=progress.paused??progress.code;
   if(['foreground_or_system_demand','disk_headroom','foreground_headroom','deadline','daily_quota_exhausted'].includes(reason))
