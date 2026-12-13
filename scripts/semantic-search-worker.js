@@ -42,6 +42,9 @@ function loadCredentialHints(profile) {
 }
 
 async function createQueryEmbedding(query, profile) {
+  // A generic router does not prove a specific document/query input policy.
+  // Leave the continuation active for its governed provider-specific worker.
+  if(profile?.policy)throw new Error("semantic_query_policy_requires_qualified_transport");
   loadCredentialHints(profile);
   const model = profile?.model_name || process.env.COGENTIA_QUERY_EMBEDDING_MODEL || "text-embedding-3-small";
   const dimensions = Number(profile?.dimensions || process.env.COGENTIA_QUERY_EMBEDDING_DIMENSIONS || 0) || null;
@@ -144,6 +147,7 @@ async function processContinuation(continuation, options = {}) {
   let searchResult = null;
   if (!options.noSearch) {
     searchResult = runSearchWith(resultPath, continuation);
+    if(!searchResult?.ok)throw new Error(searchResult?.error||"semantic_search_unverified");
     resultPath = writeResult(continuation, queryPayload, searchResult);
     console.log(`  Search results: ${searchResult.count || 0}`);
   }

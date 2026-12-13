@@ -61,6 +61,15 @@ try {
   const continuation = continuationStore.load(continuationId);
   assert.equal(continuation.status, "active");
 
+  const governed=testContinuation();
+  governed.id=governed.continuation_id="ctn_semantic_governed";
+  governed.dedupe_key="test-semantic-governed-policy";
+  governed.context.embedding_profile.policy="explicit-provider-policy";
+  continuationStore.save(governed);
+  await assert.rejects(execFileAsync(process.execPath,[
+    "scripts/semantic-search-worker.js","run","--id",governed.id,"--no-search"
+  ],testEnv()),err=>String(err.stderr).includes("semantic_query_policy_requires_qualified_transport"));
+  assert.equal(continuationStore.load(governed.id).status,"active");
   console.log(JSON.stringify({ ok: true, continuation_id: continuationId, dimensions: result.dimensions }, null, 2));
 } finally {
   await new Promise(resolve => router.close(resolve));

@@ -28,7 +28,8 @@ import {readHostedInstanceDirectory} from "./lib/hosted-instance-directory.js";
 import {projectAgentToSupabase} from "./lib/agent-supabase-projection.js";
 import { once } from "node:events";
 import { finished } from "node:stream/promises";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import {searchExactSemanticSnapshot,validSearchVector} from "./lib/exact-semantic-retrieval.js";
 import { createGunzip, createGzip } from "node:zlib";
 import * as js_yaml from "js-yaml";
 import { DAEMON_PLUGINS, DAEMON_PLUGIN_ROUTES, loadDaemonPlugins, dispatchPluginRoute } from "./daemon_plugins/registry.js";
@@ -8278,17 +8279,13 @@ async function cmdEmbeddings(sub) {
       const limit = Number(valueFlag("--limit") || 10) || 10;
       const view = valueFlag("--view") || "public";
       const priority = valueFlag("--priority") || "balanced";
-      let query_cache = null;
-      if (takeFlag("--cache-query")) {
-        query_cache = await cacheQueryEmbedding(ctx, payload, {
-          query,
-          provider,
-          modelName,
-          dimensions,
-          source: "search-with",
-        });
-        if (!query_cache.ok) return output(query_cache, formatQueryEmbeddingCache(query_cache));
+      if ((payload.provider&&payload.provider!==provider)||(payload.model_name&&payload.model_name!==modelName)||
+          (payload.dimensions&&Number(payload.dimensions)!==dimensions)) {
+        const refused={ok:false,error:"query_embedding_identity_mismatch"};
+        return output(refused,formatEmbeddingsSearch(refused));
       }
+      const cacheRequested=takeFlag("--cache-query");
+      let query_cache=null;
       const result = await semanticSearchWithEmbedding(ctx, payload.query_embedding, {
         query,
         repo,
@@ -8297,9 +8294,13 @@ async function cmdEmbeddings(sub) {
         provider,
         modelName,
         dimensions,
+        policy: payload.policy ?? null,
         priority,
       });
-      if (query_cache) result.query_cache = query_cache;
+      if(cacheRequested&&result.ok){
+        query_cache=await cacheQueryEmbedding(ctx,payload,{query,provider,modelName,dimensions,source:"search-with"});
+        result.query_cache=query_cache;
+      }
       if (query_cache?.ok && result.ok) {
         result.semantic_result_cache = await cacheSemanticQueryResults(ctx, query_cache, result, {
           view,
@@ -8606,9 +8607,9 @@ async function openEphemeralIndexDatabase(dbPath, options = {}) {
   try {
     if (options.create) ensureDir(path.dirname(dbPath));
     const readOnly = Boolean(options.readOnly);
-    const filename = readOnly ? immutableSqliteUri(dbPath) : dbPath;
-    const dbOptions = options.allowExtension || options.loadVec ? { allowExtension: true } : undefined;
-    const db = dbOptions ? new sqlite.DatabaseSync(filename, dbOptions) : new sqlite.DatabaseSync(filename);
+    // This database is live and WAL-backed, never immutable. A genuine
+    // read-only connection observes concurrent committed transactions.
+    const db = new sqlite.DatabaseSync(dbPath, {readOnly,allowExtension:Boolean(options.allowExtension||options.loadVec)});
     tuneIndexDatabase(db, { readOnly });
     let vecLoaded = false;
     if (options.loadVec) {
@@ -8637,7 +8638,8 @@ async function openIndexDatabase(options = {}) {
     return openEphemeralIndexDatabase(dbPath, { ...options, readOnly: false });
   }
   const mtimeMs = indexDatabaseMtimeMs(dbPath);
-  if (!sharedReadIndexDb || sharedReadIndexDb.path !== dbPath || sharedReadIndexDb.mtimeMs !== mtimeMs) {
+  if (!sharedReadIndexDb || sharedReadIndexDb.path !== dbPath || sharedReadIndexDb.mtimeMs !== mtimeMs ||
+      (options.loadVec&&!sharedReadIndexDb.vecLoaded)) {
     invalidateSharedIndexDatabase();
     const opened = await openEphemeralIndexDatabase(dbPath, { ...options, readOnly: true });
     if (!opened.ok) return opened;
@@ -8676,12 +8678,6 @@ async function loadSqliteVecExtension(db) {
   }
 }
 
-function immutableSqliteUri(dbPath) {
-  const uri = pathToFileURL(path.resolve(dbPath));
-  uri.searchParams.set("mode", "ro");
-  uri.searchParams.set("immutable", "1");
-  return uri.href;
-}
 
 async function indexStatus(ctx) {
   const now = Date.now();
@@ -13242,19 +13238,6 @@ const DEFAULT_EMBEDDING_EXCLUDED_ROLES = Object.freeze([
   "archive",
 ]);
 
-// Provider-neutral cosine similarity for vector comparison
-function cosineSimilarity(vecA, vecB) {
-  if (vecA.length !== vecB.length) return 0;
-  let dotProduct = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < vecA.length; i++) {
-    dotProduct += vecA[i] * vecB[i];
-    normA += vecA[i] * vecA[i];
-    normB += vecB[i] * vecB[i];
-  }
-  return normA === 0 || normB === 0 ? 0 : dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
-}
 
 async function ensureEmbeddingsTable(db) {
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='embeddings'").all();
@@ -13893,12 +13876,16 @@ async function cacheQueryEmbedding(ctx, payload, options = {}) {
   const provider = String(options.provider || payload.provider || "").trim();
   const model_name = String(options.modelName || options.model_name || payload.model_name || payload.model || "").trim();
   const dimensions = Number(options.dimensions || payload.dimensions || 0) || 0;
-  const embedding = parseEmbeddingVector(payload.query_embedding || payload.embedding);
+  if((payload.provider&&payload.provider!==provider)||(payload.model_name&&payload.model_name!==model_name)||
+     (payload.dimensions&&Number(payload.dimensions)!==dimensions)||
+     (options.policy&&payload.policy&&options.policy!==payload.policy))
+    return {ok:false,error:"query_embedding_identity_mismatch"};
+  const embedding = payload.query_embedding || payload.embedding;
   if (!provider) return { ok: false, error: "missing_provider" };
   if (!model_name) return { ok: false, error: "missing_model_name" };
   if (!dimensions || !Number.isInteger(dimensions)) return { ok: false, error: "invalid_dimensions" };
-  if (embedding.length !== dimensions || embedding.some(value => !Number.isFinite(value))) {
-    return { ok: false, error: "invalid_embedding_vector", dimensions, actual_dimensions: embedding.length };
+  if (!validSearchVector(embedding,dimensions)) {
+    return { ok:false,error:"invalid_embedding_vector",dimensions,actual_dimensions:embedding?.length??null };
   }
   const policy = String(options.policy || payload.policy || queryEmbeddingCachePolicy({ provider, model_name, dimensions }));
   const query_hash = queryEmbeddingCacheHash(query);
@@ -13967,8 +13954,9 @@ function loadCachedQueryEmbeddingFromDb(db, q, target) {
     LIMIT 1
   `).get(query_hash, provider, model_name, dimensions, policy);
   if (!row) return { ok: false, error: "query_embedding_cache_miss", query_hash, provider, model_name, dimensions, policy };
-  const embedding = parseEmbeddingVector(row.embedding);
-  if (embedding.length !== dimensions || embedding.some(value => !Number.isFinite(value))) {
+  let embedding;
+  try {embedding=JSON.parse(row.embedding)} catch {embedding=null}
+  if (!validSearchVector(embedding,dimensions)) {
     return { ok: false, error: "query_embedding_cache_invalid", query_hash, provider, model_name, dimensions };
   }
   return {
@@ -13985,65 +13973,10 @@ function loadCachedQueryEmbeddingFromDb(db, q, target) {
 }
 
 async function cacheSemanticQueryResults(ctx, queryCache, searchResult, options = {}) {
-  if (!queryCache?.ok || !searchResult?.ok) return { ok: false, error: "invalid_semantic_result_cache_input" };
-  if(queryCache.policy !== queryEmbeddingCachePolicy(queryCache)) return {ok:false,error:"semantic_result_cache_requires_embedding_revision"};
-  const resultItems = (searchResult.results || [])
-    .map(result => ({
-      id: String(result.id || contextSourceId(result)),
-      score: Number(result.score || 0) || 0,
-    }))
-    .filter(result => result.id && parseContextSourceId(result.id));
-  if (!resultItems.length) return { ok: false, error: "no_semantic_results_to_cache" };
-  const opened = await openIndexDatabase({ create: false });
-  if (!opened.ok) return { ok: false, error: opened.error || opened.code, code: opened.code };
-  const { db } = opened;
-  try {
-    await ensureQuerySemanticResultsTable(db);
-    const state = readIndexState(db);
-    const index_hash = searchResult.index_hash || state.index_hash || "";
-    if (!index_hash) return { ok: false, error: "missing_index_hash" };
-    const view = normalizeDaemonView(options.view) === FULL_VIEW ? FULL_VIEW : PUBLIC_VIEW;
-    const repo = String(options.repo || "all");
-    const result_limit = boundedInteger(options.limit, resultItems.length, 1, 50);
-    db.prepare(`
-      INSERT INTO query_semantic_results
-      (query_hash, provider, model_name, dimensions, policy, view, repo, index_hash, result_limit, results, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(query_hash, provider, model_name, dimensions, policy, view, repo, index_hash) DO UPDATE SET
-        result_limit = excluded.result_limit,
-        results = excluded.results,
-        created_at = excluded.created_at
-    `).run(
-      queryCache.query_hash,
-      queryCache.provider,
-      queryCache.model_name,
-      queryCache.dimensions,
-      queryCache.policy,
-      view,
-      repo,
-      index_hash,
-      Math.max(result_limit, resultItems.length),
-      JSON.stringify(resultItems),
-      new Date().toISOString()
-    );
-    checkpointIndexDatabase(db);
-    return {
-      ok: true,
-      cached: true,
-      query_hash: queryCache.query_hash,
-      provider: queryCache.provider,
-      model_name: queryCache.model_name,
-      dimensions: queryCache.dimensions,
-      view,
-      repo,
-      index_hash,
-      count: resultItems.length,
-    };
-  } catch (error) {
-    return { ok: false, error: "semantic_result_cache_failed", message: error.message };
-  } finally {
-    closeIndexDatabase(db);
-  }
+  if (!queryCache?.ok || !searchResult?.ok) return { ok:false,error:"invalid_semantic_result_cache_input" };
+  // Document revision alone does not establish embedding or ranking revision.
+  // Keep the existing table for future migration; do not write uncertified ranks.
+  return {ok:false,error:"semantic_result_cache_requires_embedding_revision"};
 }
 
 async function loadCachedSemanticQueryResults(ctx, query, target, options = {}) {
@@ -14066,93 +13999,8 @@ async function loadCachedSemanticQueryResults(ctx, query, target, options = {}) 
 }
 
 function loadCachedSemanticQueryResultsFromDb(db, q, target, options = {}) {
-  const provider = String(target.provider || "").trim();
-  const model_name = String(target.model_name || "").trim();
-  const dimensions = Number(target.dimensions || 0) || 0;
-  try {
-    if (target.policy) return { ok:false,error:"semantic_result_cache_requires_embedding_revision" };
-    const table = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='query_semantic_results'").get();
-    if (!table) return { ok: false, error: "semantic_result_cache_miss" };
-    const state = readIndexState(db);
-    const index_hash = state.index_hash || "";
-    if (!index_hash) return { ok: false, error: "missing_index_hash" };
-    const policy = target.policy || queryEmbeddingCachePolicy({ provider, model_name, dimensions });
-    const query_hash = queryEmbeddingCacheHash(q);
-    const view = normalizeDaemonView(options.view) === FULL_VIEW ? FULL_VIEW : PUBLIC_VIEW;
-    const repo = String(options.repo || "all");
-    const limit = boundedInteger(options.limit, 10, 1, 50);
-    const row = db.prepare(`
-      SELECT results, result_limit, created_at
-      FROM query_semantic_results
-      WHERE query_hash = ? AND provider = ? AND model_name = ? AND dimensions = ?
-        AND policy = ? AND view = ? AND repo = ? AND index_hash = ?
-      LIMIT 1
-    `).get(query_hash, provider, model_name, dimensions, policy, view, repo, index_hash);
-    if (!row) return { ok: false, error: "semantic_result_cache_miss", query_hash, provider, model_name, dimensions, policy, view, repo, index_hash };
-    const cachedItems = parseSemanticResultCacheItems(row.results).slice(0, limit);
-    if (!cachedItems.length) return { ok: false, error: "semantic_result_cache_empty", query_hash };
-    const includeText = Boolean(options.includeText);
-    const includeNonPublic = view === FULL_VIEW ? 1 : 0;
-    const select = db.prepare(`
-      SELECT repo, path, title, heading_path, start_line, end_line,
-             role, visibility, public_presence, github_url, searchable_public, text
-      FROM chunks
-      WHERE repo = ? AND path = ? AND start_line = ? AND end_line = ?
-        AND (? = 1 OR searchable_public = 1)
-      LIMIT 1
-    `);
-    const results = [];
-    for (const item of cachedItems) {
-      const parsed = parseContextSourceId(item.id);
-      if (!parsed) continue;
-      const chunk = select.get(parsed.repo, parsed.path, parsed.start, parsed.end, includeNonPublic);
-      if (!chunk) continue;
-      results.push({
-        id: contextSourceId(chunk),
-        repo: chunk.repo,
-        path: chunk.path,
-        title: chunk.title,
-        heading_path: chunk.heading_path,
-        start_line: chunk.start_line,
-        end_line: chunk.end_line,
-        role: chunk.role,
-        visibility: chunk.visibility,
-        score: Number(item.score || 0) || 0,
-        snippet: chunk.text ? `${chunk.text.slice(0, 200).replace(/\n/g, " ")}...` : "",
-        github_url: chunk.github_url ? `${chunk.github_url}#L${chunk.start_line}-L${chunk.end_line}` : "",
-        ...(includeText ? { text: chunk.text } : {}),
-      });
-    }
-    if (!results.length) return { ok: false, error: "semantic_result_cache_stale", query_hash, index_hash };
-    return {
-      ok: true,
-      query: q,
-      mode: options.mode || "semantic",
-      view,
-      provider,
-      count: results.length,
-      query_hash,
-      index_hash,
-      results,
-      warnings: [
-        `Semantic retrieval used cached ranked results for ${provider}/${model_name} (${dimensions}d).`,
-      ],
-    };
-  } catch (error) {
-    return { ok: false, error: "semantic_result_cache_failed", message: error.message };
-  }
-}
-
-function parseSemanticResultCacheItems(value) {
-  try {
-    const parsed = JSON.parse(String(value || "[]"));
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map(item => ({ id: String(item.id || ""), score: Number(item.score || 0) || 0 }))
-      .filter(item => item.id && parseContextSourceId(item.id));
-  } catch {
-    return [];
-  }
+  // A legacy cache can be wrong even with unchanged document hash and row count.
+  return {ok:false,error:"semantic_result_cache_requires_embedding_revision"};
 }
 
 function queryEmbeddingCachePolicy(row) {
@@ -14289,9 +14137,9 @@ function inspectVectorCacheHealth(db, state = null, knownTables = null) {
     const stale = Boolean(indexHash && currentHash && indexHash !== currentHash);
     const rowMismatch = Boolean(meta && Number(meta.row_count || 0) !== embeddingCount);
     const missing = !tableExists || !meta;
-    const status = missing ? "missing" : stale ? "stale" : rowMismatch ? "row_mismatch" : "ok";
+    const status = missing ? "missing" : stale ? "stale" : rowMismatch ? "row_mismatch" : "unqualified";
     if (status !== "ok") {
-      warnings.push(`sqlite-vec ${tableName} ${status}; run embeddings vec-rebuild --dimensions ${dimensions}`);
+      warnings.push(`sqlite-vec ${tableName} ${status}; exact search retained until projection qualification`);
     }
     indexes.push({
       table_name: tableName,
@@ -14309,7 +14157,7 @@ function inspectVectorCacheHealth(db, state = null, knownTables = null) {
 
   return {
     ok: warnings.length === 0,
-    status: warnings.length ? "needs_rebuild" : "ok",
+    status: warnings.length ? "unqualified_projection" : "ok",
     built: indexes.length > 0 && indexes.every(item => item.status === "ok"),
     embedding_rows: embeddingRows,
     indexes,
@@ -14342,6 +14190,8 @@ async function vecEmbeddingsStatus(ctx) {
       path: dbPath,
       sqlite_vec_version: version,
       built: indexes.length > 0,
+      qualified_for_search:false,
+      search_status:"unqualified_projection",
       indexes,
     };
   } catch (error) {
@@ -14420,6 +14270,8 @@ async function rebuildVecEmbeddings(ctx, options = {}) {
       available: true,
       path: dbPath,
       sqlite_vec_version: sqliteVecVersion,
+      qualified_for_search:false,
+      search_status:"unqualified_projection",
       rebuilt,
     };
   } catch (error) {
@@ -14507,241 +14359,39 @@ async function semanticSearchWithEmbedding(ctx, queryEmbedding, options = {}) {
   const view = normalizeDaemonView(options.view) === FULL_VIEW ? FULL_VIEW : PUBLIC_VIEW;
   const repo = String(options.repo || "all");
   const limit = boundedInteger(options.limit, 10, 1, 50);
-  const preferredProvider = options.provider || null;
-  const preferredModel = options.modelName || options.model_name || null;
-  const preferredDimensions = Number(options.dimensions || queryEmbedding?.length || 0) || null;
-  if (!Array.isArray(queryEmbedding) || queryEmbedding.length !== preferredDimensions
-      || !queryEmbedding.every(value => typeof value === "number" && Number.isFinite(value))) {
-    return { ok: false, error: "query_embedding_dimension_mismatch", query: q, mode: "semantic" };
-  }
-  let vecWarning = "";
-  if (!options.disableVec) {
-    const vecResult = await semanticSearchWithVecEmbedding(ctx, queryEmbedding, {
-      ...options,
-      query: q,
-      view,
-      repo,
-      limit,
-      provider: preferredProvider,
-      modelName: preferredModel,
-      dimensions: preferredDimensions,
-    });
-    vecWarning = !vecResult.ok
-      ? `sqlite-vec ${formatVecFallbackReason(vecResult.error)}; used JavaScript vector scan.`
-      : "";
-    if (vecResult.ok) return vecResult;
-  }
-
-  const opened = await openIndexDatabase({ create: false, readOnly: true });
-  if (!opened.ok) return { ok: false, error: opened.code, query: q, mode: "semantic" };
-  const { db } = opened;
-
-  try {
-    const state = readIndexState(db);
-    const repoClause = repo === "all" ? "" : "AND c.repo = ?";
-    const publicClause = view === FULL_VIEW ? "" : "AND c.searchable_public = 1";
-
-    // Select a single compatible embedding space before comparing any vectors.
-    // Equal dimensions do NOT mean that two models share a vector space.
-    const profiles = db.prepare(`
-      SELECT e.provider, e.model_name, e.dimensions
-      FROM embeddings e JOIN chunks c ON e.chunk_id = c.id
-      WHERE e.dimensions = ? AND e.content_hash = c.content_hash
-        ${publicClause} ${repoClause}
-      GROUP BY e.provider, e.model_name, e.dimensions
-    `).all(preferredDimensions, ...(repo !== "all" ? [repo] : []));
-    const compatible = profiles.filter(item =>
-      (!preferredProvider || item.provider === preferredProvider)
-      && (!preferredModel || item.model_name === preferredModel)
-    );
-    if (compatible.length !== 1) {
-      closeIndexDatabase(db);
-      return {
-        ok: false,
-        error: compatible.length ? "ambiguous_embedding_space" : "no_compatible_embedding_space",
-        query: q, mode: "semantic",
-      };
-    }
-    const selected = compatible[0];
-    const providerClause = "AND e.provider = ?";
-    const modelClause = "AND e.model_name = ?";
-    const dimensionsClause = "AND e.dimensions = ? AND e.content_hash = c.content_hash";
-    const providerParams = [selected.provider];
-
-    const embeddings = db.prepare(`
-      SELECT e.chunk_id, e.repo, e.path, e.start_line, e.end_line, e.embedding,
-             e.provider, e.model_name, e.dimensions,
-             c.title, c.heading_path, c.role, c.visibility, c.public_presence, c.github_url, c.text
-      FROM embeddings e
-      JOIN chunks c ON e.chunk_id = c.id
-      WHERE 1=1 ${publicClause} ${repoClause} ${providerClause} ${modelClause} ${dimensionsClause}
-    `).all(...[
-      ...(repo !== "all" ? [repo] : []),
-      ...providerParams,
-      selected.model_name,
-      preferredDimensions,
-    ]);
-
-    const similarities = embeddings.map(row => {
-      const embedding = JSON.parse(row.embedding);
-      const similarity = cosineSimilarity(queryEmbedding, embedding);
-      const snippet = row.text ? row.text.slice(0, 200).replace(/\n/g, " ") + "..." : "";
-      return {
-        id: `${row.repo}:${row.path}#L${row.start_line}-L${row.end_line}`,
-        repo: row.repo,
-        path: row.path,
-        title: row.title,
-        heading_path: row.heading_path,
-        start_line: row.start_line,
-        end_line: row.end_line,
-        role: row.role,
-        visibility: row.visibility,
-        score: similarity,
-        snippet,
-        github_url: row.github_url ? `${row.github_url}#L${row.start_line}-L${row.end_line}` : "",
-        ...(options.includeText ? { text: row.text } : {}),
-        _reasons: ["semantic_similarity"],
-        _provider: row.provider,
-        _model: row.model_name,
-        _dimensions: row.dimensions,
-      };
-    });
-
-    similarities.sort((a, b) => b.score - a.score);
-    const results = similarities.slice(0, limit);
-
-    closeIndexDatabase(db);
-
-    return {
-      ok: true,
-      query: q,
-      mode: "semantic",
-      view,
-      repo,
-      provider: selected.provider,
-      model_name: selected.model_name,
-      index_hash: state.index_hash || "",
-      count: results.length,
-      results: results.map(({ _provider, _model, _dimensions, ...r }) => r),
-      warnings: vecWarning ? [vecWarning] : [],
-    };
-  } catch (e) {
-    closeIndexDatabase(db);
-    return { ok: false, error: "semantic_search_failed", query: q, mode: "semantic", ...(view === FULL_VIEW ? { message: e.message } : {}) };
-  }
+  const provider = options.provider || null;
+  const model_name = options.modelName || options.model_name || null;
+  const dimensions = Number(options.dimensions || queryEmbedding?.length || 0);
+  const policy = options.policy ?? null;
+  const fail=error=>({ok:false,error,query:q,mode:"semantic"});
+  if(!validSearchVector(queryEmbedding,dimensions))return fail("invalid_query_embedding_vector");
+  return withIndexDatabaseLock(async()=>{
+    const opened=await openIndexDatabase({create:false,readOnly:true});
+    if(!opened.ok)return fail(opened.code||"index_unavailable");
+    const {db}=opened;
+    try{
+      const exact=searchExactSemanticSnapshot(db,queryEmbedding,{provider,model_name,dimensions,policy,publicOnly:view!==FULL_VIEW,repo,limit});
+      if(!exact.ok)return fail(exact.error);
+      const {rows,...evidence}=exact;
+      const results=rows.map(({chunk_id,text,...row})=>({
+        ...row,
+        id:contextSourceId(row),
+        snippet:text?text.slice(0,200).replace(/\n/g," ")+"...":"",
+        github_url:row.github_url?row.github_url+"#L"+row.start_line+"-L"+row.end_line:"",
+        ...(options.includeText?{text}:{}),
+      }));
+      return {...evidence,query:q,mode:"semantic",view,repo,count:results.length,results,
+        warnings:["Semantic retrieval used exact cosine scan; legacy sqlite-vec projection and ranked-result cache are unqualified.",
+          ...(!exact.coverage_complete?["Embedding coverage is partial ("+exact.examined+"/"+exact.eligible_chunks+")."]:[])]};
+    }catch(error){return {...fail("semantic_search_failed"),...(view===FULL_VIEW?{message:error.message}:{})};}
+    finally{closeIndexDatabase(db);}
+  });
 }
 
 async function semanticSearchWithVecEmbedding(ctx, queryEmbedding, options = {}) {
-  const q = normalizeContextQuery(options.query || "");
-  const view = normalizeDaemonView(options.view) === FULL_VIEW ? FULL_VIEW : PUBLIC_VIEW;
-  const repo = String(options.repo || "all");
-  const limit = boundedInteger(options.limit, 10, 1, 50);
-  const preferredProvider = options.provider || null;
-  const preferredModel = options.modelName || options.model_name || null;
-  const preferredDimensions = Number(options.dimensions || queryEmbedding?.length || 0) || 0;
-  if (!preferredDimensions) return { ok: false, error: "missing_query_embedding_dimensions" };
-  if (!Array.isArray(queryEmbedding) || queryEmbedding.length !== preferredDimensions) {
-    return { ok: false, error: "query_embedding_dimension_mismatch" };
-  }
-  return withIndexDatabaseLock(async () => {
-  const opened = await openIndexDatabase({ create: false, readOnly: true, loadVec: true });
-  if (!opened.ok) return { ok: false, error: opened.code || opened.error, message: opened.message || opened.error };
-  const { db } = opened;
-  try {
-    const tableName = vecEmbeddingTableName(preferredDimensions);
-    const table = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name = ?").get(tableName);
-    if (!table) return { ok: false, error: "sqlite_vec_index_missing", dimensions: preferredDimensions };
-    // The legacy sqlite-vec table partitions by dimension alone. An ANN search
-    // across distinct models can discard the correct candidates BEFORE the SQL
-    // model filter. Conservatively use exact JS scan until per-space ANN exists.
-    const spaces = db.prepare(
-      "SELECT provider, model_name FROM embeddings WHERE dimensions = ? GROUP BY provider, model_name"
-    ).all(preferredDimensions);
-    if (spaces.length !== 1 || (preferredProvider && spaces[0]?.provider !== preferredProvider)
-        || (preferredModel && spaces[0]?.model_name !== preferredModel)) {
-      return { ok: false, error: "sqlite_vec_mixed_embedding_spaces", dimensions: preferredDimensions };
-    }
-    const state = readIndexState(db);
-    const meta = db.prepare("SELECT index_hash, row_count FROM vec_embedding_indexes WHERE table_name = ?").get(tableName);
-    if (!meta || !meta.row_count) return { ok: false, error: "sqlite_vec_index_missing", dimensions: preferredDimensions };
-    if (meta.index_hash && state.index_hash && meta.index_hash !== state.index_hash) {
-      return { ok: false, error: "sqlite_vec_index_stale", dimensions: preferredDimensions, index_hash: state.index_hash, vec_index_hash: meta.index_hash };
-    }
-    const publicClause = view === FULL_VIEW ? "" : "AND c.searchable_public = 1";
-    const repoClause = repo === "all" ? "" : "AND c.repo = ?";
-    const providerClause = preferredProvider ? "AND e.provider = ?" : "";
-    const modelClause = preferredModel ? "AND e.model_name = ?" : "";
-    const candidateK = boundedInteger(options.vecCandidateK || process.env.COGENTIA_VEC_CANDIDATE_K, Math.min(Math.max(limit * 20, 100), 1000), limit, 5000);
-    const quoted = quoteSqlIdentifier(tableName);
-    const rows = db.prepare(`
-      WITH nearest AS (
-        SELECT rowid AS embedding_id, distance
-        FROM ${quoted}
-        WHERE embedding MATCH ? AND k = ?
-        ORDER BY distance
-      )
-      SELECT e.id AS embedding_id, e.chunk_id, e.repo, e.path, e.start_line, e.end_line,
-             e.provider, e.model_name, e.dimensions,
-             c.title, c.heading_path, c.role, c.visibility, c.public_presence, c.github_url, c.text,
-             nearest.distance
-      FROM nearest
-      JOIN embeddings e ON e.id = nearest.embedding_id
-      JOIN chunks c ON e.chunk_id = c.id
-      WHERE e.dimensions = ? ${publicClause} ${repoClause} ${providerClause} ${modelClause}
-      ORDER BY nearest.distance ASC, e.id ASC
-      LIMIT ?
-    `).all(...[
-      new Float32Array(queryEmbedding.map(Number)),
-      candidateK,
-      preferredDimensions,
-      ...(repo !== "all" ? [repo] : []),
-      ...(preferredProvider ? [preferredProvider] : []),
-      ...(preferredModel ? [preferredModel] : []),
-      limit,
-    ]);
-    if (rows.length < limit) {
-      return {
-        ok: false,
-        error: "sqlite_vec_filtered_candidates_insufficient",
-        candidate_count: rows.length,
-        requested: limit,
-      };
-    }
-    const results = rows.map(row => ({
-      id: `${row.repo}:${row.path}#L${row.start_line}-L${row.end_line}`,
-      repo: row.repo,
-      path: row.path,
-      title: row.title,
-      heading_path: row.heading_path,
-      start_line: row.start_line,
-      end_line: row.end_line,
-      role: row.role,
-      visibility: row.visibility,
-      score: Number((1 / (1 + Math.max(0, Number(row.distance || 0)))).toFixed(6)),
-      snippet: row.text ? `${row.text.slice(0, 200).replace(/\n/g, " ")}...` : "",
-      github_url: row.github_url ? `${row.github_url}#L${row.start_line}-L${row.end_line}` : "",
-      ...(options.includeText ? { text: row.text } : {}),
-    }));
-    return {
-      ok: true,
-      query: q,
-      mode: "semantic",
-      view,
-      repo,
-      provider: preferredProvider || rows[0]?.provider || "unknown",
-      index_hash: state.index_hash || "",
-      count: results.length,
-      results,
-      warnings: [
-        `Semantic retrieval used sqlite-vec (${preferredDimensions}d, ${candidateK} candidates).`,
-      ],
-    };
-  } catch (error) {
-    return { ok: false, error: "sqlite_vec_search_failed", message: error.message };
-  } finally {
-    closeIndexDatabase(db);
-  }
-  });
+  // A dimension-only projection, post-KNN filters and a document-only hash
+  // cannot certify the requested top-K. Retain the derived data, not its use.
+  return {ok:false,error:"sqlite_vec_unqualified_projection"};
 }
 
 function formatVecFallbackReason(error) {
@@ -14810,6 +14460,7 @@ async function benchmarkSemanticRetrieval(ctx, options = {}) {
       provider: queryCache.provider,
       modelName: queryCache.model_name,
       dimensions: queryCache.dimensions,
+      policy: queryCache.policy,
       disableVec: true,
     });
   }));
@@ -14932,6 +14583,7 @@ async function contextSemanticSearch(ctx, q, options = {}) {
       provider: cachedQueryEmbedding.provider,
       modelName: cachedQueryEmbedding.model_name,
       dimensions: cachedQueryEmbedding.dimensions,
+      policy: cachedQueryEmbedding.policy,
     });
     if (!result.ok) return result;
     return {
@@ -14993,7 +14645,7 @@ function emitSemanticSearchContinuation(ctx, q, options = {}) {
     title: `Semantic search for "${q}"`,
     question: `Generate a vector embedding for the query "${q}" using ${describeEmbeddingProfile(embeddingProfile)} and return it for semantic similarity search against ${target.count || "the"} indexed chunks.`,
     priority: 1,
-    dedupe_key: `semantic-${q.slice(0, 50)}-${provider}-${modelName}-${dimensions || "auto"}`,
+    dedupe_key: `semantic-${sha256(stableJson({q,provider,modelName,dimensions,policy:target.policy??null,repo:options.repo||"all",view:options.view||PUBLIC_VIEW}))}`,
     subject: { repo: options.repo || "all", path: "" },
     context: {
       query: q,
@@ -15995,6 +15647,7 @@ function formatVecEmbeddingsStatus(result) {
   lines.push("Status: available");
   lines.push(`Version: ${result.sqlite_vec_version || "-"}`);
   lines.push(`Built: ${result.built ? "yes" : "no"}`);
+  lines.push("Qualified for search: no (exact reference retained)");
   if (result.indexes?.length) {
     lines.push("");
     lines.push("Indexes:");

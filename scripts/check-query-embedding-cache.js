@@ -46,8 +46,8 @@ try {
   assert.equal(cached.ok, true);
   assert.equal(cached.query_cache.ok, true);
   assert.equal(cached.query_cache.dimensions, 2);
-  assert.equal(cached.semantic_result_cache.ok, true);
-  assert.equal(cached.semantic_result_cache.count, 2);
+  assert.equal(cached.semantic_result_cache.ok, false);
+  assert.equal(cached.semantic_result_cache.error,"semantic_result_cache_requires_embedding_revision");
   assert.equal(cached.results[0].path, "alpha.md");
 
   // Same 2-dimension space, different provider/model: a Cloudflare query must
@@ -65,7 +65,34 @@ try {
   assert.equal(isolated.ok, true);
   assert.equal(isolated.results.length, 1);
   assert.equal(isolated.results[0].path, "beta.md");
+  const policyDb=new DatabaseSync(path.join(tempRoot,'.cogentia','index','corpus.sqlite'));
+  try{
+    policyDb.exec("ALTER TABLE embeddings ADD COLUMN policy TEXT");
+    policyDb.prepare("UPDATE embeddings SET policy='explicit-v1' WHERE provider='cloudflare'").run();
+  }finally{policyDb.close()}
+  // The actual CLI must refuse a query missing the explicit input policy.
+  async function refused(args,code){
+    let result;
+    try{result=await runCogentia(args)}catch(e){result=JSON.parse(e.stdout)}
+    assert.equal(result.ok,false);assert.equal(result.error,code);
+  }
+  await refused(["embeddings","search-with",cloudflarePayload,"--json"],"query_embedding_policy_mismatch");
+  const typed=JSON.parse(fs.readFileSync(cloudflarePayload,"utf8"));
+  typed.policy="explicit-v1";
+  fs.writeFileSync(cloudflarePayload,JSON.stringify(typed));
+  const qualified=await runCogentia(["embeddings","search-with",cloudflarePayload,"--json"]);
+  assert.equal(qualified.ok,true);assert.equal(qualified.policy,"explicit-v1");
+  await refused(["embeddings","search-with",cloudflarePayload,"--provider","openai","--json"],"query_embedding_identity_mismatch");
 
+
+  const legacyDb=new DatabaseSync(path.join(tempRoot,'.cogentia','index','corpus.sqlite'));
+  try{
+    legacyDb.exec(`CREATE TABLE query_semantic_results(query_hash TEXT,provider TEXT,model_name TEXT,dimensions INTEGER,policy TEXT,view TEXT,repo TEXT,index_hash TEXT,result_limit INTEGER,results TEXT,created_at TEXT)`);
+    legacyDb.prepare("INSERT INTO query_semantic_results VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(
+      cached.query_cache.query_hash,"openai","text-embedding-3-small",2,cached.query_cache.policy,"public","all","query-cache-fixture",2,
+      JSON.stringify(cached.results.map(x=>({id:x.id,score:x.score}))),"2026-06-30");
+    legacyDb.exec("PRAGMA journal_mode=WAL");
+  }finally{legacyDb.close()}
   const daemon = spawn(process.execPath, ["scripts/cogentia.js", "daemon", "--host", "127.0.0.1", "--port", String(port)], {
     cwd: root,
     env: {
@@ -88,7 +115,18 @@ try {
     assert.equal(semantic.mode, "semantic");
     assert.equal(semantic.count, 2);
     assert.equal(semantic.results[0].path, "alpha.md");
-    assert.match(semantic.warnings.join("\n"), /cached ranked results/);
+    assert.match(semantic.warnings.join("\n"), /cached query embedding/);
+    // Keep an actual legacy ranked cache, then change vectors in the WAL.
+    // The old document revision is unchanged: ranked cache must not mask this.
+    const writer=new DatabaseSync(path.join(tempRoot,'.cogentia','index','corpus.sqlite'));
+    try{
+      writer.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0");
+      writer.prepare("UPDATE embeddings SET embedding='[-1,0]' WHERE chunk_id=1 AND provider='openai'").run();
+      const changed=await getJson("/api/context/search?q=alpha%20topic&mode=semantic&limit=2");
+      assert.equal(changed.results[0].path,"beta.md");
+      assert.equal(changed.index_hash,"query-cache-fixture");
+    }finally{writer.close()}
+
 
     // IoC: uncached semantic query must emit continuation (or 202), not call a provider inline.
     const missResponse = await fetch(`${base}/api/context/search?q=uncached%20query&mode=semantic&limit=2`);
@@ -118,7 +156,7 @@ try {
     await stopDaemon(daemon);
   }
 
-  console.log(JSON.stringify({ ok: true, cached: cached.query_cache.query_hash, result_cache: cached.semantic_result_cache.count }, null, 2));
+  console.log(JSON.stringify({ ok: true, cached: cached.query_cache.query_hash, ranked_cache: cached.semantic_result_cache.error }, null, 2));
 } finally {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 }
