@@ -90,17 +90,77 @@ document.addEventListener("DOMContentLoaded",()=>{
   }
 });
 </script>`;
-function page(title, book, body, interactiveTable=false, identity={}) {
+// Authored topics, visible without JS. Manual BYOAI is a local handoff,
+// not a conversation endpoint, and sends nothing on open or compose.
+function contextualHelp(topics) {
+  if (!topics.length) return '';
+  return '<aside class="wiki-help" aria-label="Aide contextuelle">' + topics.map(topic => {
+    const id = 'help-' + topic.id;
+    return '<details id="' + id + '" data-wiki-help="' + escape(topic.id) + '">' +
+      '<summary><span aria-hidden="true" class="help-icon">?</span> ' + escape(topic.label) + '</summary>' +
+      '<p data-help-description>' + escape(topic.description) + '</p>' +
+      '<div class="help-handoff" hidden><label for="' + id + '-question">Votre question complémentaire</label>' +
+      '<textarea id="' + id + '-question" data-help-question rows="2" maxlength="1200"></textarea>' +
+      '<button type="button" data-help-compose>Préparer pour mon assistant</button>' +
+      '<div data-help-prepared hidden><label for="' + id + '-prompt">Texte à transmettre (modifiable)</label>' +
+      '<textarea id="' + id + '-prompt" data-help-prompt rows="6"></textarea>' +
+      '<button type="button" data-help-copy>Copier le texte</button></div>' +
+      '<p data-help-status role="status"></p></div></details>';
+  }).join('') + '</aside>';
+}
+
+const helpStyle = '<style>.wiki-help{margin:.5rem 0 1rem}.wiki-help details{margin:.3rem 0;padding:.3rem .6rem;border:1px solid #d5dce2;border-radius:.4rem}.wiki-help summary{cursor:pointer;color:#174a78;font-weight:600}.wiki-help .help-icon{display:inline-grid;place-items:center;width:1.3em;height:1.3em;border:1px solid currentColor;border-radius:50%;font-size:.85em}.wiki-help textarea{box-sizing:border-box;width:100%;font:inherit;font-size:.95rem;display:block;margin:.3rem 0}.wiki-help button{font:inherit;font-size:.9rem;padding:.35rem .65rem;cursor:pointer}.wiki-help [hidden]{display:none!important}.wiki-help [data-help-status]{font-size:.9rem}</style>';
+const helpInit = String.raw`<script>
+document.addEventListener("DOMContentLoaded",()=>{
+  for(const help of document.querySelectorAll("[data-wiki-help]")){
+    const el=name=>help.querySelector("[data-help-"+name+"]");
+    const handoff=help.querySelector(".help-handoff");
+    handoff.hidden=false;
+    const question=el("question"),prompt=el("prompt"),status=el("status");
+    el("compose").addEventListener("click",()=>{
+      if(!question.value.trim()){
+        status.textContent="Formulez votre question.";question.focus();return;
+      }
+      const url=new URL(location.href);url.search="";url.hash=help.id;
+      const topic=help.querySelector("summary").textContent.trim().replace(/^\?\s*/,"");
+      const data=document.body.dataset;
+      prompt.value=[
+        "Aidez-moi à comprendre cette ressource documentaire. Distinguez les faits sourcés, les hypothèses et les inconnues. N'effectuez aucune action externe.",
+        "Ressource : "+url.href,
+        "Objet : "+data.wikiResource+"/"+help.dataset.wikiHelp,
+        "Révision de la source (SHA-256) : "+data.wikiSourceSha256,
+        "Sujet : "+topic,
+        "Aide publiée : "+el("description").textContent,
+        "Question : "+question.value.trim()
+      ].join("\n\n");
+      el("prepared").hidden=false;
+      status.textContent="Texte préparé localement. Vous pouvez le modifier avant de le copier.";
+      prompt.focus();
+    });
+    el("copy").addEventListener("click",async()=>{
+      try{
+        await navigator.clipboard.writeText(prompt.value);
+        status.textContent="Texte copié. Collez-le dans votre assistant habituel.";
+      }catch{
+        prompt.focus();prompt.select();
+        status.textContent="Copiez la sélection manuellement.";
+      }
+    });
+  }
+});
+</script>`;
+
+function page(title, book, body, interactiveTable=false, identity={}, topics=[]) {
   return '<!doctype html>\n<html lang="' + escape(book.language || 'fr') +
     '"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-    '<title>' + escape(title) + ' — ' + escape(book.title) + '</title>' + (interactiveTable ? tableAssets : '') +
+    '<title>' + escape(title) + ' — ' + escape(book.title) + '</title>' + (interactiveTable ? tableAssets : '') + (topics.length ? helpStyle : '') +
     '<style>body{font:1.05rem/1.65 system-ui,sans-serif;max-width:48rem;margin:auto;padding:1.5rem}' +
     'a{color:#174a78}table{border-collapse:collapse;max-width:100%}td,th{border:1px solid #ccc;padding:.4rem}' +
     'pre{overflow:auto}nav{margin-bottom:2rem}footer{margin-top:2rem}' +
     'main{overflow-wrap:anywhere}img{max-width:100%;height:auto}@media screen and (max-width:760px){table{display:block;max-width:100%;overflow-x:auto}}</style>' +
-    '<body' + (interactiveTable ? ' data-wiki-resource="' + escape(identity.id) + '" data-wiki-source-sha256="' + escape(identity.sha256) + '" data-wiki-implementation-sha256="' + escape(identity.implementationSha256) + '"' : '') + '><nav aria-label="Navigation"><a href="/">Accueil du Livre Vivant</a> · ' +
+    '<body' + (interactiveTable || topics.length ? ' data-wiki-resource="' + escape(identity.id) + '" data-wiki-source-sha256="' + escape(identity.sha256) + '" data-wiki-implementation-sha256="' + escape(identity.implementationSha256) + '"' : '') + '><nav aria-label="Navigation"><a href="/">Accueil du Livre Vivant</a> · ' +
     '<a href="' + indexRoute + '">Ressources</a></nav><main>' + body +
-    '</main><footer>Projection de travail du Corpus · ' + escape(book.title) + '</footer>' + (interactiveTable ? tableInit : '') + '</body></html>\n';
+    '</main><footer>Projection de travail du Corpus · ' + escape(book.title) + '</footer>' + (interactiveTable ? tableInit : '') + (topics.length ? helpInit : '') + '</body></html>\n';
 }
 
 export function prepareResourceProjection(projectDir, { selection } = {}) {
@@ -174,8 +234,19 @@ export function renderPreparedResourceProjection({ root, book, selected, inputs,
     // Source reproduction is a separately selected artifact, not an implicit
     // consequence of projecting a Markdown source.
     renderer.image = token => { omit(token.href, 'image_not_projected'); return escape(token.text); };
-    const body = marked.parse(resource.body, { renderer, async: false });
-    files.set(resource.route, page(resource.title, book, body, resource.interactiveTable,{id:resource.id,sha256:resource.sha256,implementationSha256:inputs.implementation_sha256}));
+    // Attach the experimental help to the first table, or the end of a
+    // non-table resource. No change to other resources' HTML.
+    const topics = resource.contextualHelp || [];
+    const help = contextualHelp(topics);
+    let attached = false;
+    if (help) renderer.table = function(token) {
+      const table = Renderer.prototype.table.call(this, token);
+      if (attached) return table;
+      attached = true;
+      return help + table;
+    };
+    const body = marked.parse(resource.body, { renderer, async: false }) + (attached ? '' : help);
+    files.set(resource.route, page(resource.title, book, body, resource.interactiveTable,{id:resource.id,sha256:resource.sha256,implementationSha256:inputs.implementation_sha256},topics));
   }
   files.set(indexRoute, page('Ressources', book, '<h1>Ressources</h1><ul>' +
     selected.resources.map(r => '<li><a href="' + r.route + '">' + escape(r.title) + '</a></li>').join('') +

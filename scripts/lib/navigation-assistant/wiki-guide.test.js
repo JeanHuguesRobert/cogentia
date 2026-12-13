@@ -20,9 +20,9 @@ test("Reality Test: real Chromium + Gaffory projection + Navigation Assistant ve
   skip:!fixture,timeout:45000
 },async()=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),"wiki-guide-browser-"));
-  const url=pathToFileURL(path.resolve(fixture)).href;
+  const url=/^https:\/\//.test(fixture)?new URL(fixture).href:pathToFileURL(path.resolve(fixture)).href;
   const browser=spawn(process.env.CHROMIUM || "chromium",[
-    "--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage",
+    "--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--window-size=390,844",
     "--remote-debugging-port=0","--remote-debugging-address=127.0.0.1",
     "--user-data-dir="+root,url
   ],{stdio:"ignore"});
@@ -40,6 +40,45 @@ test("Reality Test: real Chromium + Gaffory projection + Navigation Assistant ve
     assert.ok(tab,"instrumented page ready");
     const evalPage=expr=>evaluateInTab(tab,expr);
     const guide=async(after=0)=>evalPage(await wikiGuideExpression(after));
+    if(process.env.COGENTIA_WIKI_TEST_HELP==="1"){
+      // Keep device emulation active while evaluating through the normal CDP client.
+      const device=new WebSocket(tab.webSocketDebuggerUrl);
+      try {
+        await new Promise((resolve,reject)=>{device.onopen=resolve;device.onerror=reject;});
+        await new Promise((resolve,reject)=>{
+          device.onmessage=e=>{const r=JSON.parse(e.data);if(r.id===1)r.error?reject(Error(r.error.message)):resolve();};
+          device.send(JSON.stringify({id:1,method:"Emulation.setDeviceMetricsOverride",
+            params:{width:390,height:844,deviceScaleFactor:1,mobile:true}}));
+        });
+      const help=await evalPage(`(()=>{
+        const nodes=[...document.querySelectorAll("[data-wiki-help]")];
+        if(nodes.length!==2||nodes.some(n=>n.open))throw Error("help not initially collapsed");
+        const n=nodes[1],q=n.querySelector("[data-help-question]"),p=n.querySelector("[data-help-prompt]");
+        const before=performance.getEntriesByType("resource").length;
+        n.querySelector("summary").click();
+        if(!n.open||!n.querySelector("[data-help-description]").textContent.includes("(env.)"))throw Error("help");
+        n.querySelector("[data-help-compose]").click();
+        if(document.activeElement!==q||!n.querySelector("[data-help-prepared]").hidden)throw Error("empty question");
+        q.value="Comment vérifier cette date ?";
+        n.querySelector("[data-help-compose]").click();
+        if(n.querySelector("[data-help-prepared]").hidden||p.readOnly||!p.value.includes("gaffory-annuaire/dates")||
+            !p.value.includes("#help-dates")||!p.value.includes(document.body.dataset.wikiSourceSha256)||
+            !p.value.includes(q.value))throw Error("context prompt");
+        p.value+=" Test de modification.";
+        if(!p.value.endsWith("Test de modification."))throw Error("editable prompt");
+        const openWidth=document.documentElement.scrollWidth;
+        n.querySelector("summary").click();
+        if(n.open)throw Error("close help");
+        return {topics:nodes.length,networkBefore:before,networkAfter:performance.getEntriesByType("resource").length,
+          viewport:innerWidth,openWidth,scrollWidth:document.documentElement.scrollWidth};
+      })()`);
+      assert.equal(help.topics,2);
+      assert.equal(help.networkAfter,help.networkBefore);
+      assert.equal(help.viewport,390);
+      assert(Math.max(help.scrollWidth,help.openWidth)<=help.viewport+1,JSON.stringify(help));
+      console.log("contextual-help",JSON.stringify(help));
+      } finally {device.close();}
+    }
     const first=await guide();
     assert.equal(first.status,"observed");
     assert.equal(first.tables[0].status,"multiple");

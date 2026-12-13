@@ -75,7 +75,21 @@ function loadResources(projectReal, data) {
       throw new Error('Resource requires explicit public visibility and title: ' + id);
     if (metadata.interactive_table !== undefined && typeof metadata.interactive_table !== 'boolean')
       throw new Error('interactive_table must be boolean: ' + id);
+    const contextualHelp = metadata.contextual_help ?? [];
+    const helpIds = new Set();
+    if (!Array.isArray(contextualHelp) || contextualHelp.length > 8 ||
+        contextualHelp.some(topic => {
+          if (!topic || Object.keys(topic).sort().join(',') !== 'description,id,label' ||
+              typeof topic.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(topic.id) || helpIds.has(topic.id) ||
+              typeof topic.label !== 'string' || !topic.label.trim() || topic.label.length > 120 ||
+              typeof topic.description !== 'string' || !topic.description.trim() ||
+              topic.description.length > 1200) return true;
+          helpIds.add(topic.id);
+          return false;
+        }))
+      throw new Error('Invalid contextual_help: ' + id);
     return { id, route, source, absolute, title: metadata.title, interactiveTable: metadata.interactive_table === true,
+      contextualHelp,
       body: raw.slice(match[0].length),
       sha256: crypto.createHash('sha256').update(raw).digest('hex') };
   });

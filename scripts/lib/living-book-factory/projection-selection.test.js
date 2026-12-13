@@ -106,3 +106,29 @@ test('interactive tables are opt-in, preserve links and sort uncertain years', a
     assert.equal(order.asc('—','—'),0);
   }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test('contextual help is explicit, bounded and rendered as inert authored text', async()=>{
+  const {renderResourceProjections}=await import('./resource-projections.js');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'lbf-help-'));
+  try{
+    const project=path.join(root,'projects','fixture');fs.mkdirSync(project,{recursive:true});
+    const write=(name,body)=>fs.writeFileSync(path.join(project,name),body);
+    write('living-book.yml',JSON.stringify({book:{id:'fixture',title:'Fixture'},projection:{selection:'resources.yml'}}));
+    write('resources.yml',JSON.stringify({resources:[{id:'one',route:'/ressources/one.html',source:'projects/fixture/one.md'}]}));
+    const topic={id:'dates',label:'Dates ?',description:'<img src=x onerror=alert(1)> Explication.'};
+    const source=topics=>'---\ntitle: Fixture\nvisibility: public\ncontextual_help: '+JSON.stringify(topics)+'\n---\n\n| Year |\n| --- |\n| 1704 |\n';
+    for(const bad of [[topic,topic],[{...topic,id:123}],[{...topic,description:''}],[{...topic,script:'x'}],{},Array(9).fill(topic)]){
+      write('one.md',source(bad));
+      assert.throws(()=>renderResourceProjections(project,{out:path.join(root,'bad')}),/Invalid contextual_help/);
+    }
+    write('one.md',source([topic]));
+    renderResourceProjections(project,{out:path.join(root,'out')});
+    const html=fs.readFileSync(path.join(root,'out','site','ressources','one.html'),'utf8');
+    assert.match(html,/<details id="help-dates" data-wiki-help="dates">/);
+    assert.match(html,/&lt;img src=x onerror=alert\(1\)&gt;/);
+    assert.doesNotMatch(html,/<img src=x/);
+    assert(html.indexOf('data-wiki-help="dates"')<html.indexOf('<table>'));
+    assert.match(html,/class="help-handoff" hidden/);
+    assert.doesNotMatch(html,/cdn\.datatables\.net/);
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
