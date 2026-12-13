@@ -4,11 +4,6 @@ import {execFileSync} from 'node:child_process';
 import {existsSync,lstatSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {hasOAuthResultAuthorityGuard} from '../lib/cogentia-mcp-oauth-result-host.js';
-import '../lib/host-capability-router.js';
-import '../lib/cogentia-mcp-standing-mission-runtime.js';
-import '../lib/cogentia-mcp-judgment-result-runtime.js';
-if(!hasOAuthResultAuthorityGuard())throw Error('native_oauth_guard_missing');
 // Git archives omit the generated cop-core dist. Build it only in a newly
 // archived candidate, with the compiler pinned by the release runtime lock.
 // Never write into a previous release reused via a sibling symlink.
@@ -24,6 +19,14 @@ if(existsSync(path.join(inseme,'REVISION'))&&!existsSync(path.join(core,'dist/in
   execFileSync(process.execPath,[path.join(runtime,'bin/tsc'),'-p',path.join(core,'tsconfig.build.json')],{cwd:core,stdio:'inherit',timeout:60000});
 }
 if(!existsSync(path.join(core,'dist/index.js')))throw Error('inseme_cop_core_build_missing');
+// Dynamic imports are intentional: static ESM dependencies are linked
+// before any top-level code runs, including the compiler above.
+const {hasOAuthResultAuthorityGuard}=await import('../lib/cogentia-mcp-oauth-result-host.js');
+await import('../lib/host-capability-router.js');
+await import('../lib/cogentia-mcp-standing-mission-runtime.js');
+await import('../lib/cogentia-mcp-judgment-result-runtime.js');
+if(!hasOAuthResultAuthorityGuard())throw Error('native_oauth_guard_missing');
+
 // A healthy MCP listener alone does not qualify the sibling consent service.
 await import('./jhn-consent-local-server.js');
 
