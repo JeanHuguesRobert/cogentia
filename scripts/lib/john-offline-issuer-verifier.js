@@ -1,3 +1,4 @@
+import {readMandateEvents} from '../../../inseme/packages/cop-core/src/governed-act.js';
 /** #299: optional offline signature verifier for the existing root mandate.
  * Trust is anchored by a server-pinned public key, never event metadata alone.
  * No rights are issued or inferred from mere possession of this function.
@@ -16,7 +17,7 @@ export function createOfflineJohnIssuerVerifier({trustedPublicKeyPem,trustedSshP
    // The current declaration is not trusted merely because it is in COP.
    // Verify an uninterrupted lineage down to a signed v1 root.
    if (!store || typeof store.replay !== 'function') return refuse();
-   const versions=store.replay().filter(e=>
+   const versions=readMandateEvents(store,mandate_ref).filter(e=>
      e.payload?.kind==='MandateDeclaration' &&
      e.payload?.mandate_id===mandate_ref);
    if (versions.length<2 || versions.at(-1)?.payload?.version!==mandate.version ||

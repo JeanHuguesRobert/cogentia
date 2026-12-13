@@ -4,7 +4,7 @@
  * neither dependency is a tool argument or a caller-selected file path.
  * No grant, mandate, budget, replication or effect is created here.
  */
-import {evaluateMandate,resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {evaluateMandate,resolveMandate,readMandateEvents} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 const REF='mandate:jhn:john-root';
 const TOPIC='mandate:'+REF;
@@ -12,7 +12,7 @@ const refuse=reason=>({verified:false,reason,principal_ref:null,mandate_ref:null
 function controlFingerprint(store){
  // Inseme records revocation in mandate-control:<ref>, not in the
  // declaration topic. Include the actual control events from all topics.
- const controls=store.replay().filter(e=>e.payload?.kind==='MandateControl'&&
+ const controls=readMandateEvents(store,REF).filter(e=>e.payload?.kind==='MandateControl'&&
    (e.payload.mandate_ref===REF||e.mandate_ref===REF));
  for(const topic of new Set(controls.map(e=>e.topic.id)))if(store.auditTopicCommitment(topic)?.ok!==true)throw Error('control_history_unverified');
  return hashPayload(controls);

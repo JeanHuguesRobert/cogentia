@@ -40,6 +40,10 @@ test('a signed root followed by exact Supabase consent is verified; tampering fa
   const verify=createOfflineJohnIssuerVerifier({trustedPublicKeyPem:pem,now:()=>now});
   const amended=resolveMandate(store,ref);
   assert.equal(verify({mandate:amended,mandate_ref:ref,store}).verified,true);
+  const targeted={...store,replay:()=>assert.fail('global consent replay')};
+  assert.equal(verify({mandate:amended,mandate_ref:ref,store:targeted}).verified,true);
+  assert.equal(verify({mandate:amended,mandate_ref:ref,store:{...targeted,eventById:()=>null}}).verified,false);
+
   assert.equal(verify({mandate:{...amended,scope:{...amended.scope,allowed_actions:['gmail.send']}},mandate_ref:ref,store}).verified,false);
   const consumed=store.replay().find(e=>e.payload?.kind==='PrincipalConsentConsumed');
   const fakeStore={replay:()=>store.replay().filter(e=>e.event_id!==consumed.event_id),listTopic:id=>store.listTopic(id)};
@@ -88,6 +92,10 @@ test('direct Supabase Principal intent verifies the signed COP amendment without
    const verify=createOfflineJohnIssuerVerifier({trustedPublicKeyPem:pem,now:()=>now});
    const amended=resolveMandate(store,ref);
    assert.equal(verify({mandate:amended,mandate_ref:ref,store}).verified,true);
+  const targeted={...store,replay:()=>assert.fail('global consent replay')};
+  assert.equal(verify({mandate:amended,mandate_ref:ref,store:targeted}).verified,true);
+  assert.equal(verify({mandate:amended,mandate_ref:ref,store:{...targeted,eventById:()=>null}}).verified,false);
+
    const evidence=store.replay().find(e=>e.payload?.kind==='PrincipalAuthenticatedMandateIntent');
    assert.ok(evidence?.event_id);
    assert.equal(store.replay().filter(e=>e.payload?.kind==='PrincipalConsentRequested').length,0);

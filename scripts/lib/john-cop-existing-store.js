@@ -3,6 +3,7 @@
  * migrates or creates authority; write admission needs a separate reviewed path.
  */
 import {DatabaseSync} from 'node:sqlite';
+import {createSqliteCopEventLookup} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-lookup.js';
 import {createHash} from 'node:crypto';
 import {validateCopEventEnvelope} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 import {validateFractalogActRecord,FRACTALOG_ACT_RECORD_SCHEMA} from '../../../inseme/packages/cop-core/src/fractalog.js';
@@ -51,6 +52,7 @@ export function openExistingJohnCopStore(filename){
   }
   const store=Object.freeze({
    kind:'canonical-inseme-readonly',
+   ...createSqliteCopEventLookup(db),
    listTopic:id=>byTopic.all(id).map(row=>JSON.parse(row.envelope)),
    replay:()=>replay.all().map(row=>JSON.parse(row.envelope)),
    auditTopicCommitment,

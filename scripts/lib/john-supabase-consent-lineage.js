@@ -10,6 +10,11 @@
  */
 import {mandateProposalHash} from './cop-proposal-digest.js';
 const deny=()=>({verified:false,reason:'supabase_consent_lineage_unverified'});
+// Exact evidence identity; no fallback to replay after a supported lookup
+// returns absent. Old adapters retain their original semantics.
+const eventById=(store,id)=>typeof store.eventById==='function'
+ ? store.eventById(id) : store.replay().find(e=>e.event_id===id);
+
 /** Cold-read evidence for the streamlined one-step Supabase Principal action.
  * The issuer listener validated the human auth token and matched the JHN
  * Supabase user ID to the instance principal_id before appending the intent.
@@ -22,7 +27,7 @@ export function verifyJohnSupabaseDirectAmendment({store,prior,current,proposal}
  const a=current.payload?.metadata?.amendment;
  if(a?.approval_scheme!=='supabase_authenticated_owner_direct_intent_v1'||
     typeof a.approval_evidence_ref!=='string')return deny();
- const evidence=store.replay().find(e=>e.event_id===a.approval_evidence_ref);
+ const evidence=eventById(store,a.approval_evidence_ref);
  if(evidence?.payload?.kind!=='PrincipalAuthenticatedMandateIntent'||
     typeof evidence.topic?.id!=='string'||
     !/^principal-consent:direct:[0-9a-f-]{36}$/.test(evidence.topic.id))
@@ -51,7 +56,7 @@ export function verifyJohnSupabaseConsentAmendment({store,prior,current,proposal
  const a=current.payload?.metadata?.amendment;
  if(a?.approval_scheme!=='supabase_authenticated_exact_consent_v1'||
     typeof a.approval_evidence_ref!=='string')return deny();
- const consumed=store.replay().find(e=>e.event_id===a.approval_evidence_ref);
+ const consumed=eventById(store,a.approval_evidence_ref);
  if(consumed?.payload?.kind!=='PrincipalConsentConsumed')return deny();
  const topic=consumed.topic?.id;
  if(typeof topic!=='string'||!topic.startsWith('principal-consent:'))return deny();

@@ -26,6 +26,11 @@ test('read-only attachment never invents a database or modifies canonical events
   assert.deepEqual(attached.store.auditTopicCommitment('mandate:mandate:test'),expectedAudit);
   assert.equal(attached.store.auditTopicCommitment('unknown-topic').ok,false);
   assert.equal(attached.store.listTopic('mandate:mandate:test').length,1);
+  const expected=attached.store.listTopic('mandate:mandate:test')[0];
+  assert.deepEqual(attached.store.listMandateEvents('mandate:test'),[expected]);
+  assert.deepEqual(attached.store.eventById(expected.event_id),expected);
+  assert.equal(attached.store.eventById('absent'),null);
+
   assert.equal(attached.store.append({}).error,'read_only_cop_store');
   attached.close();
   const confirm=new DatabaseSync(dbpath,{readOnly:true});

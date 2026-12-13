@@ -64,3 +64,14 @@ test('a separate mandate-control topic appearing after the authority evaluation 
  const verify=createProtectedStandingIssuerVerifier(f.options);
  assert.equal(verify({...f.request(),store:live}).reason,'standing_controls_changed_during_read');
  }finally{f.close()}});
+
+test('protected verifier uses targeted reads, including arbitrary control topics, without global replay',()=>{
+ const f=fixture();try{
+  const live={...f.live,replay:()=>assert.fail('global live replay')};
+  const source={store:{...f.protectedStore,replay:()=>assert.fail('global protected replay')}};
+  const verify=createProtectedStandingIssuerVerifier({...f.options,readProtectedAuthority:()=>source,verifyProtectedCustody:s=>s===source});
+  assert.equal(verify({...f.request(),store:live}).verified,true);
+  recordMandateControl(f.protectedStore,{principal_ref:'principal:jhn',mandate_ref:ref,action:'revoke',topic_id:'custom:controls'});
+  assert.equal(verify({...f.request(),store:live}).verified,false);
+ }finally{f.close()}
+});
