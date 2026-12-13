@@ -50,3 +50,39 @@ test('long PDF sommaire is paginated, with stable identity in both formats',()=>
   assert(pdf.includes('3D9-8AJ-AYZ'));
   assert.deepEqual(renderLivingBookEpub(meta,chapters).epubBuffer,renderLivingBookEpub(meta,chapters).epubBuffer);
 });
+
+test('interactive tables are opt-in, preserve links and sort uncertain years', async()=>{
+  const {renderResourceProjections}=await import('./resource-projections.js');
+  const {runInNewContext}=await import('node:vm');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'lbf-table-'));
+  try{
+    const project=path.join(root,'projects','fixture');
+    fs.mkdirSync(project,{recursive:true});
+    const write=(name,body)=>fs.writeFileSync(path.join(project,name),body);
+    write('living-book.yml',JSON.stringify({book:{id:'fixture',title:'Fixture'},projection:{selection:'resources.yml'}}));
+    const resources=['interactive','static'].map(id=>({id,route:'/ressources/'+id+'.html',source:'projects/fixture/'+id+'.md'}));
+    write('resources.yml',JSON.stringify({resources}));
+    for(const id of ['interactive','static'])write(id+'.md','---\ntitle: Fixture\nvisibility: public\n'+(id==='interactive'?'interactive_table: true\n':'')+'---\n\n| Year | Person |\n| --- | --- |\n| 1704 / 1710 (?) | [Read](static.md) |\n| — | Other |\n\n<script>alert(1)</script>');
+    renderResourceProjections(project,{out:path.join(root,'out')});
+    const read=id=>fs.readFileSync(path.join(root,'out','site','ressources',id+'.html'),'utf8');
+    const interactive=read('interactive'),plain=read('static');
+    assert.match(interactive,/<table>/);
+    assert.match(interactive,/href="\/ressources\/static\.html"/);
+    assert.match(interactive,/integrity="sha384-/);
+    assert.doesNotMatch(plain,/cdn\.datatables\.net/);
+    assert.doesNotMatch(interactive,/<script>alert\(1\)/);
+    const script=interactive.match(/<script>([\s\S]+?)<\/script>/)[1];
+    let order,options;
+    function DataTable(_,opts){options=opts;}
+    DataTable.type=(_,def)=>{order=def.order;};
+    const cells=values=>values.map(textContent=>({textContent}));
+    const table={tHead:{rows:[{cells:cells(['Year','Person'])}]},tBodies:[{rows:[{cells:cells(['1704 / 1710 (?)','Read'])},{cells:cells(['—','Other'])}]}]};
+    runInNewContext(script,{DataTable,document:{addEventListener:(_,fn)=>fn(),querySelectorAll:()=>[table]}});
+    assert.equal(options.columnDefs[0].targets.join(','),'0');
+    assert(order.asc('1704 / 1710 (?)','1782 (env.)')<0);
+    assert(order.desc('1704 / 1710 (?)','1782 (env.)')>0);
+    assert(order.asc('—','1704')>0);
+    assert(order.desc('—','1704')>0);
+    assert.equal(order.asc('—','—'),0);
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+});

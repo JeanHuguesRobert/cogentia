@@ -37,7 +37,29 @@ function verifiedSourceRevision(file, expectedDigest) {
 // source HTML or executable Markdown is admitted by this adapter.
 const tableAssets = '<link rel="stylesheet" href="https://cdn.datatables.net/3.1.8/css/dataTables.dataTables.min.css" integrity="sha384-IkYzSBi8dm4Cg6IWFobByqhtleZ+PI1q8HYZXz9QgfRw+9LiJ3uVKcGDIWZFa+0k" crossorigin="anonymous">' +
   '<script defer src="https://cdn.datatables.net/3.1.8/js/dataTables.min.js" integrity="sha384-db9oumPM423EegB6BjeUhpz9Z4frvJn1awTYn6d+g4tWBZR2yCZJapTLThWOLHCd" crossorigin="anonymous"></script>';
-const tableInit = '<script>document.addEventListener("DOMContentLoaded",()=>{if(typeof DataTable!=="function")return;for(const table of document.querySelectorAll("main table"))new DataTable(table,{order:[],pageLength:25,lengthMenu:[10,25,50,100],language:{search:"Rechercher :",lengthMenu:"Afficher _MENU_ lignes",info:"_START_ à _END_ sur _TOTAL_",infoEmpty:"Aucun résultat",infoFiltered:"(sur _MAX_ au total)",zeroRecords:"Aucun résultat",emptyTable:"Aucune donnée"}});});</script>';
+const tableInit = String.raw`<script>
+document.addEventListener("DOMContentLoaded",()=>{
+  if(typeof DataTable!=="function")return;
+  // A column consisting of years, alternatives and unknown values can be
+  // ordered chronologically without discarding the visible uncertainty.
+  const yearPattern=/^[0-9]{4}(?: \/ [0-9]{4})*(?: \(env\.\))?(?: \(\?\))?$/;
+  const year=v=>yearPattern.test(String(v).trim())?Number(String(v).trim().slice(0,4)):null;
+  const compare=(a,b,dir)=>{
+    a=year(a);b=year(b);
+    return a===null?(b===null?0:1):b===null?-1:dir*(a-b);
+  };
+  DataTable.type("wiki-year",{order:{asc:(a,b)=>compare(a,b,1),desc:(a,b)=>compare(a,b,-1)}});
+  for(const table of document.querySelectorAll("main table")){
+    const columns=Array.from(table.tHead.rows[0].cells).map((_,i)=>{
+      const cells=Array.from(table.tBodies[0]?.rows||[],r=>r.cells[i]?.textContent.trim());
+      return cells.some(v=>yearPattern.test(v))&&cells.every(v=>v==="—"||yearPattern.test(v))?i:-1;
+    }).filter(i=>i>=0);
+    new DataTable(table,{order:[],pageLength:50,lengthMenu:[10,25,50,100],
+      columnDefs:columns.length?[{targets:columns,type:"wiki-year"}]:[],
+      language:{search:"Rechercher :",lengthMenu:"Afficher _MENU_ lignes",info:"_START_ à _END_ sur _TOTAL_",infoEmpty:"Aucun résultat",infoFiltered:"(sur _MAX_ au total)",zeroRecords:"Aucun résultat",emptyTable:"Aucune donnée"}});
+  }
+});
+</script>`;
 function page(title, book, body, interactiveTable=false) {
   return '<!doctype html>\n<html lang="' + escape(book.language || 'fr') +
     '"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
