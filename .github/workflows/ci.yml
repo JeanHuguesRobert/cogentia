@@ -29,6 +29,20 @@ jobs:
           ln -s "$GITHUB_WORKSPACE/inseme" "$GITHUB_WORKSPACE/../inseme"
           test -f "$GITHUB_WORKSPACE/../inseme/packages/cop-core/src/execution-budget.js"
 
+      # Sleep Cycle uses the same homeostasis observer as Operium's ONA.
+      - name: Checkout pinned Operium homeostasis dependency
+        uses: actions/checkout@v4
+        with:
+          repository: JeanHuguesRobert/operium
+          ref: 3b7f99a742e24c27b8fa998cc8ba88e339c6605c
+          path: operium
+          persist-credentials: false
+
+      - name: Connect Operium sibling import path
+        run: |
+          ln -s "$GITHUB_WORKSPACE/operium" "$GITHUB_WORKSPACE/../operium"
+          test -f "$GITHUB_WORKSPACE/../operium/lib/node-agent/homeostasis.js"
+
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -52,6 +66,10 @@ jobs:
       - name: Build pinned Inseme COP core
         working-directory: inseme
         run: pnpm --filter @inseme/cop-core run build
+
+      - name: Verify Operium dependency resolves through Cogentia
+        run: |
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {qualifyRemoteEmbeddingAvailability} from "./scripts/lib/idle-qualification.js"; assert.equal(typeof qualifyRemoteEmbeddingAvailability, "function");'
 
       - name: Run tests (typed FBF result)
         run: node scripts/ci/fbf-test-suite.js
