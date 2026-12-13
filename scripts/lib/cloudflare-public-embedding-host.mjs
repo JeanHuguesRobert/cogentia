@@ -9,12 +9,30 @@ import {resolveJohnDailyNativePool} from './john-native-resource-policy.mjs';
 import {createCloudflareNativePoolGate,cloudflareQuantity} from './cloudflare-native-pool.mjs';
 import {createSqliteCloudflareEmbeddingProjection,runCloudflareEmbeddingBatch,requestCloudflareSearchVectors,CF_EMBEDDING_MODEL,CF_EMBEDDING_DIMENSIONS,CF_EMBEDDING_POLICY,CF_EMBEDDING_MAX_BATCH,CF_EMBEDDING_MAX_INPUT_BYTES,CF_EMBEDDING_DOCUMENT_PREFIX,embeddingInputBytes} from './cloudflare-governed-embedding-provider.js';
 
-import {queryEmbeddingHash,storeQueryEmbedding} from './query-embedding-cache.js';
+import {queryEmbeddingHash,storeQueryEmbedding,normalizeEmbeddingQuery} from './query-embedding-cache.js';
+import {searchExactSemanticSnapshot,validSearchVector} from './exact-semantic-retrieval.js';
 
 const PREFIX='cogentia-internal public-embedding-';
 const VERSION=PREFIX+'v1 ';
 const FILL=PREFIX+'fill-v1 ';
 const QUERY=PREFIX+'query-v1 ';
+const SEARCH=PREFIX+'search-v1 ';
+// Explicit disclosure by the authenticated Principal's agent, not a
+// classifier, anonymous HTTP input, or implicit permission from a public view.
+function parseSearch(command){
+ if(!command.startsWith(SEARCH)||command.length>8192)return null;
+ try{
+  const a=JSON.parse(command.slice(SEARCH.length));
+  if(!a||Object.keys(a).some(k=>!['query','disclosure','repo','limit'].includes(k))||
+    a.disclosure!=='public' || typeof a.query!=='string'||a.query.length>2000||
+    typeof a.repo!=='string'||!/^(?:all|[a-zA-Z0-9._-]{1,100})$/.test(a.repo)||
+    !Number.isSafeInteger(a.limit)||a.limit<1||a.limit>20)return null;
+  const query=normalizeEmbeddingQuery(a.query);
+  return query?{query,repo:a.repo,limit:a.limit}:null;
+ }catch{return null}
+}
+const QUERY_SOURCE='governed-public-query-v1';
+
 export const PUBLIC_EMBEDDING_QUERY_FIXTURES=Object.freeze({
  'fractavolta-packets':'Comment FractaVolta applique-t-elle la commutation de paquets à l’énergie ?',
 });
@@ -74,7 +92,8 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
   const refs=parse(command);
   const fill=parseFill(command);
   const queryId=command.startsWith(QUERY)?command.slice(QUERY.length):null;
-  const query=queryId&&Object.hasOwn(PUBLIC_EMBEDDING_QUERY_FIXTURES,queryId)?PUBLIC_EMBEDDING_QUERY_FIXTURES[queryId]:null;
+  const search=parseSearch(command);
+  const query=search?.query??(queryId&&Object.hasOwn(PUBLIC_EMBEDDING_QUERY_FIXTURES,queryId)?PUBLIC_EMBEDDING_QUERY_FIXTURES[queryId]:null);
   async function run(){
    if((!refs&&!fill&&!query)||capability!=='host.process.run'||target!=='node:fracta2'||provider!=='unix-process'||executionMode!=='normal'||
      packetRef!=null||!isResolvedCallerAuth(callerAuth)||callerAuth.auth!=='jhn'||callerAuth.actor!=='agent:jhn'||
@@ -139,23 +158,47 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
     }
     if(query){
       const query_hash=queryEmbeddingHash(query);
+      // Do not mistake a generic externally imported query vector for
+      // evidence of this provider-specific transport.
       const hasCache=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='query_embeddings'").get();
-      const existing=hasCache&&db.prepare("SELECT embedding FROM query_embeddings WHERE query_hash=? AND provider='cloudflare' AND model_name=? AND dimensions=? AND policy=?")
+      const existing=hasCache&&db.prepare("SELECT embedding,source FROM query_embeddings WHERE query_hash=? AND provider='cloudflare' AND model_name=? AND dimensions=? AND policy=?")
         .get(query_hash,profile.model,profile.dimensions,profile.policy);
-      if(existing){
-        const vector=JSON.parse(existing.embedding);
-        if(Array.isArray(vector)&&vector.length===profile.dimensions&&vector.every(Number.isFinite))
-          return {ok:true,cached:true,reused:1,usage:null,query_id:queryId,query_hash,...profile};
+      const rank=vector=>{
+        if(!search)return {ok:true};
+        const exact=searchExactSemanticSnapshot(db,vector,{provider:'cloudflare',model_name:profile.model,dimensions:profile.dimensions,
+          policy:profile.policy,repo:search.repo,publicOnly:true,limit:search.limit});
+        if(!exact.ok)return fail(exact.error);
+        const {rows,...evidence}=exact;
+        return {...evidence,repo:search.repo,results:rows.map(({chunk_id,text,...row})=>({
+          ...row,id:row.repo+':'+row.path+'#L'+row.start_line+'-L'+row.end_line,
+          fragment_id:row.repo+':'+row.path+'#L'+row.start_line+'-L'+row.end_line+'#fragment:'+row.content_hash,
+          github_url:row.github_url?row.github_url+'#L'+row.start_line+'-L'+row.end_line:'',
+          snippet:text.slice(0,240)
+        }))};
+      };
+      if(existing&&[QUERY_SOURCE,'public-reality-test-338'].includes(existing.source)){
+        let vector;try{vector=JSON.parse(existing.embedding)}catch{}
+        if(validSearchVector(vector,profile.dimensions)){
+          if(!await live())return fail('standing_authority_changed');
+          return {...rank(vector),cached:true,reused:1,usage:null,...(!search?{query_id:queryId}:{}),query_hash,...profile};
+        }
       }
+      // Avoid paying for a query with no matching public corpus.
+      if(search&&!db.prepare(`SELECT 1 FROM chunks c JOIN embeddings e ON e.chunk_id=c.id AND e.content_hash=c.content_hash
+         WHERE c.searchable_public=1 AND (?='all' OR c.repo=?) AND e.provider='cloudflare' AND e.model_name=? AND e.dimensions=? AND e.policy=? LIMIT 1`)
+          .get(search.repo,search.repo,profile.model,profile.dimensions,profile.policy))return fail('no_compatible_embedding_space');
       const inputs=['task: search result | query: '+query];
       const wireHash=hash(JSON.stringify({input:inputs}));
       const attempt_ref='public-embedding-query-v1:'+hash({query_hash,profile});
       return await withPool({wireHash,attempt_ref,foreground:true},async gate=>{
         const response=await requestCloudflareSearchVectors({vault,inputs,fetchImpl:gate.fetch});
         if(!response.ok)return response;
+        const vector=response.vectors[0];
+        if(!validSearchVector(vector,profile.dimensions))return fail('invalid_query_embedding_vector');
+        if(!await live())return fail('standing_authority_changed');
         storeQueryEmbedding(db,{query,provider:'cloudflare',model_name:profile.model,dimensions:profile.dimensions,
-          policy:profile.policy,embedding:response.vectors[0],source:'public-reality-test-338'});
-        return {ok:true,cached:true,reused:0,usage:response.usage,query_id:queryId,query_hash};
+          policy:profile.policy,embedding:vector,source:QUERY_SOURCE});
+        return {...rank(vector),cached:true,reused:0,usage:response.usage,...(!search?{query_id:queryId}:{}),query_hash};
       });
     }
     if(fill){

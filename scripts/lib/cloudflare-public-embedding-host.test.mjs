@@ -35,10 +35,10 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
  try{
  recordMandateDeclaration(store,{mandate_id:STANDING_MANDATE_REF,version:'v10',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
   valid_from:'2026-01-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',
-  scope:{allowed_actions:['host.process.run','vault.secret.use'],budget_ceiling:{max_steps:30},vault_policy:{agent_visible_values:false},
+  scope:{allowed_actions:['host.process.run','vault.secret.use'],budget_ceiling:{max_steps:50},vault_policy:{agent_visible_values:false},
    standing_operations:[{profile:'host.process-general/v1',capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'}],
    native_resource_allowance:JOHN_NATIVE_RESOURCE_POLICY}});
- recordExecutionBudgetGrant(store,{budget_id:STANDING_BUDGET_ID,mandate_ref:STANDING_MANDATE_REF,principal_ref:'principal:jhn',limits:{max_steps:30}});
+ recordExecutionBudgetGrant(store,{budget_id:STANDING_BUDGET_ID,mandate_ref:STANDING_MANDATE_REF,principal_ref:'principal:jhn',limits:{max_steps:50}});
  const funded=await createJohnDailyNativePoolIssuer({store,verifyIssuer,vault})();
  assert.equal(funded.ok,true,JSON.stringify(funded));
  const native=()=>createEventSourcedExecutionBudgetLedger({store,budget_id:funded.budget_id,require_authority_grant:true});
@@ -46,6 +46,10 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
    if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
    posts++;
    assert.equal(store.listTopic('execution-budget:'+funded.budget_id).at(-1).event_type,'ExecutionBudgetUsageUnknown');
+   if(posts===6){
+     assert.deepEqual(JSON.parse(opts.body),{input:['task: search result | query: Question publique nouvelle ?']});
+     return Response.json({success:true,result:{model:CF_EMBEDDING_MODEL,data:[{index:0,embedding:Array(768).fill(.2)}],usage:{neurons:.125,prompt_tokens:5}}});
+   }
    if(posts>4){
      const inputs=JSON.parse(opts.body).input;
      assert.equal(inputs.length,32);
@@ -147,6 +151,26 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
  assert.equal(native().snapshot().reserved[funded.dimension]??0,0);
  const replay=JSON.parse((await call(bulkCommand)).stdout);
  assert.equal(replay.complete_eligible,true);assert.equal(replay.stored,0);assert.equal(posts,5);
+ const schema=openIndex();
+ try{
+  for(const name of ['title','heading_path','role','visibility','public_presence','github_url'])
+    schema.exec("ALTER TABLE chunks ADD COLUMN "+name+" TEXT DEFAULT ''");
+  schema.exec("CREATE TABLE index_state(key TEXT PRIMARY KEY,value TEXT); INSERT INTO index_state VALUES('index_hash','fixture-revision')");
+ }finally{schema.close()}
+ const searchCommand=a=>'cogentia-internal public-embedding-search-v1 '+JSON.stringify(a);
+ const args={query:'  Question   publique nouvelle ? ',disclosure:'public',repo:'fixture',limit:2};
+ for(const invalid of [{...args,disclosure:'private'},{...args,disclosure:undefined},{...args,repo:'missing'}, {...args,limit:21},{...args,query:'a'.repeat(2001)}]){
+  assert.equal((await call(searchCommand(invalid))).ok,false);
+ }
+ assert.equal(posts,5);
+ const ranked=await call(searchCommand(args)),r=JSON.parse(ranked.stdout);
+ assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.examined,2);
+ assert.equal(r.eligible_chunks,2);assert.equal(r.coverage_complete,true);
+ assert.equal(r.results.length,2);assert.ok(r.results.every(x=>x.repo==='fixture'&&x.path!=='private.md'&&x.fragment_id));
+ assert.equal(r.reused,0);assert.equal(posts,6);assert.equal(ranked.trace.verification.accounting_complete,true);
+ const repeated=JSON.parse((await call(searchCommand({...args,query:'Question publique nouvelle ?'}))).stdout);
+ assert.equal(repeated.ok,true);assert.equal(repeated.reused,1);assert.equal(posts,6);
+ assert.deepEqual(repeated.results,r.results);
  assert.equal((await call('printf ordinary')).stdout,'ordinary');assert.equal(ordinary,1);
  assert.equal(store.auditCommitments().ok,true);
  }finally{await router?.stop();store.close();rmSync(dir,{recursive:true,force:true});}
