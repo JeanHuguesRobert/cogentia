@@ -3,6 +3,8 @@
 // Replaces static hardcoded cron timers (e.g. 03:00 AM) with real-time telemetry qualification.
 
 import os from "node:os";
+import fs from "node:fs";
+import {observeHomeostasis} from "../../../operium/lib/node-agent/homeostasis.js";
 
 /**
  * Default availability thresholds for background compute (Corpus Sleep Cycle / Monte Carlo).
@@ -56,4 +58,28 @@ export function qualifySystemAvailability(options = {}) {
     reasons: isIdle ? ["System availability qualified for background tasks."] : reasons,
     checked_at: new Date().toISOString()
   };
+}
+
+
+// #338: remote inference is not local Monte Carlo compute. Reuse Operium's
+// live PSI observer; high load average alone is not a remote-inference veto.
+// Unknown pressure is a deferral, not an assertion of spare capacity.
+export function qualifyRemoteEmbeddingAvailability({
+  observe=observeHomeostasis,read=p=>fs.readFileSync(p,"utf8"),
+  activeRequests=null,
+}={}) {
+  const home=observe({read});
+  let cpu60=null;
+  try {
+    const m=read("/proc/pressure/cpu").match(/^some\s+avg10=[\d.]+\s+avg60=([\d.]+)/m);
+    if(m){const v=Number(m[1]);if(Number.isFinite(v)&&v>=0&&v<=100)cpu60=v;}
+  }catch{}
+  const reasons=[];
+  if(home.state!=="normal")reasons.push("memory_or_io_pressure_"+home.state);
+  if(!Number.isFinite(home.available_bytes)||home.available_bytes<1024**3)reasons.push("memory_headroom");
+  if(cpu60===null||cpu60>=75)reasons.push("cpu_pressure");
+  if(activeRequests!==null&&(!Number.isSafeInteger(activeRequests)||activeRequests!==0))reasons.push("foreground_requests");
+  return {is_idle:reasons.length===0,reasons,available_bytes:home.available_bytes,
+    homeostasis:home.state,cpu_some_avg60:cpu60,active_requests:activeRequests,
+    checked_at:home.observed_at};
 }

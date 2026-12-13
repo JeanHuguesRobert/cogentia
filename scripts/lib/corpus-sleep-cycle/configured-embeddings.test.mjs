@@ -34,3 +34,42 @@ test('the existing Sleep Cycle reports a real configured phase failure, not a su
   assert.equal(result.status,'completed_partial');
  }finally{for(const key of keys){if(prior[key]===undefined)delete process.env[key];else process.env[key]=prior[key];}}
 });
+
+test('backfill uses remote qualification without running other phases on an accelerated timer',async()=>{
+ const {runCorpusSleepCycle}=await import('../../run-corpus-sleep-cycle.js');
+ const key='COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY';
+ const prior=process.env[key];process.env[key]='1';
+ try{
+  let calls=0;
+  const opts={json:true,thresholds:{max_load_15min:-1},maxWallTimeMs:180000,
+   remoteEmbeddingQualification:()=>({is_idle:true}),embeddingRunner:async({maxWallTimeMs,isIdle})=>{
+    calls++;assert.equal(maxWallTimeMs,110000);assert.equal(isIdle(),true);
+    return {status:'completed',stored:128,complete_eligible:false};
+   },candidateLearningHook:()=>assert.fail('local audit must not run')};
+  const r=await runCorpusSleepCycle(opts);
+  assert.equal(calls,1);assert.equal(r.availability.is_idle,false);assert.equal(r.mode,'embedding_backfill_only');
+  assert.equal(r.phases.at(-1).evidence.stored,128);
+  const blocked=await runCorpusSleepCycle({...opts,remoteEmbeddingQualification:()=>({is_idle:false})});
+  assert.equal(blocked.status,'deferred');assert.equal(calls,1);
+ }finally{if(prior===undefined)delete process.env[key];else process.env[key]=prior;}
+});
+
+test('remote qualification uses current pressure, unknown and foreground gates',async()=>{
+ const {qualifyRemoteEmbeddingAvailability}=await import('../idle-qualification.js');
+ const base={observe:()=>({state:'normal',available_bytes:2*1024**3,observed_at:'fixture'}),read:()=>'some avg10=15.00 avg60=20.00 avg300=10.00 total=1'};
+ assert.equal(qualifyRemoteEmbeddingAvailability(base).is_idle,true);
+ assert.equal(qualifyRemoteEmbeddingAvailability({...base,activeRequests:1}).is_idle,false);
+ assert.equal(qualifyRemoteEmbeddingAvailability({...base,read:()=>''}).is_idle,false);
+ assert.equal(qualifyRemoteEmbeddingAvailability({...base,read:()=>'some avg10=90 avg60=80 avg300=10 total=1'}).is_idle,false);
+ assert.equal(qualifyRemoteEmbeddingAvailability({...base,observe:()=>({state:'urgent',available_bytes:2*1024**3})}).is_idle,false);
+});
+
+test('empty backfill returns completion without opening the standing runtime',async()=>{
+ const env={...enabled,COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY:'1'};
+ const r=await runConfiguredEmbeddings({...options,env,hasPending:async()=>false});
+ assert.equal(r.complete_eligible,true);
+ assert.equal(r.stored,0);
+ assert.equal(r.code,'eligible_corpus_complete');
+ const failed=await runConfiguredEmbeddings({...options,env,hasPending:async()=>{throw Error('fixture')}});
+ assert.equal(failed.code,'embedding_backlog_unavailable');
+});

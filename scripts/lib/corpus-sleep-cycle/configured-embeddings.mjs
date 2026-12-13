@@ -8,9 +8,16 @@ import {STANDING_TRANSPORT_LABEL} from '../john-standing-host-policy.js';
 
 const MIN_TIME_MS=15000;
 const MAX_TIME_MS=60000;
+const BACKFILL_TIME_MS=110000;
 const MIN_DISK_BYTES=2*1024**3;
 const INDEX_DIR='/var/lib/cogentia/.cogentia/index';
 const phase='public_embedding_fill';
+async function pendingEligible(repo,batchSize){
+ const {DatabaseSync}=await import('node:sqlite');
+ const {selectPublicBatch}=await import('../cloudflare-public-embedding-host.mjs');
+ const db=new DatabaseSync(INDEX_DIR+'/corpus.sqlite',{readOnly:true,timeout:5000});
+ try{return selectPublicBatch(db,repo,batchSize).length>0;}finally{db.close();}
+}
 const report=(status,code,extra={})=>({status,code,phase,...extra});
 const safeCode=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(x)?x:'embedding_fill_failed';
 function diskAvailable(){
@@ -18,7 +25,7 @@ function diskAvailable(){
 }
 export async function runConfiguredEmbeddings({
  env=process.env,maxWallTimeMs=MAX_TIME_MS,isIdle=()=>false,
- hasDisk=diskAvailable,
+ hasDisk=diskAvailable,hasPending=pendingEligible,
  openRuntime=async (env,options)=>(await import('../cogentia-mcp-standing-mission-runtime.js')).createMcpStandingMissionRuntime(env,options),
  createRouter=async options=>(await import('../host-capability-router.js')).createHostCapabilityRouter(options),
 }={}){
@@ -30,10 +37,20 @@ export async function runConfiguredEmbeddings({
     !Number.isSafeInteger(batch_size)||batch_size<1||batch_size>CF_EMBEDDING_MAX_BATCH)
   return report('failed','invalid_embedding_configuration');
  if(!Number.isFinite(maxWallTimeMs)||maxWallTimeMs<MIN_TIME_MS)return report('deferred','wall_time_budget_exhausted');
- const deadline=Date.now()+Math.min(MAX_TIME_MS,Math.floor(maxWallTimeMs));
+ const cap=env.COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY==='1'?BACKFILL_TIME_MS:MAX_TIME_MS;
+ const deadline=Date.now()+Math.min(cap,Math.floor(maxWallTimeMs));
  const resourceGate=()=>!isIdle()?'foreground_or_system_demand':!hasDisk()?'disk_headroom':null;
  const initial=resourceGate();
  if(initial)return report('deferred',initial);
+ // A completed catch-up must not spend further standing host Steps
+ // just to observe an empty eligible queue on the temporary fast timer.
+ if(env.COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY==='1'){
+  try{
+   if(!await hasPending(repo,batch_size))
+    return report('completed','eligible_corpus_complete',{repo,batch_size,stored:0,reused:0,neurons:0,complete_eligible:true,batches:[]});
+  }catch{return report('failed','embedding_backlog_unavailable');}
+ }
+
  if(env.COGENTIA_MCP_JHN_MUTATE!=='1'||!env.COGENTIA_MCP_JHN_TOKEN?.trim())
   return report('failed','sleep_embedding_service_identity_unconfigured');
  const auth=resolveCallerAuth(env,{view:'public',headers:{authorization:'Bearer '+env.COGENTIA_MCP_JHN_TOKEN},

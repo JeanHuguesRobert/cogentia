@@ -138,6 +138,22 @@ This realizes the batch side of the [Lean Mode execution policy](../instructions
   foreground gate is currently the existing host resource qualification
   plus shared quota headroom, not proof of live per-request telemetry.
 
+For a temporary backlog catch-up, the owner can explicitly configure
+`COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY=1`, batch size 128 and at most
+16 batches per wake, with the same timer temporarily accelerated.
+The 110-second host cap remains inside the cycle wall budget. This mode
+does not run unrelated local audits at the accelerated cadence. It uses
+Operium's current homeostasis memory/I/O classification, at least 1 GiB
+MemAvailable, and CPU some PSI avg60 below 75 percent, instead of the
+local Monte Carlo load-average threshold. Unknown pressure defers the
+work; active-request information, if supplied, must indicate zero.
+An absent request counter is reported as unknown, not zero. The existing
+disk, mandate, source, quota and foreground-reserve gates still apply.
+Once no eligible chunks remain, a read-only check avoids any further
+host Step or provider call; the owner restores the normal timer and
+clears the temporary backfill-only configuration. Oversized fragments
+remain separate work. This is not a second scheduler or a new grant.
+
 Activation is an operational effect owned by Operium and the node owner;
 a published source or passing fixture does not establish that the real
 Sleep Cycle service has been configured or that autonomous inference has

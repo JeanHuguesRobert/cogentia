@@ -7,7 +7,7 @@
 // - every semantic phase is either executed with evidence, skipped, planned, or failed;
 // - foreground demand, mandate and budget may preempt sleep work at phase boundaries.
 
-import { qualifySystemAvailability } from "./lib/idle-qualification.js";
+import { qualifySystemAvailability, qualifyRemoteEmbeddingAvailability } from "./lib/idle-qualification.js";
 import { runWeeklyConsolidation } from "./lib/cogentia-core.js";
 import { runMonteCarloAudit } from "./lib/corpus-sleep-cycle/index.js";
 import { emitCopEvidence } from "./lib/cop-evidence-emitter.js";
@@ -116,6 +116,27 @@ export async function runCorpusSleepCycle(options = {}) {
     status: availability.is_idle || options.force ? "completed" : "deferred",
     evidence: availability
   });
+
+  // Explicit temporary catch-up mode on the SAME timer. Do not accelerate
+  // unrelated local audits or weekly consolidation at the catch-up cadence.
+  // Local load qualification remains in force for the normal cycle.
+  if (!options.interactionsOnly && process.env.COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY === "1") {
+    const qualify = options.remoteEmbeddingQualification || (() => qualifyRemoteEmbeddingAvailability({
+      activeRequests: options.activeRequests ?? null,
+    }));
+    const remote = qualify();
+    phases.push({name:"remote_embedding_qualification",status:remote.is_idle?"completed":"deferred",evidence:remote});
+    const remaining = budget.maxWallTimeMs === null ? 110000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
+    const run = options.embeddingRunner || runConfiguredEmbeddings;
+    const receipt = remote.is_idle
+      ? await run({maxWallTimeMs:Math.min(110000,remaining),isIdle:()=>qualify().is_idle})
+      : {status:"deferred",code:"remote_resources_busy",phase:"public_embedding_fill"};
+    phases.push({name:"public_embedding_fill",status:receipt.status,evidence:receipt});
+    const attention = receipt.status==="failed" || receipt.status==="skipped";
+    return {status:attention?"completed_partial":receipt.status,
+      attention_required:attention,mode:"embedding_backfill_only",
+      complete_eligible:receipt.complete_eligible===true,availability,budget:budgetStatus(budget),phases};
+  }
 
   if (!availability.is_idle && !options.force) {
     if (!options.json) {

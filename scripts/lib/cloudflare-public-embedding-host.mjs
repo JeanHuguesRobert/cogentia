@@ -32,7 +32,7 @@ function parseFill(command){
   return {...args,batch_size};
  }catch{return null;}
 }
-function selectPublicBatch(db,repo,batchSize){
+export function selectPublicBatch(db,repo,batchSize){
  const hasPolicy=db.prepare("PRAGMA table_info(embeddings)").all().some(c=>c.name==='policy');
  const policyExpr=hasPolicy?'e.policy':'NULL';
  const rows=db.prepare(`SELECT c.id AS chunk_id,c.content_hash,length(c.text) AS chars,length(CAST(c.text AS BLOB)) AS bytes
