@@ -7,7 +7,7 @@ affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Co
 date: '2026-06-09'
 status: working-paper — first draft for stabilization
 version: '0.2'
-last_modified_at: '2026-12-12'
+last_modified_at: '2026-12-13'
 license: CC BY-SA 4.0
 language: en
 canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/cogentia_commons_living_corpus.md
@@ -150,6 +150,30 @@ Its membership includes source documents, archives, evidence, software, specific
 The Corpus is the durable cognitive substrate of cooperation, not an agent, an inference provider, a hosting service or a particular storage technology. Cogentia provides infrastructure for constituting and using Living Corpora; Git and GitHub are current implementation substrates; Living Books are situated editorial and interactive projections. Agents and infrastructure can change without losing the continuity of the Corpus. The Corpus may include knowledge of capabilities and their implementations without being identical to the running capabilities themselves.
 
 The compact operational definition belongs in [AGENTS.shared.md, invariant 9](../instructions/AGENTS.shared.md#9-living-corpus-source-before-projection). See also [Cogentigraphic Distillation — Corpus Layer](cogentigraphic_distillation.md#63-corpus-layer) and [Cogentia Commons — The Generative Corpus](cogentia_commons_method_packets.md#6-the-generative-corpus).
+
+### The Wiki Renaissance — programmable and confederated hypertext (Principal direction, 2026-12-13)
+
+The Principal sees the possibility of a revival of the Wiki spirit beyond its successful but narrower use for documentation. The working expression **Confederated AI-Assisted Programmable Wiki** captures a convergence of his historical Wiki work, Inox and the present Cogentia/Fractanet architecture. The Wiki Renaissance is an invitation to cooperate with others pursuing malleable, programmable and distributed information environments, not a requirement to adopt our implementation.
+
+**Historical continuity.** The [D2Lab historical reconstruction](d2lab_wikis_are_here_to_stay.md) records the founder's “Wikis are here to stay” ambition and the connection between Wiki use and distributed storage. SimpliWiki already explored executable WikiPages: the [AngularHello page, dated 2011-01-29](https://github.com/virteal/SimpliWiki/blob/ce67cde60a81baca560be81ad3367745833a41ca/wiki/AngularHello) offers interactive data binding and explicitly invites the reader to run the page; [AngularApiExample1](https://github.com/virteal/SimpliWiki/blob/ce67cde60a81baca560be81ad3367745833a41ca/wiki/AngularApiExample1) demonstrates code for reading and modifying WikiPages through the Wiki API. These preserved artifacts establish the historical design and examples, not current live execution.
+
+Inox makes the longer ambition explicit. The [historical README, commit 309f050, 2023-01-25](https://github.com/JeanHuguesRobert/Inox/blob/309f050836034535aab28a332ee9612f973a01ca/README.md#why) states:
+
+> The _grand plan_ is an AI driven distributed system, a computerized living organism that evolves according to the _law of evolution_.
+
+Its Dialects section describes a generating machine holding a genotype and a generated target machine as phenotype, envisages AI-generated genotypes from very high-level specifications, and explains how verbs compiled in one dialect can be used in another. This is contemporary documentary evidence of the direction, not a retrospective attribution of today's complete architecture to the earlier implementation. Preserve the historical text.
+
+**From text to executable hypertext.** A WikiPage may contain prose, structured data, reusable verbs, a domain-specific program or an interactive projection. It retains an addressable identity and hyperlinks throughout this continuum. A link may refer to a document, a program, a capability, a source or evidence of an act; resolving a reference is distinct from invoking a governed effect. Inox verbs compose capabilities; dialects make domain vocabularies readable and executable. A dialect can retain general computational expressiveness (including Turing completeness where the necessary control and memory constructs are available), rather than becoming a closed configuration language. Programmability does not imply that every page must execute on every visit: the same source may produce a static manifestation, a server-rendered page or interactive browser behaviour. See [AbstractInox](https://github.com/JeanHuguesRobert/Inox/blob/master/research/abstract-inox-contract.md).
+
+**Organic evolution.** The Principal's lifelong practice of Organic Development, short feedback cycles and early repair now combines with declining code-production costs. An AI-assisted reader can propose a new capability in natural language; an agent can discover, compose or program the means, confront the result with Reality and retain useful executable vocabulary for future use. Generalize from observed uses rather than requiring an exhaustive configuration grammar or a framework before the first useful program. Preserve the finality, program and evidence as separate linked artifacts. The [Programmable Fractanet rationale](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/research/fractanet.md#222-organic-development-and-the-changing-economics-of-programming--principal-testimony-and-direction-2026-12-13) supplies the economic and engineering connection.
+
+The organism metaphor illuminates a cumulative feedback loop: variation through proposals and programs; selection through evidence and human Judgment; retention through versioned knowledge and executable capabilities; transmission through references, reuse and cooperation. Genotype and phenotype are useful analogies for source programs and their materializations, not an assertion that the system is biologically alive, that all Corpus content is executable, or that agents acquire authority through self-modification.
+
+**Confederation, not centralization.** Each personal or collective Wiki remains a situated, governed environment. Storage, execution and inference may be distributed independently of logical authority. Members may exchange references, programs, capability requests, cognitive packets, projections and evidence without merging their private corpora or surrendering their sovereignty. The [Principle of Locality](locality_principle.md), [Confederation of Fractanets](ia_pour_tous_ia_pour_chacun.md#6-des-jumeaux-personnels-et-collectifs-à-la-confédération) and COP govern the boundaries of that cooperation. The Wiki is a potential general interface to the digital twin; the Corpus remains its durable substrate, not its running manifestation.
+
+**Convergence direction.** SimpliWiki supplies historical executable-hypertext experience; Inox supplies an extensible language; Serra and Reactive Sets supply interface and reactivity research; Fractanet and COP supply distributed capability execution and governed cooperation; Cogentia supplies agent-assisted programming and continuity; Living Books are situated public manifestations. These roles can evolve independently. The Wiki Renaissance is the broader cultural aspiration, the AI-assisted programmable Wiki the paradigm, and Programmable Fractanet our proposed infrastructure. Study adjacent initiatives as potential Friends and sources of reusable ideas.
+
+**First Reality Test.** Extend the Looking for Gaffory directory using a small Inox Web vocabulary, semantic HTML, existing table libraries through thin adapters where useful, and stable links to people and sources. Compare the observable behaviour and lifecycle cost with the current generator before generalizing. Preserve reading without script execution. This is a bounded next experiment, not evidence that the full confederated Wiki already works; no new Living Book is required.
 
 ### Stabilization note: the anti-Ubik function
 
