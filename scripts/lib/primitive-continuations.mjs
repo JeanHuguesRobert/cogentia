@@ -22,7 +22,15 @@ export function createPrimitiveContinuationStore(path){
   // Continuations can contain private work context: local file permissions
   // must not follow a permissive host default umask.
   try{chmodSync(filename,0o600)}catch(e){db.close();throw e}
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;');
+  // Configure the busy handler BEFORE any journal/schema access. Reopening
+  // an existing WAL database must not attempt a redundant mode transition.
+  try{
+    db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;');
+    if(db.prepare('PRAGMA journal_mode').get().journal_mode!=='wal'){
+      if(db.prepare('PRAGMA journal_mode=WAL').get().journal_mode!=='wal')
+        throw Error('continuation_wal_unavailable');
+    }
+  }catch(error){db.close();throw error}
   db.exec(`CREATE TABLE IF NOT EXISTS primitive_continuations(
     id TEXT PRIMARY KEY, kind TEXT NOT NULL, scope TEXT NOT NULL,
     idempotency_key TEXT UNIQUE, request_hash TEXT,
