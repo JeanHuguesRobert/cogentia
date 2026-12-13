@@ -338,6 +338,19 @@ export function createPrimitiveContinuationStore(path){
   return {path:filename,get,getByKey:key=>unpack(byKey.get(key)),create,compareAndSwap,
     claim,claimNext,remember,snapshot,importSnapshot,reconcileSnapshot,recoverInterrupted,attachSource,sources,
     events:id=>eventsFor.all(id).map(r=>({...r,detail:parse(r.detail_json)})),
+    // Read a live matching application dedupe key without materializing
+    // unrelated bodies. This is a lookup, not an atomic create claim.
+    findActiveByDedupeKey(key){
+      if(!validString(key))return null;
+      const row=db.prepare(`SELECT * FROM primitive_continuations
+        WHERE status='active' AND kind<>'conversation_turn'
+        AND CASE WHEN json_extract(body_json,'$.source_format')='json-continuation'
+          AND json_type(body_json,'$.original')='object'
+          THEN json_extract(body_json,'$.original.dedupe_key')
+          ELSE json_extract(body_json,'$.dedupe_key') END = ?
+        ORDER BY created_at,id LIMIT 1`).get(key);
+      return unpack(row);
+    },
     list({status=null,kind=null,limit=200}={}){
       const rows=db.prepare('SELECT * FROM primitive_continuations WHERE (? IS NULL OR status=?) AND (? IS NULL OR kind=?) ORDER BY created_at,id LIMIT ?')
         .all(status,status,kind,kind,Math.max(1,Math.min(Number(limit)||200,10000)));

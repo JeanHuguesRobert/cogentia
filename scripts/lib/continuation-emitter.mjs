@@ -1,10 +1,12 @@
 import {deriveContinuationReturn} from "./continuation-return.js";
 const CONTINUATION_PROTOCOL = "cogentia.continuation.v2";
 
-export function emitContinuationRecord(ctx, request, {loadContinuations, saveContinuation, continuationPath, continuationId}) {
+export function emitContinuationRecord(ctx, request, {loadContinuations, findActiveByDedupeKey, saveContinuation, continuationPath, continuationId}) {
   const dedupeKey = request.dedupe_key || "";
   if (dedupeKey) {
-    const existing = loadContinuations(ctx).find(c => c.status === "active" && c.dedupe_key === dedupeKey);
+    const existing = findActiveByDedupeKey
+      ? findActiveByDedupeKey(ctx, dedupeKey)
+      : loadContinuations(ctx).find(c => c.status === "active" && c.dedupe_key === dedupeKey);
     if (existing) return { ok: true, created: false, path: continuationPath(ctx, existing.id), continuation: existing };
   }
   const now = new Date().toISOString();

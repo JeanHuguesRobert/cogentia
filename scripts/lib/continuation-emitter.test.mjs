@@ -23,3 +23,35 @@ test('emitter preserves continuation identity, return contract and active dedupl
   assert.equal(emitContinuationRecord(ctx,request,adapter).created,true);
   assert.equal(records.length,2);
 });
+
+test('SQLite dedupe reads only the matching active record and sees changes from a second repository',async()=>{
+ const {mkdtempSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const {createContinuationSqliteRepository}=await import('./continuation-sqlite-repository.mjs');
+ const {createPrimitiveContinuationStore}=await import('./primitive-continuations.mjs');
+ const root=mkdtempSync(join(tmpdir(),'continuation-dedupe-'));
+ const dbPath=join(root,'c.sqlite');
+ const a=createContinuationSqliteRepository({registryRoot:root,dbPath});
+ const b=createContinuationSqliteRepository({registryRoot:root,dbPath});
+ const primitive=createPrimitiveContinuationStore(dbPath);
+ try{
+  let seq=0;
+  const adapter={loadContinuations:()=>assert.fail('full inventory must not be loaded'),findActiveByDedupeKey:(_,key)=>a.findActiveByDedupeKey(key),
+   saveContinuation:(_,r)=>a.save(r),continuationPath:(_,id)=>id,continuationId:()=>('ctn_fixture_'+(++seq))};
+  const ctx={configPath:join(root,'registry.json')};
+  const req={dedupe_key:'key',kind:'index.document_role_judgment',question:'classify'};
+  const first=emitContinuationRecord(ctx,req,adapter);
+  assert.equal(first.created,true);
+  assert.equal(emitContinuationRecord(ctx,req,adapter).continuation.id,first.continuation.id);
+  const old=b.load(first.continuation.id);
+  old.status='resolved';b.save(old);
+  const fresh=emitContinuationRecord(ctx,req,adapter);
+  assert.equal(fresh.created,true);
+  assert.notEqual(fresh.continuation.id,first.continuation.id);
+  const wrapped={id:'ctn_imported',status:'active',kind:'index.document_role_judgment',dedupe_key:'wrapped'};
+  assert.equal(primitive.create({id:wrapped.id,kind:wrapped.kind,status:'active',body:{source_format:'json-continuation',original:wrapped}}).ok,true);
+  assert.equal(a.findActiveByDedupeKey('wrapped').id,wrapped.id);
+  assert.equal(a.findActiveByDedupeKey('missing'),null);
+ }finally{primitive.close();a.close();b.close();rmSync(root,{recursive:true,force:true});}
+});

@@ -12353,7 +12353,9 @@ function appendContinuationAudit(ctx, continuation, action) {
 }
 
 function emitContinuation(ctx, request) {
-  return emitContinuationRecord(ctx, request, {loadContinuations, saveContinuation, continuationPath, continuationId});
+  return emitContinuationRecord(ctx, request, {loadContinuations,
+    findActiveByDedupeKey:(context,key)=>continuationRepository(context.registryRoot || path.dirname(context.configPath)).findActiveByDedupeKey(key),
+    saveContinuation, continuationPath, continuationId});
 }
 
 function normalizeContinuation(c) {
