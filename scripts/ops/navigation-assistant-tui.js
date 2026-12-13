@@ -14,6 +14,7 @@ import packageJson from "../../package.json" with { type: "json" };
 import { listTabs, readPageContext, selectTab, insertTextInTab, DEFAULT_CDP_ENDPOINT } from "./navigation-assistant.js";
 import { tabSiteLabel, redactTab, showFullTabLocation } from "../lib/navigation-assistant/tab-location.js";
 import { createJournal, DEFAULT_MEMORY_CAP } from "../lib/navigation-assistant/journal.js";
+import { wikiGuideExpression } from "../lib/navigation-assistant/wiki-guide.js";
 import { fileURLToPath } from "node:url";
 
 const DRAFT_IN = "draft.txt";
@@ -201,6 +202,7 @@ function startAssistantScript(state, code) {
         const outboundText = formatFacebookComment(text);
         return evaluatePage(state, `${navigationSource}\n${adapterSource}\nwindow.__cogentiaNavigationAssistant.adapters.facebook.replaceComment(${JSON.stringify(outboundText)}, ${JSON.stringify(expected)})`, "script-facebook-replace-comment", `assistant-script:${id}`);
       },
+      wikiGuide: async (after = 0) => evaluatePage(state, await wikiGuideExpression(after), "script-wiki-guide", `assistant-script:${id}`),
       corseMatinArticle: async (options = {}) => {
         const [navigationSource, adapterSource] = await Promise.all([
           fs.readFile(new URL("../../browser-stdlib/navigation.js", import.meta.url), "utf8"),
