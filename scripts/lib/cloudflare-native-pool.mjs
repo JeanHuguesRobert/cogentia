@@ -57,17 +57,25 @@ export async function resolveCloudflareDailyPool({store,account,verifyGrant,veri
    const topic='execution-budget:'+budget_id;
    const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id,
      require_authority_grant:true,now});
+   // The fast path is available only on a store that has qualified its
+   // historical prefix and installed persistent append-only guards.
+   // Never turn a failed fast verification into successful fallback.
+   const guarded=typeof store.verifyAppendOnlyBudgetHead==='function';
+   const verifyHead=()=>guarded?store.verifyAppendOnlyBudgetHead(topic):store.auditTopicCommitment(topic);
+   const latestGrant=()=>typeof store.lastBudgetGrant==='function'
+     ?store.lastBudgetGrant(topic):store.listTopic(topic).findLast(e=>e.event_type==='ExecutionBudgetGrant');
    const inspect=async()=>{
-     if(store.auditTopicCommitment(topic)?.ok!==true)return null;
+     if(verifyHead()?.ok!==true)return null;
      const snapshot=ledger.snapshot();
-     const grant=store.listTopic(topic).findLast(e=>e.event_type==='ExecutionBudgetGrant');
+     const grant=latestGrant();
      if(!grant||!snapshot.has_grant||grant.payload?.budget_id!==budget_id||
        grant.payload?.mandate_ref!==snapshot.mandate_ref||
        Object.keys(snapshot.limits).length!==1||!Number.isSafeInteger(snapshot.limits[dimension])||
        snapshot.limits[dimension]>encodeNativeBudgetQuantity(dimension,cloudflareQuantity(10000)))
        return null;
      if(await verifyGrant({grant,snapshot,budget_id,dimension})!==true)return null;
-     const latest=store.listTopic(topic).findLast(e=>e.event_type==='ExecutionBudgetGrant');
+     if(guarded&&verifyHead()?.ok!==true)return null;
+     const latest=latestGrant();
      if(latest?.event_id!==grant.event_id)return null;
      return grant.event_id;
    };

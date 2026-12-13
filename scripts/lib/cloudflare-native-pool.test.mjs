@@ -179,3 +179,26 @@ test('batch foreground reserve is rechecked after a competing reservation CAS',a
   assert.equal(base.snapshot().reserved[dimension],50000);
  }finally{store.close()}
 });
+
+test('qualified native budget admission uses the guarded head and indexed grant, not historical replay',async()=>{
+ const {cloudflareDailyPoolRef,resolveCloudflareDailyPool}=await import('./cloudflare-native-pool.mjs');
+ const store=createSqliteCopEventStore(':memory:',{guardBudgetHistory:true});
+ try{
+  const clock=Date.parse('2026-12-13T06:00:00Z'),now=()=>clock;
+  const {budget_id,dimension}=cloudflareDailyPoolRef(account,clock),topic='execution-budget:'+budget_id;
+  recordExecutionBudgetGrant(store,{budget_id,mandate_ref:'mandate:fixture',principal_ref:'principal:fixture',limits:{[dimension]:100000}});
+  createEventSourcedExecutionBudgetLedger({store,budget_id,require_authority_grant:true,now}).snapshot();
+  let checks=0,lookups=0,admitted=0;
+  const guarded={...store,auditTopicCommitment:()=>assert.fail('full audit on hot path'),
+    listTopic:()=>assert.fail('topic replay on hot path'),
+    verifyAppendOnlyBudgetHead(id){checks++;return store.verifyAppendOnlyBudgetHead(id)},
+    lastBudgetGrant(id){lookups++;return store.lastBudgetGrant(id)}};
+  const resolve=s=>resolveCloudflareDailyPool({store:s,account,now,verifyGrant:async()=>true,verifyAdmission:async()=>{admitted++;return true}});
+  const r=await resolve(guarded);assert.equal(r.ok,true,JSON.stringify(r));
+  assert.equal(await r.context.verifyAdmission({budget_id,dimension}),true);
+  assert.ok(checks>=2);assert.ok(lookups>=4);assert.equal(admitted,1);
+  assert.equal((await resolve({...guarded,verifyAppendOnlyBudgetHead:()=>({ok:false})})).ok,false);
+  assert.equal((await resolve({...guarded,lastBudgetGrant:()=>null})).ok,false);
+  assert.equal(store.auditTopicCommitment(topic).ok,true);
+ }finally{store.close()}
+});

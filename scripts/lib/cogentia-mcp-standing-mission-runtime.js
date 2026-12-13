@@ -45,7 +45,7 @@ export function createMcpStandingMissionRuntime(env=process.env,{embeddingBackgr
     fail("standing_mission_store_unavailable");
   }
   const verifyIssuer=createConfiguredStandingIssuerVerifier(keyFile);
-  const store=createSqliteCopEventStore(storePath);
+  const store=createSqliteCopEventStore(storePath,{guardBudgetHistory:true});
   let local;
   try{
     local=openConfiguredExistingWork(env);
