@@ -49,18 +49,48 @@ document.addEventListener("DOMContentLoaded",()=>{
     return a===null?(b===null?0:1):b===null?-1:dir*(a-b);
   };
   DataTable.type("wiki-year",{order:{asc:(a,b)=>compare(a,b,1),desc:(a,b)=>compare(a,b,-1)}});
+  // Document-local, bounded observation: no network or typed search text.
+  const identity=Object.freeze({
+    resource:document.body.dataset.wikiResource,
+    sourceSha256:document.body.dataset.wikiSourceSha256,
+    implementationSha256:document.body.dataset.wikiImplementationSha256
+  });
+  const tables=[],journal=[];
+  let seq=0;
+  const snapshot=()=>({identity,tables:tables.map(t=>t.state()),sequence:seq});
+  const record=(event,table,state)=> {
+    const entry={sequence:++seq,event,table,state};
+    journal.push(entry);
+    if(journal.length>64)journal.shift();
+    window.dispatchEvent(new CustomEvent("cogentia:wiki-observation",{detail:JSON.parse(JSON.stringify(entry))}));
+  };
+  Object.defineProperty(window,"__cogentiaWiki",{value:Object.freeze({
+    version:1,
+    capabilities:Object.freeze(["page.state","page.events","table.summary"]),
+    snapshot,
+    events:(after=0)=>({first:journal[0]?.sequence??seq+1,last:seq,
+      truncated:after<(journal[0]?.sequence??seq+1)-1,
+      events:JSON.parse(JSON.stringify(journal.filter(e=>e.sequence>after)))})
+  }),writable:false,configurable:false});
   for(const table of document.querySelectorAll("main table")){
     const columns=Array.from(table.tHead.rows[0].cells).map((_,i)=>{
       const cells=Array.from(table.tBodies[0]?.rows||[],r=>r.cells[i]?.textContent.trim());
       return cells.some(v=>yearPattern.test(v))&&cells.every(v=>v==="—"||yearPattern.test(v))?i:-1;
     }).filter(i=>i>=0);
-    new DataTable(table,{order:[],pageLength:50,lengthMenu:[10,25,50,100],
+    const dt=new DataTable(table,{order:[],pageLength:50,lengthMenu:[10,25,50,100],
       columnDefs:columns.length?[{targets:columns,type:"wiki-year"}]:[],
       language:{search:"Rechercher :",lengthMenu:"Afficher _MENU_ lignes",info:"_START_ à _END_ sur _TOTAL_",infoEmpty:"Aucun résultat",infoFiltered:"(sur _MAX_ au total)",zeroRecords:"Aucun résultat",emptyTable:"Aucune donnée"}});
+    const id=identity.resource+":table:"+(tables.length+1);
+    const state=()=>({id,total:dt.rows().count(),matched:dt.rows({search:"applied"}).count(),
+      displayed:dt.rows({page:"current"}).count(),order:Array.from(dt.order(),x=>Array.from(x))});
+    tables.push({state});
+    record("table.ready",id,state());
+    // Search/order events may occur before redraw; only draw certifies completion.
+    for(const event of ["search","order","draw"])dt.on(event,()=>record("table."+event,id,state()));
   }
 });
 </script>`;
-function page(title, book, body, interactiveTable=false) {
+function page(title, book, body, interactiveTable=false, identity={}) {
   return '<!doctype html>\n<html lang="' + escape(book.language || 'fr') +
     '"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<title>' + escape(title) + ' — ' + escape(book.title) + '</title>' + (interactiveTable ? tableAssets : '') +
@@ -68,7 +98,7 @@ function page(title, book, body, interactiveTable=false) {
     'a{color:#174a78}table{border-collapse:collapse;max-width:100%}td,th{border:1px solid #ccc;padding:.4rem}' +
     'pre{overflow:auto}nav{margin-bottom:2rem}footer{margin-top:2rem}' +
     'main{overflow-wrap:anywhere}img{max-width:100%;height:auto}@media screen and (max-width:760px){table{display:block;max-width:100%;overflow-x:auto}}</style>' +
-    '<body><nav aria-label="Navigation"><a href="/">Accueil du Livre Vivant</a> · ' +
+    '<body' + (interactiveTable ? ' data-wiki-resource="' + escape(identity.id) + '" data-wiki-source-sha256="' + escape(identity.sha256) + '" data-wiki-implementation-sha256="' + escape(identity.implementationSha256) + '"' : '') + '><nav aria-label="Navigation"><a href="/">Accueil du Livre Vivant</a> · ' +
     '<a href="' + indexRoute + '">Ressources</a></nav><main>' + body +
     '</main><footer>Projection de travail du Corpus · ' + escape(book.title) + '</footer>' + (interactiveTable ? tableInit : '') + '</body></html>\n';
 }
@@ -145,7 +175,7 @@ export function renderPreparedResourceProjection({ root, book, selected, inputs,
     // consequence of projecting a Markdown source.
     renderer.image = token => { omit(token.href, 'image_not_projected'); return escape(token.text); };
     const body = marked.parse(resource.body, { renderer, async: false });
-    files.set(resource.route, page(resource.title, book, body, resource.interactiveTable));
+    files.set(resource.route, page(resource.title, book, body, resource.interactiveTable,{id:resource.id,sha256:resource.sha256,implementationSha256:inputs.implementation_sha256}));
   }
   files.set(indexRoute, page('Ressources', book, '<h1>Ressources</h1><ul>' +
     selected.resources.map(r => '<li><a href="' + r.route + '">' + escape(r.title) + '</a></li>').join('') +

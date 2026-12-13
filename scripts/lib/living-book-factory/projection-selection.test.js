@@ -73,11 +73,31 @@ test('interactive tables are opt-in, preserve links and sort uncertain years', a
     assert.doesNotMatch(interactive,/<script>alert\(1\)/);
     const script=interactive.match(/<script>([\s\S]+?)<\/script>/)[1];
     let order,options;
-    function DataTable(_,opts){options=opts;}
+    const handlers={},emitted=[];
+    let matched=2;
+    function DataTable(_,opts){options=opts;return {
+      rows:filter=>({count:()=>filter?matched:2}),order:()=>[[0,"asc"]],
+      on:(event,fn)=>{handlers[event]=fn;}
+    };}
     DataTable.type=(_,def)=>{order=def.order;};
     const cells=values=>values.map(textContent=>({textContent}));
     const table={tHead:{rows:[{cells:cells(['Year','Person'])}]},tBodies:[{rows:[{cells:cells(['1704 / 1710 (?)','Read'])},{cells:cells(['—','Other'])}]}]};
-    runInNewContext(script,{DataTable,document:{addEventListener:(_,fn)=>fn(),querySelectorAll:()=>[table]}});
+    const window={dispatchEvent:e=>emitted.push(e)};
+    const document={body:{dataset:{wikiResource:"interactive",wikiSourceSha256:"source",wikiImplementationSha256:"impl"}},addEventListener:(_,fn)=>fn(),querySelectorAll:()=>[table]};
+    runInNewContext(script,{DataTable,window,document,CustomEvent:class {constructor(type,opts){this.type=type;this.detail=opts.detail;}}});
+    const observer=window.__cogentiaWiki;
+    assert.equal(observer.snapshot().tables[0].matched,2);
+    assert.equal(observer.snapshot().identity.resource,"interactive");
+    matched=1;handlers.search();handlers.draw();
+    assert.equal(observer.snapshot().tables[0].matched,1);
+    assert.equal(observer.events(1).events.map(e=>e.event).join(","),"table.search,table.draw");
+    assert.equal(emitted.length,3);
+    for(let i=0;i<70;i++)handlers.draw();
+    assert.equal(observer.events().events.length,64);
+    assert.equal(observer.events().truncated,true);
+    const last=observer.events().last;
+    const copy=observer.events(last-1);copy.events[0].state.matched=99;
+    assert.equal(observer.events(last-1).events[0].state.matched,1);
     assert.equal(options.columnDefs[0].targets.join(','),'0');
     assert(order.asc('1704 / 1710 (?)','1782 (env.)')<0);
     assert(order.desc('1704 / 1710 (?)','1782 (env.)')>0);
