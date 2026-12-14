@@ -127,11 +127,18 @@ export function makeServer({
   const db=init(dbPath), rates=new Map(), inbox=validateInbox(mailInbox);
   initRegistrations(db);
   ensureMarche(db,dbPath);
+  let stopRequested=false,stopReason,stopPromise;
   const server=createServer(async(req,res)=>{
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
     try {
+      // A keep-alive connection may still deliver another request during drain.
+      // Previously admitted handlers continue independently of this gate.
+      if(stopRequested){
+        res.setHeader('Connection','close');
+        return json(res,503,{error:'Service en cours d’arrêt'});
+      }
       const u=new URL(req.url,'http://localhost');
       const p=u.pathname;
       if(!p.startsWith(ROOT))return json(res,404,{error:'Hors service'});
@@ -379,11 +386,37 @@ export function makeServer({
     } catch(e) {if(e instanceof TypeError&&/Invalid URL/.test(e.message))return err(res,failError('URL invalide'));return err(res,e);}
   });
   server.on('close',()=>db.close());
+  // Local lifecycle surface; no HTTP control endpoint. The supervisor owns restart.
+  Object.defineProperties(server,{
+    shouldStop:{get:()=>stopRequested},
+    stopReason:{get:()=>stopReason}
+  });
+  server.requestStop=(reason)=>{
+    if(stopPromise)return stopPromise;
+    stopRequested=true;
+    stopReason=reason;
+    stopPromise=new Promise((resolve,reject)=>{
+      server.close(error=>error?reject(error):resolve());
+    });
+    return stopPromise;
+  };
   return server;
 }
 function failError(s){const e=new Error(s);e.status=400;return e;}
 if(process.argv[1]&&realpathSync(fileURLToPath(import.meta.url))===realpathSync(process.argv[1])) {
   const port=Number(process.env.PORT||8879),host=process.env.HOST||'127.0.0.1';
-  makeServer().listen(port,host,()=>process.stdout.write('contributive-service listening '+host+':'+port+'\n'));
+  const server=makeServer();
+  function requestStop(reason){
+    if(server.shouldStop)return;
+    const completion=server.requestStop(reason);
+    process.stdout.write('contributive-service draining '+server.stopReason+'\n');
+    completion.then(
+      ()=>process.stdout.write('contributive-service stopped '+server.stopReason+'\n'),
+      error=>{process.exitCode=1;console.error('contributive-service stop failed',error.message);}
+    );
+  }
+  process.on('SIGTERM',()=>requestStop('SIGTERM'));
+  process.on('SIGINT',()=>requestStop('SIGINT'));
+  server.listen(port,host,()=>process.stdout.write('contributive-service listening '+host+':'+server.address().port+'\n'));
 }
 export {code,generate};
