@@ -3,7 +3,7 @@ title: Continuations and Cognitive Packets — early agent briefing
 author: "Jean Hugues Noël Robert"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: 2026-08-12
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-14
 status: working-paper
 license: CC BY-SA 4.0
 document_role: operational
@@ -226,6 +226,38 @@ terminal status, subject, decision, reason, and terminal timestamp. For records
 resolved by an earlier CLI version, run the explicit, idempotent repair command:
 
 ```bash
+
+## Conditional review and continuation debt (CALC-P2, 2026-12-14)
+
+A dormant, well-qualified possibility is cognitive capital, not debt merely
+because it is old. Debt includes obsolete attention requests, unknown blocking
+conditions and unreconciled outcomes. Preserve the historical record.
+
+The Calculette projects `review_candidate` when a fresh observation satisfies an
+explicit `review_condition` (source reference, field, expected scalar). A match
+is a request for judgment, never a resolution or an execution grant. Unknown
+or absent observations remain unknown. See
+[`continuation-condition-review.js`](../scripts/lib/continuation-condition-review.js)
+and [CALC-P2 #242](https://github.com/JeanHuguesRobert/cogentia/issues/242).
+
+The ordinary configured Corpus Sleep Cycle runs a bounded, local, read-only
+review phase before expensive missions; the accelerated embeddings-only cycle
+and interactions-only mission do not run it. The initial local observation
+adapter reads the Agent John rate-limiter state, not message content. Shared
+cycle evidence contains counts, not continuation IDs or bodies. To request
+only this phase on the owning host, from the Cogentia checkout:
+
+```bash
+node scripts/run-corpus-sleep-cycle.js --continuation-review-only --json --no-cop-evidence --budget-ms 1000
+```
+
+The usual idle qualification applies; an explicit `--force` is available for
+bounded foreground inspection. Use the existing `continuation review
+--observation-file <json>` for other admitted local observations. The operator
+must freshly verify the evidence and use the existing governed terminal or
+resumption procedure for any mutation. A missing store, incomplete scan or
+unknown condition is not evidence that the debt has disappeared. No parallel
+queue or timer is introduced.
 
 ## Handler initiative: continue when the next step is obvious
 

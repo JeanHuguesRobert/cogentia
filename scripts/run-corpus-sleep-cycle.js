@@ -17,6 +17,7 @@ import { assessSleepCycleCompletion, sleepCycleCliExitCode } from "./lib/repo-sy
 import { runConfiguredInteractions } from "./lib/corpus-sleep-cycle/configured-interactions.js";
 import { runConfiguredEmbeddings } from "./lib/corpus-sleep-cycle/configured-embeddings.mjs";
 import { runConfiguredBudgetAudit } from "./lib/corpus-sleep-cycle/configured-budget-audit.mjs";
+import { runConfiguredContinuationReview } from "./lib/corpus-sleep-cycle/configured-continuation-review.mjs";
 
 function nowMs() {
   return Date.now();
@@ -118,6 +119,15 @@ export async function runCorpusSleepCycle(options = {}) {
     evidence: availability
   });
 
+  // Explicit local demand uses the same bounded phase, never the other missions.
+  if (options.continuationReviewOnly) {
+    const run = options.continuationReviewRunner || runConfiguredContinuationReview;
+    const receipt = await run({root,maxWallTimeMs:budget.maxWallTimeMs === null ? 1000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs),
+      isIdle:()=>options.force || qualifySystemAvailability(options).is_idle,includeCandidates:true});
+    phases.push({name:"continuation_condition_review",status:receipt.status,evidence:receipt});
+    return {status:receipt.status,attention_required:receipt.status==="failed"||receipt.status==="PARTIAL",mode:"continuation_review_only",phases};
+  }
+
   // Explicit temporary catch-up mode on the SAME timer. Do not accelerate
   // unrelated local audits or weekly consolidation at the catch-up cadence.
   // Local load qualification remains in force for the normal cycle.
@@ -163,6 +173,16 @@ export async function runCorpusSleepCycle(options = {}) {
       return {status:"completed_partial",attention_required:true,reason:receipt.code,availability,budget:budgetStatus(budget),phases};
     if(receipt.status==="deferred")
       return {status:"preempted",reason:receipt.code,availability,budget:budgetStatus(budget),phases};
+  }
+
+  // Local review precedes the expensive phases, but is absent from embedding-only
+  // and interactions-only missions. No IDs or private payloads in shared evidence.
+  if (!options.interactionsOnly && (options.continuationReviewRunner || options.registryPath || process.env.COGENTIA_REGISTRY)) {
+    const run = options.continuationReviewRunner || runConfiguredContinuationReview;
+    const remaining = budget.maxWallTimeMs === null ? 1000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
+    const receipt = await run({root,maxWallTimeMs:Math.min(1000,remaining),isIdle:()=>options.force || qualifySystemAvailability(options).is_idle});
+    phases.push({name:"continuation_condition_review",status:receipt.status,evidence:receipt});
+    if(receipt.status==="deferred")return {status:"preempted",reason:receipt.code,availability,budget:budgetStatus(budget),phases};
   }
 
   const context = { root, options, availability, budget };
@@ -442,7 +462,8 @@ export async function runCorpusSleepCycle(options = {}) {
           preempted: false,
           interaction_evidence: phases.find((p) => p.name === "interaction_evidence")?.evidence || null,
           public_embedding_fill: phases.find((p) => p.name === "public_embedding_fill")?.evidence || null,
-          cop_budget_integrity: phases.find((p) => p.name === "cop_budget_integrity")?.evidence || null
+          cop_budget_integrity: phases.find((p) => p.name === "cop_budget_integrity")?.evidence || null,
+          continuation_condition_review: phases.find((p) => p.name === "continuation_condition_review")?.evidence || null
         }
       });
       result.cop_evidence = copResult;
@@ -465,6 +486,7 @@ function parseCliArgs() {
     repoSyncForce: args.includes("--repo-sync-force"),
     noCopEvidence: args.includes("--no-cop-evidence"),
     interactionsOnly: args.includes("--interactions-only"),
+    continuationReviewOnly: args.includes("--continuation-review-only"),
   };
 
   for (let i = 0; i < args.length; i++) {
