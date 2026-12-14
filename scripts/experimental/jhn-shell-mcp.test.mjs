@@ -15,7 +15,7 @@ test('temporary MCP supports expanded normal limits and refuses unauthenticated 
   const p = await port(); const dir=await mkdtemp(join(tmpdir(),'jhn-mcp-test-'));
   const token='integration-test-token-0123456789abcdef';
   const child=spawn(process.execPath,[new URL('./jhn-shell-mcp.mjs',import.meta.url).pathname],{
-    env:{...process.env,JHN_SHELL_MCP_TOKEN:token,JHN_SHELL_MCP_PORT:String(p),JHN_SHELL_MCP_AUDIT:join(dir,'audit.jsonl')}, stdio:['ignore','pipe','pipe']
+    env:{...process.env,JHN_SHELL_MCP_TOKEN:token,JHN_SHELL_MCP_PORT:String(p),JHN_SHELL_MCP_AUDIT:join(dir,'audit.jsonl'),JHN_SHELL_MCP_MAX_TIMEOUT_MS:'800',JHN_SHELL_MCP_DEFAULT_TIMEOUT_MS:'200'}, stdio:['ignore','pipe','pipe']
   });
   const url=`http://127.0.0.1:${p}/mcp`;
   async function call(body, auth=token) {
@@ -38,6 +38,33 @@ test('temporary MCP supports expanded normal limits and refuses unauthenticated 
       params:{name:'shell_exec',arguments:{command:'id -u',execution_mode:'super'}}});
     assert.equal(missingCop.data.error.code,-32602);
     assert.equal(list.data.result.tools[0].inputSchema.properties.execution_mode.enum[1],'super');
+    const exec=async (command,options={})=>{
+      const response=await call({jsonrpc:'2.0',id:5,method:'tools/call',
+        params:{name:'shell_exec',arguments:{command,...options}}});
+      return response.data.error??JSON.parse(response.data.result.content[0].text);
+    };
+    // Red on the old server: timeout_ms was accepted and then ignored.
+    const short=await exec('sleep 0.4; printf TOO_LATE',{timeout_ms:75});
+    assert.equal(short.timeout,true,'explicit timeout must be effective');
+    assert.equal(short.stdout,'');
+    assert.equal(short.signal,'SIGKILL');
+    assert.equal(short.execution_timeout_ms,75);
+    assert.equal(short.requested_timeout_ms,75);
+    const implicit=await exec('sleep 0.4; printf TOO_LATE');
+    assert.equal(implicit.timeout,true,'configured default must apply');
+    assert.equal(implicit.execution_timeout_ms,200);
+    assert.equal(implicit.requested_timeout_ms,null);
+    const longer=await exec('sleep 0.3; printf OK',{timeout_ms:700});
+    assert.equal(longer.timeout,false);
+    assert.equal(longer.stdout,'OK');
+    assert.equal(longer.execution_timeout_ms,700);
+    assert.equal((await exec('printf BAD',{timeout_ms:801})).code,-32602);
+    // The timeout kills descendants as well as the shell.
+    const marker=join(dir,'descendant-ran');
+    const killed=await exec("(sleep 0.4; touch '"+marker+"') & wait",{timeout_ms:75});
+    assert.equal(killed.timeout,true);
+    await new Promise(r=>setTimeout(r,450));
+    await assert.rejects(readFile(marker),{code:'ENOENT'});
     const audit=await readFile(join(dir,'audit.jsonl'),'utf8');
     assert.match(audit,/"event":"started"/); assert.match(audit,/"event":"finished"/);
   } finally {child.kill('SIGTERM'); await rm(dir,{recursive:true,force:true});}

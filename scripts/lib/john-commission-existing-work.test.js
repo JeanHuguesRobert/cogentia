@@ -360,6 +360,129 @@ test('a running turn rejects a competing command for the same suspension; later 
    assert.equal((await finish()).ok,true);assert.equal(local().settled.max_steps,2);
  })}finally{f.close()}
 });
+// Transport waiting and execution are distinct. Lose the response, then
+// retry the same durable turn identity, not a new command identity.
+test('lost waiting response can recover the same Unix turn without redispatch',async()=>{
+ const f=fixture();try{await withTurns(f,async({a,run,finish,local})=>{
+   const id='lost-response',command='sleep 0.3; printf ONE';
+   let original;
+   try{
+     original=run(id,command);
+     for(let i=0;i<100;i++){
+       if(f.packetStore.listTopic('packet:'+a.packet_ref).some(e=>e.payload?.phase==='claimed'))break;
+       await new Promise(resolve=>setTimeout(resolve,2));
+     }
+     assert.ok(f.packetStore.listTopic('packet:'+a.packet_ref).some(e=>e.payload?.phase==='claimed'));
+     const waitExpired=Symbol('wait-expired');
+     assert.equal(await Promise.race([original,new Promise(resolve=>setTimeout(()=>resolve(waitExpired),10))]),waitExpired);
+     // A repeated request while the original is still executing may return
+     // pending or the final receipt. It may never claim a second effect.
+     const concurrent=await run(id,command);
+     if(concurrent.turn_receipt)assert.equal(concurrent.turn_receipt.result.stdout,'ONE');
+     else assert.equal(concurrent.ok,false);
+     const settled=await original;
+     assert.equal(settled.turn_receipt.result.stdout,'ONE');
+     const before=f.packetStore.replay();
+     const replay=await run(id,command);
+     assert.equal(replay.duplicate,true);
+     assert.deepEqual(replay.turn_receipt,settled.turn_receipt);
+     assert.equal((await run(id,'printf DIFFERENT')).ok,false);
+     assert.deepEqual(f.packetStore.replay(),before);
+     assert.equal(local().settled.max_steps,1);
+     assert.equal((await finish()).ok,true);
+     assert.equal(f.ledger().snapshot().settled.max_steps,1);
+   }finally{if(original)await original.catch(()=>{});}
+ })}finally{f.close()}
+});
+// Exercise a real disconnected HTTP client, not only a Promise.race.
+// The loopback transport delegates to the canonical commissioned-work runner.
+test('HTTP disconnect during a Unix turn preserves one durable receipt',async()=>{
+ const {createServer}=await import('node:http');
+ const {once}=await import('node:events');
+ const {mkdtemp,readFile,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const dir=await mkdtemp(join(tmpdir(),'cop-unix-disconnect-'));
+ const marker=join(dir,'effects');
+ const f=fixture();
+ try{await withTurns(f,async({a,run,finish,local})=>{
+   const id='http-disconnect',command="printf X >> '"+marker+"'; sleep 0.4; printf ONE";
+   let complete;
+   const execution=new Promise(resolve=>{complete=resolve;});
+   let serverError,disconnected=false;
+   const server=createServer(async(req,res)=>{
+     try{
+       const chunks=[];
+       for await(const c of req)chunks.push(c);
+       const input=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+       res.on('close',()=>{if(!res.writableFinished)disconnected=true;});
+       const result=await run(input.id,input.command);
+       if(!res.destroyed){res.setHeader('content-type','application/json');res.end(JSON.stringify(result));}
+       complete(result);
+     }catch(e){serverError=e;if(!res.destroyed)res.destroy(e);complete(null);}
+   });
+   server.listen(0,'127.0.0.1');await once(server,'listening');
+   const client=httpRequest({hostname:'127.0.0.1',port:server.address().port,method:'POST',
+     headers:{'content-type':'application/json'}});
+   client.on('error',()=>{});
+   client.end(JSON.stringify({id,command}));
+   try{
+     for(let i=0;i<100;i++){
+       if(f.packetStore.listTopic('packet:'+a.packet_ref).some(e=>e.payload?.phase==='claimed'))break;
+       await new Promise(resolve=>setTimeout(resolve,2));
+     }
+     assert.ok(f.packetStore.listTopic('packet:'+a.packet_ref).some(e=>e.payload?.phase==='claimed'));
+     client.destroy();
+     for(let i=0;i<100&&!disconnected;i++)await new Promise(resolve=>setTimeout(resolve,2));
+     assert.equal(disconnected,true,'HTTP response must close before delivery');
+     const concurrent=await run(id,command);
+     if(concurrent.turn_receipt)assert.equal(concurrent.turn_receipt.result.stdout,'ONE');
+     else assert.equal(concurrent.ok,false);
+     const original=await execution;
+     assert.ifError(serverError);
+     assert.equal(original.turn_receipt.result.stdout,'ONE');
+     const replay=await run(id,command);
+     assert.equal(replay.duplicate,true);
+     assert.deepEqual(replay.turn_receipt,original.turn_receipt);
+     assert.equal(await readFile(marker,'utf8'),'X','actual Unix effect occurs once');
+     assert.equal(local().settled.max_steps,1);
+     assert.equal((await finish()).ok,true);
+     assert.equal(f.ledger().snapshot().settled.max_steps,1);
+   }finally{
+     client.destroy();
+     await new Promise(resolve=>server.close(resolve));
+   }
+ })}finally{f.close();await rm(dir,{recursive:true,force:true});}
+});
+// Transport waiting is not part of the command identity or execution budget.
+test('configurable wait returns pending and the same turn recovers its result',async()=>{
+ const f=fixture();try{await withTurns(f,async({a,run,finish,local})=>{
+   const id='bounded-wait',command='sleep 0.3; printf ONE';
+   assert.equal((await run(id,command,{wait_timeout_ms:0})).ok,false);
+   assert.equal(local().settled.max_steps,0);
+   const pending=await run(id,command,{wait_timeout_ms:10});
+   assert.equal(pending.status,'pending');
+   assert.equal(pending.wait_expired,true);
+   assert.equal(pending.packet_ref,a.packet_ref);
+   assert.equal(pending.turn_id,id);
+   assert.equal(pending.grants_authority,false);
+   assert.ok(f.packetStore.listTopic('packet:'+a.packet_ref).some(e=>e.payload?.phase==='input_received'&&e.payload.inputResponses?.turn?.id===id));
+   // Reusing the exact turn with a different wait policy must not change its digest.
+   let replay;
+   for(let i=0;i<100;i++){
+     replay=await run(id,command,{wait_timeout_ms:100});
+     if(replay.turn_receipt)break;
+     await new Promise(resolve=>setTimeout(resolve,10));
+   }
+   assert.equal(replay.ok,true,JSON.stringify(replay));
+   assert.equal(replay.turn_receipt.result.stdout,'ONE');
+   assert.equal(replay.duplicate,true);
+   assert.equal(local().settled.max_steps,1);
+   assert.equal((await run(id,'printf DIFFERENT',{wait_timeout_ms:10})).ok,false);
+   assert.equal((await finish()).ok,true);
+   assert.equal(f.ledger().snapshot().settled.max_steps,1);
+ })}finally{f.close()}
+});
 test('proposal catalog reloads without restart; removed commissioned hash observes existing work',async()=>{
  const f=fixture();try{
    let proposals=[];

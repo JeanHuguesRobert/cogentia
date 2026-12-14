@@ -1214,6 +1214,7 @@ export const TOOLS = [
       type: "object",
       properties: {
         work_ref: { type: "string", description: "Exact reference to an already commissioned work; host resolves its existing packet and funding." },
+        wait_timeout_ms: { type: "integer", minimum: 1, maximum: 120000, description: "Optional wait after durable admission of a commissioned act. Does not change its execution timeout or identity; retry the same turn to recover its receipt." },
         work_turn: { type: "object", description: "For a commissioned multi-turn work only. Unique turn ids; acts are agent-selected within the commissioned route. A finish reports judgment without a command.", properties: {
           id: { type: "string", minLength: 1, maxLength: 128 },
           kind: { type: "string", enum: ["act", "finish"] },
@@ -1237,6 +1238,7 @@ export const TOOLS = [
     description: "Advance an already commissioned semantic work packet. An act selects a reviewed capability and bounded arguments; finish records the responsible agent judgment and reconciles the same allocation. No authority or budget is issued. Private mutate.",
     inputSchema: {type:"object",properties:{
       work_ref:{type:"string",minLength:1},
+      wait_timeout_ms:{type:"integer",minimum:1,maximum:120000,description:"Optional wait after durable admission of an act; execution and its receipt remain bound to the same turn."},
       work_turn:{type:"object",properties:{
         id:{type:"string",minLength:1,maxLength:128},kind:{type:"string",enum:["act","finish"]},
         status:{type:"string",enum:["completed","blocked"]},summary:{type:"string",maxLength:2048},
@@ -3164,6 +3166,7 @@ export function createMcpCore(env = process.env, extras = {}) {
             invoke:(act,workContext)=>callHostCapability("host.process.run",act,auth,workContext)});
         }
         if(args.work_turn!=null)throw Error("work_turn_requires_work_ref");
+        if(args.wait_timeout_ms!=null)throw Error("work_wait_requires_work_ref");
         requireString(args.command, "command");
         if (args.command.length > 32768) throw new Error("command too long");
         const result = await callHostCapability("host.process.run", args, auth);

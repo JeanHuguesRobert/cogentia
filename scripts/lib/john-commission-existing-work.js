@@ -541,7 +541,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
      receipt_ref:'cop:event:'+returned.event_id,
      next:await manualPrompt({auth,projectFeedback}),grants_authority:false};
  }
- async function runTurns({args,auth,invoke,expectedStage=null}){
+ async function runTurns({args,auth,invoke,expectedStage=null,waitTimeoutMs=null}){
    const candidate=normalizeTurn(args);
    if(!candidate)return deny('work_turn_invalid');
    const digest=hashPayload(candidate),id=candidate.turn.id;
@@ -637,8 +637,25 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
    if(admitted&&admitted.payload.suspension_event_ref!==open.event_id)return deny('work_turn_outcome_unknown');
    try{await pilot.acceptHostInput(taskId,auth,candidate,open.event_id)}
    catch(e){return deny(e.message||'work_turn_not_admitted')}
-   task=await pilot.run(taskId,auth,{hostInput:{suspension_ref:open.event_id,input_hash:digest}});
+   const execution=pilot.run(taskId,auth,{hostInput:{suspension_ref:open.event_id,input_hash:digest}});
+   // Input and claim use the existing durable COP history. The client wait
+   // policy is not hashed into the admitted act, nor does it cancel execution.
+   const expired=Symbol('wait-expired');
+   let timer,waitExpired=false;
+   try{
+     if(waitTimeoutMs===null)task=await execution;
+     else{
+       const outcome=await Promise.race([execution,new Promise(resolve=>{
+         timer=setTimeout(()=>resolve(expired),waitTimeoutMs);
+       })]);
+       waitExpired=outcome===expired;
+       task=waitExpired?await pilot.adapter.get({taskId,auth}):outcome;
+     }
+   }finally{clearTimeout(timer);}
    const done=storedTurn(packetStore.listTopic(topic),id);
+   if(!done&&waitExpired)return deny('work_turn_result_pending_or_reconciliation_required',{
+     status:'pending',wait_expired:true,packet_ref,turn_id:id,task
+   });
    if(!done)return deny('work_turn_result_pending_or_reconciliation_required',{packet_ref,task});
    return turnResponse(task,done);
  }
@@ -679,7 +696,13 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
         auth.mandate_ref!==STANDING_TRANSPORT_LABEL||typeof invoke!=='function')
        return deny('work_authenticated_agent_required');
      if(Boolean(r.routes)!==semanticSurface)return deny('work_turn_surface_mismatch');
-     if(r.turn_policy)return runTurns({args,auth,invoke});
+     // A wait limit belongs to the transport, not the reviewed act or its
+     // idempotency digest. Only durable commissioned acts may return early.
+     const {wait_timeout_ms:waitTimeoutMs=null,...actArgs}=args||{};
+     if(waitTimeoutMs!==null&&(!r.turn_policy||args?.work_turn?.kind!=='act'||
+        !Number.isInteger(waitTimeoutMs)||waitTimeoutMs<1||waitTimeoutMs>120000))
+       return deny('invalid_work_wait_timeout');
+     if(r.turn_policy)return runTurns({args:actArgs,auth,invoke,waitTimeoutMs});
      // No independent effect grant or arbitrary substitutions in this path.
      const {work_ref,mandate,...given}=args||{};
      const {capability,...expected}=r.first_act;

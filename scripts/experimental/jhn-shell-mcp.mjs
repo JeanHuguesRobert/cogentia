@@ -16,7 +16,16 @@ const port = Number(process.env.JHN_SHELL_MCP_PORT || 8798);
 const cwd = process.env.JHN_SHELL_MCP_CWD || "/srv/cogentia/repos";
 const audit = process.env.JHN_SHELL_MCP_AUDIT || "/tmp/jhn-shell-mcp.audit.jsonl";
 const maxOut = 256 * 1024;
-const maxMs = 120_000;
+// Configurable normal-mode policy within the existing advertised contract.
+const contractMaxMs = 120_000;
+function configuredMs(name, fallback, ceiling) {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isSafeInteger(value) || value < 1 || value > ceiling)
+    throw new Error(name + " must be an integer in 1.." + ceiling);
+  return value;
+}
+const maxMs = configuredMs("JHN_SHELL_MCP_MAX_TIMEOUT_MS", contractMaxMs, contractMaxMs);
+const defaultMs = configuredMs("JHN_SHELL_MCP_DEFAULT_TIMEOUT_MS", maxMs, maxMs);
 const maxInput = 64 * 1024;
 const tool = {
   name: "shell_exec",
@@ -30,7 +39,7 @@ const tool = {
       actor: { type: "string" },
       principal: { type: "string" },
       mandate: { type: "string" },
-      timeout_ms: { type: "integer", minimum: 1, maximum: 120000 },
+      timeout_ms: { type: "integer", minimum: 1, maximum: contractMaxMs, description: "Execution limit in ms; normal default "+defaultMs+", normal maximum "+maxMs+". Super uses the existing COP contract." },
       target: { type: "string", enum: ["node:fracta2", "resource://fracta2"] },
     },
     required: ["command"], additionalProperties: false
@@ -53,11 +62,12 @@ async function log(receipt) {
   try { await fh.writeFile(JSON.stringify(receipt) + "\n"); }
   finally { await fh.close(); }
 }
-async function run(command) {
+async function run(command, requestedMs) {
+  const executionMs = requestedMs ?? defaultMs;
   const id = randomUUID(), started = new Date().toISOString();
   const commandHash = createHash("sha256").update(command).digest("hex");
   const identity = { uid: process.getuid?.(), gid: process.getgid?.(), user: os.userInfo().username, hostname: os.hostname() };
-  await log({ id, event: "started", started, command_sha256: commandHash, identity, cwd });
+  await log({ id, event: "started", started, command_sha256: commandHash, identity, cwd, requested_timeout_ms: requestedMs ?? null, execution_timeout_ms: executionMs });
   const env = { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: os.homedir(), LANG: "C.UTF-8" };
   const child = spawn("/bin/sh", ["-c", command], { cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
   let stdout = "", stderr = "", outSize = 0, clipped = false, timedOut = false;
@@ -75,7 +85,7 @@ async function run(command) {
   const timer = setTimeout(() => {
     timedOut = true;
     try { process.kill(-child.pid, "SIGKILL"); } catch {}
-  }, maxMs);
+  }, executionMs);
   const outcome = await new Promise(resolve => {
     child.once("error", e => resolve({ code: null, signal: null, error: e.code || "spawn_error" }));
     child.once("close", (code, signal) => resolve({ code, signal }));
@@ -83,10 +93,10 @@ async function run(command) {
   clearTimeout(timer);
   const result = { invocation_id: id, target: "fracta2", identity, cwd,
     exit_code: outcome.code, signal: outcome.signal, error: outcome.error || null,
-    timeout: timedOut, output_truncated: clipped, stdout, stderr };
+    timeout: timedOut, requested_timeout_ms: requestedMs ?? null, execution_timeout_ms: executionMs, output_truncated: clipped, stdout, stderr };
   await log({ id, event: "finished", completed: new Date().toISOString(),
     command_sha256: commandHash, exit_code: outcome.code, signal: outcome.signal,
-    timeout: timedOut, output_truncated: clipped, error: outcome.error || null });
+    timeout: timedOut, requested_timeout_ms: requestedMs ?? null, execution_timeout_ms: executionMs, output_truncated: clipped, error: outcome.error || null });
   return result;
 }
 // Same COP authority as host.process.run. This is solely an MCP transport.
@@ -130,11 +140,11 @@ const server = http.createServer(async (req, res) => {
       if (!args || Object.keys(args).some(k=>!allowed.includes(k))
         || typeof command !== "string" || !command.trim() || command.length > 32768
         || !["normal","super"].includes(mode)
-        || (args.timeout_ms!=null && (!Number.isInteger(args.timeout_ms)||args.timeout_ms<1||args.timeout_ms>120000))
+        || (args.timeout_ms!=null && (!Number.isInteger(args.timeout_ms)||args.timeout_ms<1||args.timeout_ms>(mode==="normal"?maxMs:contractMaxMs)))
         || (args.target!=null && !["node:fracta2","resource://fracta2"].includes(args.target))
         || (mode==="super" && ![args.authorization_id,args.actor,args.principal,args.mandate].every(Boolean)))
         return send(res, 200, rpcError(msg.id, -32602, "Invalid governed command"));
-      const result = mode==="super" ? await runSuper(args) : await run(command);
+      const result = mode==="super" ? await runSuper(args) : await run(command,args.timeout_ms);
       return send(res, 200, rpc(msg.id, { content: [{ type: "text", text: JSON.stringify(result) }], isError: result.ok === false || result.exit_code !== 0 }));
     }
     return send(res, 200, rpcError(msg.id, -32601, "Method not found"));
