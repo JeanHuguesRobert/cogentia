@@ -1,10 +1,16 @@
-# Register a Windows scheduled task that runs node.exe or a long-running script
-# without a visible console flash (Hidden settings).
+# Register a Windows scheduled task that runs node.exe or a long-running script.
+# Hidden affects scheduler listings only. Opt into S4U for desktop-free jobs.
 #
 # Usage:
 #   . .\register-hidden-node-task.ps1
 #   Register-HiddenNodeTask -TaskName 'Example' -ScriptPath 'C:\...\script.js' -WorkingDirectory 'C:\...'
 #   Register-HiddenPwshTask -TaskName 'Example' -ScriptPath 'C:\...\run.ps1' -WorkingDirectory 'C:\...'
+
+function New-BackgroundTaskPrincipal {
+    $owner = [Security.Principal.WindowsIdentity]::GetCurrent()
+    if ($owner.IsSystem) { throw 'Run this installer as the owning user' }
+    New-ScheduledTaskPrincipal -UserId $owner.Name -LogonType S4U -RunLevel Limited
+}
 
 function New-DurableTaskSettings {
     # ExecutionTimeLimit Zero = unlimited (default was often 72h and kills daemons).
@@ -28,7 +34,9 @@ function Register-HiddenNodeTask {
         [string]$NodeExe = '',
         [string]$ScriptArguments = '',
         [object[]]$Triggers = @(),
-        [string]$Description = ''
+        [string]$Description = '',
+        [switch]$Background,
+        [switch]$DefinitionOnly
     )
 
     if (-not $NodeExe) {
@@ -47,13 +55,16 @@ function Register-HiddenNodeTask {
 
     $settings = New-DurableTaskSettings
 
-    Register-ScheduledTask `
-        -TaskName $TaskName `
-        -Action $action `
-        -Trigger $Triggers `
-        -Settings $settings `
-        -Description $Description `
-        -Force | Out-Null
+    $options = @{
+        TaskName = $TaskName
+        Action = $action
+        Trigger = $Triggers
+        Settings = $settings
+        Description = $Description
+    }
+    if ($Background) { $options.Principal = New-BackgroundTaskPrincipal }
+    if ($DefinitionOnly) { return $options }
+    Register-ScheduledTask @options -Force | Out-Null
 }
 
 function Register-HiddenPwshTask {

@@ -3,7 +3,7 @@ title: "Navigation Assistant — local Brave and hosted browser operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-07"
-last_modified_at: "2026-12-13"
+last_modified_at: "2026-12-14"
 status: working-paper
 license: MIT
 language: en
@@ -1206,8 +1206,15 @@ refuses an upstream endpoint.json change, and observes/reloads the worker
 through the registered gateway. A dirty/divergent checkout remains an explicit
 blocked state. The local receipt distinguishes observation from convergence.
 
-On Windows, run under the interactive owner account, using Task Scheduler at
-logon and periodically. The existing ONA service runs as LocalSystem on the
+On Windows, run `pwsh -File scripts/ops/install-navigation-convergence-windows.ps1`
+as the checkout owner. Use S4U with limited privileges at logon and every
+three minutes. The owner keeps the local profile while the job runs outside
+the desktop. Hidden only controls task listing. Check the scheduled task's
+Principal.LogonType, last result and a fresh receipt with matching revisions
+and loaded version after installation. S4U does not delegate network
+credentials, so verify Git access under the scheduled identity.
+
+The existing ONA service runs as LocalSystem on the
 ThinkPad; do not extend its identity to manage the user's browser. The
 existing daily clean Git sync task remains unchanged. This specialized job
 adds a three-minute convergence cadence for Cogentia only, with an owner-local
