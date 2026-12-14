@@ -34,3 +34,17 @@ Cogentia and Capable are the first consumers. Cogentia retains its distinct
 launch homepage and the future experimenter path; Capable retains its
 declared political/editorial extensions. External consumers should use an
 explicit immutable Factory revision, not a local copy of these modules.
+
+
+## Editorial navigation
+
+`render-editorial-index.py` projects an ordered, already admitted editorial
+selection into a named HTML region. Consumers supply titles and site-relative
+routes, together with the actual rendered target pages. The same primitive
+supports chapters, magazines, cases, annexes and independently addressable
+resources, at the site root or in nested pages. The stable source anchor is
+derived from the corpus-relative Markdown path, not its title or position.
+An absent or duplicate target is a build error; authored text and historical
+archives outside the managed region are preserved. The function is pure:
+editorial selection and release assembly remain the responsibility of the
+consumer. No extra source list, network lookup, deployment or freeze.

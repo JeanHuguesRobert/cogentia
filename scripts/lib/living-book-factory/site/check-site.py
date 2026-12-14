@@ -63,4 +63,31 @@ editorial:
     assert 'mailto:institutmariani@gmail.com' not in (site/"contribuer.html").read_text()
     assert 'id="btn-email"' not in (site/"contribuer.html").read_text()
     assert not (site/"assistants.html").exists()
+# Same index capability for a root magazine, nested site and standalone resources.
+index=module("render-editorial-index")
+a=index.source_anchor("projects/first/magazine/story.md")
+b=index.source_anchor("projects/second/magazine/story.md")
+template="Authored introduction\n  <!-- BEGIN GENERATED CURRENT MAGAZINE -->\n  <!-- END GENERATED CURRENT MAGAZINE -->\nArchives preserved"
+reader={ "candidate.html": f"<section id='{a}'></section>",
+         "book.html": f'<span id="{b}"></span>',
+         "ressources/story.html": "<html><h1>Story</h1></html>" }
+first=index.render_editorial_index(template,[("First & <story>","candidate.html#"+a)],reader,index_page="magazine.html")
+assert 'href="candidate.html#'+a+'"' in first and "First &amp; &lt;story&gt;" in first
+second=index.render_editorial_index(template,[("Second","book.html#"+b),("Resource","ressources/story.html")],reader,index_page="magazine/index.html")
+assert 'href="../book.html#'+b+'"' in second and 'href="../ressources/story.html"' in second
+assert second.startswith("Authored introduction") and second.endswith("Archives preserved")
+assert index.render_editorial_index(second,[("Second","book.html#"+b),("Resource","ressources/story.html")],reader,index_page="magazine/index.html")==second
+assert "../book.html" not in index.render_editorial_index(second,[("Resource","ressources/story.html")],reader,index_page="magazine/index.html")
+for entries,pages in [
+    ([("Missing","book.html#absent")],reader),
+    ([("Duplicate","book.html#"+b)],{**reader,"book.html":reader["book.html"]*2}),
+    ([("A","book.html#"+b),("B","book.html#"+b)],reader),
+    ([("Missing","ressources/absent.html")],reader),
+    ([("Unsafe","https://other.example/book.html")],reader),
+    ([("Unsafe","../book.html")],reader),
+]:
+    try: index.render_editorial_index(template,entries,pages,index_page="magazine.html")
+    except ValueError: pass
+    else: raise AssertionError("Invalid editorial target accepted")
+print("LIVING_BOOK_EDITORIAL_INDEX_TEST_PASS")
 print("LIVING_BOOK_FACTORY_SITE_TEST_PASS")
