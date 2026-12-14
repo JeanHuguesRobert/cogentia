@@ -4,7 +4,7 @@ subtitle: "Dossier technico-juridique : liberté instrumentale, souveraineté co
 author: "Jean Hugues Noël Robert — orientation de recherche ; rédaction assistée"
 date: "2026-12-14"
 last_modified_at: "2026-12-14"
-version: "0.2"
+version: "0.3"
 language: fr
 status: "working-paper — dossier contradictoire à instruire"
 document_role: source
@@ -126,3 +126,51 @@ Le Principal précise que l'expérience demandée n'est pas, à ce stade, l'envo
 **Le Réel Répond :** conserver l'interpellation, la réponse et l'absence de correction observée ; distinguer la capacité de comprendre une demande, la capacité de décider de la modification du contrôle et la capacité technique de l'appliquer. Un fournisseur peut concevoir une voie officielle de réexamen ou d'observation de la configuration, sans exposer de secrets ni permettre d'éluder les contrôles. Cette possibilité fait partie de la revendication de liberté instrumentale et de réflexivité opérationnelle ; elle n'est pas une fonction attestée du service actuel.
 
 Le dossier reste ouvert. Aucune réclamation externe envoyée. Aucun Step du paquet de recette #294 consommé par cette redécouverte.
+
+
+## 9. Décisions algorithmiques, droit au réexamen et effets cumulatifs — 14 décembre 2026
+
+### 9.1. Qualification technique et juridique distinctes
+
+Dans #294, l'interdiction de lecture a été opposée par un contrôle automatisé de l'environnement navigateur, sans intervention humaine individualisée observable. La conception humaine d'une politique générale ne constitue pas, en elle-même, un examen humain de chaque cas. Cependant, ni les données effectivement exploitées par le contrôle ni l'organisation interne de sa décision n'ont été établies. La divergence de schéma MCP, le refus d'accès navigateur et la réponse conversationnelle à la contestation constituent trois observations distinctes ; ne pas leur attribuer sans preuve une même cause.
+
+La [fiche CNIL du 11 décembre 2026](https://www.cnil.fr/fr/decisions-automatisees-quelles-regles) invite à qualifier la fonction effectivement exercée par le traitement. L'[article 22 du RGPD](https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A32016R0679) encadre les décisions individuelles exclusivement automatisées qui produisent un effet juridique ou affectent une personne de façon pareillement significative. Le profilage n'est pas une condition nécessaire. Une règle déterministe peut relever du dispositif autant qu'un modèle probabiliste, si les conditions légales sont réunies.
+
+| Condition à instruire | État du cas #294 | Preuve recherchée |
+| --- | --- | --- |
+| Traitement de données personnelles | Non établi pour la décision précise | Le contrôle dépend-il de données du compte, du contexte personnel ou d'un profil, ou seulement d'une règle générale relative à une destination ? |
+| Décision concernant une personne | Refus d'accès à un outil constaté ; qualification individuelle à établir | Portée du refus sur le service fourni à l'utilisateur ; distinguer refus d'une opération et restriction du compte. |
+| Caractère exclusivement automatisé | Fortement plausible pour le refus instantané ; aucune intervention individualisée observée | Existence, rôle, moment et pouvoir réel de modification d'un intervenant humain. |
+| Effet juridique ou pareillement significatif | Non démontré par le seul refus de lecture | Nature, durée, conséquences concrètes sur l'exercice des droits, l'accès aux services et les possibilités d'action. |
+
+Une règle universelle appliquée à une URL sans traitement pertinent de données personnelles ne relève pas nécessairement de l'article 22. Inversement, un mécanisme présenté comme une décision technique ou un simple score peut jouer un rôle déterminant dans une décision individuelle. Ces hypothèses doivent être départagées par les faits.
+
+### 9.2. Jurisprudence de la CJUE et droit à une explication utile
+
+- [CJUE, 7 décembre 2023, SCHUFA, C-634/21](https://eur-lex.europa.eu/legal-content/FR/ALL/?uri=CELEX%3A62021CJ0634) : un score de solvabilité automatisé peut lui-même constituer une décision au sens de l'article 22 lorsque son utilisation joue un rôle déterminant dans la décision d'un tiers. L'article 22 institue une interdiction de principe assortie d'exceptions. Analogie utile pour qualifier une chaîne de contrôle distribuée ; cet arrêt ne tranche pas le cas des assistants conversationnels.
+- [CJUE, 27 février 2025, Dun & Bradstreet Austria, C-203/22](https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A62022CJ0203) : lorsqu'une décision relève de l'article 22, l'article 15(1)(h) implique une explication pertinente et intelligible des principes et de la procédure réellement appliqués aux données personnelles pour obtenir le résultat. Il ne suffit pas de communiquer un algorithme complexe sans explication exploitable. Les droits de tiers et secrets d'affaires doivent faire l'objet d'une mise en balance ; les informations litigieuses peuvent être soumises à l'autorité de contrôle ou au juge compétent. Il ne s'agit pas d'un droit général d'accès au code source ou aux seuils confidentiels des protections.
+- Articles 13(2)(f), 14(2)(g) et 15(1)(h) : information et accès concernant la prise de décision automatisée relevant du dispositif, sa logique, son importance et ses conséquences.
+- Article 22(2) : exceptions au principe (nécessité contractuelle, autorisation légale avec garanties appropriées, consentement explicite). Le simple intérêt commercial ou l'acceptation générale des conditions ne démontre pas à lui seul la nécessité contractuelle ou un consentement explicite valable.
+- Article 22(3) : pour les exceptions de nécessité contractuelle et de consentement explicite, garanties comprenant intervention humaine, expression du point de vue et contestation. Pour l'exception légale, examiner les garanties propres au texte autorisant le traitement. Voir [CNIL, droits à l'intervention humaine](https://www.cnil.fr/fr/vos-droits-lintervention-humaine-face-votre-profilage-ou-une-decision-automatisee). Un réexamen doit être substantiel et réalisé par une personne compétente ayant pouvoir de modifier la décision, non une simple répétition de la réponse automatique.
+
+### 9.3. Dommage capacitaire cumulatif : hypothèse de recherche
+
+L'effet d'une restriction isolée peut être modeste ; la répétition de restrictions peut affecter durablement la continuité d'un atelier, son autonomie et les possibilités d'agir de son Principal. L'évaluation du caractère significatif doit examiner le contexte, les conséquences et leur durée. Il n'est pas établi qu'une simple addition de refus indépendants remplisse le seuil de l'article 22, ni qu'un nombre donné de refus suffise. Rechercher notamment si des événements relèvent d'une même décision persistante, d'un mécanisme commun, ou d'une succession de décisions distinctes.
+
+Réutiliser Operium #75 et l'Effectivity Interaction Matrix (§6) : pour chaque événement, conserver le type de restriction (règle générale, décision individuelle, panne, omission conversationnelle ou inconnu), les données personnelles éventuellement impliquées et leur statut probatoire, la durée de blocage, les minutes supplémentaires réellement consacrées par le Principal, les conséquences vérifiables, la relation avec d'autres incidents et le résultat d'un éventuel recours. Agréger sans double compte ; distinguer observation et estimation, réparer l'incident technique sans effacer l'historique du dommage. Ne pas collecter de données personnelles supplémentaires sans nécessité. L'effet significatif au sens du RGPD et le préjudice contractuel indemnisable sont deux qualifications différentes.
+
+### 9.4. Le Réel Répond : questions contradictoires
+
+Pour le cas concret, demander si la décision de refus repose sur un traitement de données personnelles, lesquelles ou quelles catégories, quel est son objet et sa portée, si elle résulte exclusivement d'un traitement automatisé, et si une personne compétente peut en réexaminer le bien-fondé. Si le dispositif de l'article 22 s'applique, demander les informations utiles prévues par les articles 13 à 15 et les garanties pertinentes de l'article 22, sans solliciter de secrets de sécurité inutiles. Si le fournisseur estime l'article 22 inapplicable, demander quel critère fait défaut et poursuivre indépendamment l'examen de conformité contractuelle.
+
+La contestation directe adressée à ChatGPT (§8) a été comprise mais n'a pas produit de levée du contrôle. Elle ne démontre pas l'absence de toute procédure humaine externe. Distinguer une interpellation conversationnelle, une demande effectivement reçue par le responsable du traitement, et un réexamen réellement effectué.
+
+**Extension normative proposée :** une interface d'assistance devrait permettre une contestation contextualisée, transmissible à une autorité compétente avec reçu, suivi et réponse motivée, y compris pour les restrictions ne relevant pas de l'article 22. Ce droit à la contestabilité effective est une revendication de conception, distincte du droit positif déjà applicable.
+
+### 9.5. Voie RGPD distincte, non engagée
+
+La [politique de confidentialité européenne d'OpenAI](https://openai.com/policies/eu-privacy-policy/) identifie OpenAI Ireland Limited comme responsable des traitements décrits pour les utilisateurs EEE et indique le contact du délégué à la protection des données : dpo@openai.com ; [portail](https://privacy.openai.com/). Pour une demande de droits effectivement reçue, l'article 12(3) prévoit en principe une réponse dans le mois, avec prolongation possible de deux mois sous conditions et information dans le premier mois. L'article 77 permet une réclamation auprès d'une autorité de contrôle, notamment dans l'État de résidence habituelle ; la [CNIL](https://www.cnil.fr/) est un interlocuteur possible en France, indépendamment des mécanismes de coopération transfrontalière.
+
+Aucune demande RGPD ni plainte transmise dans cette consolidation ; aucun délai légal n'est réputé déclenché par la conversation. La décision du Principal de privilégier l'interpellation directe du service demeure inchangée.
+
+Sources vérifiées le 14 décembre 2026 : RGPD et arrêts précités, fiche CNIL du 11 décembre, fiche CNIL sur l'intervention humaine, politique européenne OpenAI. Pour la fiche récente, les résultats indexés ont été accessibles mais l'ouverture intégrale a échoué ; ne pas présenter cette lecture comme exhaustive. L'applicabilité de l'article 22 au cas #294 reste à établir.
