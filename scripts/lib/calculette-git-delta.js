@@ -1,14 +1,14 @@
 import { execFileSync } from "node:child_process";
-import path from "node:path";
+import { realpathSync } from "node:fs";
 
 /** Local Git evidence only: never turns issue claims into verified facts. */
 export function inspectGitDelta({root, base, head="HEAD", maxCommits=30}={}) {
   if (!root || !base) return {status:"unknown",verified:[],reason:"root_and_base_required"};
-  const cwd=path.resolve(root);
   try {
+    const cwd=realpathSync(root);
     const git=(...args)=>execFileSync("git",args,{cwd,encoding:"utf8",timeout:10000,maxBuffer:1024*1024}).trim();
     const top=git("rev-parse","--show-toplevel");
-    if (path.resolve(top)!==cwd) return {status:"unknown",verified:[],reason:"root_not_git_toplevel"};
+    if (realpathSync(top)!==cwd) return {status:"unknown",verified:[],reason:"root_not_git_toplevel"};
     const baseline=git("rev-parse","--verify",base+"^{commit}");
     const current=git("rev-parse","--verify",head+"^{commit}");
     git("merge-base","--is-ancestor",baseline,current);
