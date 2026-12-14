@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { notifyHumanAttention } from "./emergency-notification.js";
+import { RATE_LIMIT_REVIEW } from "../continuation-condition-review.js";
 
 const DEFAULT_WINDOW_MS = 60_000; // 60s window
 const DEFAULT_MAX_SENDS_PER_WINDOW = 5;
@@ -82,6 +83,7 @@ export function checkRateLimit(config, options = {}) {
       title: "🚨 AGENT JOHN ALARM: Rate Limit Circuit Breaker Tripped!",
       message: `Loop or rapid send detected (${recent.length + 1} msgs/${windowMs / 1000}s). Outbound sends are now HARD BLOCKED. Reply "reset rate limit" to unblock.`,
       senderJid: "system_alarm",
+      reviewCondition: RATE_LIMIT_REVIEW,
       config,
     });
 

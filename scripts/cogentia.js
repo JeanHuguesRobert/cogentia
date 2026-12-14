@@ -95,6 +95,7 @@ import { packetRelateJudgmentRequest } from "./lib/packet-relate-judgment.js";
 import { emitContinuationRecord } from "./lib/continuation-emitter.mjs";
 import { deriveContinuationReturn } from "./lib/continuation-return.js";
 import { currentPacketClaim } from "./lib/continuation-packet-claim.js";
+import { projectConditionReview } from "./lib/continuation-condition-review.js";
 import { projectContinuationPlacement } from "./lib/continuation-placement.js";
 import { runMonteCarloAudit, SleepCycleReviewQueue, REVIEW_DECISIONS } from "./lib/corpus-sleep-cycle/index.js";
 import {
@@ -1201,6 +1202,7 @@ Continuation commands:
                            Flags: --full --status <filter> --kind <filter> --output <path>
                            Liveness filters: alive|open|awake, hibernating|dormant, closed|all
   continuation inspect <id>
+  continuation review --observation-file <json>  Project conditional review candidates (no effects).
   continuation resolve <id> [result.json] --decision <text> --reason <text>
   continuation reenter <id>             Retry a durable, pre-approved local handler after process loss.
   continuation resume <id> [result.json]   Alias for resolve.
@@ -6830,6 +6832,8 @@ function cmdContinuation(sub) {
       return cmdContinuationList(ctx);
     case "inspect":
       return cmdContinuationInspect(ctx, argv.shift());
+    case "review":
+      return cmdContinuationReview(ctx);
     case "reenter":
       return cmdContinuationReenter(ctx,argv.shift());
     case "resolve":
@@ -6845,7 +6849,7 @@ function cmdContinuation(sub) {
     case "schema":
       return output(continuationSchema(), formatContinuationSchema());
     default:
-      throw new Error(`Unknown continuation subcommand "${sub}". Use emit, placement, list, export, inspect, resolve, reenter, cancel, audit-backfill, or schema.`);
+      throw new Error(`Unknown continuation subcommand "${sub}". Use emit, placement, list, export, inspect, review, resolve, reenter, cancel, audit-backfill, or schema.`);
   }
 }
 
@@ -6936,6 +6940,19 @@ function cmdPublishPush(ctx) {
   const dryRun = hasFlag("--dry-run") || hasFlag("-n");
   const result = publishViews(ctx, { viewId, target, dryRun });
   output(result, formatPublishResult(result));
+}
+
+function cmdContinuationReview(ctx) {
+  const file = valueFlag("--observation-file");
+  if (!file) throw new Error("Usage: continuation review --observation-file <json>");
+  const observation = JSON.parse(fs.readFileSync(path.resolve(file), "utf8"));
+  const now = new Date().toISOString();
+  const entries = loadContinuations(ctx).map(c => projectConditionReview(c, observation, {now}));
+  const candidates = entries.filter(e => e.status === "review_candidate");
+  const counts = {};
+  for (const e of entries) counts[e.status] = (counts[e.status] || 0) + 1;
+  output({ok:true, evaluated_at:now, observed_at:observation?.observed_at ?? null, disposition:"review_candidates_only", counts, candidates},
+    JSON.stringify({counts,candidates}, null, 2));
 }
 
 function cmdContinuationInspect(ctx, id) {
@@ -7091,7 +7108,7 @@ function cancelContinuationRecord(ctx, continuation, reason) {
 function cmdContinuationCancel(ctx, id) {
   if (!id) throw new Error("Usage: continuation cancel <id> --reason <text>");
   const continuation = loadContinuation(ctx, id);
-  if (continuation.status !== "active") throw new Error(`Continuation ${id} is not active (status=${continuation.status}).`);
+  if (continuation.status !== "active" && !(continuation.status === "alive" && continuation.kind === "human_attention_request")) throw new Error(`Continuation ${id} is not active (status=${continuation.status}).`);
   const reason = valueFlag("--reason") || argv.join(" ").trim();
   if (!reason) throw new Error("Cancel requires --reason <text>.");
   cancelContinuationRecord(ctx, continuation, reason);
@@ -16744,6 +16761,7 @@ function continuationSchema() {
       "continuation list --status alive|hibernating|closed|active|resolved|cancelled|dormant|all",
       "continuation export --status alive|hibernating|closed|all [--full]",
       "continuation inspect <id>",
+      "continuation review --observation-file <json>",
       "continuation resolve <id> <result.json>",
       "continuation resume <id> <result.json>",
       "continuation audit-backfill [<id>|all]",

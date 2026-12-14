@@ -46,7 +46,7 @@ export function getEmergencyContacts(env = process.env) {
  * @returns {{ pcNotified: boolean, continuationId: string|null }}
  */
 export function notifyHumanAttention(options = {}) {
-  const { title = "Agent JHN Attention Required", message = "A party requires your attention.", senderJid = "", config = {} } = options;
+  const { title = "Agent JHN Attention Required", message = "A party requires your attention.", senderJid = "", config = {}, reviewCondition = null } = options;
 
   // 1. PC Local Sound & Toast Notification
   let pcNotified = false;
@@ -87,7 +87,8 @@ export function notifyHumanAttention(options = {}) {
     const ctnData = {
       id: cId,
       kind: "human_attention_request",
-      status: "alive",
+      status: "active",
+      ...(reviewCondition ? { review_condition: reviewCondition } : {}),
       created_at: new Date().toISOString(),
       sender_jid: senderJid,
       title,
