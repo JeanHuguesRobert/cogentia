@@ -3,7 +3,7 @@ title: Concept Index — cogentia
 description: Typed concept registry for humans and AI agents; structure only, not semantic authority.
 layout: default
 nav_order: 3
-last_modified_at: 2026-05-16T00:00:00.000Z
+last_modified_at: 2026-12-14
 canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/concepts.md
 last_stamped_at: 2026-06-01T00:00:00.000Z
 license: CC BY-SA 4.0
@@ -186,6 +186,53 @@ Ensemble de procédures et d'infrastructures (provenance, versioning git, source
 
 ## Cogentia
 
+
+## Living Corpus
+
+**Type:** cognitive infrastructure / knowledge commons
+**Scope:** Global
+**Status:** Defined
+
+**Short definition:**
+A versioned, navigable, agent-readable and human-governed body of knowledge, evidence, methods and resumable work, maintained across its technical substrates without losing provenance. A Living Corpus is the general category; it is not limited to Git repositories.
+
+**Child concepts:**
+- Our Corpus
+
+**Related concepts:**
+- Cogentia Commons
+- Cognitive Packet
+- Derived Product
+
+**Reference documents:**
+- [The Cogentia Commons Living Corpus](cogentia_commons_living_corpus.md#1-definition)
+
+---
+
+## Our Corpus
+
+**Type:** particular Living Corpus / common cognitive memory
+**Scope:** cross-corpus
+**Status:** Canonical
+
+**Short definition:**
+Our Corpus (Notre Corpus) is the particular living, structured, distributed, traceable and governed body of knowledge, experiences, methods, intentions, decisions, creations and formalized capabilities that we constitute, maintain and transmit through human–agent cooperation. It is independent of its technical substrates. In our collaboration, unqualified references to "the Corpus" designate this instance. Membership is distinct from canonical authority, doctrinal adoption, public visibility and access rights.
+
+**Parent concepts:**
+- Living Corpus
+
+**Related concepts:**
+- Cogentia Commons
+- Sovereign Digital Twin
+- Cognitive Packet
+- Derived Product
+
+**Reference documents:**
+- [Canonical definition — Principal decision, 2026-12-12](cogentia_commons_living_corpus.md#our-corpus-notre-corpus--principal-decision-2026-12-12)
+- [Shared Constitution, invariant 9](../instructions/AGENTS.shared.md#9-living-corpus-source-before-projection)
+- [Global Corpus map](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/research/corpus-map.md)
+
+---
 
 ## Cogentigram
 
