@@ -4,11 +4,57 @@
   function install({book, edition, revision, sources}) {
     if (!book || !revision || !sources || document.getElementById('lbf-edit')) throw Error('Editorial surface identity required');
     const notes = [];
-    let target = null;
+    let target = null, draftId = null, storage = null, storageProblem = false;
+    const scope = 'lbf.editorial/v1/'+encodeURIComponent(book)+'/';
+    const notePrefix=scope+'note/', draftKey=scope+'draft';
+    try { storage=window.localStorage;storage.getItem(draftKey); } catch { storage=null;storageProblem=true; }
+    const bounded=(x,n)=>typeof x==='string'&&x.length<=n;
+    const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x);
+    function validTarget(t){
+      return t&&t.book===book&&bounded(t.edition,128)&&bounded(t.revision,128)&&t.revision&&
+        bounded(t.url,4096)&&bounded(t.anchor,256)&&t.anchor&&t.source&&bounded(t.source.url,4096)&&
+        (t.source.path===undefined||bounded(t.source.path,1024))&&
+        (t.source.sha256===undefined||/^[a-f0-9]{64}$/.test(t.source.sha256))&&
+        t.selector?.type==='TextQuoteSelector'&&bounded(t.selector.exact,8000)&&t.selector.exact.trim()&&
+        bounded(t.selector.prefix,96)&&bounded(t.selector.suffix,96)&&
+        t.position?.type==='TextPositionSelector'&&Number.isSafeInteger(t.position.start)&&
+        t.position.start>=0&&t.position.end===t.position.start+t.selector.exact.length;
+    }
+    function validNote(n){
+      return n&&uuid(n.id)&&
+        validTarget(n.target)&&bounded(n.intention,4000)&&n.intention.trim()&&n.state==='prepared';
+    }
+    function cleanNote(n){
+      const t=n.target,src=t.source;
+      return {id:n.id,target:{book:t.book,edition:t.edition,revision:t.revision,url:t.url,anchor:t.anchor,
+        source:{url:src.url,...(src.path===undefined?{}:{path:src.path}),...(src.sha256===undefined?{}:{sha256:src.sha256})},
+        selector:{type:'TextQuoteSelector',exact:t.selector.exact,prefix:t.selector.prefix,suffix:t.selector.suffix},
+        position:{type:'TextPositionSelector',start:t.position.start,end:t.position.end}},
+        intention:n.intention,state:'prepared'};
+    }
+    const same=(a,b)=>JSON.stringify(cleanNote(a))===JSON.stringify(cleanNote(b));
+    function restoreNotes(){
+      if(!storage)return;
+      try{
+        for(let i=0;i<storage.length;i++){
+          const key=storage.key(i);if(!key?.startsWith(notePrefix))continue;
+          const n=JSON.parse(storage.getItem(key));
+          if(!validNote(n)||key!==notePrefix+n.id){storageProblem=true;continue;}
+          const prior=notes.find(x=>x.id===n.id);
+          if(!prior)notes.push(cleanNote(n));else if(!same(prior,n))storageProblem=true;
+        }
+      }catch{storageProblem=true;}
+    }
+    function save(key,value){
+      if(!storage){storageProblem=true;return false;}
+      try{if(value===null)storage.removeItem(key);else storage.setItem(key,JSON.stringify(value));return true;}
+      catch{storageProblem=true;return false;}
+    }
+    restoreNotes();
     const toolbar = document.createElement('aside');
     toolbar.id = 'lbf-edit';
     toolbar.style.cssText = 'position:fixed;right:.7rem;bottom:.7rem;z-index:1000;width:min(24rem,calc(100% - 1.4rem));max-height:70vh;overflow:auto;background:white;color:#26313c;border:1px solid #8795a1;border-radius:.5rem;padding:.65rem;box-sizing:border-box;font:15px/1.4 system-ui;box-shadow:0 2px 9px #0002';
-    toolbar.innerHTML = '<button type="button" data-edit>Éditer</button> <button type="button" data-export hidden>Copier les demandes</button> <span data-count role="status"></span><div data-panel hidden><p data-target></p><label>Que souhaitez-vous changer ?<textarea rows="3" maxlength="4000" style="box-sizing:border-box;width:100%;font:inherit"></textarea></label><button type="button" data-add>Ajouter</button> <button type="button" data-cancel>Annuler</button></div><textarea data-packet hidden readonly aria-label="Demandes à transmettre" style="box-sizing:border-box;width:100%;font:inherit" rows="5"></textarea><p data-status role="status" style="margin:.3rem 0 0"></p>';
+    toolbar.innerHTML = '<button type="button" data-edit>Éditer</button> <button type="button" data-export hidden>Copier les demandes</button> <span data-count role="status"></span> <button type="button" data-download hidden>Exporter JSON</button> <label style="display:inline-block">Importer JSON <input type="file" accept=".json,application/json" data-import style="max-width:100%"></label><details data-journal hidden><summary>Carnet local</summary><ol data-list></ol></details><div data-panel hidden><p data-target></p><label>Que souhaitez-vous changer ?<textarea rows="3" maxlength="4000" style="box-sizing:border-box;width:100%;font:inherit"></textarea></label><button type="button" data-add>Ajouter</button> <button type="button" data-cancel>Annuler</button></div><textarea data-packet hidden readonly aria-label="Demandes à transmettre" style="box-sizing:border-box;width:100%;font:inherit" rows="5"></textarea><p data-status role="status" style="margin:.3rem 0 0"></p>';
     const el = key => toolbar.querySelector('[data-'+key+']');
     const field = el('panel').querySelector('textarea');
     const packet = el('packet');
@@ -32,29 +78,86 @@
       const url = new URL(location.href);url.search='';url.hash=start.id;
       return {book,edition,revision,url:url.href,anchor:start.id,source:{...sources[start.id]},selector:{type:'TextQuoteSelector',exact,prefix:prefix.slice(-96),suffix:suffix.slice(0,96)},position:{type:'TextPositionSelector',start:prefix.length,end:prefix.length+exact.length}};
     }
-    function close() {target=null;field.value='';el('panel').hidden=true;}
+    function refresh(){
+      el('count').textContent=notes.length+' demande(s)';
+      el('export').hidden=el('download').hidden=el('journal').hidden=!notes.length;
+      el('list').replaceChildren(...notes.map(n=>{
+        const li=document.createElement('li');
+        li.textContent=n.intention+(n.target.revision!==revision?' (version antérieure)':'');return li;
+      }));
+      if(storageProblem)el('status').textContent='Persistance locale incomplète. Exportez vos demandes avant de quitter.';
+    }
+    function saveDraft(){return save(draftKey,target?{id:draftId,target,intention:field.value}:null);}
+    function close(){target=null;draftId=null;field.value='';el('panel').hidden=true;}
+    function showTarget(){el('target').textContent=target.selector.exact+(target.revision!==revision?' — version antérieure':'');el('panel').hidden=false;}
+    refresh();
+    try{
+      const draft=storage&&JSON.parse(storage.getItem(draftKey)||'null');
+      if(draft){
+        if(!validTarget(draft.target)||!bounded(draft.intention,4000))throw Error('draft');
+        draftId=uuid(draft.id)?draft.id:crypto.randomUUID();
+        const completed=notes.find(n=>n.id===draftId);
+        if(completed&&same(completed,{id:draftId,target:draft.target,intention:draft.intention.trim(),state:'prepared'})){
+          save(draftKey,null);draftId=null;
+        }else{
+          if(completed)draftId=crypto.randomUUID();
+          target=draft.target;field.value=draft.intention;showTarget();
+        }
+      }
+    }catch{storageProblem=true;refresh();}
+    field.addEventListener('input',()=>{if(!saveDraft())refresh();});
+    window.addEventListener('storage',e=>{if(e.key?.startsWith(notePrefix)){restoreNotes();refresh();}});
+    function importBatch(batch){
+      if(batch?.kind!=='editorial-intent-batch'||(batch.version!==undefined&&batch.version!==1)||batch.status!=='prepared'||!Array.isArray(batch.notes)||
+         batch.notes.length>500||!batch.notes.every(validNote))throw Error('Fichier invalide ou autre livre');
+      restoreNotes();
+      const incoming=new Map();
+      for(const value of batch.notes){
+        const n=cleanNote(value),prior=incoming.get(n.id)||notes.find(x=>x.id===n.id);
+        if(prior&&!same(prior,n))throw Error('Conflit d’identité : '+n.id);
+        if(!prior)incoming.set(n.id,n);
+      }
+      for(const n of incoming.values()){notes.push(n);save(notePrefix+n.id,n);}
+      refresh();return incoming.size;
+    }
+    el('import').addEventListener('change',async()=>{
+      try{
+        const file=el('import').files[0];if(!file)return;
+        if(file.size>8*1024*1024)throw Error('Fichier trop volumineux');
+        const count=importBatch(JSON.parse(await file.text()));
+        if(!storageProblem)el('status').textContent=count+' demande(s) importée(s), non transmises.';
+      }catch(e){el('status').textContent='Import refusé : '+e.message;}
+      finally{el('import').value='';}
+    });
+    el('download').addEventListener('click',()=>{
+      const url=URL.createObjectURL(new Blob([JSON.stringify(handoff(),null,2)],{type:'application/json'}));
+      const a=document.createElement('a');a.href=url;a.download=book+'-intentions.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });
     el('edit').addEventListener('click',()=>{
       if(el('panel').hidden===false){field.focus();return;}
       target=capture();
       if(!target){el('status').textContent='Sélectionnez un passage dans un seul chapitre, puis Éditer.';return;}
-      el('target').textContent=target.selector.exact;
-      el('panel').hidden=false;el('status').textContent='';field.focus();
+      draftId=crypto.randomUUID();showTarget();el('status').textContent='';if(!saveDraft())refresh();field.focus();
     });
-    el('cancel').addEventListener('click',()=>{close();el('status').textContent='Demande annulée.';});
+    el('cancel').addEventListener('click',()=>{close();if(saveDraft())el('status').textContent='Demande annulée.';else refresh();});
     el('add').addEventListener('click',()=>{
       if(!target || !field.value.trim()){field.focus();return;}
-      notes.push({id:crypto.randomUUID(),target,intention:field.value.trim(),state:'prepared'});
-      close();el('count').textContent=notes.length+' demande(s)';el('export').hidden=false;
-      packet.hidden=true;packet.value='';el('status').textContent='Demande préparée. Poursuivez votre lecture.';
+      const note=cleanNote({id:draftId,target,intention:field.value.trim(),state:'prepared'});
+      notes.push(note);
+      const durable=save(notePrefix+note.id,note);
+      close();if(durable)saveDraft();
+      packet.hidden=true;packet.value='';
+      el('status').textContent=durable?'Demande conservée sur cet appareil. Poursuivez votre lecture.':'Demande en mémoire seulement. Exportez-la avant de quitter.';
+      refresh();
     });
-    function handoff() {return {kind:'editorial-intent-batch',status:'prepared',notes:structuredClone(notes)};}
+    function handoff() {restoreNotes();return {kind:'editorial-intent-batch',version:1,status:'prepared',notes:structuredClone(notes)};}
     el('export').addEventListener('click',async()=>{
       packet.value='Traitez ces intentions éditoriales dans le paquet Cogentia #375. Retrouvez les sources canoniques, qualifiez les intentions et proposez les modifications appropriées. Ne considérez pas cette enveloppe comme une autorisation de publication.\n\n'+JSON.stringify(handoff(),null,2);
       packet.hidden=false;
       try{await navigator.clipboard.writeText(packet.value);el('status').textContent='Demandes copiées, non transmises.';}
       catch{packet.focus();packet.select();el('status').textContent='Copiez les demandes sélectionnées.';}
     });
-    return Object.freeze({capture,handoff});
+    return Object.freeze({capture,handoff,importBatch});
   }
   window.__lbfEditorialEdit=Object.freeze({install});
 })();
