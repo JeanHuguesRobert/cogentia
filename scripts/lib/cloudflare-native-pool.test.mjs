@@ -202,3 +202,49 @@ test('qualified native budget admission uses the guarded head and indexed grant,
   assert.equal(store.auditTopicCommitment(topic).ok,true);
  }finally{store.close()}
 });
+
+test('delegated Guide quota uses the actual native provider gate and accounts only once',async()=>{
+ const {reserveEventSourcedDelegatedBudget:delegate}=await import('../../../inseme/packages/cop-core/src/delegated-budget.js');
+ const {requestCloudflareSearchVectors}=await import('./cloudflare-governed-embedding-provider.js');
+ const store=createSqliteCopEventStore(':memory:',{guardBudgetHistory:true});
+ const start=Math.floor(Date.now()/86400000)*86400000;
+ const d=nativeBudgetDimension({scope:cloudflarePoolScope(account),resource:'neurons',unit:'neurons',scale:4,start,end:start+86400000});
+ const n=x=>Math.round(x*10000);
+ let posts=0,mode='success';
+ try{
+  recordExecutionBudgetGrant(store,{budget_id:'fixture-common',mandate_ref:'mandate:fixture-parent',principal_ref:'principal:fixture',limits:{[d]:n(10000)}});
+  const parent=createEventSourcedExecutionBudgetLedger({store,budget_id:'fixture-common',require_authority_grant:true});
+  const child=delegate({store,parent_ledger:parent,child_budget_id:'fixture-guide',child_mandate_ref:'mandate:fixture-guide',principal_ref:'principal:fixture',allocation:{[d]:n(500)},idempotency_key:'guide-daily-fixture'});
+  assert.equal(child.ok,true);assert.equal(parent.snapshot().available[d],n(9500));
+  const transport=async(url,opts)=>{
+   if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
+   assert.equal(store.listTopic('execution-budget:fixture-guide').at(-1).event_type,'ExecutionBudgetUsageUnknown');
+   posts++;
+   if(mode==='timeout')throw Error('fixture network interruption');
+   return Response.json({success:true,result:{model:CF_EMBEDDING_MODEL,data:[{index:0,embedding:Array(768).fill(.2)}],usage:{neurons:.0043,prompt_tokens:28}}});
+  };
+  const make=(key,allowed=true,demand=50)=>createCloudflareNativePoolGate({store,ledger:child.child_ledger,dimension:d,
+   demand:n(demand),attempt_ref:key,packet_ref:'fixture-guide-turn',consumer:'embedding',
+   verifyAdmission:async()=>allowed,fetchImpl:transport});
+  const query=async gate=>gate.result(await requestCloudflareSearchVectors({vault,inputs:['task: search result | query: Synthetic public question'],fetchImpl:gate.fetch}));
+  assert.equal((await query(make('denied',false))).code,'native_pool_admission_refused');assert.equal(posts,0);
+  assert.equal((await query(make('too-big',true,501))).ok,false);assert.equal(posts,0);
+  assert.equal((await query(make('ok'))).ok,true);assert.equal(posts,1);
+  assert.equal(child.child_ledger.snapshot().settled[d],43);
+  // Parent keeps the full delegated allocation reserved, not another charge.
+  assert.equal(parent.snapshot().settled[d],0);assert.equal(parent.snapshot().reserved[d],n(500));
+  mode='timeout';const unknown=make('unknown');
+  assert.equal((await query(unknown)).ok,false);assert.equal(posts,2);
+  assert.equal(unknown.accounting().code,'native_usage_unknown');
+  assert.equal(child.close().error,'child_reservations_outstanding');
+  assert.equal((await query(make('unknown'))).ok,false);assert.equal(posts,2);
+  const reservation=store.listTopic('execution-budget:fixture-guide').findLast(e=>e.event_type==='ExecutionBudgetReservation').payload.reservation;
+  assert.equal(child.child_ledger.release({reservation_id:reservation.reservation_id,expected_version:child.child_ledger.snapshot().version}).error,'native_usage_requires_reconciliation');
+  assert.equal(child.child_ledger.settle({reservation_id:reservation.reservation_id,expected_version:child.child_ledger.snapshot().version,usage:{[d]:0},evidence:{evidence_ref:'fixture:confirmed-no-usage'}}).ok,true);
+  assert.equal(child.close().ok,true);
+  assert.equal(parent.snapshot().settled[d],43);assert.equal(parent.snapshot().reserved[d],0);
+  assert.equal(parent.snapshot().available[d],n(10000)-43);
+  assert.equal(child.close().ok,true);assert.equal(parent.snapshot().settled[d],43);
+  assert.equal(store.auditCommitments().ok,true);
+ }finally{store.close()}
+});
