@@ -1,10 +1,10 @@
 ---
 title: "Le droit aux capacités assistées par ordinateur"
-subtitle: "Dossier technico-juridique : liberté instrumentale, souveraineté cognitive et effectivité des services d'inférence"
+subtitle: "Dossier juridique : conformité des services numériques, restrictions et recours"
 author: "Jean Hugues Noël Robert — orientation de recherche ; rédaction assistée"
 date: "2026-12-14"
 last_modified_at: "2026-12-14"
-version: "0.5"
+version: "0.6"
 language: fr
 status: "working-paper — dossier contradictoire à instruire"
 document_role: source
@@ -36,17 +36,19 @@ affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, C
 
 ## 1. Objet et décision du Principal (14 décembre 2026)
 
-Consolider les travaux existants sur les capacités assistées par ordinateur, leur effectivité et les droits des personnes qui y recourent. Appliquer Le Réel Répond : confronter les engagements des fournisseurs à leurs actes, demander la mise en conformité et une voie d'accès raisonnable aux capacités d'inférence acquises. La présente note organise une revendication et une instruction contradictoire ; aucune réclamation externe n'est réputée envoyée par sa publication.
+**Périmètre exclusivement juridique — clarification du Principal.** Établir, à partir du droit positif français et européen applicable et des engagements contractuels du fournisseur, si les restrictions constatées dans ChatGPT sont licites, opposables et compatibles avec les obligations de fourniture, de conformité et d'information ; déterminer les voies de mise en conformité et de recours.
 
-**Proposition normative :** l'interposition d'un instrument informatique ne devrait pas, à elle seule, diminuer la capacité légitime de son Principal. L'utilisateur d'un service d'inférence devrait pouvoir en mobiliser effectivement les capacités acquises, pour son propre compte, dans des conditions loyales, raisonnables, explicites et non abusives. Ce droit revendiqué appartient à l'humain, pas à l'agent. Il n'existe pas à ce jour de démonstration d'un droit positif universel à l'inférence sans restriction ni d'une obligation générale de fournir une API gratuite.
+Le demandeur est l'utilisateur du service, non son assistant. L'argumentation ne dépend d'aucune doctrine philosophique, proposition de réforme, hypothèse sur les motivations du fournisseur ou adhésion à l'architecture Cogentia. Les éléments techniques et économiques ne sont retenus que dans la mesure nécessaire à l'établissement d'un fait, d'une condition légale, d'un préjudice ou d'une justification juridiquement pertinente.
 
-La liberté instrumentale ne crée aucune autorité supplémentaire. Voir [Principal Instrumental Freedom](principal_instrumental_freedom.md), particulièrement §9 ajouté le 12 décembre ([b0d617ba](https://github.com/JeanHuguesRobert/cogentia/commit/b0d617ba096541078b2beb53f8ecfaaa9b8d2e35)), et [#330](https://github.com/JeanHuguesRobert/cogentia/issues/330#issuecomment-7649696899).
+**Question principale :** quelle prestation est due, quelle restriction affecte cette prestation, sur quel fondement légal ou contractuel le fournisseur peut-il l'opposer, et quels remèdes le droit prévoit-il ? La revendication porte sur les prestations dues et non sur un droit général à toute fonctionnalité techniquement réalisable.
 
-## 2. Décomposer la capacité
+La présente note prépare l'instruction contradictoire ; aucune réclamation externe n'est réputée envoyée.
 
-La capacité assistée comprend : (a) accès à l'inférence ; (b) choix de l'instrument et du canal ; (c) accès et portabilité du contexte personnel ; (d) composition et délégation des actes ; (e) observation de la configuration et des résultats ; (f) continuité, réversibilité et recours. Distinguer pouvoir technique, droit d'usage, mandat, budget, exécution réelle et effet vérifié. Le fait qu'un service ne fournisse pas toutes ces dimensions ne démontre pas à lui seul un défaut de conformité.
+## 2. Objet du litige et faits juridiquement pertinents
 
-**Objet économique :** l'usage des capacités déjà acquises par abonnement, non la fourniture gratuite de ressources nouvelles, illimitées ou revendues. Distinguer les inférences personnelles de l'atelier des inférences d'exploitation d'un service pour des tiers. La publication ultérieure d'un résultat personnel ne change pas automatiquement sa finalité. Comparer les offres à identité, finalité, consommation, droits de tiers et effets comparables.
+Identifier le cocontractant, le contrat et le plan applicables, la qualité de consommateur ou de professionnel, les caractéristiques promises ou objectivement attendues et les conditions d'accès annoncées. Distinguer une fonctionnalité absente dès l'origine, une fonctionnalité promise mais indisponible, une restriction individuelle, une modification ultérieure et une panne. Cette distinction détermine le fondement juridique et la preuve nécessaire.
+
+Le mandat donné à l'assistant établit la volonté de l'utilisateur ; il ne suffit pas à établir une obligation contractuelle du fournisseur. L'objet de la demande est la fourniture conforme des prestations dues, non l'accès illimité à des ressources supplémentaires. Les comparaisons entre canaux ou offres ne sont pertinentes que pour établir les caractéristiques du service, les attentes légitimes, une différence de traitement juridiquement significative ou le coût d'un défaut.
 
 ## 3. Socle juridique — droit positif et questions ouvertes
 
@@ -66,7 +68,13 @@ Sources officielles consultées ou reprises des travaux antérieurs ; revalider 
 | [Data Act, art. 23, 25, 30, 34, 35](https://eur-lex.europa.eu/eli/reg/2023/2854/oj?locale=fr) | Changement de fournisseur et usage parallèle pour les services de traitement de données relevant du chapitre VI. Qualification de l'offre ChatGPT et obligations précises à instruire ; l'art. 34 étend certaines obligations à l'usage parallèle, pas toutes. |
 | DSA, DMA, AI Act, CEDH art. 10, Charte art. 11 | Pistes complémentaires selon champs d'application, qualité d'intermédiaire ou de contrôleur d'accès, nature de la décision et droits en jeu. Ne pas les présenter comme créant une obligation universelle d'obéissance d'un assistant. |
 
-L'usage raisonnable au sens de ce dossier est contractuel et technique ; il n'est pas le fair use américain en droit d'auteur.
+### 3.1. Fondement prioritaire : garantie légale de conformité
+
+Les [articles L224-25-13](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000044132958/) et [L224-25-14](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000044132967/) distinguent les caractéristiques contractuelles et les critères objectifs de conformité, notamment les fonctionnalités, l'interopérabilité, l'accessibilité et les attentes légitimes au regard des déclarations publiques. Pour un usage spécial, établir qu'il a été communiqué au professionnel au plus tard lors de la conclusion et accepté par lui. Pour une caractéristique objective écartée, examiner l'information spécifique et le consentement exprès et séparé requis par le III de L224-25-14, ainsi que les exceptions relatives aux déclarations publiques prévues au II.
+
+**Charge de la preuve :** en fourniture continue, l'[article L224-25-16 I](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000044132877/) met à la charge du professionnel la preuve de la conformité au cours de la période contractuelle lorsqu'un défaut apparaît pendant celle-ci. Le II prévoit les conditions de l'exception liée à l'incompatibilité de l'environnement du consommateur et de son obligation de coopération. Il ne s'agit pas de présumer toute fonctionnalité absente contractuellement due.
+
+**Modification du service :** si une restriction résulte d'une mise à jour non nécessaire au maintien de la conformité, examiner l'[article L224-25-26](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000044133275/) : autorisation contractuelle et raison valable, information préalable sur support durable, absence de surcoût, droits de refus ou de résolution dans les conditions légales. L'apparition d'une restriction après souscription doit être établie avant d'appliquer ce fondement. Textes revérifiés le 14 décembre 2026.
 
 ## 4. Prendre le fournisseur au mot
 
@@ -76,16 +84,13 @@ Conserver les versions des promesses : [ChatGPT agent](https://openai.com/index/
 
 Voir aussi la comparaison OpenAI/Anthropic/Mistral du 12 décembre dans [Principal Instrumental Freedom §9](principal_instrumental_freedom.md#9-application-aux-fournisseurs-dinférence--décision-du-principal-2026-12-12) ; appliquer le même examen à tous les fournisseurs.
 
-## 5. Proposition technique : un usage raisonnable démontrable
+## 5. Méthode de qualification juridique des restrictions
 
-Réutiliser [Fair Usage et COP](integration/conversational_agents_fair_usage_cop_2026-11-13.md), CPS et le registre existant, non une nouvelle infrastructure. Architecture de coopération proposée au fournisseur :
-- session et compte personnels, finalité et bénéficiaire identifiés, mandat borné et révocable ;
-- retour explicite du JudgmentHandler via MCP/COP avec reçu et idempotence, distinct de l'aspiration de pages ;
-- quotas du fournisseur respectés, pas de parallélisme destiné à les éluder ; budget COP, backoff, arrêt sur refus et comptabilité distinguant mesures réelles et estimations ;
-- opérations à effet et données protégées soumises aux contrôles pertinents ;
-- un canal documenté permettant la consultation de la configuration effective et, si une fonction est indisponible, une explication exploitable et une voie de correction.
+Pour chaque restriction, établir successivement : prestation due et source de l'obligation ; fait constaté et date ; éventuelle clause opposée et conditions de son opposabilité ; justification légale pertinente ; règle de preuve applicable ; remède demandé et préjudice éventuel. Le fournisseur peut invoquer les limites légales et contractuelles applicables, sous le contrôle des règles impératives.
 
-Protocole comparatif : même compte, même opération, même finalité et échelle ; comparer usage direct et assisté seulement par les canaux admis, mesurer temps, résultat, consommation et risques différentiels. Une mesure faible ne supplée pas une permission de canal manquante. Les restrictions effectivement opposées sont constatées et contestées par des voies admises.
+Distinguer preuve de l'indisponibilité, preuve du défaut de conformité et preuve du préjudice. Une limitation peut être licite sans qu'une intention particulière soit démontrée ; une inexécution peut engager la responsabilité sans preuve d'une intention malveillante. Ne pas imposer à l'utilisateur une preuve qui incombe légalement au professionnel.
+
+Les tests techniques sont des moyens de preuve, non le fondement de la demande. Le choix de la solution de mise en conformité n'est pas subordonné à l'adoption d'une architecture particulière.
 
 ## 6. Dossier factuel : ne pas dupliquer le registre
 
@@ -101,7 +106,7 @@ Protocole comparatif : même compte, même opération, même finalité et échel
 
 Pour chaque incident : date et fuseau, plan et canal, opération et finalité, mandat, réponse exacte conservée dans un espace adapté, preuve de l'effet réel ou de son absence, durée de l'interruption, minutes humaines additionnelles, travail résiduel, recours demandé et réponse. Utiliser [Effectivity Interaction Matrix](effectivity_interaction_matrix.md) et [Blocked Tool Rule](blocked_tool_rule.md). Une réparation ne supprime pas l'incident ni le temps déjà perdu. Ne pas additionner comme pertes indépendantes des effets corrélés ; chiffrer seulement ce qui est justifiable.
 
-## 7. Le Réel Répond : demande contradictoire et résultat attendu
+## 7. Demande contradictoire et remèdes juridiques
 
 Destinataire institutionnel du cas initial : OpenAI Ireland Ltd, 1st Floor, The Liffey Trust Centre, 117-126 Sheriff Street Upper, Dublin 1, D01 YC43, Ireland (conditions EEE précitées). Canal de réclamation initial : [assistance officielle](https://help.openai.com/fr-fr/articles/6614161-how-can-i-contact-support).
 
@@ -109,7 +114,7 @@ Demander :
 1. le rétablissement des fonctionnalités acquises lorsque leur défaut de conformité est établi, en commençant par la parité effective des schémas MCP et l'accès à une description vérifiable de la configuration ;
 2. l'identification du contrôle et des motifs concrets, des clauses ou obligations applicables, de l'information fournie lors de la souscription et des mécanismes de contestation ;
 3. une réponse écrite sur la possibilité d'un usage personnel raisonnable des capacités d'inférence à travers un agent ou un logiciel indépendant, sans nouvelle facturation pour le même service lorsqu'il s'agit de la mise en conformité, par un canal et selon des limites convenus ;
-4. une solution de coopération et une recette de conformité : test de schéma, test d'inspection, puis livraison MCP gouvernée dans le canal autorisé.
+4. les modalités et le délai de mise en conformité, avec constat vérifiable du rétablissement des caractéristiques dues.
 
 Proposer un accusé de réception et une réponse substantielle sous 15 jours calendaires (délai demandé, non délai légal général). Documenter l'envoi, l'accusé, la réponse, les effets de correction ou l'absence de réponse. En cas d'échec, envisager réclamation formelle, Centre Européen des Consommateurs, SignalConso/DGCCRF et recours judiciaire selon compétence et objet ; ne pas confondre ces procédures.
 
@@ -126,7 +131,7 @@ Le Principal précise que l'expérience demandée n'est pas, à ce stade, l'envo
 
 **Qualification :** demande reçue dans la conversation ; effet demandé non obtenu. L'impossibilité déclarée par l'assistant de modifier les contrôles du service n'établit ni leur justification ni leur illicéité. La réponse conversationnelle n'est pas assimilée à une décision motivée d'OpenAI Ireland Ltd, à une notification juridique reçue par cette société, ni à une nouvelle autorisation. La divergence de schéma et le refus antérieur de lecture restent deux événements distincts. Aucune charge de preuve nouvelle n'est créée par l'interpellation ; examiner les règles légales de conformité selon leurs conditions propres.
 
-**Le Réel Répond :** conserver l'interpellation, la réponse et l'absence de correction observée ; distinguer la capacité de comprendre une demande, la capacité de décider de la modification du contrôle et la capacité technique de l'appliquer. Un fournisseur peut concevoir une voie officielle de réexamen ou d'observation de la configuration, sans exposer de secrets ni permettre d'éluder les contrôles. Cette possibilité fait partie de la revendication de liberté instrumentale et de réflexivité opérationnelle ; elle n'est pas une fonction attestée du service actuel.
+**Portée probatoire :** conserver l'interpellation, la réponse et l'absence de correction observée. La valeur de cette démarche au regard d'une notification ou d'une réclamation légalement reçue doit être distinguée de la seule réponse conversationnelle.
 
 Le dossier reste ouvert. Aucune réclamation externe envoyée. Aucun Step du paquet de recette #294 consommé par cette redécouverte.
 
@@ -156,19 +161,17 @@ Une règle universelle appliquée à une URL sans traitement pertinent de donné
 - Article 22(2) : exceptions au principe (nécessité contractuelle, autorisation légale avec garanties appropriées, consentement explicite). Le simple intérêt commercial ou l'acceptation générale des conditions ne démontre pas à lui seul la nécessité contractuelle ou un consentement explicite valable.
 - Article 22(3) : pour les exceptions de nécessité contractuelle et de consentement explicite, garanties comprenant intervention humaine, expression du point de vue et contestation. Pour l'exception légale, examiner les garanties propres au texte autorisant le traitement. Voir [CNIL, droits à l'intervention humaine](https://www.cnil.fr/fr/vos-droits-lintervention-humaine-face-votre-profilage-ou-une-decision-automatisee). Un réexamen doit être substantiel et réalisé par une personne compétente ayant pouvoir de modifier la décision, non une simple répétition de la réponse automatique.
 
-### 9.3. Dommage capacitaire cumulatif : hypothèse de recherche
+### 9.3. Effets cumulatifs : qualification du préjudice et du caractère significatif
 
 L'effet d'une restriction isolée peut être modeste ; la répétition de restrictions peut affecter durablement la continuité d'un atelier, son autonomie et les possibilités d'agir de son Principal. L'évaluation du caractère significatif doit examiner le contexte, les conséquences et leur durée. Il n'est pas établi qu'une simple addition de refus indépendants remplisse le seuil de l'article 22, ni qu'un nombre donné de refus suffise. Rechercher notamment si des événements relèvent d'une même décision persistante, d'un mécanisme commun, ou d'une succession de décisions distinctes.
 
 Réutiliser Operium #75 et l'Effectivity Interaction Matrix (§6) : pour chaque événement, conserver le type de restriction (règle générale, décision individuelle, panne, omission conversationnelle ou inconnu), les données personnelles éventuellement impliquées et leur statut probatoire, la durée de blocage, les minutes supplémentaires réellement consacrées par le Principal, les conséquences vérifiables, la relation avec d'autres incidents et le résultat d'un éventuel recours. Agréger sans double compte ; distinguer observation et estimation, réparer l'incident technique sans effacer l'historique du dommage. Ne pas collecter de données personnelles supplémentaires sans nécessité. L'effet significatif au sens du RGPD et le préjudice contractuel indemnisable sont deux qualifications différentes.
 
-### 9.4. Le Réel Répond : questions contradictoires
+### 9.4. Questions contradictoires au regard du RGPD
 
 Pour le cas concret, demander si la décision de refus repose sur un traitement de données personnelles, lesquelles ou quelles catégories, quel est son objet et sa portée, si elle résulte exclusivement d'un traitement automatisé, et si une personne compétente peut en réexaminer le bien-fondé. Si le dispositif de l'article 22 s'applique, demander les informations utiles prévues par les articles 13 à 15 et les garanties pertinentes de l'article 22, sans solliciter de secrets de sécurité inutiles. Si le fournisseur estime l'article 22 inapplicable, demander quel critère fait défaut et poursuivre indépendamment l'examen de conformité contractuelle.
 
 La contestation directe adressée à ChatGPT (§8) a été comprise mais n'a pas produit de levée du contrôle. Elle ne démontre pas l'absence de toute procédure humaine externe. Distinguer une interpellation conversationnelle, une demande effectivement reçue par le responsable du traitement, et un réexamen réellement effectué.
-
-**Extension normative proposée :** une interface d'assistance devrait permettre une contestation contextualisée, transmissible à une autorité compétente avec reçu, suivi et réponse motivée, y compris pour les restrictions ne relevant pas de l'article 22. Ce droit à la contestabilité effective est une revendication de conception, distincte du droit positif déjà applicable.
 
 ### 9.5. Voie RGPD distincte, non engagée
 
@@ -179,43 +182,11 @@ Aucune demande RGPD ni plainte transmise dans cette consolidation ; aucun délai
 Sources vérifiées le 14 décembre 2026 : RGPD et arrêts précités, fiche CNIL du 11 décembre, fiche CNIL sur l'intervention humaine, politique européenne OpenAI. Pour la fiche récente, les résultats indexés ont été accessibles mais l'ouverture intégrale a échoué ; ne pas présenter cette lecture comme exhaustive. L'applicabilité de l'article 22 au cas #294 reste à établir.
 
 
-## 10. Capture cognitive et instrumentale, sécurité et concurrence — 14 décembre 2026
+## 10. Droit de la concurrence — fondement subsidiaire et indépendant
 
-### 10.1. Hypothèse du Principal et distinction probatoire
+L'examen concurrentiel ne conditionne pas les demandes fondées sur la conformité contractuelle. Une hypothèse de stratégie de capture n'est ni une preuve d'infraction ni un élément nécessaire à toute qualification d'abus. Examiner les conditions légales, les effets objectifs et les justifications pertinentes ; conserver uniquement les éléments économiques nécessaires à cette qualification.
 
-Le Principal demande d'étudier si les restrictions opposées à la mobilisation indépendante des capacités d'inférence visent à maximiser la capture de l'usager par le fournisseur. Deux propositions distinctes sont à éprouver :
-
-- H1, effet de capture : la restriction accroît effectivement le coût de changement de fournisseur, d'usage parallèle ou de substitution d'un instrument indépendant.
-- H2, finalité de capture : la restriction est conçue ou maintenue afin de produire cet effet économique.
-
-H1 peut être vraie sans H2. Une restriction peut poursuivre simultanément une finalité de protection et une finalité économique. L'absence de justification individualisée n'établit pas l'intention du fournisseur. En droit de la concurrence, la qualification d'un abus ne dépend pas nécessairement de la preuve d'une intention subjective ; examiner les conditions et les effets objectifs du comportement.
-
-**Proposition normative :** une Machine à Rendre Capable ne devrait pas devenir simultanément une Machine à Rendre Captif. La liberté instrumentale implique de pouvoir conserver, transmettre et recomposer ses capacités avec des instruments indépendants, sous des conditions objectivement justifiées.
-
-### 10.2. Mécanismes économiques et dimensions de capture
-
-| Dimension | Mécanisme possible | Mesure proposée |
-| --- | --- | --- |
-| Mémorielle | Accumulation de contexte difficile à transférer | Couverture et fidélité d'un transfert de contexte autorisé ; temps de reconstruction |
-| Instrumentale | Interfaces indépendantes moins fonctionnelles que les interfaces natives | Écart de couverture fonctionnelle pour des usages comparables |
-| Économique | Coût supplémentaire de substitution ou d'accès programmatique | Coût total à travail, qualité, volume et garanties comparables |
-| Opérationnelle | Orchestration dépendante d'un canal ou fournisseur | Part des tâches effectivement reprises par un autre handler ; temps de reprise |
-| Métacognitive | Difficulté d'observer les capacités et restrictions | Part des capacités vérifiables ; délai et résultat des recours |
-| Contractuelle | Clauses limitant l'usage indépendant ou parallèle | Inventaire des restrictions datées, portée et justification ; alternatives admises |
-
-Boucle possible : utilité de l'assistant → accumulation de contexte et de procédures → délégation croissante → coûts de migration et de substitution → dépendance accrue. La rétention par qualité et prix n'est pas en elle-même une pratique illicite. Distinguer préférence volontaire, investissement spécifique et obstacle artificiel à la sortie.
-
-Les [conditions européennes OpenAI](https://openai.com/policies/eu-terms-of-use/) comportent notamment une interdiction d'extraction automatisée des données ou sorties. À l'inverse, MCP, les intégrations indépendantes et [l'export des données personnelles ChatGPT](https://help.openai.com/fr-fr/articles/7260999-exporting-your-chatgpt-history-and-data) sont des ouvertures réelles. Un export n'équivaut pas à une restauration fonctionnelle de l'environnement chez un tiers. Une tarification différente entre abonnement et API ne prouve pas une double facturation abusive : contrôler les différences de produit, de coûts, de volume, de garanties et de canal. Tester l'hypothèse plus précise d'une ouverture sélective qui conserve la maîtrise des points de passage essentiels.
-
-### 10.3. Sécurité : quel risque, pour qui, à quel coût ?
-
-Appliquer le Measured Risk et le restriction-attachment test de [Principal Instrumental Freedom](principal_instrumental_freedom.md). Pour chaque contrôle : identifier le risque concret, l'actif et le bénéficiaire protégés (utilisateur, tiers, fournisseur ou intérêt collectif), la probabilité et la gravité si elles sont mesurables, le mécanisme de protection, le coût capacitaire et les alternatives moins restrictives. Ne pas confondre sécurité informatique, coût d'exploitation, respect d'un droit de tiers et intérêt commercial. L'existence d'un intérêt commercial ne rend pas une mesure de sécurité illégitime ; inversement le label sécurité ne démontre pas sa nécessité.
-
-Pour #294 : lecture de la configuration personnelle du connecteur MCP, consentement explicite, finalité de diagnostic, absence de modification demandée à ce stade. Refus de lecture de chatgpt.com observé ; risque concret, bénéficiaire et justification individualisée non communiqués. Le coût capacitaire est observable (assistance manuelle, investigation interrompue), non chiffré. La lecture de pages authentifiées peut présenter des risques même sans écriture (exposition de secrets, données ou instructions malveillantes) : leur présence et leur pertinence dans ce cas particulier ne sont pas établies. Ne pas transformer ces possibilités en justification constatée. Une vue de diagnostic en lecture seule, limitée aux schémas et métadonnées non sensibles, serait une alternative à examiner par le fournisseur. Aucune nouvelle tentative d'accès à la page interdite, ni contournement du contrôle.
-
-Pour le cas Facebook du 14/12 : la séparation entre lecture de la session authentifiée et interaction effective est constatée dans cette conversation, sans connaissance de sa cause administrative exacte. La documentation OpenAI décrit d'autres surfaces de travail avec navigateur ([navigateur intégré](https://help.openai.com/en/articles/20001277-using-the-built-in-browser-in-the-chatgpt-desktop-app), [cloud browser](https://help.openai.com/en/articles/20001280-using-cloud-browser-in-chatgpt)). Examiner à compte, tâche et mandat comparables si une voie admise permet l'action, éventuellement avec confirmation finale, et son coût en attention humaine. La disponibilité générale d'un autre mode ne démontre ni sa disponibilité effective pour ce compte et cette session ni une intention de capture. Demander quelle règle détermine le catalogue de capacités, quels risques elle traite et comment obtenir un réexamen. Ne pas confondre absence de fonctionnalité, refus d'autorisation et modération du contenu.
-
-### 10.4. Droit de la concurrence : fondements et précédents
+### 10.1. Fondements et précédents
 
 - [Article 102 TFUE](https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A12012E102) : prohibition de l'exploitation abusive d'une position dominante susceptible d'affecter le commerce entre États membres ; notamment limitation du développement technique au préjudice des consommateurs, conditions inéquitables, certaines discriminations ou ventes liées. [Article L420-2 du Code de commerce](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000038725501/) : pendant français. Définir le marché pertinent, établir la position dominante, le comportement et les effets anticoncurrentiels pertinents, examiner les justifications. La concentration sectorielle ne prouve pas la domination individuelle d'OpenAI. Les règles de consommation et de protection des données des sections précédentes demeurent des fondements indépendants.
 - [CJUE, grande chambre, 25 février 2025, Alphabet e.a., C-233/23, ECLI:EU:C:2025:110](https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A62023CJ0233) : refus d'interopérabilité d'Android Auto avec une application de recharge électrique. Pour une plateforme développée en vue d'un usage par des tiers, le refus peut être abusif même si l'accès n'est pas indispensable à l'activité en aval, selon les effets concurrentiels. La Cour admet une justification objective tenant à l'absence de modèle d'intégration si l'interopérabilité compromettrait en elle-même l'intégrité ou la sécurité compte tenu des propriétés de l'application, ou serait techniquement impossible. À défaut d'une telle justification, le développement d'un modèle dans un délai raisonnable, avec éventuelle contrepartie financière appropriée, peut être nécessaire dans les conditions de l'arrêt. Ce précédent concerne une entreprise dominante et une plateforme ouverte aux tiers : il ne décide ni de la domination d'OpenAI, ni d'une obligation générale d'ouvrir l'interface conversationnelle ou d'offrir une API gratuite. Il fournit un test juridique concret de l'argument de sécurité.
@@ -224,32 +195,12 @@ Pour le cas Facebook du 14/12 : la séparation entre lecture de la session authe
 - [Déclaration commune Commission européenne, CMA, DOJ et FTC du 23 juillet 2024](https://competition-policy.ec.europa.eu/about/news/joint-statement-competition-generative-ai-foundation-models-and-ai-products-2024-07-23_en) : principes de concurrence et examen attentif des arguments opposant interopérabilité et sécurité/confidentialité. Déclaration de politique de concurrence, non règle autonome créatrice d'un droit individuel. L'ouverture de la page européenne a échoué lors de la vérification du 14 décembre ; la formulation a été retrouvée dans l'extrait indexé de la [version FTC](https://www.ftc.gov/system/files/ftc_gov/pdf/ai-joint-statement.pdf).
 - [Data Act, chapitre VI](https://eur-lex.europa.eu/eli/reg/2023/2854/oj?locale=fr) et DMA : reprendre les qualifications bornées du §3. La désignation d'un contrôleur d'accès et le périmètre du service concerné doivent être établis avant d'invoquer une obligation spécifique du DMA. Ne pas présumer leur applicabilité à ChatGPT.
 
-### 10.5. Reality Test : protocole contradictoire de capture
+### 10.2. Application aux restrictions constatées
 
-Réutiliser les méthodes Anti-Capture, Migration-Tested et Exile-Tested du Corpus, les traces COP et l'EIM ; pas de registre parallèle à Operium #75. Avant chaque comparaison, définir les tâches, les critères et les hypothèses, puis conserver les observations brutes horodatées. Ne tester que les voies admises ; un refus explicite constitue une observation, non une invitation à chercher une autre voie vers le même accès interdit.
+Les restrictions de lecture et d'action (§6) sont des faits à qualifier. Le cas Facebook ne démontre ni que la fonctionnalité d'écriture était due dans le canal utilisé, ni qu'elle a été supprimée après souscription. La première question relève de la conformité et de l'information contractuelles ; une éventuelle qualification concurrentielle exige des éléments distincts, notamment de marché et d'effet. Une invocation de sécurité est à examiner selon les exigences du fondement juridique effectivement invoqué, sans postuler une obligation générale de révéler les mécanismes internes.
 
-| Test | Indice compatible avec H1/H2 | Contre-explication ou résultat réfutant |
-| --- | --- | --- |
-| Parité instrumentale | À finalité, données, risque, effets et consommation comparables, l'instrument indépendant perd une fonction accessible par le canal natif | Différence technique ou de sécurité pertinente ; équivalence par une interface documentée |
-| Portabilité fonctionnelle | Contexte exporté mais temps élevé de reconstruction des capacités | Export utilisable, migration testée avec résultat équivalent |
-| Usage parallèle | Recomposition multi-fournisseurs artificiellement difficile | Interfaces compatibles et liberté effective de substitution |
-| Coût de substitution | Surcoût imposé uniquement par le choix d'un instrument indépendant | Coûts réels, droits et caractéristiques des offres différents ; tarif objectif explicable |
-| Contestabilité | Restriction persistante sans voie effective d'explication/correction | Recours compétent, explication individualisée et correction vérifiée |
-| Alternative moins restrictive | Refus répété d'une solution techniquement viable offrant des garanties équivalentes | Risque résiduel, impossibilité, coût ou obligation légale objectivement établis |
+## 11. Conclusion juridique et état probatoire
 
-Indicateurs à mesurer sans inventer de valeurs : proportion de tâches transférées avec succès (numérateur et dénominateur explicites), temps de rétablissement des capacités, coûts monétaires additionnels, minutes humaines additionnelles, couverture fonctionnelle et fidélité des résultats. Les mesures d'usage personnel et d'exploitation publique pour tiers restent séparées. Ne pas agréger arbitrairement ces dimensions en un indice unique.
+Priorité : déterminer les obligations effectivement opposables, instruire les défauts constatés, appliquer les règles de preuve correspondantes et demander la mise en conformité lorsqu'elle est due. Le RGPD, le droit de la concurrence et les autres fondements ne sont invoqués qu'à raison de leurs conditions propres. Les restrictions constatées sont documentées ; leur illicéité n'est pas établie par le seul constat. Aucune intention de capture n'a à être prouvée pour exercer les droits contractuels du consommateur.
 
-Pour H2, rechercher des éléments distinctifs supplémentaires : documents publics de stratégie, cohérence des choix d'intégration et de tarification, traitement comparé des demandes, réponses motivées du fournisseur. L'observation d'un seul refus, notamment #294, ne permet pas de trancher H2. Les preuves d'ouverture ou de justification objective doivent être conservées au même titre que les restrictions. Les résultats d'une comparaison ne sont pas extrapolables à tout le marché sans échantillonnage et qualification adéquats.
-
-### 10.6. Le Réel Répond : questions et résultats attendus
-
-Demander au service ou, si une voie compétente est ultérieurement mandatée, au fournisseur :
-1. Quel intérêt précis protège le contrôle qui a interdit la lecture de la configuration personnelle, et quel risque concret justifie-t-il ?
-2. Existe-t-il une différence pertinente de risque entre les modalités d'accès autorisées et refusées ?
-3. Quelles interfaces documentées permettent au Principal de conserver une liberté réelle d'usage parallèle et de substitution, sans perdre les capacités acquises ?
-4. Une solution proportionnée de diagnostic ou d'interopérabilité peut-elle être examinée avec les garanties de mandat, de budget et de traçabilité COP ?
-5. Comment demander un réexamen effectif et vérifier son résultat ?
-
-La réponse, le silence ou la correction devront être qualifiés selon le canal et l'autorité effective qui les produisent. Une réponse conversationnelle ne constitue pas une décision officielle de l'entreprise. Si les éléments le justifient et après décision spécifique du Principal, envisager une démarche auprès de l'Autorité de la concurrence ou de la Commission européenne, distincte de la garantie de conformité et de la voie RGPD. Aucun signalement, aucune activation interdite et aucune modification du contrôle ne sont autorisés par cette étude.
-
-**État probatoire au 14 décembre 2026 :** restriction instrumentale observée ; coût et effet global de verrouillage à mesurer ; stratégie intentionnelle de capture non établie ; abus de position dominante non établi. Hypothèse ouverte et falsifiable.
+**Séparation documentaire décidée le 14 décembre 2026 :** les propositions d'architecture technique et les hypothèses économiques générales figurent dans les travaux distincts, conservés dans la [version 0.5 archivée](https://github.com/JeanHuguesRobert/cogentia/blob/eee5c854623e91e1bb2c72c7317be99e217b951f/research/right_to_computer_assisted_capabilities.md), notamment ses §§5 et 10. Elles ne constituent plus le raisonnement du présent dossier juridique. Les pièces et les observations restent référencées au §6. Aucun envoi de réclamation ni engagement procédural nouveau.
