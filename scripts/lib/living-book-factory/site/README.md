@@ -48,3 +48,15 @@ An absent or duplicate target is a build error; authored text and historical
 archives outside the managed region are preserved. The function is pure:
 editorial selection and release assembly remain the responsibility of the
 consumer. No extra source list, network lookup, deployment or freeze.
+
+
+`project_declared_indexes` accepts `living-book.editorial-indexes/v1` with
+an ordered `indexes` array. Each entry declares `page`, `section`
+(chapters, magazine, cases or annexes), `target` (reader or resource),
+`region`, `heading`, and `list_id`. Reader targets also declare the
+site-relative `reader`; resource targets use the verified source-to-route
+map. Optional `exclude_prefixes` selects out an explicitly separate archive.
+The adapter passes normalized sources from the existing selection, not a
+second article list. Missing targets fail before publication. Authored detail
+pages can reserve regions via `editorial_index_regions` in homepage.json;
+the release adapter fills them after the reader/resources are rendered.

@@ -230,6 +230,10 @@ def detail(cfg, data):
 {anchor(c["action"],"action-primary",page,arrow=True) if c.get("action") else ""}
 {"".join(anchor(item,"subtle-link",page) for item in c.get("links",[]))}
 </div></div>'''
+    for region in data.get("editorial_index_regions", []):
+        if not isinstance(region, str) or not re.fullmatch(r"[A-Z][A-Z0-9 ]*", region):
+            raise ValueError("Invalid editorial index region")
+        body += f'  <!-- BEGIN GENERATED {region} -->\n  <!-- END GENERATED {region} -->\n'
     body+=f'<p class="reading-link">{links(data.get("reading_links",[]),page)}</p></section>'
     return layout(cfg,data["title"]+" — "+cfg["name"],data["lead"],body,page)
 

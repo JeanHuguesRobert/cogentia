@@ -89,5 +89,18 @@ for entries,pages in [
     try: index.render_editorial_index(template,entries,pages,index_page="magazine.html")
     except ValueError: pass
     else: raise AssertionError("Invalid editorial target accepted")
+declaration={"schema":"living-book.editorial-indexes/v1","indexes":[
+    {"page":"magazine/index.html","section":"magazine","target":"resource","region":"CURRENT MAGAZINE",
+     "heading":"Magazine","list_id":"current-magazine-index","exclude_prefixes":["projects/second/archive/"]}]}
+selected={"magazine":["projects/second/magazine/story.md","projects/second/archive/old.md"]}
+pages={**reader,"magazine/index.html":template}
+result=index.project_declared_indexes(declaration,selected,lambda p:"Story",pages,
+    resources={"projects/second/magazine/story.md":"ressources/story.html"})
+assert '../ressources/story.html' in result["magazine/index.html"]
+assert index.project_declared_indexes(declaration,{"magazine":[]},lambda p:"Story",pages)["magazine/index.html"].count("<li>")==0
+try: index.project_declared_indexes(declaration,selected,lambda p:"Story",pages)
+except ValueError: pass
+else: raise AssertionError("Undeclared resource admitted")
+print("LIVING_BOOK_DECLARED_INDEX_TEST_PASS")
 print("LIVING_BOOK_EDITORIAL_INDEX_TEST_PASS")
 print("LIVING_BOOK_FACTORY_SITE_TEST_PASS")
