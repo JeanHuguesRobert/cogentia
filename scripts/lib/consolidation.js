@@ -8,6 +8,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { loadWeeklyRegistry } from "./registry-context.js";
+import { isoWeekTag } from "./continuation-maintenance-review.js";
 import {
   indexStatusCore,
   syncInteractionTracesCore,
@@ -33,14 +34,10 @@ export async function runWeeklyConsolidation(options = {}) {
   const now = options.now ? new Date(options.now) : new Date();
   if (Number.isNaN(now.getTime())) throw new Error("Weekly consolidation requires a valid timestamp");
   const timestamp = now.toISOString();
-  const weekNumber = getISOWeekNumber(now);
-  const year = now.getFullYear();
-  const sprintTag = `${year}-W${String(weekNumber).padStart(2, "0")}`;
+  const sprintTag = isoWeekTag(now);
   const weekStart = new Date(now.getTime() - 7 * 86400000).toISOString();
   const originRef = currentGitRef(root);
-  const nextWeekNumber = weekNumber === 52 ? 1 : weekNumber + 1;
-  const nextYear = weekNumber === 52 ? year + 1 : year;
-  const nextSprintTag = `${nextYear}-W${String(nextWeekNumber).padStart(2, "0")}`;
+  const nextSprintTag = isoWeekTag(new Date(now.getTime() + 7 * 86400000));
   const registry = loadWeeklyRegistry(root, options.registryPath);
   const monorepo = registry.repos;
   // Local completion receipt: changes to the canonical registry must reopen
@@ -264,7 +261,7 @@ export async function runWeeklyConsolidation(options = {}) {
     packet_id: `CPKT-${nextSprintTag}-CONSOLIDATION`,
     kind: "cognitive_packet_journey",
     subject: "sunday_corpus_consolidation_scheduled",
-    status: "alive",
+    status: "active",
     scheduled_for_sprint: nextSprintTag,
     created_at: timestamp,
     origin_home: "https://jhn.baronsmariani.org/",
@@ -503,12 +500,4 @@ ${projectionPaths}
 - [ ] Verify live index health and remote synchronization separately.
 - [ ] Review generated artifacts before any commit, push or publication.
 `;
-}
-
-function getISOWeekNumber(d) {
-  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const dayNum = date.getUTCDay() || 7;
-  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
-  return Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
 }

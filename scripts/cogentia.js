@@ -96,6 +96,7 @@ import { emitContinuationRecord } from "./lib/continuation-emitter.mjs";
 import { deriveContinuationReturn } from "./lib/continuation-return.js";
 import { currentPacketClaim } from "./lib/continuation-packet-claim.js";
 import { projectConditionReview } from "./lib/continuation-condition-review.js";
+import { isScheduledWeekly } from "./lib/continuation-maintenance-review.js";
 import { projectContinuationPlacement } from "./lib/continuation-placement.js";
 import { runMonteCarloAudit, SleepCycleReviewQueue, REVIEW_DECISIONS } from "./lib/corpus-sleep-cycle/index.js";
 import {
@@ -7108,7 +7109,7 @@ function cancelContinuationRecord(ctx, continuation, reason) {
 function cmdContinuationCancel(ctx, id) {
   if (!id) throw new Error("Usage: continuation cancel <id> --reason <text>");
   const continuation = loadContinuation(ctx, id);
-  if (continuation.status !== "active" && !(continuation.status === "alive" && continuation.kind === "human_attention_request")) throw new Error(`Continuation ${id} is not active (status=${continuation.status}).`);
+  if (continuation.status !== "active" && !(continuation.status === "alive" && (continuation.kind === "human_attention_request" || isScheduledWeekly(continuation)))) throw new Error(`Continuation ${id} is not active (status=${continuation.status}).`);
   const reason = valueFlag("--reason") || argv.join(" ").trim();
   if (!reason) throw new Error("Cancel requires --reason <text>.");
   cancelContinuationRecord(ctx, continuation, reason);

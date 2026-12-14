@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {projectMaintenanceReview,isoWeekTag,isScheduledWeekly} from './lib/continuation-maintenance-review.js';
+const now='2026-12-14T06:00:00Z';
+const w=(week)=>({id:`ctn_weekly_consolidation_${week}`,packet_id:`CPKT-${week}-CONSOLIDATION`,scheduled_for_sprint:week,kind:'cognitive_packet_journey',subject:'sunday_corpus_consolidation_scheduled',status:'alive'});
+const evidence=()=>({public_digest:true,private_digest:true});
+assert.equal(isoWeekTag(now),'2026-W51');assert.equal(isoWeekTag('2027-01-01'),'2026-W53');assert.equal(isoWeekTag('2027-01-04'),'2027-W01');assert.equal(isoWeekTag('2026-12-28'),'2026-W53');
+assert.equal(projectMaintenanceReview(w('2026-W46'),{now,weeklyEvidence:evidence}).status,'review_candidate');
+assert.equal(projectMaintenanceReview(w('2026-W31'),{now}).status,'historical_evidence_gap');
+assert.equal(projectMaintenanceReview(w('2026-W51'),{now}).status,'scheduled_current_or_future');
+assert.equal(isScheduledWeekly({...w('2026-W46'),packet_id:'other'}),false);
+const c={id:'cont_test',kind:'corpus_sleep_cycle_continuation',status:'active',reason:'wall_time_budget_exhausted',created_at:'2026-11-23T00:00:00Z',state:{checkpoint:{discovery_pending:true},accumulated_signals_count:0,accumulated_signals:[]}};
+assert.equal(projectMaintenanceReview(c,{now}).status,'review_candidate');
+assert.equal(projectMaintenanceReview({...c,created_at:now},{now}).status,'checkpoint_preserved');
+assert.equal(projectMaintenanceReview({...c,state:{...c.state,checkpoint:{discovery_pending:true,seed:1}}},{now}).status,'checkpoint_preserved');
+assert.equal(projectMaintenanceReview({...c,state:{...c.state,accumulated_signals:[{}]}},{now}).status,'checkpoint_preserved');
+assert.equal(projectMaintenanceReview({...c,status:'cancelled'},{now}),null);
+console.log('PASS maintenance review: expired weekly, missing evidence, current schedule, empty legacy checkpoint, preserve progress');
