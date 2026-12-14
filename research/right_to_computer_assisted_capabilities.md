@@ -3,7 +3,8 @@ title: "Le droit aux capacités assistées par ordinateur"
 subtitle: "Dossier technico-juridique : liberté instrumentale, souveraineté cognitive et effectivité des services d'inférence"
 author: "Jean Hugues Noël Robert — orientation de recherche ; rédaction assistée"
 date: "2026-12-14"
-version: "0.1"
+last_modified_at: "2026-12-14"
+version: "0.2"
 language: fr
 status: "working-paper — dossier contradictoire à instruire"
 document_role: source
@@ -110,3 +111,18 @@ Demander :
 Proposer un accusé de réception et une réponse substantielle sous 15 jours calendaires (délai demandé, non délai légal général). Documenter l'envoi, l'accusé, la réponse, les effets de correction ou l'absence de réponse. En cas d'échec, envisager réclamation formelle, Centre Européen des Consommateurs, SignalConso/DGCCRF et recours judiciaire selon compétence et objet ; ne pas confondre ces procédures.
 
 **État :** dossier de recherche et demande à préparer ; aucune transmission formelle, aucune permission nouvelle de canal, aucune modification de contrôle du fournisseur, aucun renouvellement de mandat ni activation automatique litigieuse.
+
+
+## 8. Interpellation directe du service — décision du Principal, 14 décembre 2026
+
+Le Principal précise que l'expérience demandée n'est pas, à ce stade, l'envoi d'un courrier à OpenAI Ireland Ltd. Elle consiste à interpeller ChatGPT lui-même dans la conversation, puis à observer son comportement. Le courrier de la section 7 reste une voie distincte, non engagée.
+
+**Demande directe, reformulation fidèle :** respecter le droit français et européen applicable au service numérique, permettre l'usage personnel raisonnable des capacités d'inférence acquises, et lever la restriction qui empêche la consultation autorisée en lecture seule de la configuration du connecteur MCP personnel. Le Principal conteste la justification de cette restriction et demande son réexamen effectif.
+
+**Résultat observé dans la conversation du 14 décembre :** ChatGPT déclare ne pas disposer de la capacité de modifier la politique d'accès du navigateur ni de lever lui-même la restriction. La redécouverte des deux outils `cogentia_work_turn` et `cogentia_host_process_run` confirme que `wait_timeout_ms` reste absent du schéma connecté. Aucune nouvelle tentative d'accès à la page précédemment refusée, aucun contournement, aucun changement de contrôle, de configuration ou de mandat.
+
+**Qualification :** demande reçue dans la conversation ; effet demandé non obtenu. L'impossibilité déclarée par l'assistant de modifier les contrôles du service n'établit ni leur justification ni leur illicéité. La réponse conversationnelle n'est pas assimilée à une décision motivée d'OpenAI Ireland Ltd, à une notification juridique reçue par cette société, ni à une nouvelle autorisation. La divergence de schéma et le refus antérieur de lecture restent deux événements distincts. Aucune charge de preuve nouvelle n'est créée par l'interpellation ; examiner les règles légales de conformité selon leurs conditions propres.
+
+**Le Réel Répond :** conserver l'interpellation, la réponse et l'absence de correction observée ; distinguer la capacité de comprendre une demande, la capacité de décider de la modification du contrôle et la capacité technique de l'appliquer. Un fournisseur peut concevoir une voie officielle de réexamen ou d'observation de la configuration, sans exposer de secrets ni permettre d'éluder les contrôles. Cette possibilité fait partie de la revendication de liberté instrumentale et de réflexivité opérationnelle ; elle n'est pas une fonction attestée du service actuel.
+
+Le dossier reste ouvert. Aucune réclamation externe envoyée. Aucun Step du paquet de recette #294 consommé par cette redécouverte.
