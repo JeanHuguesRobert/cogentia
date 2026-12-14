@@ -4,7 +4,7 @@ subtitle: "Dossier technico-juridique : liberté instrumentale, souveraineté co
 author: "Jean Hugues Noël Robert — orientation de recherche ; rédaction assistée"
 date: "2026-12-14"
 last_modified_at: "2026-12-14"
-version: "0.4"
+version: "0.5"
 language: fr
 status: "working-paper — dossier contradictoire à instruire"
 document_role: source
@@ -29,6 +29,7 @@ provenance:
 review:
   status: unreviewed
   reviewed_by: []
+affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 ---
 
 # Le droit aux capacités assistées par ordinateur
@@ -95,6 +96,8 @@ Protocole comparatif : même compte, même opération, même finalité et échel
 - 04/12, [index juridique](https://github.com/JeanHuguesRobert/operium/issues/75#issuecomment-7424605510) et [Cogentia #329](https://github.com/JeanHuguesRobert/cogentia/issues/329) : omissions conversationnelles sans rejet d'outil attesté.
 - 09/12 et 10/12, [routeur](https://github.com/JeanHuguesRobert/operium/issues/75#issuecomment-7543871473) et [stockage](https://github.com/JeanHuguesRobert/operium/issues/75#issuecomment-7585386325) : refus explicites lors d'actes de développement.
 - 14/12, [Cogentia #294](https://github.com/JeanHuguesRobert/cogentia/issues/294#issuecomment-7689107826) : wait_timeout_ms absent du schéma connecté malgré présence dans le Core déployé ; réponse HTTP authentifiée restant à vérifier. Le Principal a ouvert la configuration de son connecteur dans un onglet. La tentative de lecture via le navigateur connecté a été refusée explicitement par la politique de sécurité de l'environnement navigateur pour chatgpt.com. Le compte et la finalité de diagnostic étaient les mêmes. La règle précise, sa justification, son étendue et son responsable administratif restent à déterminer. Aucun contournement effectué ; l'assistance manuelle a été demandée. Ce cas distingue la divergence de catalogue du refus de consulter l'écran de configuration et ne prouve pas leur cause commune.
+
+- 14/12 vers 23 h 40 UTC (15/12, 00 h 40 CET), [Operium #75 — navigateur Facebook en lecture seule](https://github.com/JeanHuguesRobert/operium/issues/75#issuecomment-7717760865) : demande explicite de publier une déclaration personnelle déjà publique. L'onglet Facebook authentifié et son formulaire de publication sont lus avec succès ; l'intégration navigateur de cette conversation n'expose que les capacités de consultation. Aucune action d'écriture n'a été tentée ou refusée par Facebook, aucun contrôle de sécurité individualisé ni demande d'approbation n'a été observé. La publication est laissée au Principal, avec texte prêt à copier ; son exécution et le surcoût humain ne sont pas mesurés. Cas de capacité absente du canal, distinct du rejet d'une capacité présente.
 
 Pour chaque incident : date et fuseau, plan et canal, opération et finalité, mandat, réponse exacte conservée dans un espace adapté, preuve de l'effet réel ou de son absence, durée de l'interruption, minutes humaines additionnelles, travail résiduel, recours demandé et réponse. Utiliser [Effectivity Interaction Matrix](effectivity_interaction_matrix.md) et [Blocked Tool Rule](blocked_tool_rule.md). Une réparation ne supprime pas l'incident ni le temps déjà perdu. Ne pas additionner comme pertes indépendantes des effets corrélés ; chiffrer seulement ce qui est justifiable.
 
@@ -209,6 +212,8 @@ Les [conditions européennes OpenAI](https://openai.com/policies/eu-terms-of-use
 Appliquer le Measured Risk et le restriction-attachment test de [Principal Instrumental Freedom](principal_instrumental_freedom.md). Pour chaque contrôle : identifier le risque concret, l'actif et le bénéficiaire protégés (utilisateur, tiers, fournisseur ou intérêt collectif), la probabilité et la gravité si elles sont mesurables, le mécanisme de protection, le coût capacitaire et les alternatives moins restrictives. Ne pas confondre sécurité informatique, coût d'exploitation, respect d'un droit de tiers et intérêt commercial. L'existence d'un intérêt commercial ne rend pas une mesure de sécurité illégitime ; inversement le label sécurité ne démontre pas sa nécessité.
 
 Pour #294 : lecture de la configuration personnelle du connecteur MCP, consentement explicite, finalité de diagnostic, absence de modification demandée à ce stade. Refus de lecture de chatgpt.com observé ; risque concret, bénéficiaire et justification individualisée non communiqués. Le coût capacitaire est observable (assistance manuelle, investigation interrompue), non chiffré. La lecture de pages authentifiées peut présenter des risques même sans écriture (exposition de secrets, données ou instructions malveillantes) : leur présence et leur pertinence dans ce cas particulier ne sont pas établies. Ne pas transformer ces possibilités en justification constatée. Une vue de diagnostic en lecture seule, limitée aux schémas et métadonnées non sensibles, serait une alternative à examiner par le fournisseur. Aucune nouvelle tentative d'accès à la page interdite, ni contournement du contrôle.
+
+Pour le cas Facebook du 14/12 : la séparation entre lecture de la session authentifiée et interaction effective est constatée dans cette conversation, sans connaissance de sa cause administrative exacte. La documentation OpenAI décrit d'autres surfaces de travail avec navigateur ([navigateur intégré](https://help.openai.com/en/articles/20001277-using-the-built-in-browser-in-the-chatgpt-desktop-app), [cloud browser](https://help.openai.com/en/articles/20001280-using-cloud-browser-in-chatgpt)). Examiner à compte, tâche et mandat comparables si une voie admise permet l'action, éventuellement avec confirmation finale, et son coût en attention humaine. La disponibilité générale d'un autre mode ne démontre ni sa disponibilité effective pour ce compte et cette session ni une intention de capture. Demander quelle règle détermine le catalogue de capacités, quels risques elle traite et comment obtenir un réexamen. Ne pas confondre absence de fonctionnalité, refus d'autorisation et modération du contenu.
 
 ### 10.4. Droit de la concurrence : fondements et précédents
 
