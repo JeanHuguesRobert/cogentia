@@ -4,7 +4,7 @@ subtitle: "Dossier technico-juridique : liberté instrumentale, souveraineté co
 author: "Jean Hugues Noël Robert — orientation de recherche ; rédaction assistée"
 date: "2026-12-14"
 last_modified_at: "2026-12-14"
-version: "0.3"
+version: "0.4"
 language: fr
 status: "working-paper — dossier contradictoire à instruire"
 document_role: source
@@ -174,3 +174,77 @@ La [politique de confidentialité européenne d'OpenAI](https://openai.com/polic
 Aucune demande RGPD ni plainte transmise dans cette consolidation ; aucun délai légal n'est réputé déclenché par la conversation. La décision du Principal de privilégier l'interpellation directe du service demeure inchangée.
 
 Sources vérifiées le 14 décembre 2026 : RGPD et arrêts précités, fiche CNIL du 11 décembre, fiche CNIL sur l'intervention humaine, politique européenne OpenAI. Pour la fiche récente, les résultats indexés ont été accessibles mais l'ouverture intégrale a échoué ; ne pas présenter cette lecture comme exhaustive. L'applicabilité de l'article 22 au cas #294 reste à établir.
+
+
+## 10. Capture cognitive et instrumentale, sécurité et concurrence — 14 décembre 2026
+
+### 10.1. Hypothèse du Principal et distinction probatoire
+
+Le Principal demande d'étudier si les restrictions opposées à la mobilisation indépendante des capacités d'inférence visent à maximiser la capture de l'usager par le fournisseur. Deux propositions distinctes sont à éprouver :
+
+- H1, effet de capture : la restriction accroît effectivement le coût de changement de fournisseur, d'usage parallèle ou de substitution d'un instrument indépendant.
+- H2, finalité de capture : la restriction est conçue ou maintenue afin de produire cet effet économique.
+
+H1 peut être vraie sans H2. Une restriction peut poursuivre simultanément une finalité de protection et une finalité économique. L'absence de justification individualisée n'établit pas l'intention du fournisseur. En droit de la concurrence, la qualification d'un abus ne dépend pas nécessairement de la preuve d'une intention subjective ; examiner les conditions et les effets objectifs du comportement.
+
+**Proposition normative :** une Machine à Rendre Capable ne devrait pas devenir simultanément une Machine à Rendre Captif. La liberté instrumentale implique de pouvoir conserver, transmettre et recomposer ses capacités avec des instruments indépendants, sous des conditions objectivement justifiées.
+
+### 10.2. Mécanismes économiques et dimensions de capture
+
+| Dimension | Mécanisme possible | Mesure proposée |
+| --- | --- | --- |
+| Mémorielle | Accumulation de contexte difficile à transférer | Couverture et fidélité d'un transfert de contexte autorisé ; temps de reconstruction |
+| Instrumentale | Interfaces indépendantes moins fonctionnelles que les interfaces natives | Écart de couverture fonctionnelle pour des usages comparables |
+| Économique | Coût supplémentaire de substitution ou d'accès programmatique | Coût total à travail, qualité, volume et garanties comparables |
+| Opérationnelle | Orchestration dépendante d'un canal ou fournisseur | Part des tâches effectivement reprises par un autre handler ; temps de reprise |
+| Métacognitive | Difficulté d'observer les capacités et restrictions | Part des capacités vérifiables ; délai et résultat des recours |
+| Contractuelle | Clauses limitant l'usage indépendant ou parallèle | Inventaire des restrictions datées, portée et justification ; alternatives admises |
+
+Boucle possible : utilité de l'assistant → accumulation de contexte et de procédures → délégation croissante → coûts de migration et de substitution → dépendance accrue. La rétention par qualité et prix n'est pas en elle-même une pratique illicite. Distinguer préférence volontaire, investissement spécifique et obstacle artificiel à la sortie.
+
+Les [conditions européennes OpenAI](https://openai.com/policies/eu-terms-of-use/) comportent notamment une interdiction d'extraction automatisée des données ou sorties. À l'inverse, MCP, les intégrations indépendantes et [l'export des données personnelles ChatGPT](https://help.openai.com/fr-fr/articles/7260999-exporting-your-chatgpt-history-and-data) sont des ouvertures réelles. Un export n'équivaut pas à une restauration fonctionnelle de l'environnement chez un tiers. Une tarification différente entre abonnement et API ne prouve pas une double facturation abusive : contrôler les différences de produit, de coûts, de volume, de garanties et de canal. Tester l'hypothèse plus précise d'une ouverture sélective qui conserve la maîtrise des points de passage essentiels.
+
+### 10.3. Sécurité : quel risque, pour qui, à quel coût ?
+
+Appliquer le Measured Risk et le restriction-attachment test de [Principal Instrumental Freedom](principal_instrumental_freedom.md). Pour chaque contrôle : identifier le risque concret, l'actif et le bénéficiaire protégés (utilisateur, tiers, fournisseur ou intérêt collectif), la probabilité et la gravité si elles sont mesurables, le mécanisme de protection, le coût capacitaire et les alternatives moins restrictives. Ne pas confondre sécurité informatique, coût d'exploitation, respect d'un droit de tiers et intérêt commercial. L'existence d'un intérêt commercial ne rend pas une mesure de sécurité illégitime ; inversement le label sécurité ne démontre pas sa nécessité.
+
+Pour #294 : lecture de la configuration personnelle du connecteur MCP, consentement explicite, finalité de diagnostic, absence de modification demandée à ce stade. Refus de lecture de chatgpt.com observé ; risque concret, bénéficiaire et justification individualisée non communiqués. Le coût capacitaire est observable (assistance manuelle, investigation interrompue), non chiffré. La lecture de pages authentifiées peut présenter des risques même sans écriture (exposition de secrets, données ou instructions malveillantes) : leur présence et leur pertinence dans ce cas particulier ne sont pas établies. Ne pas transformer ces possibilités en justification constatée. Une vue de diagnostic en lecture seule, limitée aux schémas et métadonnées non sensibles, serait une alternative à examiner par le fournisseur. Aucune nouvelle tentative d'accès à la page interdite, ni contournement du contrôle.
+
+### 10.4. Droit de la concurrence : fondements et précédents
+
+- [Article 102 TFUE](https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A12012E102) : prohibition de l'exploitation abusive d'une position dominante susceptible d'affecter le commerce entre États membres ; notamment limitation du développement technique au préjudice des consommateurs, conditions inéquitables, certaines discriminations ou ventes liées. [Article L420-2 du Code de commerce](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000038725501/) : pendant français. Définir le marché pertinent, établir la position dominante, le comportement et les effets anticoncurrentiels pertinents, examiner les justifications. La concentration sectorielle ne prouve pas la domination individuelle d'OpenAI. Les règles de consommation et de protection des données des sections précédentes demeurent des fondements indépendants.
+- [CJUE, grande chambre, 25 février 2025, Alphabet e.a., C-233/23, ECLI:EU:C:2025:110](https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A62023CJ0233) : refus d'interopérabilité d'Android Auto avec une application de recharge électrique. Pour une plateforme développée en vue d'un usage par des tiers, le refus peut être abusif même si l'accès n'est pas indispensable à l'activité en aval, selon les effets concurrentiels. La Cour admet une justification objective tenant à l'absence de modèle d'intégration si l'interopérabilité compromettrait en elle-même l'intégrité ou la sécurité compte tenu des propriétés de l'application, ou serait techniquement impossible. À défaut d'une telle justification, le développement d'un modèle dans un délai raisonnable, avec éventuelle contrepartie financière appropriée, peut être nécessaire dans les conditions de l'arrêt. Ce précédent concerne une entreprise dominante et une plateforme ouverte aux tiers : il ne décide ni de la domination d'OpenAI, ni d'une obligation générale d'ouvrir l'interface conversationnelle ou d'offrir une API gratuite. Il fournit un test juridique concret de l'argument de sécurité.
+- [Autorité de la concurrence, avis 26-A-05 du 17 juillet 2026](https://www.autoritedelaconcurrence.fr/fr/avis/relatif-au-fonctionnement-concurrentiel-du-secteur-des-agents-dintelligence-artificielle) et [communiqué](https://www.autoritedelaconcurrence.fr/fr/communiques-de-presse/agents-dia-lautorite-de-la-concurrence-rend-son-avis-sur-le-fonctionnement) : concentration autour d'OpenAI, Google et Anthropic ; limites de la portabilité et de l'interopérabilité malgré l'usage parallèle ; risques d'autopréférence, ventes liées et verrouillage ; coût de l'inférence comme barrière réelle. Avis sectoriel, non décision constatant une infraction d'OpenAI.
+- [Commission européenne, déclaration du 9 juin 2026 sur les mesures provisoires Meta/WhatsApp](https://audiovisual.ec.europa.eu/en/media/video/I-290990), affaire AT.41034 : rétablissement de l'accès des assistants d'IA tiers à WhatsApp pendant l'instruction. Exemple de protection de l'accès d'assistants indépendants ; mesure provisoire et non constat définitif d'infraction. La situation de l'accès à une messagerie ne se confond pas avec celle de l'accès aux inférences d'un abonnement. La logique d'ouverture et de contestabilité peut néanmoins être discutée avec tous les fournisseurs, y compris ceux qui bénéficient de cette ouverture.
+- [Déclaration commune Commission européenne, CMA, DOJ et FTC du 23 juillet 2024](https://competition-policy.ec.europa.eu/about/news/joint-statement-competition-generative-ai-foundation-models-and-ai-products-2024-07-23_en) : principes de concurrence et examen attentif des arguments opposant interopérabilité et sécurité/confidentialité. Déclaration de politique de concurrence, non règle autonome créatrice d'un droit individuel. L'ouverture de la page européenne a échoué lors de la vérification du 14 décembre ; la formulation a été retrouvée dans l'extrait indexé de la [version FTC](https://www.ftc.gov/system/files/ftc_gov/pdf/ai-joint-statement.pdf).
+- [Data Act, chapitre VI](https://eur-lex.europa.eu/eli/reg/2023/2854/oj?locale=fr) et DMA : reprendre les qualifications bornées du §3. La désignation d'un contrôleur d'accès et le périmètre du service concerné doivent être établis avant d'invoquer une obligation spécifique du DMA. Ne pas présumer leur applicabilité à ChatGPT.
+
+### 10.5. Reality Test : protocole contradictoire de capture
+
+Réutiliser les méthodes Anti-Capture, Migration-Tested et Exile-Tested du Corpus, les traces COP et l'EIM ; pas de registre parallèle à Operium #75. Avant chaque comparaison, définir les tâches, les critères et les hypothèses, puis conserver les observations brutes horodatées. Ne tester que les voies admises ; un refus explicite constitue une observation, non une invitation à chercher une autre voie vers le même accès interdit.
+
+| Test | Indice compatible avec H1/H2 | Contre-explication ou résultat réfutant |
+| --- | --- | --- |
+| Parité instrumentale | À finalité, données, risque, effets et consommation comparables, l'instrument indépendant perd une fonction accessible par le canal natif | Différence technique ou de sécurité pertinente ; équivalence par une interface documentée |
+| Portabilité fonctionnelle | Contexte exporté mais temps élevé de reconstruction des capacités | Export utilisable, migration testée avec résultat équivalent |
+| Usage parallèle | Recomposition multi-fournisseurs artificiellement difficile | Interfaces compatibles et liberté effective de substitution |
+| Coût de substitution | Surcoût imposé uniquement par le choix d'un instrument indépendant | Coûts réels, droits et caractéristiques des offres différents ; tarif objectif explicable |
+| Contestabilité | Restriction persistante sans voie effective d'explication/correction | Recours compétent, explication individualisée et correction vérifiée |
+| Alternative moins restrictive | Refus répété d'une solution techniquement viable offrant des garanties équivalentes | Risque résiduel, impossibilité, coût ou obligation légale objectivement établis |
+
+Indicateurs à mesurer sans inventer de valeurs : proportion de tâches transférées avec succès (numérateur et dénominateur explicites), temps de rétablissement des capacités, coûts monétaires additionnels, minutes humaines additionnelles, couverture fonctionnelle et fidélité des résultats. Les mesures d'usage personnel et d'exploitation publique pour tiers restent séparées. Ne pas agréger arbitrairement ces dimensions en un indice unique.
+
+Pour H2, rechercher des éléments distinctifs supplémentaires : documents publics de stratégie, cohérence des choix d'intégration et de tarification, traitement comparé des demandes, réponses motivées du fournisseur. L'observation d'un seul refus, notamment #294, ne permet pas de trancher H2. Les preuves d'ouverture ou de justification objective doivent être conservées au même titre que les restrictions. Les résultats d'une comparaison ne sont pas extrapolables à tout le marché sans échantillonnage et qualification adéquats.
+
+### 10.6. Le Réel Répond : questions et résultats attendus
+
+Demander au service ou, si une voie compétente est ultérieurement mandatée, au fournisseur :
+1. Quel intérêt précis protège le contrôle qui a interdit la lecture de la configuration personnelle, et quel risque concret justifie-t-il ?
+2. Existe-t-il une différence pertinente de risque entre les modalités d'accès autorisées et refusées ?
+3. Quelles interfaces documentées permettent au Principal de conserver une liberté réelle d'usage parallèle et de substitution, sans perdre les capacités acquises ?
+4. Une solution proportionnée de diagnostic ou d'interopérabilité peut-elle être examinée avec les garanties de mandat, de budget et de traçabilité COP ?
+5. Comment demander un réexamen effectif et vérifier son résultat ?
+
+La réponse, le silence ou la correction devront être qualifiés selon le canal et l'autorité effective qui les produisent. Une réponse conversationnelle ne constitue pas une décision officielle de l'entreprise. Si les éléments le justifient et après décision spécifique du Principal, envisager une démarche auprès de l'Autorité de la concurrence ou de la Commission européenne, distincte de la garantie de conformité et de la voie RGPD. Aucun signalement, aucune activation interdite et aucune modification du contrôle ne sont autorisés par cette étude.
+
+**État probatoire au 14 décembre 2026 :** restriction instrumentale observée ; coût et effet global de verrouillage à mesurer ; stratégie intentionnelle de capture non établie ; abus de position dominante non établi. Hypothèse ouverte et falsifiable.
