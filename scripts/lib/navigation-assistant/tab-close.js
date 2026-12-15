@@ -3,7 +3,7 @@
  * The lease coordinates peers; it does not grant authority or prevent page
  * navigation. Never retry a close whose outcome is unconfirmed.
  */
-export async function closeIdentifiedTab(session, { browserInstanceId, tabId, expectedUrl } = {}) {
+export async function closeIdentifiedTab(session, { browserInstanceId, tabId, expectedUrl, requireInactive = false, beforeClose } = {}) {
   let parsed;
   try { parsed = new URL(expectedUrl); } catch { /* use the common fail-closed path */ }
   if (typeof session?.withTabLease !== "function" ||
@@ -21,6 +21,8 @@ export async function closeIdentifiedTab(session, { browserInstanceId, tabId, ex
     if (matches.length !== 1 || matches[0].url !== expectedUrl) {
       throw Error("tab_close_target_changed");
     }
+    if (requireInactive && matches[0].active !== false) throw Error("tab_close_active");
+    if (beforeClose) await beforeClose(matches[0]);
     const receipt = await peer.call("tabs.close", params);
     if (receipt?.closedTabId !== tabId) throw Error("tab_close_unconfirmed");
     return { closedTabId: tabId };
