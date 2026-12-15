@@ -97,7 +97,46 @@ export function createMailCollectionRunner({store,verifyChildIssuer,credentialBr
  };
 }
 
-export function createMailCollectionScheduler({store,collect}){
+// Publish the verified read result after the delegated ledger is sealed.
+// The join scheduler independently checks the same causal evidence.
+export function publishCollectedMail({store,run,mandate_ref,verifyChildIssuer}){
+ const ctx=authority(store,mandate_ref,verifyChildIssuer),binding=mailJoinBinding(run);
+ const armed=store.eventByIdempotency('mail-join:armed:'+run)?.payload;
+ requireOk(armed?.mandate_ref===mandate_ref&&Number.isInteger(armed.read_attempt)&&
+   armed.read_attempt>=0&&armed.read_attempt<3,'invalid_armed_read');
+ const request=store.eventByIdempotency('request:'+run),inbox=store.eventByIdempotency(armed.checkpoint);
+ const suffix=':scan-'+armed.read_attempt,localId='budget:'+mandate_ref+':'+run+suffix;
+ const local=store.listTopic('execution-budget:'+localId);
+ const summary='sha256:'+digest(JSON.stringify(local));
+ const settled=local.find(e=>e.event_type==='ExecutionBudgetSettlement');
+ const paid=store.eventByIdempotency('execution-budget:settle:budget:'+root+
+   ':delegate:close:delegate:'+localId+':'+request?.payload.correlation_id+suffix);
+ requireOk(request?.topic.id===binding.child_ref&&request.actor_ref==='agent:jhn'&&request.mandate_ref===root&&
+   inbox?.topic.id===binding.child_ref&&inbox.actor_ref==='agent:jhn.subagent:worker'&&
+   inbox.payload.body_sha256===request.payload.expected&&local[0]?.payload.mandate_ref===mandate_ref&&
+   local[0].payload.principal_ref===principal&&local.at(-1)?.event_type==='ExecutionBudgetSeal'&&
+   settled?.payload.evidence?.actor_ref==='agent:jhn.subagent:worker'&&
+   settled.payload.evidence.capability==='agent.mail.receive'&&settled.payload.evidence.outcome==='completed'&&
+   paid?.payload.evidence?.source_hash===summary&&paid.payload.evidence.child_budget_id===localId&&
+   paid.payload.usage.max_steps===1,'invalid_collection_evidence');
+ if(store.eventByIdempotency('read:'+run))return 'already_published';
+ requireOk(ctx.allowed(),'collection_authority_denied');
+ const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:'budget:'+root,require_authority_grant:true});
+ const reservation=ledger.reserve({idempotency_key:'mail-receipt:'+run,expected_version:ledger.snapshot().version,demand:{max_steps:1}});
+ requireOk(reservation.ok&&!reservation.duplicate,'receipt_needs_reconciliation');
+ const r=store.append({topic_id:binding.child_ref,actor_id:'agent:jhn',mandate_ref:root,
+  visibility:'restricted',epistemic_status:'observed',idempotency_key:'read:'+run,
+  parent_event_ids:[request.event_id,inbox.event_id,settled.event_id,paid.event_id],
+  payload:{profile:'cop.continuation-dispatch/v1',phase:'handler_completed',parent_packet_status:'completed',
+   digest:inbox.payload.body_sha256,budget_hash:summary}});
+ const paidResult=ledger.settle({reservation_id:reservation.reservation.reservation_id,
+  expected_version:ledger.snapshot().version,usage:{max_steps:r.ok?1:0},
+  evidence:{capability:'cogentia.continuation.result.submit',receipt_ref:r.ok?'read:'+run:null}});
+ requireOk(r.ok&&paidResult.ok,'receipt_needs_reconciliation');
+ return 'published';
+}
+
+export function createMailCollectionScheduler({store,collect,publish}){
  let active=false,busy=false,ready,head=-1,queue=[];
  function candidate(){
   const seq=store.topicCommitment(topic)?.seq??0;
@@ -106,9 +145,9 @@ export function createMailCollectionScheduler({store,collect}){
    for(const e of store.listTopic(topic)){
     const p=e.payload;
     if(e.actor_ref!=='agent:jhn'||e.mandate_ref!==root||p.profile!=='cop.mail-collection/v1'||!valid(p.run))continue;
-    states.set(p.run,p);
+    states.set(p.run,{...states.get(p.run),...p});
    }
-   queue=[...states.values()].filter(p=>p.phase==='queued'||p.phase==='started');head=seq;
+   queue=[...states.values()].filter(p=>p.phase==='queued'||p.phase==='started'||p.phase==='collected');head=seq;
   }
   return queue[0];
  }
@@ -125,6 +164,10 @@ export function createMailCollectionScheduler({store,collect}){
    if(!active||busy||!ready)return;
    const job=ready;busy=true;
    try{
+    if(job.phase==='collected'||job.phase==='started'&&store.eventByIdempotency('mail-join:armed:'+job.run)){
+     await publish(job);
+     append(store,job.run,'completed');return;
+    }
     if(job.phase==='started'){
      append(store,job.run,'needs_reconciliation',{reason:'interrupted_attempt'});
      return;
@@ -132,7 +175,7 @@ export function createMailCollectionScheduler({store,collect}){
     append(store,job.run,'started',{mandate_ref:job.mandate_ref});
     const result=await collect(job);
     append(store,job.run,result==='staged'?'collected':'needs_reconciliation',
-      {reason:result==='staged'?'matched':'bounded_watch_expired'});
+      {mandate_ref:job.mandate_ref,reason:result==='staged'?'matched':'bounded_watch_expired'});
    }catch{
     try{append(store,job.run,'needs_reconciliation',{reason:'collection_failed'})}
     catch{console.error('mail_collection_record_failed')}
