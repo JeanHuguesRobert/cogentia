@@ -23,7 +23,8 @@ export const ISSUER_BINDING_NAMESPACE='cogentia-john-delegation-issuer-v1';
 export const DELEGATED_CHILD_PROOF='cogentia.john-delegated-child-proof/v1';
 const ROOT='mandate:jhn:john-root',PRINCIPAL='principal:jhn',JOHN='agent:jhn',TWIN='twin:jhn';
 const RETURN='cogentia.continuation.result.submit';
-const supported=new Set([RETURN,'host.process.run','browser.navigation.instances']);
+const mailActions=new Set(['agent.mail.receive','agent.mail.send']);
+const supported=new Set([RETURN,...mailActions,'host.process.run','browser.navigation.instances']);
 const deny=error=>({ok:false,error,grants_authority:false});
 const ref=(x,p)=>typeof x==='string'&&x.startsWith(p)&&/^[A-Za-z0-9_.:/-]{1,200}$/.test(x);
 const iso=x=>typeof x==='string'&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
@@ -38,7 +39,11 @@ function parentContext(store,verifyIssuer){
     root.principal_ref!==PRINCIPAL||root.logical_agent_ref!==JOHN)return null;
  return {root,declaration};
 }
-function scopeFor(root,capabilities,routes,maxSteps){
+function scopeFor(root,capabilities,routes,maxSteps,agent){
+ // Internal JMAP has its own broker. A mail-only worker gets no host routes.
+ const mail=Array.isArray(capabilities)&&capabilities.some(c=>mailActions.has(c));
+ if(mail&&(agent!=='agent:jhn.subagent:worker'||!capabilities.every(c=>mailActions.has(c))||
+    !Array.isArray(routes)||routes.length))return null;
  if(!Array.isArray(capabilities)||!capabilities.length||!unique(capabilities)||
     !capabilities.every(c=>supported.has(c)&&root.scope?.allowed_actions?.includes(c)&&
       !root.scope?.forbidden_actions?.includes(c))||
@@ -46,7 +51,7 @@ function scopeFor(root,capabilities,routes,maxSteps){
     !Number.isSafeInteger(root.scope?.budget_ceiling?.max_steps)||maxSteps>root.scope.budget_ceiling.max_steps||
     !Array.isArray(routes)||routes.length>16||!unique(routes.map(hashPayload))||
     !routes.every(r=>validNormalWorkRoute(r)&&capabilities.includes(r.capability)&&routeInSignedScope(root.scope,r))||
-    capabilities.some(c=>c!==RETURN&&!routes.some(r=>r.capability===c)))return null;
+    (!mail&&capabilities.some(c=>c!==RETURN&&!routes.some(r=>r.capability===c))))return null;
  const standing=(root.scope.standing_operations||[]).filter(op=>routes.some(r=>
     r.capability===op.capability&&r.target===op.target&&r.provider===op.provider&&
     r.execution_mode===op.execution_mode&&op.profile==='host.process-general/v1'));
@@ -73,7 +78,7 @@ function inspectProposal(store,p,verifyIssuer,now){
  if(p.parent_mandate_version!==root.version||p.parent_declaration_ref!==declaration.event_id||
     Date.parse(p.valid_from)<Date.parse(root.valid_from)||Date.parse(p.valid_until)>Date.parse(root.valid_until))
    return deny('parent_version_or_validity_changed');
- const scope=scopeFor(root,p.scope?.allowed_actions,p.routes,p.scope?.budget_ceiling?.max_steps);
+ const scope=scopeFor(root,p.scope?.allowed_actions,p.routes,p.scope?.budget_ceiling?.max_steps,p.logical_agent_ref);
  if(!scope||!same(scope,p.scope))return deny('child_scope_not_attenuated');
  for(const capability of scope.allowed_actions){
   const grant=evaluateMandate(store,{mandate_ref:ROOT,version_pin:root.version,
@@ -95,7 +100,7 @@ export function prepareJohnChildMandate({store,verifyIssuer,mandate_id,logical_a
  try{
   const parent=parentContext(store,verifyIssuer);
   if(!parent)return deny('parent_delegation_unverified');
-  const scope=scopeFor(parent.root,capabilities,routes,max_steps);
+  const scope=scopeFor(parent.root,capabilities,routes,max_steps,logical_agent_ref);
   if(!scope)return deny('child_scope_not_attenuated');
   const proposal={kind:CHILD_KIND,mandate_id,version:'v1',principal_ref:PRINCIPAL,logical_agent_ref,
    twin_root_ref:TWIN,parent_mandate_ref:ROOT,parent_mandate_version:parent.root.version,

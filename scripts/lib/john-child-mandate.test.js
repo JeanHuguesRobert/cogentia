@@ -1,3 +1,8 @@
+import {createAgentMail} from './agent-mail.js';
+import {createWorkerMailAuthorizer} from './agent-mail-cop-authority.js';
+import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
+import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-core/src/delegated-budget.js';
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
@@ -15,12 +20,12 @@ import {sshFingerprint,SSHSIG_NAMESPACE} from './john-sshsig-approval.js';
 import {CHILD_PROOF,CHILD_SSH_NAMESPACE,prepareJohnChildMandate,issueVerifiedJohnChild,createJohnDelegatedIssuerVerifier,prepareJohnIssuerBinding,createJohnChildIssuer,ISSUER_BINDING_PROOF,ISSUER_BINDING_NAMESPACE,DELEGATED_CHILD_PROOF} from './john-child-mandate.js';
 const ROOT='mandate:jhn:john-root',CHILD='mandate:jhn:reviewer-test',AGENT='agent:jhn:claude',RETURN='cogentia.continuation.result.submit';
 const now=new Date('2026-12-09T12:00:00.000Z');
-function fixture({depth=1}={}){
+function fixture({depth=1,mail=false}={}){
  const store=createSqliteCopEventStore(':memory:');
  const key=generateKeyPairSync('ed25519'),pem=key.publicKey.export({type:'spki',format:'pem'});
  const root={kind:ROOT_MANDATE_KIND,mandate_id:ROOT,version:'v1',principal_ref:'principal:jhn',
   logical_agent_ref:'agent:jhn',valid_from:'2026-11-01T00:00:00.000Z',valid_until:'2027-01-01T00:00:00.000Z',
-  scope:{allowed_actions:[RETURN,'host.process.run'],forbidden_actions:[...RESERVED_ACTIONS],
+  scope:{allowed_actions:[RETURN,'host.process.run',...(mail?['agent.mail.receive','agent.mail.send']:[])],forbidden_actions:[...RESERVED_ACTIONS],
    standing_operations:[{capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal',profile:'host.process-general/v1'}]},
   max_delegation_depth:depth,budget_limits:{max_steps:8}};
  const signed=p=>({proposal_hash:proposalHash(p),issuer_fingerprint:publicKeyFingerprint(pem),
@@ -209,5 +214,53 @@ test('parent revocation while independent signer is executing leaves no child or
   assert.equal(r.ok,false);assert.equal(d.calls(),1);
   assert.equal(resolveMandate(f.store,CHILD),null);
   assert.equal(projectLogicalAgent(f.store,{agent_ref:AGENT}).exists,false);
+ }finally{f.close()}
+});
+
+test('worker mail uses signed child, own mailbox and delegated budget only',async()=>{
+ const opts={logical_agent_ref:'agent:jhn.subagent:worker',capabilities:['agent.mail.receive']};
+ const noMail=fixture();
+ try{assert.equal(noMail.plan(opts).ok,false);}finally{noMail.close()}
+ const f=fixture({mail:true});
+ try{
+  const {store}=f;
+  assert.equal(f.plan({...opts,logical_agent_ref:AGENT}).ok,false);
+  assert.equal(f.plan({...opts,capabilities:[RETURN,...opts.capabilities]}).ok,false);
+  const planned=f.plan(opts);
+  assert.equal(planned.ok,true,planned.error);
+  const issued=f.issue(planned.proposal);
+  assert.equal(issued.ok,true,issued.error);
+  const config={store,mandate_ref:CHILD,verifyChildIssuer:f.verifier,now:()=>now};
+  assert.throws(()=>createWorkerMailAuthorizer(config),/delegation_required/);
+  const parent_ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:'budget:'+ROOT,require_authority_grant:true});
+  const delegation=reserveEventSourcedDelegatedBudget({store,parent_ledger,
+    child_budget_id:'budget:'+CHILD,child_mandate_ref:CHILD,principal_ref:'principal:jhn',
+    allocation:{max_steps:2},idempotency_key:'mail-test'});
+  assert.equal(delegation.ok,true,delegation.error);
+  const admit=createWorkerMailAuthorizer({...config,delegation});
+  const own='john-worker@mail.fractavolta.com',john='john@mail.fractavolta.com';
+  const read={capability:'agent.mail.receive',agent:own};
+  const wrong=createWorkerMailAuthorizer({...config,delegation:{...delegation,child_ledger:parent_ledger}});
+  await assert.rejects(wrong(read),/budget_mismatch/);
+  await assert.rejects(admit({...read,agent:john}),/actor_scope_mismatch/);
+  await assert.rejects(admit({capability:'agent.mail.send',actor:own,to:john,principal:'principal:jhn'}),/capability_out_of_scope/);
+  assert.equal(delegation.child_ledger.snapshot().available.max_steps,2);
+  const mail=createAgentMail({authorize:admit,
+    credentialBroker:async address=>{assert.equal(address,own);return {password:'fixture'}},
+    getSession:async()=>({primaryAccounts:{'urn:ietf:params:jmap:mail':'account'},accounts:{account:{}}}),
+    post:async({methodCalls})=>{
+      const [method,,id]=methodCalls[0];
+      const result={'Mailbox/get':{list:[{id:'inbox',role:'inbox'}]},'Email/query':{ids:['m']},
+        'Email/get':{list:[{id:'m',from:[{email:john}],to:[{email:own}],textBody:[{partId:'p'}],
+          bodyValues:{p:{value:'mail-probe'}}}]}}[method];
+      return {methodResponses:[[method,result,id]]};
+    }});
+  const received=await mail.receive({agent:own,limit:1});
+  assert.equal(received.messages[0].text,'mail-probe');
+  assert.equal(delegation.child_ledger.snapshot().settled.max_steps,1);
+  assert.equal(recordMandateControl(store,{principal_ref:'principal:jhn',mandate_ref:ROOT,action:'revoke'}).ok,true);
+  await assert.rejects(admit(read),/issuer_unverified/);
+  assert.equal(delegation.close().ok,true);
+  assert.equal(parent_ledger.snapshot().settled.max_steps,1);
  }finally{f.close()}
 });
