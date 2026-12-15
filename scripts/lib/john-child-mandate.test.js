@@ -264,3 +264,67 @@ test('worker mail uses signed child, own mailbox and delegated budget only',asyn
   assert.equal(parent_ledger.snapshot().settled.max_steps,1);
  }finally{f.close()}
 });
+
+import {createHash} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
+import {armMailJoin,createMailJoinHandler,createMailJoinScheduler} from './agent-mail-join-scheduler.js';
+import {createMailPacketBridge} from './agent-mail-packet.js';
+import {linkPacketChild,registerParentJoin} from '../../../inseme/packages/cop-core/src/packet-parent-continuations.js';
+
+test('COP scheduler recovers only armed checks, verifies the sealed read and charges one resume',async()=>{
+ const f=fixture({mail:true});
+ const {store}=f;
+ let scheduler;
+ try{
+  const actor='agent:jhn.subagent:worker',john='agent:jhn';
+  const plan=f.plan({logical_agent_ref:actor,capabilities:['agent.mail.receive']});
+  assert.ok(f.issue(plan.proposal).ok);
+  const run='test-304',parent_ref='packet:mail-parent-'+run,child_ref='packet:mail-child-'+run;
+  const receipt='read:'+run,join_id='inbox-'+run;
+  const from='john@mail.fractavolta.com',to='john-worker@mail.fractavolta.com';
+  const binding={principal:'principal:jhn',project:'project:jhn',twin:'twin:jhn',
+    sender_ref:john,recipient_ref:actor,from,to,parent_ref,child_ref,join_id};
+  assert.ok(linkPacketChild(store,{parent_ref,child_ref}).ok);
+  assert.ok(registerParentJoin(store,{parent_ref,join_id}).ok);
+  const bridge=createMailPacketBridge({store,binding,authorize:()=>true,execute:()=>assert.fail()});
+  const msg=await bridge.prepareDispatch(receipt);
+  const append=(key,payload,parents=[])=>store.append({topic_id:child_ref,actor_id:john,subject_ref:child_ref,
+    idempotency_key:key,payload,parent_event_ids:parents,visibility:'restricted',epistemic_status:'observed'}).event;
+  const digest=createHash('sha256').update(msg.body).digest('hex');
+  const req=append('request:'+run,{action:'agent.mail.receive',expected:digest,correlation_id:msg.correlation_id});
+  const parent_ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:'budget:'+ROOT,require_authority_grant:true});
+  const child_budget_id='budget:'+CHILD+':'+run;
+  const delegation=reserveEventSourcedDelegatedBudget({store,parent_ledger,child_budget_id,
+    child_mandate_ref:CHILD,principal_ref:'principal:jhn',allocation:{max_steps:1},idempotency_key:msg.correlation_id});
+  const admit=createWorkerMailAuthorizer({store,mandate_ref:CHILD,verifyChildIssuer:f.verifier,delegation,now:()=>now});
+  const grant=await admit({capability:'agent.mail.receive',agent:to});
+  await grant.finalize({outcome:'completed'});
+  const saved=await bridge.stageDispatch({id:'m1',text:msg.body,from:[{email:from}],to:[{email:to}]},receipt);
+  const job={run,mandate_ref:CHILD,checkpoint:saved.checkpoint};
+  const closed=delegation.close();
+  assert.ok(closed.ok);
+  const read=store.listTopic('execution-budget:'+child_budget_id).find(e=>e.event_type==='ExecutionBudgetSettlement');
+  const paid=store.listTopic('execution-budget:budget:'+ROOT).at(-1);
+  const runJoin=createMailJoinHandler({store,verifyChildIssuer:f.verifier,now:()=>now});
+  assert.throws(()=>armMailJoin(store,{...job,run:'other'}),/bad_checkpoint/);
+  assert.equal(armMailJoin(store,job).duplicate,false);
+  assert.equal(armMailJoin(store,job).duplicate,true);
+  scheduler=createMailJoinScheduler({store,runJoin});
+  scheduler.start();await delay(400);scheduler.stop();
+  assert.equal(parent_ledger.snapshot().settled.max_steps,1);
+  append(receipt,{profile:'cop.continuation-dispatch/v1',phase:'handler_completed',
+    parent_packet_status:'completed',digest,budget_hash:closed.evidence.source_hash},
+    [req.event_id,read.event_id,paid.event_id,store.eventByIdempotency(job.checkpoint).event_id]);
+  await assert.rejects(runJoin({...job,checkpoint:'wrong'}),/invalid_delivery_evidence/);
+  scheduler=createMailJoinScheduler({store,runJoin});
+  scheduler.start();
+  for(let i=0;i<30&&!store.eventByIdempotency('mail-join:parent_resumed:'+run);i++)await delay(50);
+  scheduler.stop();
+  assert.equal(store.listTopic('mail:joins:jhn').at(-1).payload.phase,'parent_resumed');
+  assert.equal(await runJoin(job),'already_resumed');
+  assert.equal(store.listTopic(parent_ref).filter(e=>e.payload.phase==='delivery_verified').length,1);
+  assert.equal(parent_ledger.snapshot().settled.max_steps,2);
+  assert.ok(recordMandateControl(store,{principal_ref:'principal:jhn',mandate_ref:ROOT,action:'revoke'}).ok);
+  await assert.rejects(runJoin(job),/issuer_denied/);
+ }finally{scheduler?.stop();f.close()}
+});

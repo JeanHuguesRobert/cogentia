@@ -2,6 +2,8 @@
 import {readFileSync,realpathSync,statSync} from 'node:fs';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {sshFingerprint} from './john-sshsig-approval.js';
+import {createJohnDelegatedIssuerVerifier} from './john-child-mandate.js';
+import {createMailJoinHandler,createMailJoinScheduler} from './agent-mail-join-scheduler.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
 import {createCanonicalAgentMailAuthorizer} from './agent-mail-cop-authority.js';
 import {createAgentMailIssuerLineageVerifier} from './agent-mail-issuer-lineage.js';
@@ -27,6 +29,10 @@ export function createAgentMailRuntime(env=process.env) {
     const issuer=createAgentMailIssuerLineageVerifier({store,verifyRootIssuer:rootIssuer});
     const authorize=createCanonicalAgentMailAuthorizer({store,verifyIssuer:issuer});
     const credentialBroker=createLocalStalwartCredentialBroker();
-    return {enabled:true,extras:{agentMailCredentialBroker:credentialBroker,agentMailAuthorize:authorize},close(){store.close()}};
+    const verifyChildIssuer=createJohnDelegatedIssuerVerifier({verifyIssuer:rootIssuer,
+      trustedSshPublicKey:trusted,expectedSshFingerprint:FINGERPRINT});
+    const joins=createMailJoinScheduler({store,runJoin:createMailJoinHandler({store,verifyChildIssuer})});
+    return {enabled:true,extras:{agentMailCredentialBroker:credentialBroker,agentMailAuthorize:authorize},
+      start:joins.start,close(){joins.stop();store.close()}};
   }catch(error){store.close();throw error;}
 }

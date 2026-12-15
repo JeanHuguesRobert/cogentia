@@ -512,7 +512,9 @@ const server = http.createServer(async (req, res) => {
 await mcpTasksRuntime.start();
 await multiMcpRuntime.start();
 await johnCpsTaskRuntime.start();
+agentMailRuntime.start?.();
 process.on("exit", () => {
+  agentMailRuntime.close();
   johnCpsTaskRuntime.close();
   multiMcpRuntime.close();
   mcpTasksRuntime.close();
