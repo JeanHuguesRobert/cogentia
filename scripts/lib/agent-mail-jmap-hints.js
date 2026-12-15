@@ -33,7 +33,7 @@ export function createStateChangeDecoder(account,onChange){
 }
 // Each connection requires its own authorized read allocation. The host
 // bounds its lifetime and handles reconnects; no credential leaves here.
-export async function watchLocalJmapMail({agent,authorize,credentialBroker,onChange,signal,fetcher=fetch}){
+export async function watchLocalJmapMail({agent,authorize,credentialBroker,onChange,onConnected,signal,fetcher=fetch}){
  if(agent!=='john-worker@mail.fractavolta.com'||typeof onChange!=='function')
    throw Error('mail_hint_scope_invalid');
  const grant=await authorize({capability:'agent.mail.receive',agent,limit:1});
@@ -51,6 +51,7 @@ export async function watchLocalJmapMail({agent,authorize,credentialBroker,onCha
    headers:{...headers,accept:'text/event-stream'},redirect:'error',signal});
   if(!response.ok||!response.body)throw Error('jmap_eventsource_failed');
   connected=true;
+  await onConnected?.();
   const decode=createStateChangeDecoder(account,onChange);
   for await(const chunk of response.body)await decode(chunk);
   outcome='completed';

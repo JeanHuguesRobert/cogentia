@@ -14,7 +14,7 @@ const capability='cogentia.continuation.result.submit';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const valid=x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,70}$/.test(x);
 function requireOk(ok,reason){if(!ok)throw Error(reason)}
-function route(run){
+export function mailJoinBinding(run){
   requireOk(valid(run),'invalid_run');
   return {principal,project:'project:jhn',twin:'twin:jhn',sender_ref:john,recipient_ref:worker,
     from:'john@mail.fractavolta.com',to:'john-worker@mail.fractavolta.com',
@@ -22,7 +22,7 @@ function route(run){
 }
 
 function record(store,run,phase,details={},parents=[]){
-  const r=store.append({topic_id:topic,actor_id:john,subject_ref:route(run).parent_ref,
+  const r=store.append({topic_id:topic,actor_id:john,subject_ref:mailJoinBinding(run).parent_ref,
     visibility:'restricted',epistemic_status:'observed',mandate_ref:root,parent_event_ids:parents,
     idempotency_key:'mail-join:'+phase+':'+run,payload:{profile,run,phase,...details}});
   requireOk(r.ok,'mail_join_record_failed');
@@ -30,14 +30,15 @@ function record(store,run,phase,details={},parents=[]){
 }
 
 // Opt in after a real authorized read. Historical checkpoints do not opt in.
-export function armMailJoin(store,{run,mandate_ref,checkpoint}){
-  const binding=route(run),row=store.eventByIdempotency(checkpoint);
+export function armMailJoin(store,{run,mandate_ref,checkpoint,read_attempt=null}){
+  const binding=mailJoinBinding(run),row=store.eventByIdempotency(checkpoint);
   requireOk(/^mandate:jhn:[A-Za-z0-9._:-]{1,160}$/.test(mandate_ref)&&mandate_ref!==root,'bad_worker');
   requireOk(row?.topic.id===binding.child_ref&&row.actor_ref===worker&&
     row.payload.profile==='cop.mail-inbox/v1'&&row.payload.receipt==='read:'+run,'bad_checkpoint');
   const view=projectParentJoin(store,binding);
   requireOk(view.ok&&view.mode==='all'&&view.expected===1&&view.children[0].child_ref===binding.child_ref,'bad_join');
-  const r=record(store,run,'armed',{mandate_ref,checkpoint},[row.event_id]);
+  requireOk(read_attempt===null||Number.isInteger(read_attempt)&&read_attempt>=0&&read_attempt<3,'bad_read_attempt');
+  const r=record(store,run,'armed',{mandate_ref,checkpoint,...(read_attempt===null?{}:{read_attempt})},[row.event_id]);
   requireOk(r.event.payload.mandate_ref===mandate_ref&&r.event.payload.checkpoint===checkpoint,'conflicting_arm');
   return r;
 }
@@ -45,13 +46,16 @@ export function armMailJoin(store,{run,mandate_ref,checkpoint}){
 function verifyDelivery(store,binding,job,source){
   const {run,mandate_ref,checkpoint}=job;
   const request=store.eventByIdempotency('request:'+run),inbox=store.eventByIdempotency(checkpoint);
-  const localId='budget:'+mandate_ref+':'+run;
+  const n=job.read_attempt;
+  requireOk(n==null||Number.isInteger(n)&&n>=0&&n<3,'bad_read_attempt');
+  const suffix=n==null?'':':scan-'+n;
+  const localId='budget:'+mandate_ref+':'+run+suffix;
   const local=store.listTopic('execution-budget:'+localId);
   const summary='sha256:'+hash(JSON.stringify(local));
   const settled=local.find(e=>e.event_type==='ExecutionBudgetSettlement');
   const read=settled?.payload.evidence;
   const paid=store.eventByIdempotency('execution-budget:settle:budget:'+root+
-    ':delegate:close:delegate:'+localId+':'+request?.payload.correlation_id);
+    ':delegate:close:delegate:'+localId+':'+request?.payload.correlation_id+suffix);
   const p=source.payload;
   requireOk(request?.topic.id===binding.child_ref&&request.actor_ref===john&&
     request.payload.action==='agent.mail.receive'&&inbox?.actor_ref===worker&&
@@ -70,7 +74,7 @@ function verifyDelivery(store,binding,job,source){
 export function createMailJoinHandler({store,verifyChildIssuer,now=()=>new Date()}){
   const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:'budget:'+root,require_authority_grant:true});
   return async job=>{
-    const {run,mandate_ref}=job,binding=route(run),receipt='read:'+run;
+    const {run,mandate_ref}=job,binding=mailJoinBinding(run),receipt='read:'+run;
     const source=store.eventByIdempotency(receipt);
     if(!source)return 'waiting_for_receipt';
     const current=resolveMandate(store,root),child=resolveMandate(store,mandate_ref);
