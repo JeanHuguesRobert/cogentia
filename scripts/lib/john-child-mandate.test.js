@@ -328,3 +328,29 @@ test('COP scheduler recovers only armed checks, verifies the sealed read and cha
   await assert.rejects(runJoin(job),/issuer_denied/);
  }finally{scheduler?.stop();f.close()}
 });
+
+import {createMailDispatchProducer} from './agent-mail-collection-runtime.js';
+test('packet dispatch registers collection once and never resends an ambiguous submission',async()=>{
+ const f=fixture({mail:true});
+ try{
+  const worker='agent:jhn.subagent:worker';
+  const p=f.plan({logical_agent_ref:worker,capabilities:['agent.mail.receive']});
+  assert.ok(p.ok);assert.ok(f.issue(p.proposal).ok);
+  const dispatch=createMailDispatchProducer({store:f.store,verifyChildIssuer:f.verifier});
+  let sends=0;
+  const mail={send:async msg=>{sends++;assert.equal(JSON.parse(msg.body).profile,'cop.mail-dispatch/v1');
+   return {ok:true,status:'submitted_not_delivery_verified',submission_id:'fixture'}}};
+  assert.equal((await dispatch({run:'producer-test',mandate_ref:CHILD,mail})).status,'submitted_not_delivery_verified');
+  assert.ok(f.store.eventByIdempotency('mail-collect:queued:producer-test'));
+  assert.equal((await dispatch({run:'producer-test',mandate_ref:CHILD,mail})).status,'already_submitted');
+  assert.equal(sends,1);
+  const uncertain={send:async()=>{sends++;throw Error('transport_lost')}};
+  await assert.rejects(dispatch({run:'producer-uncertain',mandate_ref:CHILD,mail:uncertain}),/transport_lost/);
+  assert.equal((await dispatch({run:'producer-uncertain',mandate_ref:CHILD,mail:uncertain})).status,'submission_needs_reconciliation');
+  assert.equal(sends,2);
+  assert.ok(f.store.eventByIdempotency('mail-collect:queued:producer-uncertain'));
+  assert.ok(!f.store.eventByIdempotency('mail-dispatch:submitted:producer-uncertain'));
+  await assert.rejects(dispatch({run:'wrong-worker',mandate_ref:'mandate:jhn:missing',mail}),/issuer_denied/);
+  assert.equal(sends,2);
+ }finally{f.close()}
+});

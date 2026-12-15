@@ -1262,8 +1262,8 @@ export const TOOLS = [
   },
   {
     name: "cogentia_agent_mail_send",
-    description: "Send one intra-Twin agent message over private JMAP. Requires trusted COP effect authorizer and service credential broker, both enforced server-side. No human Gmail draft review; no external recipient; no effect if infrastructure or authority missing.",
-    inputSchema: {type:"object",properties:{from:{type:"string",minLength:1},to:{type:"string",minLength:1},subject:{type:"string",minLength:1,maxLength:255},body:{type:"string",minLength:1,maxLength:20000},correlation_id:{type:"string",maxLength:100}},required:["from","to","subject","body"],additionalProperties:false},
+    description: "Send one intra-Twin agent message over private JMAP. For a COP packet, supply packet_run and worker_mandate_ref instead of subject and body. Requires trusted COP effect authorizer and service credential broker, both enforced server-side. No human Gmail draft review; no external recipient; no effect if infrastructure or authority missing.",
+    inputSchema: {type:"object",properties:{from:{type:"string",minLength:1},to:{type:"string",minLength:1},subject:{type:"string",minLength:1,maxLength:255},body:{type:"string",minLength:1,maxLength:20000},correlation_id:{type:"string",maxLength:100},packet_run:{type:"string",minLength:1,maxLength:70},worker_mandate_ref:{type:"string",minLength:1}},required:["from","to"],oneOf:[{required:["subject","body"],not:{anyOf:[{required:["packet_run"]},{required:["worker_mandate_ref"]}]}},{required:["packet_run","worker_mandate_ref"],not:{anyOf:[{required:["subject"]},{required:["body"]},{required:["correlation_id"]}]}}],additionalProperties:false},
   },
   {
     name: "cogentia_communication_prepare",
@@ -3195,8 +3195,17 @@ export function createMcpCore(env = process.env, extras = {}) {
         return agentMail.status();
       case "cogentia_agent_mail_receive":
         return agentMailForCaller(auth,'receive',args).receive(args);
-      case "cogentia_agent_mail_send":
-        return agentMailForCaller(auth,'send',args).send(args);
+      case "cogentia_agent_mail_send": {
+        const mail=agentMailForCaller(auth,'send',args);
+        if(args.packet_run!==undefined||args.worker_mandate_ref!==undefined){
+          if(!extras.agentMailDispatch||args.from!=='john@mail.fractavolta.com'||
+             args.to!=='john-worker@mail.fractavolta.com'||
+             ['subject','body','correlation_id'].some(k=>args[k]!==undefined))
+            throw new Error('mail_packet_dispatch_invalid');
+          return extras.agentMailDispatch({run:args.packet_run,mandate_ref:args.worker_mandate_ref,mail});
+        }
+        return mail.send(args);
+      }
       case "cogentia_communication_prepare":
         return prepareCommunicationSend(args);
       case "cogentia_communication_send":

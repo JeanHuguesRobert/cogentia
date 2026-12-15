@@ -41,3 +41,20 @@ test('authorization failures never retry and transport retries stop at three',as
   connect:async()=>{calls++;throw Error('jmap_eventsource_failed')}}),/jmap_eventsource_failed/);
  assert.equal(calls,3);
 });
+
+test('queued dispatch waits for submission without blocking other work',async()=>{
+ const store=createSqliteCopEventStore(':memory:');let calls=[];
+ const add=(topic_id,key,payload)=>store.append({topic_id,actor_id:'agent:jhn',
+  mandate_ref:'mandate:jhn:john-root',idempotency_key:key,payload});
+ add('mail:collection:jhn','q:waiting',{profile:'cop.mail-collection/v1',run:'waiting',phase:'queued',requires_submission:true});
+ add('mail:collection:jhn','q:other',{profile:'cop.mail-collection/v1',run:'other',phase:'queued'});
+ const scheduler=createMailCollectionScheduler({store,collect:async job=>{calls.push(job.run);return 'waiting'},publish:()=>{}});
+ try{
+  scheduler.start();
+  for(let i=0;i<40&&!calls.length;i++)await delay(100);
+  assert.deepEqual(calls,['other']);
+  add('packet:mail-child-waiting','mail-dispatch:submitted:waiting',{profile:'cop.mail-send/v1',phase:'submitted'});
+  for(let i=0;i<40&&calls.length<2;i++)await delay(100);
+  assert.deepEqual(calls,['other','waiting']);
+ }finally{scheduler.stop();store.close()}
+});

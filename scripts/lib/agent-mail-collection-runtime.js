@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {linkPacketChild,registerParentJoin} from '../../../inseme/packages/cop-core/src/packet-parent-continuations.js';
 import {resolveMandate,evaluateMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-core/src/delegated-budget.js';
@@ -23,7 +24,7 @@ function append(store,run,phase,details={}){
 }
 // Called by the trusted local producer after preparing the dispatch. No MCP
 // argument or incoming email can register work.
-export async function queueMailCollection({store,run,mandate_ref,verifyChildIssuer}){
+export async function queueMailCollection({store,run,mandate_ref,verifyChildIssuer,requires_submission=false}){
  requireOk(valid(run),'invalid_run');
  const ctx=authority(store,mandate_ref,verifyChildIssuer);
  const binding=mailJoinBinding(run),receipt='read:'+run;
@@ -33,7 +34,48 @@ export async function queueMailCollection({store,run,mandate_ref,verifyChildIssu
  requireOk(request?.topic.id===binding.child_ref&&request.actor_ref==='agent:jhn'&&request.mandate_ref===root&&
   request.payload.action==='agent.mail.receive'&&request.payload.expected===digest(msg.body)&&
   request.payload.correlation_id===msg.correlation_id,'invalid_collection_request');
- return append(store,run,'queued',{mandate_ref});
+ return append(store,run,'queued',{mandate_ref,requires_submission});
+}
+// Trusted server composition for an explicitly requested packet dispatch.
+// A durable intent prevents resubmission after an ambiguous transport failure.
+export function createMailDispatchProducer({store,verifyChildIssuer}){
+ return async function dispatch({run,mandate_ref,mail}){
+  requireOk(valid(run)&&typeof mail?.send==='function','invalid_dispatch');
+  const ctx=authority(store,mandate_ref,verifyChildIssuer),binding=mailJoinBinding(run);
+  const current=resolveMandate(store,root);
+  requireOk(evaluateMandate(store,{mandate_ref:root,version_pin:current.version,
+   expected_principal_ref:principal,expected_actor_ref:'agent:jhn',
+   capability:'agent.mail.send',demand:{max_steps:1}}).granted===true,'dispatch_denied');
+  const bridge=createMailPacketBridge({store,binding,authorize:()=>ctx.allowed(),execute:()=>{throw Error('unused')}});
+  const msg=await (async()=>{
+   requireOk(linkPacketChild(store,{parent_ref:binding.parent_ref,child_ref:binding.child_ref}).ok,'link_failed');
+   requireOk(registerParentJoin(store,binding).ok,'join_failed');
+   return bridge.prepareDispatch('read:'+run);
+  })();
+  const expected=digest(msg.body);
+  const saved=store.append({topic_id:binding.child_ref,actor_id:'agent:jhn',mandate_ref:root,
+   visibility:'restricted',epistemic_status:'observed',idempotency_key:'request:'+run,
+   payload:{action:'agent.mail.receive',expected,correlation_id:msg.correlation_id}});
+  requireOk(saved.ok&&saved.event.payload.expected===expected&&saved.event.payload.correlation_id===msg.correlation_id&&saved.event.actor_ref==='agent:jhn'&&saved.event.mandate_ref===root,'request_conflict');
+  const intent=store.append({topic_id:binding.child_ref,actor_id:'agent:jhn',mandate_ref:root,
+   visibility:'restricted',epistemic_status:'observed',idempotency_key:'mail-dispatch:intent:'+run,
+   parent_event_ids:[saved.event.event_id],payload:{profile:'cop.mail-send/v1',phase:'intent',mandate_ref}});
+  requireOk(intent.ok&&intent.event.payload.mandate_ref===mandate_ref,'dispatch_conflict');
+  await queueMailCollection({store,run,mandate_ref,verifyChildIssuer,requires_submission:true});
+  if(intent.duplicate){
+   const receipt=store.eventByIdempotency('mail-dispatch:submitted:'+run);
+   return {ok:!!receipt,status:receipt?'already_submitted':'submission_needs_reconciliation'};
+  }
+  // The caller supplies the existing COP-authorized mail transport.
+  const result=await mail.send(msg);
+  requireOk(result?.ok&&result.status==='submitted_not_delivery_verified','submission_needs_reconciliation');
+  const recorded=store.append({topic_id:binding.child_ref,actor_id:'agent:jhn',mandate_ref:root,
+   visibility:'restricted',epistemic_status:'observed',idempotency_key:'mail-dispatch:submitted:'+run,
+   parent_event_ids:[intent.event.event_id],payload:{profile:'cop.mail-send/v1',phase:'submitted',
+    submission_id:result.submission_id??null}});
+  requireOk(recorded.ok,'submission_needs_reconciliation');
+  return {ok:true,status:'submitted_not_delivery_verified',run};
+ };
 }
 function authority(store,mandate_ref,verifyChildIssuer){
  const parent=resolveMandate(store,root),child=resolveMandate(store,mandate_ref);
@@ -170,7 +212,8 @@ export function createMailCollectionScheduler({store,collect,publish}){
    }
    queue=[...states.values()].filter(p=>p.phase==='queued'||p.phase==='started'||p.phase==='collected');head=seq;
   }
-  return queue[0];
+  return queue.find(p=>p.phase!=='queued'||!p.requires_submission||
+   store.eventByIdempotency('mail-dispatch:submitted:'+p.run));
  }
  function arm(){
   if(active)scheduler.register({continuationId:'mail-collection-recovery',resumeTo:'handler:mail-collection',
