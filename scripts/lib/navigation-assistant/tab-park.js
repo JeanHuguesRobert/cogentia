@@ -60,12 +60,13 @@ async function inventory(session,browserInstanceId){
  if(!Array.isArray(result?.tabs))throw Error('park_inventory_unavailable');
  return result.tabs;
 }
-export async function parkTab(session,registry,{browserInstanceId,tabId,reason='memory-reserve'}){
+export async function parkTab(session,registry,{browserInstanceId,tabId,expectedUrl,reason='memory-reserve'}){
  return registry.locked(async()=>{
   const tabs=await inventory(session,browserInstanceId);
   const matches=tabs.filter(t=>t.id===tabId);
   if(matches.length!==1||matches[0].active!==false)throw Error('park_target_not_inactive');
   const url=matches[0].url,u=webUrl(url);
+  if(expectedUrl!==undefined&&url!==expectedUrl)throw Error('park_target_changed');
   const earlier=registry.list().some(r=>r.browser_instance_id===browserInstanceId&&
    r.tab_id===tabId&&r.url===url&&['prepared','close_unknown'].includes(r.state));
   if(earlier)throw Error('park_previous_outcome_unknown');
@@ -88,17 +89,23 @@ export async function resumeTab(session,registry,id,browserInstanceId){
  return registry.locked(async()=>{
   const r=registry.read(id);
   if(r.browser_instance_id!==browserInstanceId||
-    !['closed','close_unknown','prepared'].includes(r.state))throw Error('park_resume_not_admitted');
+    !['closed','close_unknown','prepared','wake_prepared','wake_unknown'].includes(r.state))throw Error('park_resume_not_admitted');
   const tabs=await inventory(session,browserInstanceId);
   const existing=tabs.find(t=>t.url===r.url&&Number.isSafeInteger(t.id));
   if(existing)return registry.write({...r,state:'reopened',reopened_tab_id:existing.id,updated_at:stamp()});
+  if(['wake_prepared','wake_unknown'].includes(r.state))throw Error('park_wake_reconciliation_required');
   const pending=registry.write({...r,state:'wake_prepared',updated_at:stamp()});
   try{
    const result=await session.call('tabs.create',{browser_instance_id:browserInstanceId,url:r.url,active:false});
    const tabId=result?.tab?.id;
    if(!Number.isSafeInteger(tabId)||tabs.some(t=>t.id===tabId))throw Error('park_wake_unconfirmed');
-   const after=await inventory(session,browserInstanceId);
-   if(!after.some(t=>t.id===tabId&&t.url===r.url))throw Error('park_wake_unconfirmed');
+   let verified=false;
+   for(let i=0;i<5;i++){
+    const after=await inventory(session,browserInstanceId);
+    if(after.some(t=>t.id===tabId&&t.url===r.url)){verified=true;break}
+    if(i<4)await new Promise(resolve=>setTimeout(resolve,250));
+   }
+   if(!verified)throw Error('park_wake_unconfirmed');
    return registry.write({...pending,state:'reopened',reopened_tab_id:tabId,updated_at:stamp()});
   }catch{registry.write({...pending,state:'wake_unknown',updated_at:stamp()});throw Error('park_wake_outcome_unknown')}
  });

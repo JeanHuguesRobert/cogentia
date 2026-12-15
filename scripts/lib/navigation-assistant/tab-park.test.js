@@ -41,3 +41,15 @@ test('unknown close is recorded and never automatically repeated',async t=>{
 test('unsafe registry permissions rejected',t=>{
  const f=fixture(t);fs.chmodSync(f.root,0o755);assert.throws(()=>createParkRegistry(f.root),/not_private/);
 });
+
+test('uncertain wake reconciles an existing URL, never opens another tab',async t=>{
+ const f=fixture(t),r=await parkTab(f.session,f.registry,{browserInstanceId,tabId:17});
+ f.registry.write({...r,state:'wake_unknown'});
+ await assert.rejects(resumeTab(f.session,f.registry,r.id,browserInstanceId),/reconciliation_required/);
+ assert.deepEqual(f.counts(),[1,0]);
+ // Simulate a delayed provider receipt without an extra creation attempt.
+ const peer={...f.session,async call(m){if(m==='tabs.list')return {tabs:[{id:18,url,active:false}]};throw Error('unexpected_effect')}};
+ const restored=await resumeTab(peer,f.registry,r.id,browserInstanceId);
+ assert.equal(restored.state,'reopened');
+ assert.equal(restored.reopened_tab_id,18);
+});
