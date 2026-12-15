@@ -15,9 +15,9 @@ const from='john-worker@mail.fractavolta.com',to='john@mail.fractavolta.com';
 const binding={principal:'principal:jhn',project:'project:a',twin:'twin:test',
   parent_ref,join_id,child_ref:a,sender_ref:'agent:worker',recipient_ref:'agent:john',from,to};
 
-function source(s,child,id,status='completed'){
+function source(s,child,id,status='completed',causal_refs=[]){
   const r=s.append({topic_id:child,event_type:'cop.event/v1',actor_id:'agent:test',
-    subject_ref:child,visibility:'restricted',epistemic_status:'decided',idempotency_key:id,
+    subject_ref:child,visibility:'restricted',epistemic_status:'decided',idempotency_key:id,causal_refs,
     payload:{profile:'cop.continuation-dispatch/v1',phase:'handler_completed',
       continuation_id:child.slice(13),parent_packet_status:status,private_note:'do not copy'}});
   assert.equal(r.ok,true);
@@ -105,4 +105,33 @@ test('reject wrong project, wrong child, wrong mailbox, unknown receipts and mal
   }
   for(const text of ['?','é'.repeat(600)])await assert.rejects(base.accept({text}),/invalid_mail_packet/);
   assert.equal(projectParentJoin(store,{parent_ref,join_id}).completed,0);
+});
+
+test('dispatch before receipt, cold restart, scoped checkpoint and one resume',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'dispatch-')),path=join(dir,'events.sqlite');
+  let s=createSqliteCopEventStore(path),calls=0;
+  t.after(()=>{s.close();rmSync(dir,{recursive:true,force:true});});
+  assert.ok(linkPacketChild(s,{parent_ref,child_ref:a}).ok);
+  assert.ok(registerParentJoin(s,{parent_ref,join_id}).ok);
+  const make=(over={},deny='')=>createMailPacketBridge({binding:{...binding,...over},store:s,
+    authorize:(_,action)=>action!==deny,execute:async()=>{calls++;return {ok:true,receipt_ref:'done'}}});
+  const d=await make().prepareDispatch('late');
+  const msg={id:'m1',text:d.body,from:[{email:from}],to:[{email:to}]};
+  await assert.rejects(make().stageDispatch(msg,'other'),/dispatch_mismatch/);
+  await assert.rejects(make().stageDispatch({...msg,to:[]},'late'),/dispatch_mismatch/);
+  const first=await make().stageDispatch(msg,'late');
+  assert.equal(first.duplicate,false);
+  assert.equal((await make().retryDispatch('late')).status,'waiting_for_receipt');
+  s.close();s=createSqliteCopEventStore(path);
+  for(const other of [{principal:'principal:b'},{project:'project:b'}])
+    await assert.rejects(make(other).retryDispatch('late'),/missing_mail_checkpoint/);
+  source(s,a,'late','completed',[s.eventByIdempotency(first.checkpoint).event_id]);
+  await assert.rejects(make({},'verify').retryDispatch('late'),/receipt_unverified/);
+  await assert.rejects(make({},'resume').retryDispatch('late'),/not_authorized/);
+  assert.equal(calls,0);
+  assert.equal((await make().retryDispatch('late')).status,'parent_resumed');
+  assert.equal((await make().stageDispatch({...msg,id:'m2'},'late')).duplicate,true);
+  assert.equal((await make().retryDispatch('late')).status,'already_resumed');
+  assert.equal(calls,1);
+  assert.equal(s.eventByIdempotency(first.checkpoint).payload.message_id,'m1');
 });
