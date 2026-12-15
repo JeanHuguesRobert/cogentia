@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {issueVerifiedJohnRoot} from './john-root-issuance.js';
+import {amendVerifiedJohnRoot} from './john-mandate-amendment.js';
 import {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,proposalHash,publicKeyFingerprint} from './john-root-mandate.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
 import {createCanonicalAgentMailAuthorizer} from './agent-mail-cop-authority.js';
@@ -27,7 +28,7 @@ function setup(allowed=['agent.mail.send','agent.mail.receive']){
   const caller={auth,principal_ref:auth.principal_ref,actor_ref:auth.actor,mailbox:sender};
   const verifyIssuer=createOfflineJohnIssuerVerifier({trustedPublicKeyPem:trusted,now:()=>now});
   const canonical=createCanonicalAgentMailAuthorizer({store,verifyIssuer});
-  return {store,caller,canonical,verifyIssuer};
+  return {store,caller,canonical,verifyIssuer,key,trusted};
 }
 test('signed Inseme root mandate + optimistic budget reserves and settles one internal mail',async()=>{
   const {store,caller,canonical}=setup();
@@ -85,5 +86,34 @@ test('authenticated canonical consent v2 is verified through signed root + exact
     // A locally forged v3 declaration cannot fake a consent lineage.
     const tampered={...newer,version:'v3',scope:{...newer.scope,allowed_actions:['gmail.send']}};
     assert.equal(lineage({mandate:tampered,mandate_ref:ref}).verified,false);
+  }finally{store.close();}
+});
+
+test('signed amendment verifies without granting mail or accepting stale or altered declarations',async()=>{
+  const {store,caller,verifyIssuer,key,trusted}=setup(['browser.hosted.inspect']);
+  try {
+    const previous=store.replay().find(e=>e.payload?.kind==='MandateDeclaration');
+    const root=previous.payload;
+    const scope={...root.scope,allowed_actions:[...root.scope.allowed_actions,'browser.navigation.instances']};
+    const reason='Extend navigation only';
+    const proposal={kind:'cop.mandate-amendment.proposal/v1',mandate_ref:ref,
+      previous_version:'v1',new_version:'v2',previous_event_id:previous.event_id,
+      principal_ref:root.principal_ref,logical_agent_ref:root.logical_agent_ref,
+      scope,valid_from:root.valid_from,valid_until:root.valid_until,reason};
+    const approval={kind:'cogentia.john-mandate-amendment-proof/v1',
+      signature_scheme:'ed25519',issuer_fingerprint:publicKeyFingerprint(trusted),
+      proposal_hash:proposalHash(proposal),
+      signature_base64:sign(null,canonicalProposalBytes(proposal),key.privateKey).toString('base64')};
+    const amended=amendVerifiedJohnRoot({store,trustedPublicKeyPem:trusted,now:()=>now,
+      input:{mandate_ref:ref,expected_version:'v1',principal_ref:root.principal_ref,scope,reason,approval}});
+    assert.equal(amended.ok,true,amended.error);
+    const lineage=createAgentMailIssuerLineageVerifier({store,verifyRootIssuer:verifyIssuer});
+    const latest=store.replay().filter(e=>e.payload?.kind==='MandateDeclaration').at(-1).payload;
+    assert.equal(lineage({mandate:latest,mandate_ref:ref}).lineage_versions,2);
+    for(const mandate of [root,{...latest,valid_until:'2099-01-01T00:00:00Z'}])
+      assert.equal(lineage({mandate,mandate_ref:ref}).verified,false);
+    const admit=createCanonicalAgentMailAuthorizer({store,verifyIssuer:lineage});
+    await assert.rejects(admit({caller,request:{capability:'agent.mail.receive',agent:sender}}),
+      /capability_out_of_scope/);
   }finally{store.close();}
 });
