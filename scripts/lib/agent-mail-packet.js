@@ -4,6 +4,7 @@
  * binding, store and transport from one verified Principal/project, never
  * from the message. No model or MCP caller supplies these dependencies.
  */
+import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import {projectParentJoin, reportChildStateToParent, resumeParentJoin}
   from '../../../inseme/packages/cop-core/src/packet-parent-continuations.js';
@@ -83,15 +84,26 @@ export function createMailPacketBridge({binding, store, mail, authorize, execute
       return {ok:true,checkpoint:id,duplicate:true};
     },
 
-    async retryDispatch(receipt) {
+    async retryDispatch(receipt,{waitMs=0,signal}={}) {
+      requireThat(Number.isSafeInteger(waitMs)&&waitMs>=0&&waitMs<=30000,'invalid_dispatch_wait');
+      signal?.throwIfAborted();
       await check('observe',receipt,false);
       const row=store.eventByIdempotency(checkpoint(receipt)),p=row?.payload;
       requireThat(row?.topic?.id===child_ref&&p?.profile==='cop.mail-inbox/v1'&&
         p.thread===thread&&p.route===route&&p.receipt===receipt&&valid(p.message_id)&&
         p.body_sha256===createHash('sha256').update(dispatch(receipt)).digest('hex'),
         'missing_mail_checkpoint');
-      const source=store.eventByIdempotency(receipt);
+      // A caller may wait for a local commit. Never hold a SQLite transaction
+      // or repeat a mailbox read while the child is still running.
+      const deadline=performance.now()+waitMs;
+      let source=store.eventByIdempotency(receipt);
+      while(!source&&performance.now()<deadline){
+        await delay(Math.min(200,Math.max(1,deadline-performance.now())),undefined,{signal});
+        source=store.eventByIdempotency(receipt);
+      }
+      signal?.throwIfAborted();
       if(!source)return {ok:true,status:'waiting_for_receipt',thread};
+      if(waitMs)await check('observe',receipt);
       requireThat(source.topic?.id===child_ref,'missing_child_receipt');
       requireThat(source.parent_event_ids?.includes(row.event_id)&&
         await authorize(scope,'verify',receipt,p)===true,'mail_receipt_unverified');

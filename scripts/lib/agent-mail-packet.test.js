@@ -135,3 +135,33 @@ test('dispatch before receipt, cold restart, scoped checkpoint and one resume',a
   assert.equal(calls,1);
   assert.equal(s.eventByIdempotency(first.checkpoint).payload.message_id,'m1');
 });
+
+test('bounded observation catches a separate commit and rechecks authorization',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'wait-mail-')),path=join(dir,'events.sqlite');
+  const store=createSqliteCopEventStore(path),writer=createSqliteCopEventStore(path);
+  t.after(()=>{writer.close();store.close();rmSync(dir,{recursive:true,force:true});});
+  assert.ok(linkPacketChild(store,{parent_ref,child_ref:a}).ok);
+  assert.ok(registerParentJoin(store,{parent_ref,join_id}).ok);
+  let allowed=true,calls=0;
+  const bridge=createMailPacketBridge({binding,store,
+    authorize:(_,action)=>action!=='observe'||allowed,
+    execute:async()=>{calls++;return {ok:true,receipt_ref:'done'}}});
+  const d=await bridge.prepareDispatch('late');
+  const saved=await bridge.stageDispatch({id:'m1',text:d.body,from:[{email:from}],to:[{email:to}]},'late');
+  await assert.rejects(bridge.retryDispatch('late',{waitMs:30001}),/invalid_dispatch_wait/);
+  const controller=new AbortController();
+  const waiting=bridge.retryDispatch('late',{waitMs:2000,signal:controller.signal});
+  setTimeout(()=>controller.abort(),10);
+  await assert.rejects(waiting,{name:'AbortError'});
+  assert.equal((await bridge.retryDispatch('late',{waitMs:5})).status,'waiting_for_receipt');
+  const rejected=bridge.retryDispatch('late',{waitMs:2000});
+  setTimeout(()=>{
+    allowed=false;
+    source(writer,a,'late','completed',[writer.eventByIdempotency(saved.checkpoint).event_id]);
+  },20);
+  await assert.rejects(rejected,/not_authorized/);
+  assert.equal(projectParentJoin(store,{parent_ref,join_id}).ready,false);
+  allowed=true;
+  assert.equal((await bridge.retryDispatch('late')).status,'parent_resumed');
+  assert.equal(calls,1);
+});
