@@ -53,6 +53,20 @@ function authority(store,mandate_ref,verifyChildIssuer){
  return {allowed};
 }
 
+// Retry transport failures only while the explicit request remains live.
+// connect must settle its own allocation before returning or throwing.
+export async function runBoundedMailConnections({connect,shouldContinue,
+ pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))}){
+ for(let connection=0;connection<3&&shouldContinue();connection++){
+  try{await connect(connection)}
+  catch(error){
+   const transient=error instanceof TypeError||['jmap_session_failed','jmap_eventsource_failed'].includes(error?.message);
+   if(!transient||connection===2)throw error;
+  }
+  if(connection<2&&shouldContinue())await pause(250*(connection+1));
+ }
+}
+
 // One bounded attempt per explicit request. An interrupted attempt is
 // reconciled from its journal instead of silently spending again.
 export function createMailCollectionRunner({store,verifyChildIssuer,credentialBroker}){
@@ -60,8 +74,6 @@ export function createMailCollectionRunner({store,verifyChildIssuer,credentialBr
   const ctx=authority(store,mandate_ref,verifyChildIssuer),binding=mailJoinBinding(run),receipt='read:'+run;
   const bridge=createMailPacketBridge({store,binding,authorize:()=>ctx.allowed(),execute:()=>{throw Error('unused')}});
   const msg=await bridge.prepareDispatch(receipt);
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),15000);
   const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:'budget:'+root,require_authority_grant:true});
   function allocate(id,key){
    requireOk(ctx.allowed(),'collection_authority_denied');
@@ -70,30 +82,39 @@ export function createMailCollectionRunner({store,verifyChildIssuer,credentialBr
    requireOk(d.ok&&!d.duplicate,'collection_allocation_failed');
    return d;
   }
-  const watch=allocate('budget:'+mandate_ref+':watch-'+run,'watch-'+run);
   let attempts=0,status='waiting_for_mail';
-  try{
-   const authorize=createWorkerMailAuthorizer({store,verifyChildIssuer,mandate_ref,delegation:watch});
-   await watchLocalJmapMail({agent:binding.to,authorize,credentialBroker,signal:controller.signal,
-    onConnected:async()=>scan(),onChange:async()=>scan()});
-   return status;
-  }finally{clearTimeout(timer);const closed=watch.close();requireOk(closed.ok,'watch_settlement_unknown')}
-  async function scan(){
-   if(controller.signal.aborted||attempts>=3)return;
-   const n=attempts++,suffix=':scan-'+n;
-   const d=allocate('budget:'+mandate_ref+':'+run+suffix,msg.correlation_id+suffix);
-   let result,checkpoint;
+  // Reconnect only inside this bounded request. Every connection and scan
+  // has a distinct allocation; interrupted allocations require reconciliation.
+  await runBoundedMailConnections({shouldContinue:()=>attempts<3&&status!=='staged',connect:async connection=>{
+   const controller=new AbortController();
+   const watch=allocate('budget:'+mandate_ref+':watch-'+run+':'+connection,'watch-'+run+':'+connection);
+   const timer=setTimeout(()=>controller.abort(),15000);
    try{
-    result=await collectRequestedMail({bridge,receipt,
-     readInbox:()=>createAgentMail({credentialBroker,
-      authorize:createWorkerMailAuthorizer({store,verifyChildIssuer,mandate_ref,delegation:d})})
-       .receive({agent:binding.to,limit:50}),
-     arm:async cp=>{checkpoint=cp}});
-   }finally{const closed=d.close();requireOk(closed.ok,'read_settlement_unknown')}
-   if(checkpoint)armMailJoin(store,{run,mandate_ref,checkpoint,read_attempt:n});
-   status=result.status;
-   if(status==='staged'||attempts>=3)controller.abort();
-  }
+    const authorize=createWorkerMailAuthorizer({store,verifyChildIssuer,mandate_ref,delegation:watch});
+    await watchLocalJmapMail({agent:binding.to,authorize,credentialBroker,signal:controller.signal,
+     onConnected:async()=>scan(),onChange:async()=>scan()});
+   }finally{
+    clearTimeout(timer);
+    const closed=watch.close();requireOk(closed.ok,'watch_settlement_unknown');
+   }
+   async function scan(){
+    if(controller.signal.aborted||attempts>=3)return;
+    const n=attempts++,suffix=':scan-'+n;
+    const d=allocate('budget:'+mandate_ref+':'+run+suffix,msg.correlation_id+suffix);
+    let result,checkpoint;
+    try{
+     result=await collectRequestedMail({bridge,receipt,
+      readInbox:()=>createAgentMail({credentialBroker,
+       authorize:createWorkerMailAuthorizer({store,verifyChildIssuer,mandate_ref,delegation:d})})
+        .receive({agent:binding.to,limit:50}),
+      arm:async cp=>{checkpoint=cp}});
+    }finally{const closed=d.close();requireOk(closed.ok,'read_settlement_unknown')}
+    if(checkpoint)armMailJoin(store,{run,mandate_ref,checkpoint,read_attempt:n});
+    status=result.status;
+    if(status==='staged'||attempts>=3)controller.abort();
+   }
+  }});
+  return status;
  };
 }
 

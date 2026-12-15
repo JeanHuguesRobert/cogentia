@@ -23,3 +23,21 @@ test('collection scheduler persists completion and does not replay interrupted w
   scheduler.start();await delay(300);assert.equal(calls,1);
  }finally{scheduler.stop();store.close()}
 });
+
+import {runBoundedMailConnections} from './agent-mail-collection-runtime.js';
+test('reconnects are bounded and each attempt finishes before the next',async()=>{
+ const log=[];let done=false;
+ await runBoundedMailConnections({shouldContinue:()=>!done,pause:async ms=>log.push(ms),
+  connect:async n=>{try{log.push('open'+n);if(n===0)throw new TypeError('network');done=true}
+   finally{log.push('close'+n)}}});
+ assert.deepEqual(log,['open0','close0',250,'open1','close1']);
+});
+test('authorization failures never retry and transport retries stop at three',async()=>{
+ let calls=0;
+ await assert.rejects(runBoundedMailConnections({shouldContinue:()=>true,pause:async()=>{},
+  connect:async()=>{calls++;throw Error('issuer_denied')}}),/issuer_denied/);
+ assert.equal(calls,1);calls=0;
+ await assert.rejects(runBoundedMailConnections({shouldContinue:()=>true,pause:async()=>{},
+  connect:async()=>{calls++;throw Error('jmap_eventsource_failed')}}),/jmap_eventsource_failed/);
+ assert.equal(calls,3);
+});
