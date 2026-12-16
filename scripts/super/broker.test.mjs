@@ -83,3 +83,11 @@ test('experimental maintenance enrollment and restart endpoints are retired',asy
  assert.equal((await handle({op:'restart_mcp'})).error,'unsupported_operation');
  assert.equal((await handle({op:'enroll'})).error,'unsupported_operation');
 });
+
+test('ordinary process cannot invoke protected living book publication',async()=>{
+ if(process.geteuid?.()!==0){
+  const r=await handle({op:'living-book.publish',book_id:'privai'});
+  assert.equal(r.error,'protected_publication_executor_required');
+  assert.equal(r.effect_state,'not_dispatched');
+ }
+});

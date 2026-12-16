@@ -70,6 +70,26 @@ function execute(script,timeout){
   });
 }
 export async function handle(r){
+  if(r?.op==='living-book.publish'){
+    if(process.geteuid?.()!==0)return {...fail('protected_publication_executor_required'),effect_state:'not_dispatched'};
+    const base='/usr/local/libexec/cogentia-super',worker=base+'/publish-living-book-owner.py';
+    try{
+      const dir=fs.lstatSync(base),file=fs.lstatSync(worker);
+      if(!dir.isDirectory()||dir.uid!==0||(dir.mode&0o022)||!file.isFile()||file.uid!==0||(file.mode&0o022))
+        return {...fail('protected_publication_executor_required'),effect_state:'not_dispatched'};
+    }catch{return {...fail('protected_publication_executor_required'),effect_state:'not_dispatched'};}
+    const reply=await new Promise(resolve=>execFile('/usr/bin/python3',['-I',worker,JSON.stringify(r)],
+      {timeout:135000,maxBuffer:65536,encoding:'utf8'},(e,stdout)=>{
+        if(e)return resolve({...fail('publication_outcome_unknown'),effect_state:'uncertain'});
+        try{resolve(JSON.parse(stdout));}catch{resolve({...fail('publication_outcome_unknown'),effect_state:'uncertain'});}
+      }));
+    if(typeof r.book_id==='string'&&/^[a-z0-9][a-z0-9-]{0,80}$/.test(r.book_id)&&
+       typeof r.release==='string'&&/^[a-z0-9-]{1,160}$/.test(r.release)&&
+       typeof r.receipt_sha256==='string'&&/^[a-f0-9]{64}$/.test(r.receipt_sha256))
+      log({event:'living_book_publication',book_id:r.book_id,release:r.release,
+        receipt_sha256:r.receipt_sha256,ok:reply.ok===true,effect_state:reply.effect_state});
+    return reply;
+  }
   if(r?.op==='service.deploy'||r?.op==='service.restart'||r?.op==='service.collect'){
     if(process.geteuid?.()!==0)return fail('protected_deploy_executor_required');
     const {deployFromProtectedBroker}=await import('./service-deploy.mjs');
