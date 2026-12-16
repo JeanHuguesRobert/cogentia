@@ -70,10 +70,18 @@ export function createTwinCompositeRuntime({
        !data.member_of.every(valid)||
        !valid(data.declaration_id)||data.declaration_id.length>160)
       return refuse('invalid_member_declaration');
+    // Older declarations predate the managed_as annotation. An exact retry
+    // must preserve their immutable payload. All other fields are still
+    // checked by declareLogicalAgent's idempotency comparison.
+    const previous=projectLogicalAgent(store,{agent_ref:data.agent_ref});
+    const legacyRetry=previous.ok&&previous.exists&&
+      previous.declaration_id===data.declaration_id&&
+      !Object.hasOwn(previous.metadata||{},'managed_as');
     return declareLogicalAgent(store,{...data,twin_root_ref:cfg.twin_root_ref,
       issued_by_ref:cfg.coordinator_ref,
       reports_to:cfg.coordinator_ref,spawned_by:cfg.coordinator_ref,
-      metadata:{...(data.metadata||{}),managed_as:'supervised_member'},
+      metadata:legacyRetry?{...(data.metadata||{})}:
+        {...(data.metadata||{}),managed_as:'supervised_member'},
     });
   };
   const activate=({agent_ref,expected_revision,operation_id}={})=>{

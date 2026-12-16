@@ -7,6 +7,7 @@ import {createMcpCore} from '../lib/cogentia-mcp-core.js';
 import {createTwinCompositeRuntime} from '../lib/agent-composite-runtime.js';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {declareLogicalAgent} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
 import {recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 
 const envBase={
@@ -99,5 +100,28 @@ test('same generic runtime actually invokes injected Magistral handler under roo
     assert.ok(result.act_id);
     assert.equal(calls,1);
     assert.equal(store.auditCommitments().ok,true);
+  }finally{store.close();}
+});
+
+
+test('legacy member declaration retries retain their immutable metadata',()=>{
+  const store=createSqliteCopEventStore(':memory:');
+  try{
+    recordMandateDeclaration(store,{mandate_id:'mandate:jhn:john-root',
+      principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
+      scope:{allowed_actions:['host.process.run']}});
+    const input={agent_ref:'agent:jhn:chatgpt',
+      profile_ref:'profile:conversational.chatgpt',member_of:['twin:jhn'],
+      declaration_id:'chatgpt-primary-jhn',source_ref:'principal-instruction:2026-11-21',
+      metadata:{kind:'conversational',provider:'openai'}};
+    assert.equal(declareLogicalAgent(store,{...input,twin_root_ref:'twin:jhn',
+      issued_by_ref:'agent:jhn',reports_to:'agent:jhn',spawned_by:'agent:jhn'}).ok,true);
+    const runtime=createTwinCompositeRuntime({store});
+    assert.equal(runtime.declare(input).status,'already_declared');
+    assert.equal(runtime.declare({...input,metadata:{kind:'different'}}).status,'declaration_id_conflict');
+    assert.equal(runtime.declare({...input,declaration_id:'different-id'}).status,'agent_already_declared');
+    const fresh={...input,agent_ref:'agent:jhn:other',declaration_id:'other-id'};
+    assert.equal(runtime.declare(fresh).status,'declared');
+    assert.equal(runtime.inspect({agent_ref:fresh.agent_ref}).metadata.managed_as,'supervised_member');
   }finally{store.close();}
 });
