@@ -134,3 +134,21 @@ test("an explicitly referenced operational identity document remains readable", 
   assert.equal(p.read_first[0].path,doc.rel);
   assert.equal(p.implementation_evidence.length,0);
 });
+
+// #122: observed cross-domain orientation failures, 2026-12-16.
+test("cross-domain packetization recovers both foundational sources without hijacking ordinary questions", () => {
+  const paths = ["research/LE_RESEAU_INCONSCIENT.md", "research/generalized_packet_networks.md"];
+  const inventory = [...docs, {repo:"FractaVolta",rel:"LE_RESEAU_INCONSCIENT.md",title:"Moved",document_role:"alias"}, ...paths.map(rel => ({repo:"FractaVolta",rel,title:rel,document_role:"source"}))];
+  for (const query of [
+    "Quel rapport entre le transport de batteries et les paquets cognitifs ?",
+    "What do shipping hard drives and cognitive packets have in common?",
+    "Comment un réseau peut-il transporter de la matière, de l’énergie et des informations ?",
+    "Can a parcel carrying data and energy be part of the same network?",
+  ]) {
+    const result = orientCorpus({query,documents:inventory,concepts:[]});
+    for (const path of paths) assert.ok(result.read_first.some(x=>x.repo==="FractaVolta" && x.path===path),query+": "+path);
+  }
+  for (const query of ["Quelle batterie pour mon téléphone ?", "How do cognitive packets preserve identity?"]) {
+    assert.ok(!sourceBoundDomainSeeds(query,inventory,5).some(x=>x.repo==="FractaVolta"),query);
+  }
+});

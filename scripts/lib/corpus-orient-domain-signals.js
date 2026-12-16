@@ -5,6 +5,17 @@
  * No new ontology, provider, index, or LLM call.
  */
 const SIGNALS = Object.freeze([
+  // Cross-domain analogy requires material, informational and circulation facets.
+  ...["research/LE_RESEAU_INCONSCIENT.md", "research/generalized_packet_networks.md"].map((path, i) => ({
+    id: i === 0 ? "cross-domain-packetization-origin" : "cross-domain-packetization-model",
+    source: ["FractaVolta", path],
+    min_facets: 3,
+    facets: [
+      ["batterie", "battery", "batteries", "disque dur", "hard drive", "hard drives", "matiere", "matter", "energie", "energy", "colis", "parcel"],
+      ["cogniti", "information", "donnee", "data", "computation", "calcul"],
+      ["transport", "shipping", "ship", "reseau", "network", "paquet", "packet", "circul", "forward"],
+    ],
+  })),
   {
     id: "distributed-cognitive-continuity",
     source: ["cogentia", "research/cognitive_packet_switching.md"],

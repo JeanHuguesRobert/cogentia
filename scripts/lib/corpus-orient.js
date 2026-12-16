@@ -471,6 +471,11 @@ export function traverseConceptGraph(seeds, concepts, policy = DEFAULT_ORIENT_PO
 function lookupInventory(documents, repo, rel) {
   const wantRel = String(rel || "").replace(/\\/g, "/").replace(/^\.\//, "");
   const wantBase = wantRel.split("/").pop();
+  // Prefer an exact repository/path identity over a basename fallback (aliases
+  // left by a source migration may otherwise shadow the canonical document).
+  const exact = documents.find(d => (!repo || d.repo === repo) &&
+    String(d.rel || d.path || "").replace(/\\/g, "/").replace(/^\.\//, "") === wantRel);
+  if (exact) return exact;
   return documents.find((d) => {
     const got = String(d.rel || d.path || "").replace(/\\/g, "/");
     if (repo && d.repo !== repo && !got.endsWith(wantRel)) return false;
