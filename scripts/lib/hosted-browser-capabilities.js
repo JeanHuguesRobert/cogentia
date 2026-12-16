@@ -143,7 +143,9 @@ export function createHostedBrowserCapabilities(options = {}) {
           let tabId=input.tab_id===undefined?null:positiveInt(input.tab_id,'tab_id');
           const maxChars=boundedInteger(input.max_chars,6000,1,12000);
           const expectedUrl=input.expected_url;
-          const session=await createGatewaySession(gateway,{timeoutMs});
+          const session=await createGatewaySession(gateway,{timeoutMs})
+            .catch(()=>{throw capabilityError('BROWSER_LOADED_POSTS_GATEWAY_UNREACHABLE')});
+          let phase='tab_lookup';
           try {
             if(tabId===null){
               const {tabs}=await session.call('tabs.list',{browser_instance_id:localReadId});
@@ -151,7 +153,9 @@ export function createHostedBrowserCapabilities(options = {}) {
               if(matching.length!==1)throw capabilityError('BROWSER_LOADED_POSTS_TAB_NOT_UNIQUE');
               tabId=positiveInt(matching[0].id,'tab_id');
             }
+            phase='tab_lease';
             return await session.withTabLease(localReadId,tabId,async owner=>{
+              phase='page_read';
               const reply=await owner.call('page.evaluate',{
                 browser_instance_id:localReadId,tabId,expectedUrl,
                 code:compileLoadedPosts(expectedUrl,maxChars)});
@@ -175,6 +179,11 @@ export function createHostedBrowserCapabilities(options = {}) {
               }
               return {tab_id:tabId,posts,truncated:reply.value.truncated===true||remaining===0};
             });
+          } catch(error) {
+            if(typeof error?.code==='string') throw error;
+            if(phase==='tab_lookup') throw capabilityError('BROWSER_LOADED_POSTS_TAB_LOOKUP_FAILED');
+            if(phase==='tab_lease') throw capabilityError('BROWSER_LOADED_POSTS_TAB_LEASE_FAILED');
+            throw capabilityError('BROWSER_LOADED_POSTS_PAGE_READ_FAILED');
           } finally {session.close()}
         }
         const selected=await selectedBrowser(input);
