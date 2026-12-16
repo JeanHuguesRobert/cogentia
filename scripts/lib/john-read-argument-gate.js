@@ -1,3 +1,4 @@
+import {validLoadedPosts} from './browser-loaded-posts.js';
 import {validateVisualRead} from './browser-visual-read.js';
 /** Pre-admission bounded selector gate for the convenience John read call.
  * Never upgrades scopes or forwards arbitrary values into the browser.
@@ -14,6 +15,14 @@ export function normalizeJohnReadArguments(capability,args){
  if(capability==='browser.navigation.instances'){
   if(Object.keys(args).length)throw Error('john_read_arguments_invalid');
   return {};
+ }
+ if(args.action==='loaded_posts'){
+  if(Object.keys(args).some(k=>!['action','tab_id','expected_url','browser_instance_id','max_chars'].includes(k))||
+   (args.tab_id!==undefined&&(!Number.isSafeInteger(args.tab_id)||args.tab_id<1))||!validLoadedPosts(args)||
+   args.browser_instance_id.length>200||args.expected_url.length>4096||
+   (args.max_chars!==undefined&&(!Number.isSafeInteger(args.max_chars)||args.max_chars<1||args.max_chars>12000)))
+   throw Error('john_read_arguments_invalid');
+  return {...args};
  }
  if(args.action==='image'){if(!validateVisualRead(args))throw Error('john_visual_read_arguments_invalid');return {...args};}
  if(Object.keys(args).some(k=>!['action','tab_id','max_chars','include_url','expected_url','frame_id','expected_frame_origin','include_element_identity','browser_instance_id'].includes(k)) || !ACTIONS.has(args.action))

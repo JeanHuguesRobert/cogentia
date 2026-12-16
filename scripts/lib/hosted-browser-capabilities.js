@@ -1,3 +1,4 @@
+import {compileLoadedPosts,validLoadedPosts} from './browser-loaded-posts.js';
 import {readLoadedImage,validateVisualRead} from './browser-visual-read.js';
 import {replaceCdpRichText} from './browser-cdp-rich-edit.js';
 import {projectSiteEditorRole,projectEditorContext,usesNativeRichEdit} from './browser-site-adapters.js';
@@ -19,6 +20,7 @@ export function createHostedBrowserCapabilities(options = {}) {
   const gateway = String(options.gateway || process.env.COGENTIA_HOSTED_BROWSER_GATEWAY || DEFAULT_GATEWAY).trim();
   const health = String(options.health || process.env.COGENTIA_HOSTED_BROWSER_HEALTH || DEFAULT_HEALTH).trim();
   const browserId = String(options.browserInstanceId || process.env.COGENTIA_HOSTED_BROWSER_INSTANCE || "fracta2-hosted").trim();
+  const localReadId = options.localReadBrowserInstanceId || process.env.COGENTIA_LOCAL_BROWSER_READ_INSTANCE;
   const timeoutMs = boundedInteger(options.timeoutMs, 10000, 500, 30000);
   const frameTransport = options.frameTransport || createHostedFrameTransport({
     gateway,browserInstanceId:browserId,
@@ -113,7 +115,7 @@ export function createHostedBrowserCapabilities(options = {}) {
       inputSchema: {
         type: "object",
         properties: {
-          action: { type: "string", enum: ["status", "tabs", "context", "structure", "frames", "frame_tree", "frame_structure", "image"] },
+          action: { type: "string", enum: ["status", "tabs", "context", "structure", "frames", "frame_tree", "frame_structure", "image", "loaded_posts"] },
           image_name: {type:"string",maxLength:180},
           browser_instance_id: {type:"string",minLength:1,maxLength:200},
           tab_id: { type: "integer", minimum: 0 },
@@ -134,6 +136,46 @@ export function createHostedBrowserCapabilities(options = {}) {
           const response = await fetch(health, { signal: AbortSignal.timeout(timeoutMs) });
           if (!response.ok) throw capabilityError("BROWSER_GATEWAY_UNAVAILABLE");
           return response.json();
+        }
+        if (action === 'loaded_posts') {
+          if (!localReadId || input.browser_instance_id !== localReadId || !validLoadedPosts(input))
+            throw capabilityError('BROWSER_LOADED_POSTS_TARGET_INVALID');
+          let tabId=input.tab_id===undefined?null:positiveInt(input.tab_id,'tab_id');
+          const maxChars=boundedInteger(input.max_chars,6000,1,12000);
+          const expectedUrl=input.expected_url;
+          const session=await createGatewaySession(gateway,{timeoutMs});
+          try {
+            if(tabId===null){
+              const {tabs}=await session.call('tabs.list',{browser_instance_id:localReadId});
+              const matching=(Array.isArray(tabs)?tabs:[]).filter(t=>t.url===expectedUrl);
+              if(matching.length!==1)throw capabilityError('BROWSER_LOADED_POSTS_TAB_NOT_UNIQUE');
+              tabId=positiveInt(matching[0].id,'tab_id');
+            }
+            return await session.withTabLease(localReadId,tabId,async owner=>{
+              const reply=await owner.call('page.evaluate',{
+                browser_instance_id:localReadId,tabId,expectedUrl,
+                code:compileLoadedPosts(expectedUrl,maxChars)});
+              if(reply?.tab?.id!==tabId||reply?.tab?.url!==expectedUrl||reply.value?.matched!==true)
+                throw capabilityError('BROWSER_ELEMENT_TARGET_UNCONFIRMED');
+              let remaining=maxChars;
+              const posts=[];
+              for (const p of (Array.isArray(reply.value.posts)?reply.value.posts:[]).slice(0,40)) {
+                if(typeof p?.text!=='string'||!p.text||!remaining) continue;
+                let safeUrl=null;
+                try {
+                  const post=new URL(p.url), expected=new URL(expectedUrl);
+                  if(post.origin===expected.origin && post.protocol==='https:' && !post.username && !post.password &&
+                    (/\/posts\/[^/]+\/?$/.test(post.pathname)||/^\/(permalink|story)\.php$/.test(post.pathname)))
+                    safeUrl=post.href.slice(0,500);
+                } catch {}
+                const text=p.text.slice(0,remaining);
+                remaining-=text.length;
+                posts.push({text,url:safeUrl,date:typeof p.date==='string'?p.date.slice(0,100):null,
+                  truncated:p.truncated===true||text.length<p.text.length});
+              }
+              return {tab_id:tabId,posts,truncated:reply.value.truncated===true||remaining===0};
+            });
+          } finally {session.close()}
         }
         const selected=await selectedBrowser(input);
         if(action==='image'){
