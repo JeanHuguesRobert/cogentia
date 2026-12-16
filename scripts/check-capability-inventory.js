@@ -26,7 +26,7 @@ const discover = await core.handleJsonRpc({
   jsonrpc: "2.0",
   id: 1,
   method: "server/discover",
-  params: { _meta: { [MCP_META.protocolVersion]: PROTOCOL_VERSION_MODERN } },
+  params: { _meta: { [MCP_META.protocolVersion]: PROTOCOL_VERSION_MODERN, [MCP_META.clientCapabilities]: {} } },
 });
 assert.ok(discover.result.capabilities.resources);
 assert.ok(discover.result.capabilities.prompts);
@@ -38,7 +38,7 @@ const resources = await core.handleJsonRpc({
   jsonrpc: "2.0",
   id: 2,
   method: "resources/list",
-  params: { _meta: { [MCP_META.protocolVersion]: PROTOCOL_VERSION_MODERN } },
+  params: { _meta: { [MCP_META.protocolVersion]: PROTOCOL_VERSION_MODERN, [MCP_META.clientCapabilities]: {} } },
 });
 assert.ok(resources.result.resources.length >= 5);
 assert.equal(resources.result.ttlMs, 3_600_000);
@@ -49,7 +49,7 @@ const skillRead = await core.handleJsonRpc({
   jsonrpc: "2.0",
   id: 3,
   method: "resources/read",
-  params: { uri: skillUri.uri, _meta: { [MCP_META.protocolVersion]: PROTOCOL_VERSION_MODERN } },
+  params: { uri: skillUri.uri, _meta: { [MCP_META.protocolVersion]: PROTOCOL_VERSION_MODERN, [MCP_META.clientCapabilities]: {} } },
 });
 assert.ok(String(skillRead.result.contents?.[0]?.text || "").includes("continuation"));
 
@@ -65,7 +65,7 @@ const skillsList = await core.handleJsonRpc({
   jsonrpc: "2.0",
   id: 5,
   method: "skills/list",
-  params: { _meta: { [MCP_META.protocolVersion]: PROTOCOL_VERSION_MODERN } },
+  params: { _meta: { [MCP_META.protocolVersion]: PROTOCOL_VERSION_MODERN, [MCP_META.clientCapabilities]: {} } },
 });
 assert.ok(skillsList.result.skills.length >= 1);
 assert.ok(skillsList.result.skills[0].resources?.length >= 1);

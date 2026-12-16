@@ -358,7 +358,7 @@ test('packet dispatch registers collection once and never resends an ambiguous s
 import {createAgentMailProvisioner} from './agent-mail-provision.mjs';
 import {resolveCallerAuth} from './cogentia-mcp-auth.js';
 import {declareLogicalAgent} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
-test('mail provisioning requires signed authority and reconciles each effect once',async()=>{
+test('mail provisioning requires signed authority and reconciles the owner action once',async()=>{
  const auth=resolveCallerAuth({COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture'},
   {headers:{authorization:'Bearer fixture','x-cogentia-actor':'agent:jhn',
    'x-cogentia-mandate':'mandate:chatgpt-corpus-coding'}});
@@ -368,16 +368,23 @@ test('mail provisioning requires signed authority and reconciles each effect onc
  const denied=fixture({mail:true});
  try{
   declare(denied.store);let calls=0;
-  const p=createAgentMailProvisioner({store:denied.store,verifyIssuer:denied.args.verifyIssuer,provider:async()=>{calls++;return {ok:true}}});
+  const p=createAgentMailProvisioner({store:denied.store,verifyIssuer:denied.args.verifyIssuer,verifyMailbox:async()=>{calls++;return true}});
   await assert.rejects(p({auth,agent_ref:member}));assert.equal(calls,0);
  }finally{denied.close()}
  const f=fixture({mail:true,provision:true});
  try{
-  declare(f.store);let calls=0;
-  const p=createAgentMailProvisioner({store:f.store,verifyIssuer:f.args.verifyIssuer,provider:async name=>{
-   assert.equal(name,'john-example');calls++;return {ok:true}}});
+  declare(f.store);let present=false,calls=0;
+  const p=createAgentMailProvisioner({store:f.store,verifyIssuer:f.args.verifyIssuer,verifyMailbox:async address=>{
+   assert.equal(address,'john-example@mail.fractavolta.com');calls++;return present}});
   await assert.rejects(p({auth,agent_ref:'agent:jhn.subagent:missing'}),/unbound/);
+  const pending=await p({auth,agent_ref:member});
+  assert.equal(pending.status,'owner_action_required');
+  assert.match(pending.owner_command,/--account john-example --apply/);
+  assert.equal(p.enrolled(pending.address),false);
+  assert.equal((await p({auth,agent_ref:member})).status,'owner_action_required');
+  present=true;
   assert.equal((await p({auth,agent_ref:member})).status,'provisioned');
-  assert.equal((await p({auth,agent_ref:member})).status,'already_provisioned');assert.equal(calls,1);
+  assert.equal(p.enrolled(pending.address),true);
+  assert.equal((await p({auth,agent_ref:member})).status,'already_provisioned');assert.equal(calls,3);
  }finally{f.close()}
 });

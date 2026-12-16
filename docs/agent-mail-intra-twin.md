@@ -1,10 +1,11 @@
 ---
 title: Intra-Twin Agent Mail — JMAP capability and surface contract
 author: Institut Mariani / C.O.R.S.I.C.A.
+affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 status: working-paper — implementation staged
-version: 1
+version: 2
 date: 2026-11-10
-last_modified_at: 2026-11-10
+last_modified_at: 2026-12-16
 language: en
 license: CC BY-SA 4.0
 document_role: operational
@@ -12,13 +13,23 @@ document_kind: architecture
 visibility: public
 update_policy: UP-DEFAULT-REVIEWED
 lifecycle_state: active
+canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/docs/agent-mail-intra-twin.md
+provenance:
+  origin_type: repository
+  origin_repository: JeanHuguesRobert/cogentia
+  origin_ref: 9030ea94b5e678e9965fef3b0970ab6e0e794e3d
+  origin_date: '2026-11-10'
+  derived_from: []
+review:
+  status: unreviewed
+  reviewed_by: []
 ---
 
 # Intra-Twin Agent Mail: `agent.mail.send`, `agent.mail.receive`
 
 ## Proof of transport and invariants
 
-An actual `john@mail.fractavolta.com` → `john-worker@mail.fractavolta.com` message was sent, delivered, and read back from the recipient Inbox on Fracta2 Stalwart 1.1.0. Verified by owner-executed root-local JMAP recipe `operium/scripts/ops/test-stalwart-jhn-internal-delivery-fracta2.py`; evidence in Operium issue #77 and commit `d89329a`. Stalwart has one listener, `127.0.0.1:8080` plain HTTP, no public SMTP/IMAP, systemd disabled at boot. Thus the *transport works*, but this does not imply live Cogentia tool deployment or COP enforcement.
+An actual `john@mail.fractavolta.com` → `john-worker@mail.fractavolta.com` message was sent, delivered, and read back from the recipient Inbox on Fracta2 Stalwart 1.1.0. Verified by owner-executed root-local JMAP recipe `operium/scripts/ops/test-stalwart-jhn-internal-delivery-fracta2.py`; evidence in Operium issue #77 and commit `d89329a`. Stalwart has one listener, `127.0.0.1:8080` plain HTTP, no public SMTP/IMAP. The original test had systemd disabled at boot; the node owner subsequently enabled it. Thus the *transport works*, but this does not imply live Cogentia tool deployment or COP enforcement.
 
 **Within one Twin:** agents can communicate automatically, without a per-message human Gmail-style draft approval. In JMAP `Email/set` creates a transient protocol object, then `EmailSubmission/set` submits in the same client request. This must not be interpreted as a human-reviewed draft. JMAP `onSuccessDestroyEmail` emits a second implicit `Email/set` response sharing the call ID with submission (RFC 8621 §7.5); the client must not discard the first response.
 
@@ -82,3 +93,23 @@ Tests in `scripts/lib/jhn-agent-mail-consent-autocommit.test.js` cover real in-m
 **Fracta2 owner activation** is collected in the single Operium script `scripts/ops/enable-agent-mail-cogentia-fracta2.sh --apply`: grant existing MCP service account file-group read access without copying any Stalwart secrets, restart MCP, verify live tool catalog + no public mail listener, enable only the already protected owner decision transport, set the exact-mail-apply flag, restart consent listener, then create a ten-minute challenge and print its URL. This is **prepared and syntax-checked, NOT yet owner-executed**. No mandate is automatically granted by the activation script. Only the later explicit, independently authenticated Principal approval changes the mandate.
 
 Remaining production checks after owner action: fetch live authenticated MCP list, send exactly one internal message under amended v2 + budget, independently read recipient Inbox, and record receipts. The `john-worker` mailbox is provisioned but production subagent `receive` still needs distinct delegated mandate authorizing that actor; no sibling agent may silently inherit root authority.
+
+
+## 2026-12-16 — HTTP, CLI, Web and provisioning reality
+
+The authenticated `/v1/agent/mail/{status,send,receive,provision}` routes, the
+`/agent/mail` page, CLI commands and member declaration use the same MCP
+authorization and event-sourced budget. The browser keeps the service token
+in page memory. The API does not expose mailbox credentials.
+
+The MCP systemd unit has `NoNewPrivileges=yes`, so it cannot invoke sudo.
+Provisioning therefore records a bounded intent and returns
+`owner_action_required` with the exact node-owner command when the mailbox
+does not yet exist. After the owner runs the Operium Stalwart provisioner,
+repeat the operation. It verifies the local JMAP session, records completion
+and settles the reservation. HTTP returns 202 while owner action is pending.
+The separately signed `agent.mail.provision` scope is required before the
+intent is created. This is an owner handoff, not automatic privileged
+provisioning. Newly verified members become eligible as recipients through
+the canonical enrollment projection. Sender/read operations still require a
+separately verified delegated agent mandate and an available caller binding.

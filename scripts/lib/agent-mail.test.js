@@ -50,6 +50,12 @@ test('nonlocal recipient rejected before any transport or authorization',async()
   await assert.rejects(()=>mail.send({from:sender,to:'admin@mail.fractavolta.com',subject:'hi',body:'x'}),/agent_mailbox_not_enrolled_in_twin/);
   assert.equal(opts.events.length,0);
 });
+test('new recipients require a trusted enrollment projection',async()=>{
+ const opts=mocks(),address='john-example@mail.fractavolta.com';
+ const mail=createAgentMail({...opts,isEnrolled:a=>a===address});
+ assert.equal((await mail.send({from:sender,to:address,subject:'hi',body:'hello'})).status,'submitted_not_delivery_verified');
+ await assert.rejects(()=>mail.send({from:sender,to:'john-other@mail.fractavolta.com',subject:'hi',body:'hello'}),/not_enrolled/);
+});
 test('missing broker and COP decision fail closed',async()=>{
   const mail=createAgentMail();
   assert.equal(mail.status().ready,false);

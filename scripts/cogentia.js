@@ -598,6 +598,7 @@ async function cmdAgentMail(subcommand) {
   }
   const {agentMailHttpRequest}=await import('./lib/agent-mail-client.mjs');
   const result=await agentMailHttpRequest(subcommand,args);
+  if(result?.ok===false)process.exitCode=1;
   return output(result,JSON.stringify(result,null,2));
 }
 
@@ -3474,7 +3475,7 @@ async function cmdAgentMembers(sub) {
       }
     }
   }
-  if(remoteDeclaration)return output(remoteDeclaration,JSON.stringify(remoteDeclaration,null,2));
+  if(remoteDeclaration){if(remoteDeclaration.ok===false)process.exitCode=1;return output(remoteDeclaration,JSON.stringify(remoteDeclaration,null,2));}
   const writing = new Set(["declare", "activate", "sync", "run"]).has(sub);
   const {runtime,close} = openJohnCompositeRuntime({readOnly:!writing});
   try {

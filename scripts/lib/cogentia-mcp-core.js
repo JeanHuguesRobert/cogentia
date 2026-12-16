@@ -1483,7 +1483,7 @@ export function createMcpCore(env = process.env, extras = {}) {
     return hostRouter;
   }
   const communicationTransport = extras.communicationTransport || createDryRunTransport();
-  const agentMailOptions = {credentialBroker:extras.agentMailCredentialBroker,post:extras.agentMailPost,getSession:extras.agentMailGetSession};
+  const agentMailOptions = {credentialBroker:extras.agentMailCredentialBroker,post:extras.agentMailPost,getSession:extras.agentMailGetSession,isEnrolled:extras.agentMailIsEnrolled};
   // Status reports binding configuration (not effective COP permission).
   const agentMail = createAgentMail({...agentMailOptions,
     authorize:typeof extras.agentMailAuthorize==='function'

@@ -16,10 +16,10 @@ function str(value, max, field) {
   if (typeof value !== 'string' || !value.trim() || value.length > max) failure('invalid_'+field);
   return value;
 }
-function localAddress(value, domain) {
+function localAddress(value, domain, isEnrolled) {
   const address = str(value, 254, 'agent_address').toLowerCase();
   if (!/^[a-z][a-z0-9-]{0,62}@[a-z0-9.-]+$/.test(address) || !address.endsWith('@'+domain) || address.split('@')[1] !== domain) failure('outside_twin_trust_perimeter');
-  if(!ENROLLED_AGENT_ADDRESSES.has(address)) failure('agent_mailbox_not_enrolled_in_twin');
+  if(!ENROLLED_AGENT_ADDRESSES.has(address)&&!isEnrolled(address)) failure('agent_mailbox_not_enrolled_in_twin');
   return address;
 }
 function defaultJmapSession(origin) {
@@ -69,6 +69,7 @@ export function createAgentMail({
   origin=DEFAULT_JMAP_ORIGIN,
   credentialBroker,
   authorize,
+  isEnrolled=()=>false,
   post=defaultJmapPost(origin),
   getSession=defaultJmapSession(origin),
 }={}) {
@@ -100,7 +101,7 @@ export function createAgentMail({
         ready:false, operational_state:'requires_canonical_mandate_and_live_receipt'};
     },
     async receive({agent,limit=10}={}) {
-      const address=localAddress(agent,domain);
+      const address=localAddress(agent,domain,isEnrolled);
       if (!Number.isInteger(limit) || limit<1 || limit>50) failure('invalid_limit');
       // Receiving private messages requires an independently scoped read grant.
       if (typeof authorize!=='function') failure('cop_read_authorization_required');
@@ -122,7 +123,7 @@ export function createAgentMail({
       } finally {if(typeof grant.finalize==='function') await grant.finalize({outcome});}
     },
     async send({from,to,subject,body,correlation_id}={}) {
-      const sender=localAddress(from,domain), recipient=localAddress(to,domain);
+      const sender=localAddress(from,domain,isEnrolled), recipient=localAddress(to,domain,isEnrolled);
       str(subject,255,'subject');str(body,20000,'body');
       const correlationId=correlation_id || randomUUID();
       str(correlationId,100,'correlation_id');

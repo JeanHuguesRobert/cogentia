@@ -26,6 +26,9 @@ export async function handleAgentMailHttp(req,res,{method,pathOnly,readBody,send
   params:{name:route.tool,arguments:args}},inner);
  const result=rpc?.result?.structuredContent;
  if(!result)return sendJson(res,400,{ok:false,error:rpc?.error?.message||'tool_result_missing'});
+ const pending=result.data?.status==='owner_action_required'||
+   result.data?.mailbox?.status==='owner_action_required';
+ if(pending)return sendJson(res,202,result);
  if(rpc.result.isError||result.ok===false){
   const code=result.error_class||result.data?.error_class||'';
   return sendJson(res,code==='tier_forbidden'||/forbidden|authorization|actor|mandate|denied/.test(code)?403:400,result);

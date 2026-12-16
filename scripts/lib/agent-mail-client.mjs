@@ -18,6 +18,7 @@ export async function agentMailHttpRequest(operation,args={},{
    'x-cogentia-actor':actor,'x-cogentia-mandate':'mandate:chatgpt-corpus-coding'},
   ...(operation==='status'?{}:{body:JSON.stringify(args)}),signal:AbortSignal.timeout(30000)});
  const body=await response.json();
+ if(response.ok&&(body?.data?.status==='owner_action_required'||body?.data?.mailbox?.status==='owner_action_required'))return body;
  if(!response.ok||body?.ok===false)throw Object.assign(Error(body?.error_class||body?.error||'mail_service_failed'),{result:body});
  return body;
 }

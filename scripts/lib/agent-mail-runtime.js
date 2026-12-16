@@ -36,9 +36,10 @@ export function createAgentMailRuntime(env=process.env) {
     const joins=createMailJoinScheduler({store,runJoin:createMailJoinHandler({store,verifyChildIssuer})});
     const collection=createMailCollectionScheduler({store,collect:createMailCollectionRunner({store,verifyChildIssuer,credentialBroker}),
       publish:job=>publishCollectedMail({store,run:job.run,mandate_ref:job.mandate_ref,verifyChildIssuer})});
+    const provision=createAgentMailProvisioner({store,verifyIssuer:rootIssuer});
     return {enabled:true,extras:{agentMailCredentialBroker:credentialBroker,agentMailAuthorize:authorize,
       agentMailDispatch:createMailDispatchProducer({store,verifyChildIssuer}),
-      agentMailProvision:createAgentMailProvisioner({store,verifyIssuer:rootIssuer})},
+      agentMailProvision:provision,agentMailIsEnrolled:provision.enrolled},
       start(){joins.start();collection.start()},close(){collection.stop();joins.stop();store.close()}};
   }catch(error){store.close();throw error;}
 }

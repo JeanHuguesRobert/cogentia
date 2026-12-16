@@ -44,3 +44,19 @@ test('client refuses cleartext remote endpoints and missing credentials',async()
  await assert.rejects(agentMailHttpRequest('status',{}, {env:{COGENTIA_AGENT_MAIL_URL:'http://example.com'}}),/url_invalid/);
  await assert.rejects(agentMailHttpRequest('status',{}, {env:{}}),/token_required/);
 });
+
+test('owner provisioning handoff survives HTTP and CLI without claiming success',async()=>{
+ const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture-token'};
+ const core=createMcpCore(env,{agentMailProvision:async()=>({ok:false,status:'owner_action_required',owner_command:'fixture'})});
+ const readBody=async req=>{let s='';for await(const chunk of req)s+=chunk;return s};
+ const sendJson=(res,status,body)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(body))};
+ const server=createServer((req,res)=>handleAgentMailHttp(req,res,{method:req.method,
+  pathOnly:req.url,readBody,sendJson,core,resolveTransport:async()=>transportFromHttpRequest(req)}));
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ const url='http://127.0.0.1:'+server.address().port;
+ try{
+  const result=await agentMailHttpRequest('provision',{agent_ref:'agent:jhn.subagent:example'},
+   {env:{COGENTIA_AGENT_MAIL_URL:url,COGENTIA_MCP_JHN_TOKEN:'fixture-token'}});
+  assert.equal(result.ok,false);assert.equal(result.data.owner_command,'fixture');
+ }finally{server.close();await once(server,'close')}
+});
