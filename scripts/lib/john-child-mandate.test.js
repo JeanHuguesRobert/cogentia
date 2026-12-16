@@ -333,7 +333,10 @@ test('COP scheduler recovers only armed checks, verifies the sealed read and cha
   await assert.rejects(runJoin({...job,checkpoint:'wrong'}),/invalid_delivery_evidence/);
   scheduler=createMailJoinScheduler({store,runJoin});
   scheduler.start();
-  for(let i=0;i<30&&!store.eventByIdempotency('mail-join:parent_resumed:'+run);i++)await delay(50);
+  // Allow the scheduler's 250 ms wakeup under parallel release tests and
+  // CPU contention. The assertion below still requires the actual receipt.
+  const deadline=Date.now()+10000;
+  while(Date.now()<deadline&&!store.eventByIdempotency('mail-join:parent_resumed:'+run))await delay(50);
   scheduler.stop();
   assert.equal(store.listTopic('mail:joins:jhn').at(-1).payload.phase,'parent_resumed');
   assert.equal(await runJoin(job),'already_resumed');
