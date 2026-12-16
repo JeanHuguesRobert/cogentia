@@ -150,6 +150,19 @@ billable exposure.
   nodes where doing so reduces total lifecycle cost. Protect unique data,
   reproducibility and proven recovery paths; eliminate redundant copies and
   unnecessary maintenance rather than merely moving their cost elsewhere.
+- **Size derived files for their use.** Use the lightest representation
+  that passes a real use check (for example readability, scanning, or
+  printing). Keep the source, the transformation and the inputs needed to
+  regenerate the output. Keep a separate derivative only when it is actively
+  served or needed by in-flight work, must remain available exactly as
+  published or as evidence, or would cost disproportionately much to
+  regenerate. When several uses accept the same file, serve it from one
+  maintained artifact. Treat reproducible intermediates as temporary; retire
+  them only after checking live and in-flight references. Apply the existing
+  [engineering policy](AGENTS.policy-engineering.md#source-before-projection--mandatory-derivation-gate)
+  for source and provenance and the
+  [Living Book release policy](../docs/living-book-build-release-policy.md)
+  for working builds and frozen editions.
 - **Continuity under scarcity.** When no admissible producer or budget is
   available, preserve the existing Cognitive Packet/continuation, its
   checkpoint and the concrete resource dependency. Reconsider it when
