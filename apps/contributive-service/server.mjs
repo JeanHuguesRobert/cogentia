@@ -108,7 +108,7 @@ function createCopy(db,b,req){
         const id=randomUUID(),edit=token(),t=now(),title=short(b.title,160)||'Exemplaire singulier';
         db.prepare('INSERT INTO copies(id,campaign_id,mission_id,title,three_code,parent_id,parent_code,relation_status,source_template,edit_hash,created_at,status,revision,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
           .run(id,b.campaign_id,mid,title,given,parent?.id||null,parentCode,relation,short(b.source_template,160)||null,hash(edit),t,'declared',1,t);
-        db.prepare('INSERT INTO events VALUES(?,?,?,?,?)').run(randomUUID(),id,parentCode?'FORK_DECLARED':'REGISTERED',JSON.stringify({status:'declaration-non-verifiee'}),t);
+        db.prepare('INSERT INTO events VALUES(?,?,?,?,?)').run(randomUUID(),id,parentCode?'FORK_DECLARED':'REGISTERED',JSON.stringify({status:'declaration-non-verifiee',...(b.relation_kind?{relation_kind:b.relation_kind}:{})}),t);
         return {id,campaign_id:b.campaign_id,three_code:given,reference:formatCopyReference({campaign_id:b.campaign_id,three_code:given,copy_id:id}),status:'declared',revision:1,parent_code:parentCode,relation_status:relation,url:ROOT+'/e/'+id,edit_token:edit,notice:'Enregistrement déclaratif, ni authentification de l’objet ni preuve de détention.'};
 }
 function rateGate(map,req,pathname) {
@@ -161,18 +161,32 @@ export function makeServer({
         if(row.status==='revoked')fail('Ce document a été retiré',410);
         const candidate=candidateForMission(db,row.mission_id);
         if(!candidate)fail('Candidature non référencée',404);
+        const relationKind=id=>db.prepare("SELECT json_extract(context,'$.relation_kind') AS kind FROM events WHERE copy_id=? AND kind='FORK_DECLARED' LIMIT 1").get(id)?.kind||null;
+        const parent=row.parent_id?db.prepare("SELECT id,three_code FROM copies WHERE id=? AND campaign_id=? AND status!='revoked'").get(row.parent_id,marcheCampaignId):null;
+        const rows=db.prepare("SELECT id,three_code,mission_id,created_at FROM copies WHERE parent_id=? AND campaign_id=? AND status!='revoked' ORDER BY created_at DESC,id LIMIT 21").all(row.id,marcheCampaignId);
+        const children=rows.slice(0,20).map(child=>({
+          id:child.id,three_code:child.three_code,created_at:child.created_at,
+          candidate:candidateForMission(db,child.mission_id)?.name||null,relation_kind:relationKind(child.id)
+        }));
         return json(res,200,{document:{...row,reference:formatCopyReference({...row,copy_id:row.id})},
-          candidate,howto:ROOT+'/marche-du-soleil/mode-emploi'});
+          candidate,lineage:{parent:parent||null,relation_kind:relationKind(row.id),children,more:rows.length>20},
+          howto:ROOT+'/marche-du-soleil/mode-emploi'});
       }
       if(req.method==='POST'&&p===ROOT+'/api/marche/documents'){
         const b=await load(req);
         if(typeof b.candidate_id!=='string'||!candidateFor(b.candidate_id))fail('Choisissez une candidature proposée',422);
+        if(b.relation_kind!==undefined&&(!['copy','reuse'].includes(b.relation_kind)||!b.parent_id||b.parent_code))
+          fail('Indiquez un exemplaire d’origine identifié et un type de filiation valide',422);
+        if(b.parent_id&&b.three_code){
+          const parent=db.prepare('SELECT three_code FROM copies WHERE id=? AND campaign_id=?').get(b.parent_id,marcheCampaignId);
+          if(parent&&parent.three_code===code(b.three_code))fail('Le nouvel exemplaire doit avoir un autre 3Code',422);
+        }
         const mission_id=missionForCandidate(db,b.candidate_id);
         const candidate=candidateFor(b.candidate_id);
         const created=createCopy(db,{
           campaign_id:marcheCampaignId,mission_id,
           three_code:b.three_code,parent_code:b.parent_code||null,
-          parent_id:b.parent_id||null,source_template:'marche-du-soleil/tract/v1',
+          parent_id:b.parent_id||null,relation_kind:b.relation_kind,source_template:'marche-du-soleil/tract/v1',
           title:'Tract — '+candidate.name
         },req);
         return json(res,201,{...created,candidate:{id:candidate.id,name:candidate.name,movement:candidate.movement}});
@@ -339,7 +353,9 @@ export function makeServer({
             return json(res,200,{id:row.id,title,status,revision:expected+1,updated_at:at});
           }catch(e){db.exec('ROLLBACK');throw e;}
         }
-        if(req.method==='GET')return json(res,200,{copy:{...row,reference:formatCopyReference({...row,copy_id:row.id})},contributions:db.prepare('SELECT id,message,created_at FROM contributions WHERE copy_id=? AND status=? ORDER BY created_at LIMIT 100').all(row.id,'accepted'),events:db.prepare('SELECT kind,created_at FROM events WHERE copy_id=? ORDER BY created_at').all(row.id)});
+        if(req.method==='GET')return json(res,200,{copy:{...row,reference:formatCopyReference({...row,copy_id:row.id})},
+          ...(row.campaign_id===marcheCampaignId?{marche_url:ROOT+'/marche-du-soleil?fiche='+encodeURIComponent(row.id)+'#marche-existant'}:{}),
+          contributions:db.prepare('SELECT id,message,created_at FROM contributions WHERE copy_id=? AND status=? ORDER BY created_at LIMIT 100').all(row.id,'accepted'),events:db.prepare('SELECT kind,created_at FROM events WHERE copy_id=? ORDER BY created_at').all(row.id)});
       }
       if(req.method==='POST'&&p===ROOT+'/api/contributions'){
         const b=await load(req),copy=db.prepare('SELECT copies.id,copies.status,campaigns.status AS campaign_status FROM copies JOIN campaigns ON campaigns.id=copies.campaign_id WHERE copies.id=?').get(b.copy_id);

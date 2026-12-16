@@ -132,3 +132,75 @@ test('shared campaign and candidate missions are idempotent across restarts',asy
   assert.deepEqual(afterMissions,before);
   assert.equal(readFileSync(join(dir,'marche-management-token.txt'),'utf8'),oldKey);
 });
+
+test('existing 3Code: continue without writing, then reuse with two linked and distinct missions',async()=>{
+  const {runInNewContext}=await import('node:vm');
+  const original=(await request('/api/marche/documents','POST',{
+    candidate_id:'clara-egger',three_code:'3PP-VVV-ZZ0'
+  })).body;
+  const elements=new Map(),storage=new Map(),writes=[];
+  const el=id=>{
+    if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',value:'',checked:false,hidden:false,
+      scrollIntoView(){},focus(){}});
+    return elements.get(id);
+  };
+  runInNewContext(readFileSync(new URL('../public/marche.js',import.meta.url),'utf8'),{
+    document:{getElementById:el},URL,URLSearchParams,encodeURIComponent,
+    location:{pathname:'/3code/marche-du-soleil',search:'?nouveau=1'},
+    localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},
+    fetch:(path,options)=>{
+      if(options?.method==='POST')writes.push(JSON.parse(options.body));
+      return fetch(base+path.slice('/3code'.length),options);
+    }
+  });
+  const until=async predicate=>{
+    for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,10));}
+    assert.fail('Le parcours ne s’est pas stabilisé : '+el('marche-existing-status').textContent);
+  };
+  await until(()=>el('marche-existing-form').onsubmit);
+  assert.match(el('marche-app').innerHTML,/Y a-t-il déjà un numéro/);
+  el('marche-existing-code').value=original.three_code;
+  el('marche-existing-form').onsubmit({preventDefault(){}});
+  await until(()=>el('marche-keep-mission').onclick);
+  assert.match(el('marche-existing-result').innerHTML,/Clara Egger/);
+  el('marche-keep-mission').onclick();
+  assert.equal(writes.length,0);
+  assert.match(el('marche-existing-status').textContent,/sans changer le 3Code/);
+  el('marche-reuse-paper').onclick();
+  el('marche-candidate').value='anasse-kazib';
+  el('marche-candidate').onchange();
+  await el('marche-generate').onclick();
+  el('marche-copied-code').checked=true;
+  await el('marche-declare').onclick();
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].relation_kind,'reuse');
+  assert.equal(writes[0].parent_id,original.id);
+  const card=(await request('/api/copies/'+original.id)).body;
+  assert.equal(card.marche_url,'/3code/marche-du-soleil?fiche='+original.id+'#marche-existant');
+  const updated=(await request('/api/marche/documents/'+original.id)).body;
+  assert.equal(updated.document.revision,1);
+  assert.equal(updated.candidate.id,'clara-egger');
+  assert.equal(updated.lineage.children.length,1);
+  const entry=updated.lineage.children[0];
+  assert.equal(entry.relation_kind,'reuse');
+  assert.notEqual(entry.three_code,original.three_code);
+  const child=(await request('/api/marche/documents/'+entry.id)).body;
+  assert.equal(child.candidate.id,'anasse-kazib');
+  assert.equal(child.lineage.parent.id,original.id);
+  assert.equal(child.lineage.parent.three_code,original.three_code);
+  assert.equal(child.lineage.relation_kind,'reuse');
+  assert.equal(JSON.stringify(child).includes(original.edit_token),false);
+  const reused=await request('/api/marche/documents','POST',{
+    candidate_id:'anasse-kazib',three_code:original.three_code,parent_id:original.id,relation_kind:'reuse'
+  });
+  assert.equal(reused.status,422);
+  const unlinked=await request('/api/marche/documents','POST',{
+    candidate_id:'anasse-kazib',three_code:'3PP-VVV-ZZ1',parent_code:original.three_code,relation_kind:'reuse'
+  });
+  assert.equal(unlinked.status,422);
+  await request('/api/marche/documents','POST',{candidate_id:'anasse-kazib',three_code:original.three_code});
+  el('marche-existing-form').onsubmit({preventDefault(){}});
+  await until(()=>el('marche-existing-status').textContent.includes('Plusieurs fiches'));
+  assert.equal(el('marche-existing-result').textContent,'');
+  assert.equal(writes.length,1);
+});

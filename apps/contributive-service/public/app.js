@@ -329,6 +329,7 @@ async function copyPage(id){
       '<p class="lead">Ce document renvoie à une initiative : <strong>'+esc(campaign.title)+'</strong>.</p>'+
       '<p>'+esc(campaign.goal||'Découvrez comment y participer librement.')+'</p>'+
       '<p><a class="button" href="'+ROOT+'/campaign/'+encodeURIComponent(c.campaign_id)+'">Découvrir cette initiative</a></p>'+
+      (d.marche_url?'<p><a class="button" href="'+esc(d.marche_url)+'">Voir sa mission, ses copies et ses réemplois</a></p>':'')+
       section('Reconnaître ce document',
         '<p>Son numéro : <strong class="big-code mono">'+esc(c.three_code)+'</strong></p>'+
         '<img class="qr" src="'+qr(link(id))+'" alt="QR code de ce document">'+

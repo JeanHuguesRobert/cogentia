@@ -12,6 +12,8 @@ const put=(id,message,bad=false)=>{const el=byId(id);if(el){el.textContent=messa
 const candidates=new Map();
 let chosen=null;
 let currentCopy=null;
+let resolvedParent=null;
+let lookupVersion=0;
 let generated='';
 const field=id=>byId(id)?.value?.trim()||'';
 async function api(path,body,headers={}){
@@ -77,6 +79,70 @@ async function catalog(){
   data.candidates.forEach(c=>candidates.set(c.id,c));
   return data;
 }
+const ficheUrl=id=>HERE+'?fiche='+encodeURIComponent(id)+'#marche-existant';
+function showExisting(record){
+  const node=byId('marche-existing-result'),doc=record.document,lineage=record.lineage||{};
+  const childLabel=child=>child.relation_kind==='reuse'?'Réemploi déclaré':child.relation_kind==='copy'?'Copie déclarée':'Filiation déclarée';
+  const dateLabel=value=>/^\d{4}-\d{2}-\d{2}/.test(value||'')?value.slice(0,10).split('-').reverse().join('/'):'';
+  node.innerHTML='<h3>'+esc(doc.three_code)+' : '+esc(record.candidate.name)+'</h3>'+
+    (lineage.parent?'<p>Issu du tract <a href="'+esc(ficheUrl(lineage.parent.id))+'">'+esc(lineage.parent.three_code)+'</a></p>':
+     doc.parent_code?'<p>Code d’origine déclaré : '+esc(doc.parent_code)+'</p>':'')+
+    (lineage.children?.length?'<h4>Copies et réemplois déclarés</h4><ul>'+lineage.children.map(child=>
+      '<li>'+childLabel(child)+' : <a href="'+esc(ficheUrl(child.id))+'">'+esc(child.three_code)+'</a>'+
+      (child.candidate?' · '+esc(child.candidate):'')+(dateLabel(child.created_at)?' · '+dateLabel(child.created_at):'')+'</li>').join('')+'</ul>'+
+      (lineage.more?'<p>Les 20 dernières filiations sont affichées.</p>':''):'')+
+    '<p class="note">La filiation est déclarative ; elle ne prouve pas la détention du papier.</p>'+
+    '<p><button type="button" id="marche-keep-mission">Poursuivre cette mission</button></p>'+
+    '<p><button type="button" class="secondary" id="marche-create-copy">Créer une copie</button> '+
+    '<button type="button" class="secondary" id="marche-reuse-paper">Réemployer le support</button></p>';
+  const prepare=kind=>{
+    if(currentCopy){
+      location.href=HERE+'?nouveau=1&fiche='+encodeURIComponent(doc.id)+'&relation='+encodeURIComponent(kind)+'#marche-existant';
+      return;
+    }
+    resolvedParent={id:doc.id,code:doc.three_code,kind};
+    byId('marche-from-existing').checked=true;
+    byId('marche-parent-panel').hidden=false;
+    byId('marche-parent').value=doc.three_code;
+    byId('marche-reuse-instructions').hidden=kind!=='reuse';
+    byId('marche-candidate').value=kind==='copy'?record.candidate.id:'';
+    updateCandidate();
+    put('marche-existing-status',kind==='copy'?'Copie du tract '+doc.three_code+' : vous pouvez choisir la candidature.':'Réemploi du tract '+doc.three_code+' : choisissez la nouvelle candidature.');
+    byId('choix')?.scrollIntoView?.({behavior:'smooth'});
+    byId('marche-candidate')?.focus?.();
+  };
+  byId('marche-create-copy').onclick=()=>prepare('copy');
+  byId('marche-reuse-paper').onclick=()=>prepare('reuse');
+  byId('marche-keep-mission').onclick=()=>{
+    resolvedParent=null;
+    byId('marche-from-existing').checked=false;
+    byId('marche-parent-panel').hidden=true;
+    byId('marche-reuse-instructions').hidden=true;
+    byId('marche-candidate').value=record.candidate.id;
+    updateCandidate();
+    put('marche-existing-status','Vous poursuivez la mission de '+record.candidate.name+' sans changer le 3Code.');
+    byId('agir')?.scrollIntoView?.({behavior:'smooth'});
+  };
+}
+async function inspectExisting({id=null,code=null,kind=null}={}){
+  const version=++lookupVersion;
+  byId('marche-existing-result').textContent='';
+  try{
+    if(!id){
+      const resolution=await api('/resolve?code='+encodeURIComponent(code));
+      if(resolution.ambiguous||resolution.more_possible)throw Error('Plusieurs fiches correspondent à ce numéro. Aucun rattachement automatique.');
+      const rows=resolution.results||[];
+      if(rows.length!==1)throw Error('Aucun tract actif trouvé pour ce 3Code.');
+      id=rows[0].id;
+    }
+    const record=await api('/marche/documents/'+encodeURIComponent(id));
+    if(version!==lookupVersion)return;
+    put('marche-existing-status','Fiche retrouvée.');
+    showExisting(record);
+    if(kind==='copy')byId('marche-create-copy').onclick();
+    if(kind==='reuse')byId('marche-reuse-paper').onclick();
+  }catch(e){if(version===lookupVersion)put('marche-existing-status',e.message,true);}
+}
 function startPage(data){
   const options=data.candidates.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
   app.innerHTML=[
@@ -85,6 +151,12 @@ function startPage(data){
     '<p class="lead">Vous pouvez aider à faire connaître une candidature auprès des élus habilités à la présenter. ',
     'Vous choisissez librement votre candidat. Nous vous donnons un tract et un numéro pour reconnaître votre exemplaire.</p>',
     '<p class="note">Une présentation est décidée et transmise par un élu habilité. Elle ne signifie pas nécessairement qu’il soutient le candidat.</p>',
+    '<section class="panel" id="marche-existant"><h2>Y a-t-il déjà un numéro dans le cadre « Mon 3Code » ?</h2>',
+    '<p><a href="#choix">Non : choisir une candidature</a></p>',
+    '<form id="marche-existing-form"><label for="marche-existing-code">Oui : indiquez le 3Code déjà inscrit</label>',
+    '<input id="marche-existing-code" required maxlength="20" autocomplete="off" placeholder="3XX-XXX-XXX">',
+    '<p><button type="submit">Retrouver sa mission</button></p></form>',
+    '<p id="marche-existing-status" role="status" aria-live="polite"></p><div id="marche-existing-result"></div></section>',
     '<section class="panel marche-step" id="choix"><span class="marche-number">1</span><h2>Choisissez une candidature</h2>',
     '<label for="marche-candidate">Candidatures et intentions recensées, par ordre alphabétique</label>',
     '<select id="marche-candidate"><option value="">— Choisissez un nom —</option>'+options+'</select>',
@@ -123,6 +195,7 @@ function startPage(data){
     '<button id="marche-generate">Créer un 3Code</button>',
     '<p class="marche-code" id="marche-code-result" role="status">—</p>',
     '<label class="check-label"><input type="checkbox" id="marche-copied-code"> J’ai écrit ce numéro sur mon tract.</label>',
+    '<p id="marche-reuse-instructions" hidden>Sur le support réemployé, remplacez l’ancien numéro. Si l’ancienne candidature est imprimée, identifiez clairement la nouvelle sans laisser les deux missions se confondre.</p>',
     '<p class="note">Un numéro n’identifie votre document qu’après sa déclaration à l’étape suivante. Conservez votre exemplaire.</p></section>',
     '<section class="panel marche-step" id="enregistrer"><span class="marche-number">4</span><h2>Déclarez votre exemplaire et préparez son courriel</h2>',
     '<p>Cette déclaration crée une fiche publique pour le document, pas un compte à votre nom.</p>',
@@ -148,13 +221,24 @@ function startPage(data){
     'Des liens officiels et des comptes X sont indiqués lorsqu’ils ont pu être identifiés. ',
     'Les candidatures n’ont pas nécessairement demandé à figurer ici.</p>'
   ].join('');
+  byId('marche-existing-form').onsubmit=e=>{
+    e.preventDefault();
+    inspectExisting({code:field('marche-existing-code')});
+  };
   byId('marche-candidate').onchange=updateCandidate;
   byId('marche-report-form').onsubmit=prepareCandidateReport;
   byId('marche-report-form').oninput=()=>{byId('marche-report-draft').hidden=true;};
   for(const [part,label] of [['to','Adresse'],['subject','Objet'],['body','Message']]){
     byId('marche-report-copy-'+part).onclick=()=>copyPreparedValue('marche-report-'+part,label,'marche-report-feedback');
   }
-  byId('marche-from-existing').onchange=()=>{byId('marche-parent-panel').hidden=!byId('marche-from-existing').checked;};
+  byId('marche-from-existing').onchange=()=>{
+    const checked=byId('marche-from-existing').checked;
+    byId('marche-parent-panel').hidden=!checked;
+    if(!checked){
+      resolvedParent=null;
+      byId('marche-reuse-instructions').hidden=true;
+    }
+  };
   byId('marche-generate').onclick=async()=>{
     try{
       const response=await api('/generate');
@@ -171,7 +255,12 @@ function startPage(data){
   if(candidates.has(initial)){byId('marche-candidate').value=initial;updateCandidate();}
   const parent=urlParam('origine');
   if(parent){byId('marche-from-existing').checked=true;byId('marche-parent-panel').hidden=false;byId('marche-parent').value=parent;}
-  if(!urlParam('nouveau'))restoreCopy().catch(()=>{});
+  const fiche=urlParam('fiche');
+  if(fiche)inspectExisting({id:fiche,kind:urlParam('relation')});
+  else if(parent){
+    byId('marche-existing-code').value=parent;
+    inspectExisting({code:parent});
+  }else if(!urlParam('nouveau'))restoreCopy().catch(()=>{});
   if(urlParam('nouveau')&&location.hash==='#code'&&chosen)byId('code')?.scrollIntoView?.();
   else if(urlParam('nouveau')&&location.hash==='#choix')byId('choix')?.scrollIntoView?.();
 }
@@ -220,12 +309,15 @@ async function declareCopy(){
       parent_code=field('marche-parent');
       if(!parent_code)throw Error('Indiquez le numéro inscrit sur votre exemplaire d’origine.');
     }
-    const response=await api('/marche/documents',{candidate_id:chosen.id,three_code:generated,parent_code});
+    if(parent_code&&parent_code!==resolvedParent?.code)
+      throw Error('Retrouvez d’abord le tract d’origine en haut de la page, puis choisissez « Créer une copie » ou « Réemployer le support ».');
+    const relation=parent_code?{parent_id:resolvedParent.id,relation_kind:resolvedParent.kind}:{};
+    const response=await api('/marche/documents',{candidate_id:chosen.id,three_code:generated,...relation});
     currentCopy=response;
     localStorage.setItem('copy-edit-'+response.id,response.edit_token);
     localStorage.setItem('marche-last-document',JSON.stringify({id:response.id,candidate_id:chosen.id,three_code:response.three_code}));
     byId('marche-declare-result').innerHTML='<div class="output success"><strong>Votre exemplaire est déclaré.</strong><p>Code : <strong>'+esc(response.three_code)+'</strong></p>'+
-      '<p><a href="'+ROOT+'/e/'+encodeURIComponent(response.id)+'">Voir sa fiche</a></p></div>';
+      '<p><a href="'+esc(ficheUrl(response.id))+'">Voir sa mission et sa filiation</a></p></div>';
     byId('marche-email-panel').hidden=false;
     byId('marche-copy-link').href=ROOT+'/e/'+encodeURIComponent(response.id);
     byId('marche-declare').disabled=true;
