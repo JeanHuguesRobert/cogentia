@@ -6,7 +6,7 @@ import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/go
 import {JHN_VAULT_INSTANCE_ID} from '../../../inseme/apps/platform/scripts/lib/vault-catalog.js';
 import {createJhnCanonicalConsentWorkflow} from './jhn-canonical-consent-workflow.js';
 import {createJhnConsentHttpHandler} from './jhn-consent-http-handler.js';
-import {agentMailMandatePlan} from '../ops/jhn-agent-mail-consent-cli.js';
+import {agentMailMandatePlan,agentMailDecommissionPlan,agentMailDirectLink} from '../ops/jhn-agent-mail-consent-cli.js';
 const origin='https://jhn.baronsmariani.org',owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:owner}})}}}}}}};
 const authClient={auth:{getClaims:fixtureDirectClaims(owner),getUser:async token=>({data:{user:token==='principal-live-session'?{id:owner,email_confirmed_at:'2026-11-10T11:00:00Z',is_anonymous:false}:null}})}};
@@ -74,5 +74,36 @@ test('provision consent is a separate exact, owner-authenticated amendment',asyn
   const latest=f.store.replay().filter(e=>e.payload?.kind==='MandateDeclaration').at(-1).payload;
   assert.ok(latest.scope.allowed_actions.includes('agent.mail.provision'));
   assert.ok(!latest.scope.allowed_actions.includes('agent.mail.send'));
+ }finally{f.store.close()}
+});
+
+
+test('direct mail activation and scoped decommission require the verified Principal only',async()=>{
+ const f=fixture();try{
+  const handler=createJhnConsentHttpHandler({workflow:f.workflow,origin,
+   exactAgentMailAmendmentPlan:()=>agentMailMandatePlan(f.store),
+   exactAgentMailProvisionAmendmentPlan:()=>agentMailMandatePlan(f.store,{provision:true}),
+   exactAgentMailDecommissionPlan:options=>agentMailDecommissionPlan(f.store,options)});
+  const call=(route,{token='principal-live-session',from=origin,body='{}'}={})=>
+   handler(new Request(origin+'/api/cop/principal-consent/'+route,{method:'POST',
+    headers:{authorization:'Bearer '+token,origin:from,'content-type':'application/json'},body}));
+  const count=()=>f.store.replay().filter(e=>e.payload?.kind==='MandateDeclaration').length;
+  assert.equal(agentMailDirectLink({provision:true}),origin+'/cop/consent/agent-mail-provision');
+  assert.equal((await call('agent-mail-provision-apply',{token:'attacker'})).status,403);
+  assert.equal((await call('agent-mail-provision-apply',{from:'https://other.example'})).status,403);
+  assert.equal((await call('agent-mail-provision-apply',{body:'{"scope":{}}'})).status,400);
+  assert.equal(count(),1);
+  let r=await call('agent-mail-provision-apply');
+  assert.equal((await r.json()).mandate_amendment_applied,true);
+  assert.equal((await (await call('agent-mail-provision-apply')).json()).already_authorized_in_scope,true);
+  assert.equal((await (await call('agent-mail-provision-status')).json()).enabled,true);
+  assert.equal(count(),2);
+  assert.equal((await (await call('agent-mail-provision-decommission')).json()).decommissioned,true);
+  assert.equal((await (await call('agent-mail-provision-status')).json()).enabled,false);
+  assert.equal((await (await call('agent-mail-provision-decommission')).json()).already_decommissioned,true);
+  assert.equal(count(),3);
+  const scope=f.store.replay().filter(e=>e.payload?.kind==='MandateDeclaration').at(-1).payload.scope;
+  assert.deepEqual(scope.allowed_actions,['browser.navigation.instances','browser.hosted.inspect']);
+  assert.deepEqual(scope.forbidden_actions,['gmail.send']);
  }finally{f.store.close()}
 });

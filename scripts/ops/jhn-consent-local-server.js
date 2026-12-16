@@ -14,7 +14,7 @@ import {CONSENT_LINK_TTL_MS} from '../lib/jhn-canonical-consent-workflow.js';
 import {createJhnCanonicalConsentWorkflow} from '../lib/jhn-canonical-consent-workflow.js';
 import {readNasaWork} from '../lib/nasa-work-projection.js';
 import {createJhnConsentHttpHandler} from '../lib/jhn-consent-http-handler.js';
-import {agentMailMandatePlan} from './jhn-agent-mail-consent-cli.js';
+import {agentMailMandatePlan,agentMailDecommissionPlan} from './jhn-agent-mail-consent-cli.js';
 import {johnContinuationMandatePlan} from '../lib/jhn-continuation-mandate-plan.js';
 import {johnRepositoryMandatePlan} from '../lib/jhn-repository-mandate-plan.js';
 import {johnStandingMandatePlan} from '../lib/jhn-standing-mandate-plan.js';
@@ -41,10 +41,10 @@ function makeOptions(env) {
    enableAgentMailApply:env.COGENTIA_JHN_CONSENT_ENABLE_AGENT_MAIL_APPLY==='1'};
 }
 
-export function createLocalConsentServer({workflow,origin,enableDecision=false,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
+export function createLocalConsentServer({workflow,origin,enableDecision=false,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
   exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
   exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null}={}) {
- const api=createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
+ const api=createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
     exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
     exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner,workObservation});
  const expectedHost=new URL(origin).host;
@@ -138,7 +138,8 @@ async function main(){
    },
    requestExactContinuationConsent:()=>requestContinuationConsent(store),
    ...(opts.enableAgentMailApply?{exactAgentMailAmendmentPlan:()=>agentMailMandatePlan(store),
-    exactAgentMailProvisionAmendmentPlan:()=>agentMailMandatePlan(store,{provision:true})}:{})
+    exactAgentMailProvisionAmendmentPlan:()=>agentMailMandatePlan(store,{provision:true}),
+    exactAgentMailDecommissionPlan:options=>agentMailDecommissionPlan(store,options)}:{})
  });
  server.requestTimeout=10000;
  server.headersTimeout=12000;
