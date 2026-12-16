@@ -388,3 +388,22 @@ test('mail provisioning requires signed authority and reconciles the owner actio
   assert.equal((await p({auth,agent_ref:member})).status,'already_provisioned');assert.equal(calls,3);
  }finally{f.close()}
 });
+
+test('provisioning supports named JHN members and prevents mailbox alias collisions',async()=>{
+ const auth=resolveCallerAuth({COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture'},
+  {headers:{authorization:'Bearer fixture','x-cogentia-actor':'agent:jhn',
+   'x-cogentia-mandate':'mandate:chatgpt-corpus-coding'}});
+ const f=fixture({mail:true,provision:true});
+ try {
+  for(const agent_ref of ['agent:jhn:chatgpt','agent:jhn.subagent:chatgpt']){
+   assert.ok(declareLogicalAgent(f.store,{agent_ref,twin_root_ref:'twin:jhn',
+    profile_ref:'profile:conversational.chatgpt',member_of:['twin:jhn'],
+    reports_to:'agent:jhn',issued_by_ref:'agent:jhn',declaration_id:'test-'+agent_ref.replaceAll(':','-')}).ok);
+  }
+  const p=createAgentMailProvisioner({store:f.store,verifyIssuer:f.args.verifyIssuer,
+   verifyMailbox:async address=>address==='john-chatgpt@mail.fractavolta.com'});
+  const result=await p({auth,agent_ref:'agent:jhn:chatgpt'});
+  assert.equal(result.status,'provisioned');assert.equal(p.enrolled(result.address),true);
+  await assert.rejects(p({auth,agent_ref:'agent:jhn.subagent:chatgpt'}),/address_already_bound/);
+ }finally{f.close()}
+});

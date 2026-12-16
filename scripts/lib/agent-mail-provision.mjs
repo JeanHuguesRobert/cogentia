@@ -5,11 +5,15 @@ import {assessJohnCopAuthority} from './john-cop-authority-preflight.js';
 import {createLocalStalwartCredentialBroker} from './agent-mail-credential-broker.js';
 
 const root='mandate:jhn:john-root',capability='agent.mail.provision';
-const agentPattern=/^agent:jhn[.]subagent:([a-z][a-z0-9-]{0,56})$/;
+const agentPattern=/^agent:jhn(?:[.]subagent)?:([a-z][a-z0-9-]{0,56})$/;
 function agentName(ref){
  const match=typeof ref==='string'&&agentPattern.exec(ref);
  if(!match)throw Error('mail_provision_agent_invalid');
  return 'john-'+match[1];
+}
+function matchingRefs(name){
+ const suffix=name.slice(5);
+ return ['agent:jhn:'+suffix,'agent:jhn.subagent:'+suffix];
 }
 // The service is confined with NoNewPrivileges. Privileged Stalwart recovery
 // is an explicit node-owner operation. Never invoke sudo from the MCP service.
@@ -42,11 +46,13 @@ export function createAgentMailProvisioner({store,verifyIssuer,verifyMailbox=ver
   if(typeof address!=='string'||!address.endsWith('@mail.fractavolta.com'))return false;
   const name=address.slice(0,-'@mail.fractavolta.com'.length);
   if(!/^john-[a-z][a-z0-9-]{0,56}$/.test(name))return false;
-  const agent_ref='agent:jhn.subagent:'+name.slice(5),key='mail-provision:'+agent_ref;
-  const agent=projectLogicalAgent(store,{agent_ref});
-  return agent.ok&&agent.exists&&agent.twin_root_ref==='twin:jhn'&&agent.reports_to==='agent:jhn'&&
-   ['declared','available','hibernated'].includes(agent.status)&&
-   !!store.eventByIdempotency(key+':completed')&&settled(key);
+  return matchingRefs(name).some(agent_ref=>{
+   const key='mail-provision:'+agent_ref,agent=projectLogicalAgent(store,{agent_ref});
+   const completed=store.eventByIdempotency(key+':completed');
+   return agent.ok&&agent.exists&&agent.twin_root_ref==='twin:jhn'&&agent.reports_to==='agent:jhn'&&
+    ['declared','available','hibernated'].includes(agent.status)&&
+    completed?.payload?.address===address&&settled(key);
+  });
  }
  async function provision({auth,agent_ref}){
   const name=preflight(auth,agent_ref),address=name+'@mail.fractavolta.com';
@@ -54,6 +60,10 @@ export function createAgentMailProvisioner({store,verifyIssuer,verifyMailbox=ver
   if(!agent.ok||!agent.exists||!['declared','available'].includes(agent.status)||
      agent.twin_root_ref!=='twin:jhn'||agent.reports_to!=='agent:jhn')
    throw Error('mail_provision_agent_unbound');
+  for(const other of matchingRefs(name)){
+   if(other!==agent_ref && store.eventByIdempotency('mail-provision:'+other+':intent'))
+    throw Error('mail_provision_address_already_bound');
+  }
   const key='mail-provision:'+agent_ref,completed=store.eventByIdempotency(key+':completed');
   if(completed){
    if(!settled(key))throw Error('mail_provision_needs_reconciliation');
