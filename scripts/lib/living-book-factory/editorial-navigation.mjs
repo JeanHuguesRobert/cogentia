@@ -1,0 +1,33 @@
+// Owner-side, one bounded transfer over the existing Navigation Assistant.
+// No web ingress or background dispatch. The authorized caller selects the
+// browser and tab; the page only provides explicitly queued observations.
+export const CAPABLE_READER='https://capable.acorsica.org/candidate.html';
+export async function collectEditorialOutbox({session,browserId,tabId,expectedUrl,receive}={}){
+  const u=new URL(expectedUrl);
+  if(u.origin+u.pathname!==CAPABLE_READER||u.searchParams.get('edit')!=='1'||
+     !browserId||!Number.isInteger(tabId)||typeof receive!=='function')
+    throw Error('explicit_capable_edit_target_required');
+  return session.withTabLease(browserId,tabId,async peer=>{
+    const evaluate=async code=>{
+      const r=await peer.call('page.evaluate',{browser_instance_id:browserId,tabId,expectedUrl,code});
+      if(r?.tab?.id!==tabId||r.tab.url!==expectedUrl)throw Error('editorial_tab_identity_changed');
+      return r.value;
+    };
+    const batch=await evaluate('window.__lbfEditorialOutbox?.pendingBatch() ?? null');
+    if(!batch)return {ok:false,status:'outbox_unavailable'};
+    if(batch.kind!=='editorial-intent-batch'||batch.status!=='prepared'||!Array.isArray(batch.notes)||batch.notes.length>100)
+      throw Error('invalid_outbox');
+    if(!batch.notes.length)return {ok:true,status:'empty',received:0};
+    if(Buffer.byteLength(JSON.stringify(batch))>2*1024*1024)throw Error('outbox_too_large');
+    // No browser-side assertion about a receipt is used as CPS authority.
+    const result=await receive(batch);
+    if(!Array.isArray(result?.receipts))throw Error('intake_result_unavailable');
+    const receiptBatch={profile:result.profile,receipts:result.receipts};
+    let returned;
+    try{returned=await evaluate('window.__lbfEditorialOutbox.applyReceipts('+JSON.stringify(receiptBatch)+')');}
+    catch{return {ok:false,status:'receipt_return_pending',received:result.receipts.length};}
+    const complete=result.ok===true&&returned?.saved===result.receipts.length;
+    return {ok:complete,status:complete?'received_and_returned':'receipt_return_incomplete',
+      received:result.receipts.length,returned:returned?.saved??0};
+  },120000);
+}

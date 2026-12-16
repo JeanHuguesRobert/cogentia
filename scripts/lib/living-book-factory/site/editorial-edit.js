@@ -6,7 +6,7 @@
     const notes = [];
     let target = null, draftId = null, storage = null, storageProblem = false;
     const scope = 'lbf.editorial/v1/'+encodeURIComponent(book)+'/';
-    const notePrefix=scope+'note/', draftKey=scope+'draft';
+    const notePrefix=scope+'note/', draftKey=scope+'draft', queuePrefix=scope+'queued/', receiptPrefix=scope+'receipt/';
     try { storage=window.localStorage;storage.getItem(draftKey); } catch { storage=null;storageProblem=true; }
     const bounded=(x,n)=>typeof x==='string'&&x.length<=n;
     const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x);
@@ -54,7 +54,7 @@
     const toolbar = document.createElement('aside');
     toolbar.id = 'lbf-edit';
     toolbar.style.cssText = 'position:fixed;right:.7rem;bottom:.7rem;z-index:1000;width:min(24rem,calc(100% - 1.4rem));max-height:70vh;overflow:auto;background:white;color:#26313c;border:1px solid #8795a1;border-radius:.5rem;padding:.65rem;box-sizing:border-box;font:15px/1.4 system-ui;box-shadow:0 2px 9px #0002';
-    toolbar.innerHTML = '<button type="button" data-edit>Éditer</button> <button type="button" data-export hidden>Copier les demandes</button> <span data-count role="status"></span> <button type="button" data-download hidden>Exporter JSON</button> <label style="display:inline-block">Importer JSON <input type="file" accept=".json,application/json" data-import style="max-width:100%"></label><details data-journal hidden><summary>Carnet local</summary><ol data-list></ol></details><div data-panel hidden><p data-target></p><label>Que souhaitez-vous changer ?<textarea rows="3" maxlength="4000" style="box-sizing:border-box;width:100%;font:inherit"></textarea></label><button type="button" data-add>Ajouter</button> <button type="button" data-cancel>Annuler</button></div><textarea data-packet hidden readonly aria-label="Demandes à transmettre" style="box-sizing:border-box;width:100%;font:inherit" rows="5"></textarea><p data-status role="status" style="margin:.3rem 0 0"></p>';
+    toolbar.innerHTML = '<button type="button" data-edit>Éditer</button> <button type="button" data-send hidden>Transmettre à Cogentia</button> <button type="button" data-export hidden>Copier les demandes</button> <span data-count role="status"></span> <button type="button" data-download hidden>Exporter JSON</button> <label style="display:inline-block">Importer JSON <input type="file" accept=".json,application/json" data-import style="max-width:100%"></label><details data-journal hidden><summary>Carnet local</summary><ol data-list></ol></details><div data-panel hidden><p data-target></p><label>Que souhaitez-vous changer ?<textarea rows="3" maxlength="4000" style="box-sizing:border-box;width:100%;font:inherit"></textarea></label><button type="button" data-add>Ajouter</button> <button type="button" data-cancel>Annuler</button></div><textarea data-packet hidden readonly aria-label="Demandes à transmettre" style="box-sizing:border-box;width:100%;font:inherit" rows="5"></textarea><p data-status role="status" style="margin:.3rem 0 0"></p>';
     const el = key => toolbar.querySelector('[data-'+key+']');
     const field = el('panel').querySelector('textarea');
     const packet = el('packet');
@@ -78,12 +78,62 @@
       const url = new URL(location.href);url.search='';url.hash=start.id;
       return {book,edition,revision,url:url.href,anchor:start.id,source:{...sources[start.id]},selector:{type:'TextQuoteSelector',exact,prefix:prefix.slice(-96),suffix:suffix.slice(0,96)},position:{type:'TextPositionSelector',start:prefix.length,end:prefix.length+exact.length}};
     }
+    function readLocal(key){
+      try{return storage?JSON.parse(storage.getItem(key)||'null'):null;}
+      catch{storageProblem=true;return null;}
+    }
+    function receipt(n){
+      const r=readLocal(receiptPrefix+n.id);
+      return r?.note_id===n.id&&r.source_revision===n.target.revision&&r.stage==='received'&&
+        /^ctn_proposal_[a-f0-9]{64}$/.test(r.continuation_id)?r:null;
+    }
+    function queued(n){return !receipt(n)&&readLocal(queuePrefix+n.id)===true;}
+    function pendingBatch(){
+      restoreNotes();
+      return {...handoff(),notes:notes.filter(queued).slice(0,100).map(cleanNote)};
+    }
+    async function applyReceipts(result){
+      if(result?.profile!=='living-book.editorial-intake/v1'||!Array.isArray(result.receipts)||result.receipts.length>100)
+        throw Error('invalid_receipts');
+      restoreNotes();
+      let saved=0;
+      for(const r of result.receipts){
+        const n=notes.find(x=>x.id===r.note_id);
+        if(!n||(!queued(n)&&!receipt(n))||r.stage!=='received'||r.source_revision!==n.target.revision||
+           !/^ctn_proposal_[a-f0-9]{64}$/.test(r.continuation_id)||!/^[a-f0-9]{64}$/.test(r.intent_sha256)||
+           !/^[a-f0-9]{64}$/.test(r.request_fingerprint))continue;
+        const t=n.target;
+        const state={id:n.id,intention:n.intention,target:{book:t.book,edition:t.edition,revision:t.revision,url:t.url,anchor:t.anchor,
+          source:{path:t.source.path,sha256:t.source.sha256},selector:{...t.selector},position:{...t.position}}};
+        const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(state)))),b=>b.toString(16).padStart(2,'0')).join('');
+        if(hash!==r.intent_sha256)continue;
+        const old=receipt(n);
+        if(old&&(old.continuation_id!==r.continuation_id||old.request_fingerprint!==r.request_fingerprint))continue;
+        if(save(receiptPrefix+n.id,{note_id:r.note_id,continuation_id:r.continuation_id,request_fingerprint:r.request_fingerprint,
+          intent_sha256:r.intent_sha256,source_revision:r.source_revision,stage:'received',received_at:r.received_at})){
+          save(queuePrefix+n.id,null);saved++;
+        }
+      }
+      refresh();
+      if(saved&&!storageProblem)el('status').textContent=saved+' reçu(s) Cogentia. Traitement non encore confirmé.';
+      return {saved};
+    }
+    el('send').addEventListener('click',()=>{
+      restoreNotes();let count=0;
+      for(const n of notes){
+        if(!receipt(n)&&!queued(n)&&readLocal(notePrefix+n.id)&&save(queuePrefix+n.id,true))count++;
+      }
+      refresh();
+      if(!storageProblem)el('status').textContent=count?'Demandes prêtes pour le Navigation Assistant. En attente de reçu.':'Aucune nouvelle demande à remettre.';
+    });
     function refresh(){
       el('count').textContent=notes.length+' demande(s)';
       el('export').hidden=el('download').hidden=el('journal').hidden=!notes.length;
+      el('send').hidden=!notes.length;
+      el('send').disabled=!notes.some(n=>!receipt(n)&&!queued(n));
       el('list').replaceChildren(...notes.map(n=>{
         const li=document.createElement('li');
-        li.textContent=n.intention+(n.target.revision!==revision?' (version antérieure)':'');return li;
+        const r=receipt(n);li.textContent=n.intention+(n.target.revision!==revision?' (version antérieure)':'')+' — '+(r?'Reçue par Cogentia':queued(n)?'En attente de reçu':'Locale');return li;
       }));
       if(storageProblem)el('status').textContent='Persistance locale incomplète. Exportez vos demandes avant de quitter.';
     }
@@ -106,7 +156,7 @@
       }
     }catch{storageProblem=true;refresh();}
     field.addEventListener('input',()=>{if(!saveDraft())refresh();});
-    window.addEventListener('storage',e=>{if(e.key?.startsWith(notePrefix)){restoreNotes();refresh();}});
+    window.addEventListener('storage',e=>{if(e.key?.startsWith(scope)){restoreNotes();refresh();}});
     function importBatch(batch){
       if(batch?.kind!=='editorial-intent-batch'||(batch.version!==undefined&&batch.version!==1)||batch.status!=='prepared'||!Array.isArray(batch.notes)||
          batch.notes.length>500||!batch.notes.every(validNote))throw Error('Fichier invalide ou autre livre');
@@ -157,7 +207,9 @@
       try{await navigator.clipboard.writeText(packet.value);el('status').textContent='Demandes copiées, non transmises.';}
       catch{packet.focus();packet.select();el('status').textContent='Copiez les demandes sélectionnées.';}
     });
-    return Object.freeze({capture,handoff,importBatch});
+    const outbox=Object.freeze({pendingBatch,applyReceipts});
+    window.__lbfEditorialOutbox=outbox;
+    return Object.freeze({capture,handoff,importBatch,...outbox});
   }
   window.__lbfEditorialEdit=Object.freeze({install});
 })();
