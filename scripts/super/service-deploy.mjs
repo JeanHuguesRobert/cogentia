@@ -127,7 +127,7 @@ export async function executeReleaseCollection(r,a){
    !await a.releaseValid(revision)||!await a.failureStateKnown(before,revision))
    return fail('collection_active_revision_changed');
   if(!await a.authorized())return fail('owner_collection_delegation_required');
-  receipt={...receipt,state:'executing',executed:true,phase:'awaiting_ready'};
+  receipt={...receipt,state:'executing',executed:true,phase:'awaiting_ready',protocol:'atomic-retirement/v1',previous_pid:before.MainPID};
   await a.saveReceipt(receipt);
   dispatched=true;
   const outcome=await a.collect(r.request_id,{
@@ -417,19 +417,73 @@ export function superviseCollectionChild(child,id,hooks,{timeoutMs=125000,observ
   });
  });
 }
-function runCollectionWorker(lock,id,service,hooks){
+function runCollectionWorker(lock,id,service,hooks,observePlan=null){
  const fd=fs.openSync(lock,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
  try{
   if(fs.fstatSync(fd).uid!==0||fs.readFileSync(lock,'utf8')!==id+'\n')throw Error('collection_lock_missing');
   const child=spawn('/usr/bin/setpriv',['--reuid=ubuntu','--regid=ubuntu','--clear-groups',
    '--bounding-set=-all','--inh-caps=-all','--ambient-caps=-all','--no-new-privs','--reset-env',
    '/usr/bin/python3','-B','/srv/cogentia/repos/operium/scripts/ops/mcp-release-gc.py','--collect-request',id,
-   '--target',service===ONA_SERVICE?'operium-node-agent':'mcp-cogentia','--phase-protocol-v1'],
+   '--target',service===ONA_SERVICE?'operium-node-agent':'mcp-cogentia',...(observePlan?['--observe-interrupted-plan',observePlan]:['--phase-protocol-v2'])],
    {cwd:'/',detached:true,env:{PATH:'/usr/bin:/bin',HOME:'/home/ubuntu',GIT_TERMINAL_PROMPT:'0'},stdio:['pipe','pipe','ignore',fd]});
   return superviseCollectionChild(child,id,hooks);
  }finally{fs.closeSync(fd);}
 }
+// A protected receipt is the authority for recovery, not a caller's path
+// or a mutable journal alone. The observer never executes as root.
+export function validRetirementObservation(value,receipt){
+ const target=receipt.service===ONA_SERVICE?'operium-node-agent':'mcp-cogentia';
+ const counts=value?.counts;
+ return value?.schema==='operium.atomic-retirement-observation/v1'&&
+  value.request_id===receipt.request_id&&value.plan_sha256===receipt.plan_sha256&&value.target===target&&
+  counts&&Object.keys(counts).length===3&&['intact','detached','absent'].every(k=>Number.isSafeInteger(counts[k])&&counts[k]>=0)&&
+  counts.intact+counts.detached+counts.absent<=4&&
+  value.health&&['8765','8791','8794','8796'].every(k=>value.health[k]===true);
+}
+export async function reconcileInterruptedCollection(receipt,a){
+ const service=receipt?.service,id=receipt?.request_id;
+ if(receipt?.schema!=='cogentia.release-collection.receipt/v1'||receipt.protocol!=='atomic-retirement/v1'||
+    !validateCollectionRequest({op:'service.collect',service,request_id:id})||
+    receipt.revision!==id.slice(service===ONA_SERVICE?12:7,-14)||
+    !['executing','attention_required','verified','current','busy','preparation_present','deferred_interrupted','reconciled_interrupted'].includes(receipt.state)||
+    !await a.authorized()||!await a.idle())return false;
+ const post=['deletion_authorized','deletion_verified','retirement_reconciled'].includes(receipt.phase);
+ if(!post&&!['awaiting_ready','qualification','reconciled_before_deletion'].includes(receipt.phase))return false;
+ if(post?!/^[a-f0-9]{64}$/.test(receipt.plan_sha256||''):Object.hasOwn(receipt,'plan_sha256'))return false;
+ const revision=receipt.revision;
+ const known=async()=>{
+  const state=await a.inspect();
+  return safeUnit(state,revision,{hardened:true,service})&&state.ActiveState==='active'&&
+   state.MainPID===receipt.previous_pid&&await a.releaseValid(revision)&&
+   await a.failureStateKnown(state,revision);
+ };
+ if(!await known())return false;
+ let observation=null;
+ if(post){
+  observation=await a.observe(receipt.plan_sha256);
+  if(!validRetirementObservation(observation,receipt))return false;
+ }
+ if(!await a.idle()||!await known()||!await a.authorized())return false;
+ const terminal=['verified','current','busy','preparation_present','deferred_interrupted','reconciled_interrupted'].includes(receipt.state);
+ const next={...receipt,...(terminal?{}:{ok:false,state:'reconciled_interrupted',removed:post?null:0,complete:false,
+  phase:post?'retirement_reconciled':'reconciled_before_deletion',error:post?'collection_interrupted_after_authorization':'collection_interrupted_before_deletion'}),
+  reconciliation:{at:new Date().toISOString(),previous_state:receipt.reconciliation?.previous_state??receipt.state,
+   previous_phase:receipt.reconciliation?.previous_phase??receipt.phase,
+   previous_error:receipt.reconciliation?receipt.reconciliation.previous_error:receipt.error??null,observation}};
+ // If the broker dies after saving but before unlocking, the same receipt
+ // can be reconciled again. It is not a successful deletion receipt.
+ await a.saveReceipt(next);
+ await a.unlock(id);
+ return true;
+}
+let deploymentDispatchInProgress=false;
 export async function deployFromProtectedBroker(r){
+ if(deploymentDispatchInProgress)return fail('deployment_busy_or_reconciliation_required');
+ deploymentDispatchInProgress=true;
+ try{return await deployFromProtectedBrokerSerial(r);}
+ finally{deploymentDispatchInProgress=false;}
+}
+async function deployFromProtectedBrokerSerial(r){
   if(process.geteuid?.()!==0||!protectedFile(fileURLToPath(import.meta.url)))return fail('protected_deploy_executor_required');
   const restart=r?.op==='service.restart',collection=r?.op==='service.collect';
   if(!(collection?validateCollectionRequest(r):restart?validateRestartRequest(r):validateDeployRequest(r)))return fail('invalid_deployment_request');
@@ -489,7 +543,42 @@ export async function deployFromProtectedBroker(r){
         return true;
       }catch(e){if(e.code==='EEXIST')return false;throw e;}
     },
-    unlock:id=>{if(fs.readFileSync(lock,'utf8')===id+'\n')fs.unlinkSync(lock);}
+    unlock:id=>{
+      if(fs.readFileSync(lock,'utf8')!==id+'\n')throw Error('deployment_lock_identity_changed');
+      fs.unlinkSync(lock);
+      const dir=fs.openSync(RECEIPTS,'r');try{fs.fsyncSync(dir);}finally{fs.closeSync(dir);}
+    }
   };
+  if(fs.existsSync(lock)){
+    try{
+      const st=fs.lstatSync(lock);
+      if(st.isFile()&&st.uid===0&&(st.mode&0o777)===0o600&&st.nlink===1&&st.size<=100){
+        const raw=fs.readFileSync(lock,'utf8'),id=raw.trim();
+        const oldService=id.startsWith('ona-self-gc-')?ONA_SERVICE:SERVICE;
+        if(raw===id+'\n'&&validateCollectionRequest({op:'service.collect',service:oldService,request_id:id})&&
+           protectedFile(receiptPath(id))){
+          const old=adapter.readReceipt(id),oldD=serviceDescriptor(oldService);
+          const recovered=await reconcileInterruptedCollection(old,{
+            authorized:()=>authorized(oldD,oldService,false,true),idle:()=>collectionProcessesGone(null),
+            inspect:()=>inspect(oldService),releaseValid:rev=>releaseValid(rev,oldD),
+            failureStateKnown:(state,rev)=>{
+              try{return fs.realpathSync('/proc/'+state.MainPID+'/cwd')===cwd(rev,oldD)&&
+                runtimeHardened(fs.readFileSync('/proc/'+state.MainPID+'/status','utf8'),uid);}
+              catch{return false;}
+            },
+            observe:async hash=>{
+              const outcome=await runCollectionWorker(lock,id,oldService,{onReady:()=>{},onIntent:()=>{throw Error('observation_requested_effect');}},hash);
+              return outcome.gone&&outcome.terminated&&outcome.code===0?outcome.result:null;
+            },
+            saveReceipt:adapter.saveReceipt,unlock:adapter.unlock
+          });
+          // One bounded operation per request: recovery is not followed by
+          // an additional 125-second worker or restart on the same socket.
+          if(recovered)return r.request_id===id?{...adapter.readReceipt(id),duplicate:true}:
+            {ok:false,executed:false,state:'deferred_busy',error:'previous_collection_reconciled_retry'};
+        }
+      }
+    }catch{/* Unknown state remains locked; never replace it. */}
+  }
   return collection?executeReleaseCollection(r,adapter):restart?executeServiceRestart(r,adapter):executeServiceDeploy(r,adapter);
 }

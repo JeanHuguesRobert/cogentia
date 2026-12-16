@@ -369,3 +369,29 @@ owner policies are changed.
 The current improvement handles a supervised collection interruption,
 not a crash of the broker itself or a partially removed release.
 Those require further exact-effect reconciliation.
+
+### FBF: reconcile a protected atomic-retirement interruption
+
+New collection requests are dispatched with the fixed
+`--phase-protocol-v2` option and a protected receipt carrying the atomic
+retirement protocol identity and the original application PID. The old
+protocol is not retroactively treated as atomic. On a subsequent authorized
+service operation, serialized broker dispatch may reconcile a surviving
+collection lock, including one surviving a broker restart.
+
+Before acknowledgement, the durable phase proves no deletion was granted.
+After acknowledgement, the broker launches the fixed unprivileged,
+read-only observer with the original lock descriptor, request identity and
+protected plan digest. It verifies the original journal, actual intact,
+detached or absent paths and inode identity, references and health; no
+retirement is replayed. Only the exact matching bounded observation,
+disappearance of workers, unchanged confined service and current
+collection delegation permit persisting reconciliation and releasing the
+original lock. A verified previous receipt is not counted twice. Unknown
+or legacy receipts, changed processes, journal mismatch and live workers
+remain excluded. The next normal request is separate from reconciliation,
+so its deadline does not have to include both operations.
+
+A broker interruption between initial lock acquisition and the first
+durable receipt still requires owner reconciliation; an unknown lock is not
+automatically erased. This slice does not recover deployment/restart locks.

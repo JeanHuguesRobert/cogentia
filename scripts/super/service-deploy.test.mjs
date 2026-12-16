@@ -391,3 +391,68 @@ test('real timed-out child is killed before effect and produces typed diagnosis'
   {timeoutMs:600,observeGone:pid=>{try{process.kill(-pid,0);return false;}catch(e){return e.code==='ESRCH';}}});
  assert.equal(ready,true);assert.equal(r.diagnostics.cause,'timeout');assert.equal(r.gone,true);assert.equal(r.terminated,false);
 });
+
+import {reconcileInterruptedCollection,validRetirementObservation} from './service-deploy.mjs';
+function recoveryFixture({service=SERVICE,phase='deletion_authorized',state='attention_required',counts={intact:0,detached:1,absent:0},idle=true,authorized=true}={}){
+ const f=fixture({oldHardened:true,service});
+ const id=(service===ONA_SERVICE?'ona-self-gc-':'ona-gc-')+a+'-1797066000008';
+ const receipt={schema:'cogentia.release-collection.receipt/v1',protocol:'atomic-retirement/v1',
+  request_id:id,service,revision:a,previous_pid:'123',phase,state,executed:true,ok:false,error:'collection_outcome_uncertain'};
+ if(phase.startsWith('deletion'))receipt.plan_sha256='e'.repeat(64);
+ const evidence={schema:'operium.atomic-retirement-observation/v1',request_id:id,plan_sha256:receipt.plan_sha256,
+  target:service===ONA_SERVICE?'operium-node-agent':'mcp-cogentia',counts,health:{8765:true,8791:true,8794:true,8796:true}};
+ f.adapter.lock();f.receipts.set(id,receipt);
+ const calls=[];
+ const adapter={...f.adapter,authorized:()=>authorized,idle:()=>idle,
+  observe:async hash=>{assert.equal(hash,receipt.plan_sha256);calls.push('observe');return evidence;},
+  saveReceipt:async r=>{assert.equal(f.locked(),true);f.receipts.set(id,r);calls.push('save');},
+  unlock:async i=>{assert.equal(i,id);assert.ok(f.receipts.get(id).reconciliation);calls.push('unlock');f.adapter.unlock();}};
+ return {f,receipt,evidence,adapter,calls,id};
+}
+test('recovery from durable post-ACK state releases exclusion without replaying deletion',async()=>{
+ for(const service of [SERVICE,ONA_SERVICE]){
+  const x=recoveryFixture({service});
+  assert.equal(await reconcileInterruptedCollection(x.receipt,x.adapter),true);
+  assert.deepEqual(x.calls,['observe','save','unlock']);
+  assert.equal(x.f.locked(),false);
+  const r=x.f.receipts.get(x.id);
+  assert.equal(r.state,'reconciled_interrupted');assert.equal(r.phase,'retirement_reconciled');
+  assert.equal(r.removed,null);assert.equal(r.ok,false);
+  assert.equal(r.reconciliation.observation.counts.detached,1);
+ }
+});
+test('recovery from pre-ACK persisted state after broker crash does not invoke observer',async()=>{
+ const x=recoveryFixture({phase:'qualification',state:'executing'});
+ assert.equal(await reconcileInterruptedCollection(x.receipt,x.adapter),true);
+ assert.deepEqual(x.calls,['save','unlock']);
+ assert.equal(x.f.receipts.get(x.id).removed,0);
+});
+test('recovery refuses legacy, ambiguous observation, revoked authority, live worker and changed service',async()=>{
+ for(const which of ['legacy','hash','wrong_target','unhealthy','over_batch','live','revoked','pid','wrong_id']){
+  const x=recoveryFixture();
+  if(which==='legacy')delete x.receipt.protocol;
+  if(which==='hash')x.evidence.plan_sha256='f'.repeat(64);
+  if(which==='wrong_target')x.evidence.target='operium-node-agent';
+  if(which==='unhealthy')x.evidence.health['8791']=false;
+  if(which==='over_batch')x.evidence.counts.detached=5;
+  if(which==='live')x.adapter.idle=()=>false;
+  if(which==='revoked')x.adapter.authorized=()=>false;
+  if(which==='pid')x.receipt.previous_pid='999';
+  if(which==='wrong_id')x.receipt.revision=b;
+  assert.equal(await reconcileInterruptedCollection(x.receipt,x.adapter),false,which);
+  assert.equal(x.f.locked(),true,which);assert.ok(!x.calls.includes('unlock'));
+ }
+});
+test('crash between durable recovery receipt and unlock preserves original incident and admits another recovery',async()=>{
+ const x=recoveryFixture();
+ await assert.rejects(reconcileInterruptedCollection(x.receipt,{...x.adapter,unlock:()=>{throw Error('simulated crash');}}),/simulated crash/);
+ const saved=x.f.receipts.get(x.id);assert.equal(saved.state,'reconciled_interrupted');assert.equal(x.f.locked(),true);
+ assert.equal(await reconcileInterruptedCollection(saved,x.adapter),true);
+ assert.equal(x.f.receipts.get(x.id).reconciliation.previous_state,'attention_required');
+});
+test('already verified receipt survives reconciliation of a crash before unlock without recounting effects',async()=>{
+ const x=recoveryFixture({phase:'deletion_verified',state:'verified',counts:{intact:0,detached:0,absent:1}});
+ x.receipt.ok=true;x.receipt.removed=1;
+ assert.equal(await reconcileInterruptedCollection(x.receipt,x.adapter),true);
+ assert.equal(x.f.receipts.get(x.id).state,'verified');assert.equal(x.f.receipts.get(x.id).removed,1);
+});
