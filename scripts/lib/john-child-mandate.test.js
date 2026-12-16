@@ -11,11 +11,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
-import {resolveMandate,recordMandateControl,recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {resolveMandate,recordMandateControl,recordMandateDeclaration,amendMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {projectLogicalAgent} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
 import {issueVerifiedJohnRoot} from './john-root-issuance.js';
 import {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,proposalHash,publicKeyFingerprint} from './john-root-mandate.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
+import {verifyJohnAmendmentProof} from './john-mandate-amendment-proof.js';
 import {sshFingerprint,SSHSIG_NAMESPACE} from './john-sshsig-approval.js';
 import {CHILD_PROOF,CHILD_SSH_NAMESPACE,prepareJohnChildMandate,issueVerifiedJohnChild,createJohnDelegatedIssuerVerifier,prepareJohnIssuerBinding,createJohnChildIssuer,ISSUER_BINDING_PROOF,ISSUER_BINDING_NAMESPACE,DELEGATED_CHILD_PROOF} from './john-child-mandate.js';
 const ROOT='mandate:jhn:john-root',CHILD='mandate:jhn:reviewer-test',AGENT='agent:jhn:claude',RETURN='cogentia.continuation.result.submit';
@@ -42,7 +43,21 @@ function fixture({depth=1,mail=false,provision=false}={}){
  const issue=(proposal,approval=proof(proposal))=>issueVerifiedJohnChild({...args,proposal,proof:approval});
  const verifier=createJohnDelegatedIssuerVerifier({verifyIssuer,trustedPublicKeyPem:pem,now:()=>now});
  const verifyChild=()=>verifier({store,mandate:resolveMandate(store,CHILD),mandate_ref:CHILD,parent_mandate:resolveMandate(store,ROOT)});
- return {store,args,plan,proof,issue,verifyChild,verifier,close:()=>store.close()};
+ const amend=change=>{
+  const root=resolveMandate(store,ROOT);
+  const event=store.listTopic('mandate:'+ROOT).filter(e=>e.payload?.kind==='MandateDeclaration').at(-1);
+  const scope=change(structuredClone(root.scope));
+  const reason='Test scoped amendment';
+  const proposal={kind:'cop.mandate-amendment.proposal/v1',mandate_ref:ROOT,
+   previous_version:root.version,new_version:'v'+(Number(root.version.slice(1))+1),
+   previous_event_id:event.event_id,principal_ref:root.principal_ref,logical_agent_ref:root.logical_agent_ref,
+   scope,valid_from:root.valid_from,valid_until:root.valid_until,reason};
+  const approval={kind:'cogentia.john-mandate-amendment-proof/v1',signature_scheme:'ed25519',...signed(proposal)};
+  return amendMandate(store,{mandate_ref:ROOT,principal_ref:root.principal_ref,
+    expected_version:root.version,scope,reason,approval},
+   {verifyPrincipalApproval:(p,a)=>verifyJohnAmendmentProof({proposal:p,proof:a,trustedPublicKeyPem:pem,now})});
+ };
+ return {store,args,plan,proof,issue,verifyChild,verifier,amend,close:()=>store.close()};
 }
 test('exact signed child and member bootstrap use existing journals, without minting budget',()=>{
  const f=fixture();try{
@@ -405,5 +420,31 @@ test('provisioning supports named JHN members and prevents mailbox alias collisi
   const result=await p({auth,agent_ref:'agent:jhn:chatgpt'});
   assert.equal(result.status,'provisioned');assert.equal(p.enrolled(result.address),true);
   await assert.rejects(p({auth,agent_ref:'agent:jhn.subagent:chatgpt'}),/address_already_bound/);
+ }finally{f.close()}
+});
+
+
+test('existing signed child survives only provision-only root amendments',()=>{
+ const f=fixture({mail:true});try{
+  const proposal=f.plan().proposal;
+  assert.equal(f.issue(proposal).ok,true);
+  assert.equal(f.amend(s=>({...s,allowed_actions:[...s.allowed_actions,'agent.mail.provision']})).ok,true);
+  const proof=f.verifyChild();
+  assert.equal(proof.verified,true,JSON.stringify(proof));
+  assert.equal(proof.parent_mandate_version,'v2');
+  assert.equal(proof.signed_parent_mandate_version,'v1');
+  assert.equal(f.issue(proposal).ok,false);
+  assert.equal(f.amend(s=>({...s,allowed_actions:s.allowed_actions.filter(a=>a!=='agent.mail.provision')})).ok,true);
+  assert.equal(f.verifyChild().verified,true);
+  assert.equal(f.amend(s=>({...s,budget_ceiling:{max_steps:7}})).ok,true);
+  assert.equal(f.verifyChild().verified,false);
+ }finally{f.close()}
+});
+test('revoked parent never carries forward an existing child',()=>{
+ const f=fixture({mail:true});try{
+  assert.equal(f.issue(f.plan().proposal).ok,true);
+  assert.equal(f.amend(s=>({...s,allowed_actions:[...s.allowed_actions,'agent.mail.provision']})).ok,true);
+  assert.equal(recordMandateControl(f.store,{principal_ref:'principal:jhn',mandate_ref:ROOT,action:'revoke'}).ok,true);
+  assert.equal(f.verifyChild().verified,false);
  }finally{f.close()}
 });
