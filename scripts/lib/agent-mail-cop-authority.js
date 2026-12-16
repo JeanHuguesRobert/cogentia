@@ -39,7 +39,7 @@ export function createCanonicalAgentMailAuthorizer({store,verifyIssuer,transport
 // Internal worker composition only. The trusted host supplies the delegated
 // ledger returned by reserveEventSourcedDelegatedBudget and the pinned
 // createJohnDelegatedIssuerVerifier. Neither comes from MCP arguments.
-export function createWorkerMailAuthorizer({store,verifyChildIssuer,mandate_ref,delegation,now=()=>new Date()}={}){
+export function createWorkerMailAuthorizer({store,verifyChildIssuer,mandate_ref,delegation,viewer_ref,now=()=>new Date()}={}){
   const actor_ref='agent:jhn.subagent:worker',mailbox='john-worker@mail.fractavolta.com';
   const ledger=delegation?.child_ledger;
   if(!store||!mandate_ref||mandate_ref===REF||typeof verifyChildIssuer!=='function'||
@@ -65,11 +65,11 @@ export function createWorkerMailAuthorizer({store,verifyChildIssuer,mandate_ref,
     if(!budget.has_grant||budget.mandate_ref!==mandate_ref||
        !Number.isSafeInteger(budget.limits?.max_steps)||budget.limits.max_steps>ceiling)
       fail('mail_worker_budget_mismatch');
-    return reserveMail({request,caller:{actor_ref,mailbox},ledger,capability,mandate_ref});
+    return reserveMail({request,caller:{actor_ref,mailbox},ledger,capability,mandate_ref,viewer_ref});
   };
 }
 
-function reserveMail({request,caller,ledger,capability,mandate_ref}){
+export function reserveMail({request,caller,ledger,capability,mandate_ref,viewer_ref}){
     const correlationId=capability==='agent.mail.send'?request.correlation_id:`read:${request.agent}:${randomUUID()}`;
     if(typeof correlationId!=='string'||!correlationId||correlationId.length>160)fail('mail_correlation_invalid');
     const reservation=ledger.reserve({idempotency_key:`agent-mail:${capability}:${correlationId}`,
@@ -96,7 +96,7 @@ function reserveMail({request,caller,ledger,capability,mandate_ref}){
         const result=ledger.settle({reservation_id:reservationId,
           expected_version:ledger.snapshot().version,usage,
           evidence:{schema:CONTRACT,capability,outcome:outcome||'failed',
-            actor_ref:caller.actor_ref,recipient:request.to||null,
+            actor_ref:caller.actor_ref,...(viewer_ref?{viewer_ref}:{}),recipient:request.to||null,
             correlation_id:request.correlation_id||null,
             subject_hash:request.subject?createHash('sha256').update(request.subject).digest('hex'):null,
             submission_id:typeof submission_id==='string'&&submission_id.length<256?submission_id:null}});

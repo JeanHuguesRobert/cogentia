@@ -3,7 +3,7 @@ title: Intra-Twin Agent Mail — JMAP capability and surface contract
 author: Institut Mariani / C.O.R.S.I.C.A.
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 status: working-paper — implementation staged
-version: 2
+version: 3
 date: 2026-11-10
 last_modified_at: 2026-12-16
 language: en
@@ -97,10 +97,20 @@ Remaining production checks after owner action: fetch live authenticated MCP lis
 
 ## 2026-12-16 — HTTP, CLI, Web and provisioning reality
 
-The authenticated `/v1/agent/mail/{status,send,receive,provision}` routes, the
-`/agent/mail` page, CLI commands and member declaration use the same MCP
-authorization and event-sourced budget. The browser keeps the service token
-in page memory. The API does not expose mailbox credentials.
+The authenticated /v1/agent/mail/{status,send,receive,provision} routes,
+CLI commands and member declaration use the MCP authorization and
+event-sourced budget. The API does not expose mailbox credentials.
+
+## Principal mailbox consultation
+
+[John's mailbox view](https://cogentia.fractavolta.com/cop/agent/mail) uses
+the existing human identity and checks its binding to principal:jhn on the
+server. Provider tokens remain in the server session. The read-only view
+lists the John and John worker inboxes only when their current signed
+mandates and budget grants can be verified. Reads use the existing JMAP
+broker and COP accounting, with the viewing Principal recorded in the
+receipt. Agent operations remain available through authenticated CLI, HTTP
+and MCP surfaces. The previous /agent/mail path redirects to the view.
 
 The MCP systemd unit has `NoNewPrivileges=yes`, so it cannot invoke sudo.
 Provisioning therefore records a bounded intent and returns

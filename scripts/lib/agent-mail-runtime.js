@@ -10,6 +10,7 @@ import {createCanonicalAgentMailAuthorizer} from './agent-mail-cop-authority.js'
 import {createAgentMailIssuerLineageVerifier} from './agent-mail-issuer-lineage.js';
 import {createAgentMailProvisioner} from './agent-mail-provision.mjs';
 import {createLocalStalwartCredentialBroker} from './agent-mail-credential-broker.js';
+import {createPrincipalAgentMailViewer} from './principal-agent-mail-viewer.js';
 
 const FINGERPRINT='SHA256:lG9BC3fIjurrBccYLO1w7VQpmc9ZMr8MvM1o3zJ6L3c';
 const fail=code=>{throw Object.assign(new Error(code),{error_class:code});};
@@ -37,7 +38,8 @@ export function createAgentMailRuntime(env=process.env) {
     const collection=createMailCollectionScheduler({store,collect:createMailCollectionRunner({store,verifyChildIssuer,credentialBroker}),
       publish:job=>publishCollectedMail({store,run:job.run,mandate_ref:job.mandate_ref,verifyChildIssuer})});
     const provision=createAgentMailProvisioner({store,verifyIssuer:rootIssuer});
-    return {enabled:true,extras:{agentMailCredentialBroker:credentialBroker,agentMailAuthorize:authorize,
+    return {enabled:true,createViewer:({authenticate})=>createPrincipalAgentMailViewer({store,verifyIssuer:issuer,verifyChildIssuer,credentialBroker,authenticate}),
+      extras:{agentMailCredentialBroker:credentialBroker,agentMailAuthorize:authorize,
       agentMailDispatch:createMailDispatchProducer({store,verifyChildIssuer}),
       agentMailProvision:provision,agentMailIsEnrolled:provision.enrolled},
       start(){joins.start();collection.start()},close(){collection.stop();joins.stop();store.close()}};
