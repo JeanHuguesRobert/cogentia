@@ -38,7 +38,7 @@ export function createAgentMailRuntime(env=process.env) {
     const collection=createMailCollectionScheduler({store,collect:createMailCollectionRunner({store,verifyChildIssuer,credentialBroker}),
       publish:job=>publishCollectedMail({store,run:job.run,mandate_ref:job.mandate_ref,verifyChildIssuer})});
     const provision=createAgentMailProvisioner({store,verifyIssuer:rootIssuer});
-    return {enabled:true,createViewer:({authenticate})=>createPrincipalAgentMailViewer({store,verifyIssuer:issuer,verifyChildIssuer,credentialBroker,authenticate}),
+    return {enabled:true,createViewer:({authenticate})=>createPrincipalAgentMailViewer({store,verifyIssuer:issuer,verifyChildIssuer,credentialBroker,authenticate,isEnrolled:provision.enrolled}),
       extras:{agentMailCredentialBroker:credentialBroker,agentMailAuthorize:authorize,
       agentMailDispatch:createMailDispatchProducer({store,verifyChildIssuer}),
       agentMailProvision:provision,agentMailIsEnrolled:provision.enrolled},

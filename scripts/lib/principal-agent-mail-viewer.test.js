@@ -9,7 +9,7 @@ import {createAgentMailIssuerLineageVerifier} from './agent-mail-issuer-lineage.
 import {CHILD_PROOF,prepareJohnChildMandate,issueVerifiedJohnChild,createJohnDelegatedIssuerVerifier} from './john-child-mandate.js';
 import {createPrincipalAgentMailViewer} from './principal-agent-mail-viewer.js';
 
-test('only the authenticated Principal can read the two verified inboxes, with attributed budget receipts',async()=>{
+test('only the authenticated Principal can read verified inboxes, with attributed budget receipts',async()=>{
  const store=createSqliteCopEventStore(':memory:');
  try{
   const key=generateKeyPairSync('ed25519'),pem=key.publicKey.export({type:'spki',format:'pem'});
@@ -34,13 +34,16 @@ test('only the authenticated Principal can read the two verified inboxes, with a
    verifyIssuer:createAgentMailIssuerLineageVerifier({store,verifyRootIssuer:rootIssuer}),
    verifyChildIssuer:createJohnDelegatedIssuerVerifier({verifyIssuer:rootIssuer,trustedPublicKeyPem:pem}),
    authenticate:async({session})=>({authenticated:session==='owner',principal_ref:'principal:jhn'}),
+   isEnrolled:address=>['john-chatgpt@mail.fractavolta.com','john-claude@mail.fractavolta.com'].includes(address),
    makeMail:({authorize})=>({async receive({agent}){
     const grant=await authorize({capability:'agent.mail.receive',agent});
     await grant.finalize({outcome:'completed'});
     return {ok:true,agent,messages:[]};
    }})});
   await assert.rejects(viewer.list({session:'other'}),/principal_authentication_required/);
-  const boxes=await viewer.list({session:'owner'});assert.equal(boxes.length,2);
+  const boxes=await viewer.list({session:'owner'});assert.equal(boxes.length,4);
+  assert.ok(boxes.some(b=>b.address==='john-chatgpt@mail.fractavolta.com'));
+  await assert.rejects(viewer.receive({session:'owner',address:'john-mistral@mail.fractavolta.com'}),/invalid_mailbox_request/);
   await assert.rejects(viewer.receive({session:'owner',address:'other@example.test'}),/invalid_mailbox_request/);
   for(const box of boxes)assert.equal((await viewer.receive({session:'owner',address:box.address})).ok,true);
   const events=store.listTopic('execution-budget:budget:mandate:jhn:john-root');

@@ -34,7 +34,8 @@ execFileSync(process.execPath,['--check','scripts/cogentia-mcp-http.js'],{stdio:
 execFileSync(process.execPath,['--test',
  'scripts/lib/john-child-mandate.test.js','scripts/lib/mcp-oauth-context.test.js',
  'scripts/lib/agent-mail-http.test.mjs','scripts/lib/jhn-agent-mail-consent-autocommit.test.js',
- 'scripts/lib/john-subwork-commissioning.test.js','scripts/lib/cogentia-mcp-judgment-result-runtime.test.js',
+ 'scripts/lib/john-subwork-commissioning.test.js','scripts/lib/principal-agent-mail-viewer.test.js',
+ 'scripts/tests/agent-composite-mcp.test.mjs','scripts/lib/cogentia-mcp-judgment-result-runtime.test.js',
  'scripts/lib/cogentia-mcp-judgment-result-host.test.js',
  'scripts/lib/jhn-canonical-consent-workflow.test.js','scripts/lib/jhn-consent-http-handler.test.js'],{stdio:'inherit',timeout:90000});
 console.log('MCP release preflight PASS');

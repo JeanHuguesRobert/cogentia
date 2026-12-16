@@ -13,8 +13,18 @@ const boxes=[
  {address:'john@mail.fractavolta.com',label:'John',actor:'agent:jhn',mandate:ROOT},
  {address:'john-worker@mail.fractavolta.com',label:'John worker',actor:'agent:jhn.subagent:worker',mandate:CHILD}
 ];
+// These Principal-owned views are available only after canonical provisioning
+// is confirmed. Reading still requires the live Principal session and root grant.
+const privateMembers=[
+ {address:'john-chatgpt@mail.fractavolta.com',label:'ChatGPT',actor:'agent:jhn:chatgpt',mandate:ROOT},
+ {address:'john-claude@mail.fractavolta.com',label:'Claude',actor:'agent:jhn:claude',mandate:ROOT},
+ {address:'john-mistral@mail.fractavolta.com',label:'Mistral',actor:'agent:jhn:mistral',mandate:ROOT}
+];
 const fail=code=>{throw Object.assign(Error(code),{error_class:code});};
-export function createPrincipalAgentMailViewer({store,verifyIssuer,verifyChildIssuer,credentialBroker,authenticate,makeMail=createAgentMail}={}){
+export function createPrincipalAgentMailViewer({store,verifyIssuer,verifyChildIssuer,credentialBroker,authenticate,isEnrolled=()=>false,makeMail=createAgentMail}={}){
+ function availableBoxes(){
+  return [...boxes,...privateMembers.filter(box=>isEnrolled(box.address)===true)];
+ }
  function check(box){
   const root=resolveMandate(store,ROOT);
   const proof=verifyIssuer({store,mandate:root,mandate_ref:ROOT});
@@ -49,12 +59,12 @@ export function createPrincipalAgentMailViewer({store,verifyIssuer,verifyChildIs
  return Object.freeze({
   async list({session}){
    await owner(session);
-   return boxes.filter(box=>{try{check(box);return true;}catch{return false;}})
+   return availableBoxes().filter(box=>{try{check(box);return true;}catch{return false;}})
     .map(({address,label})=>({address,label}));
   },
   async receive({session,address,limit=20}){
    await owner(session);
-   const box=boxes.find(b=>b.address===address);
+   const box=availableBoxes().find(b=>b.address===address);
    if(!box||!Number.isInteger(limit)||limit<1||limit>50)fail('invalid_mailbox_request');
    const ledger=check(box);
    let delegation;
