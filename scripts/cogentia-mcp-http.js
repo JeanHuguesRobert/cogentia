@@ -27,8 +27,8 @@ import {createMcpCpsTaskRuntime} from "./lib/john-cps-task-runtime.mjs";
 import {createLocalMultiMcpRecoveryHandler,RECOVERY_PATH} from "./lib/multimcp-resident-recovery-http.mjs";
 import { composeMcpTasksAdapters } from "./lib/mcp-tasks-adapter-compose.mjs";
 import {createAgentMailRuntime} from "./lib/agent-mail-runtime.js";
-import {handleAgentMailHttp,agentMailPage} from "./lib/agent-mail-http.mjs";
-import {createPrincipalMailIdentity,createPrincipalMailSessionHandler} from "./lib/principal-agent-mail-session.js";
+import {handleAgentMailHttp} from "./lib/agent-mail-http.mjs";
+import {createPrincipalMailIdentity,createPrincipalMailApi} from "./lib/principal-agent-mail-api.js";
 import {createMcpJudgmentResultRuntime} from "./lib/cogentia-mcp-judgment-result-runtime.js";
 import {createMcpStandingMissionRuntime} from "./lib/cogentia-mcp-standing-mission-runtime.js";
 import { aiRouterHealth } from "./lib/ai-router-client.js";
@@ -95,8 +95,8 @@ const blackboard = createBlackboardStore();
 const agentMailRuntime=createAgentMailRuntime(process.env);
 const principalMailIdentity=createPrincipalMailIdentity();
 const principalMailViewer=agentMailRuntime.createViewer?.({authenticate:principalMailIdentity.authenticate});
-const principalMailSession=principalMailViewer
-  ? createPrincipalMailSessionHandler({identity:principalMailIdentity,viewer:principalMailViewer})
+const principalMailApi=principalMailViewer
+  ? createPrincipalMailApi({identity:principalMailIdentity,viewer:principalMailViewer})
   : null;
 let multiMcpRuntime;
 const judgmentResultRuntime=createMcpJudgmentResultRuntime(process.env,{
@@ -438,7 +438,8 @@ const server = http.createServer(async (req, res) => {
       const result=await reconcileLocalMultiMcp(req);
       return sendJson(res,result.status,result.body);
     }
-    if(!String(req.url||"").split("?")[0].startsWith("/cop/agent/mail"))applyCors(req, res);
+    if(!String(req.url||"").split("?")[0].startsWith("/cop/agent/mail") &&
+       !String(req.url||"").split("?")[0].startsWith("/cop/agent/mail-api/"))applyCors(req, res);
     res.setHeader("Server", "Cogentia-Guide");
     res.setHeader("Link", '</service-info>; rel="describedby"; type="application/json"');
     const headRequest = req.method === "HEAD";
@@ -449,6 +450,10 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 405, { error: "head_not_supported_for_stream" });
     }
     const method = headRequest ? "GET" : req.method;
+    if (pathOnly.startsWith("/cop/agent/mail-api/")) {
+      if(!principalMailApi)return sendJson(res,503,{ok:false,error:"mail_unavailable"});
+      return principalMailApi(req,res,{method,pathOnly,readBody});
+    }
     if (method === "OPTIONS") return sendNoContent(res, 204);
     if (method === "GET" && ["/.well-known/oauth-protected-resource",
         "/.well-known/oauth-protected-resource/mcp"].includes(pathOnly)) {
@@ -466,24 +471,11 @@ const server = http.createServer(async (req, res) => {
     if (method === "GET" && pathOnly === "/service-info") return sendJson(res, 200, guideServiceInfo());
     if (method === "GET" && req.url === "/health") return sendJson(res, 200, await health());
     if (method === "GET" && req.url === "/tools") return sendJson(res, 200, { tools: core.tools });
-    if(method==="GET"&&pathOnly==="/agent/mail"){
-      res.writeHead(302,{"Location":"/cop/agent/mail","Cache-Control":"no-store"});return res.end();
+    if(pathOnly==="/agent/mail"||pathOnly==="/cop/agent/mail"){
+      if(method!=="GET")return sendJson(res,405,{ok:false,error:"method_not_allowed"});
+      res.writeHead(302,{"Location":"https://jhn.baronsmariani.org/cop/agent/mail","Cache-Control":"no-store"});return res.end();
     }
-    if(pathOnly.startsWith("/cop/agent/mail/")&&pathOnly!=="/cop/agent/mail/app.js"){
-      if(!principalMailSession)return sendJson(res,503,{ok:false,error:"mail_unavailable"});
-      return principalMailSession(req,res,{method,pathOnly,readBody});
-    }
-    if(method==="GET"&&pathOnly==="/cop/agent/mail"){
-      res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store",
-        "Content-Security-Policy":"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-        "X-Content-Type-Options":"nosniff"});
-      return res.end(agentMailPage);
-    }
-    if(method==="GET"&&pathOnly==="/cop/agent/mail/app.js"){
-      res.writeHead(200,{"Content-Type":"text/javascript; charset=utf-8","Cache-Control":"no-store",
-        "X-Content-Type-Options":"nosniff"});
-      return res.end(fs.readFileSync(path.join(moduleDir,"ops","agent-mail-ui.js"),"utf8"));
-    }
+    if(pathOnly.startsWith("/cop/agent/mail/"))return sendJson(res,410,{ok:false,error:"mail_login_moved"});
     if(pathOnly.startsWith("/v1/agent/mail/")||pathOnly==="/v1/agent/members/declare"){
       return handleAgentMailHttp(req,res,{method,pathOnly,readBody,sendJson,core,
         resolveTransport:async()=> (await resolveMcpHttpTransport(req)).transport});

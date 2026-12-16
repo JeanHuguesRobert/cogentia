@@ -35,6 +35,3 @@ export async function handleAgentMailHttp(req,res,{method,pathOnly,readBody,send
  }
  return sendJson(res,200,result);
 }
-
-import {readFileSync} from 'node:fs';
-export const agentMailPage=readFileSync(new URL('../ops/agent-mail-ui.html',import.meta.url),'utf8');
