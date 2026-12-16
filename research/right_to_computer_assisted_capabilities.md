@@ -3,8 +3,8 @@ title: "Le droit aux capacités assistées par ordinateur"
 subtitle: "Dossier juridique : conformité des services numériques, restrictions et recours"
 author: "Jean Hugues Noël Robert — orientation de recherche ; rédaction assistée"
 date: "2026-12-14"
-last_modified_at: "2026-12-14"
-version: "0.6"
+last_modified_at: '2026-12-16'
+version: "0.7"
 language: fr
 status: "working-paper — dossier contradictoire à instruire"
 document_role: source
@@ -43,6 +43,8 @@ Le demandeur est l'utilisateur du service, non son assistant. L'argumentation ne
 **Question principale :** quelle prestation est due, quelle restriction affecte cette prestation, sur quel fondement légal ou contractuel le fournisseur peut-il l'opposer, et quels remèdes le droit prévoit-il ? La revendication porte sur les prestations dues et non sur un droit général à toute fonctionnalité techniquement réalisable.
 
 La présente note prépare l'instruction contradictoire ; aucune réclamation externe n'est réputée envoyée.
+
+**Rattachement au programme PrivAI — décision du Principal, 16 décembre 2026.** Ce dossier constitue le volet juridique préalable au travail distinct sur les [certifications volontaires d'ouverture et de non-capture de PrivAI](https://github.com/acorsica/privai/blob/main/conformance/README.md#socle-juridique-et-certifications-volontaires). Les obligations opposables sont instruites indépendamment de toute candidature d'un fournisseur à une certification ; aucun critère volontaire n'est invoqué comme fondement d'une obligation légale. La définition des critères et des degrés de certification relève du référentiel PrivAI, non du présent dossier.
 
 ## 2. Objet du litige et faits juridiquement pertinents
 
