@@ -16,35 +16,36 @@ const REF='mandate:jhn:john-root';
 const ADD=['agent.mail.send','agent.mail.receive'];
 const BASE='https://jhn.baronsmariani.org/cop/consent/';
 function fail(error){return {ok:false,error};}
-export function agentMailMandatePlan(store) {
+export function agentMailMandatePlan(store,{provision=false}={}) {
+  const additions=provision?['agent.mail.provision']:ADD;
   const current=resolveMandate(store,REF);
   if(!current||current.status!=='active'||current.principal_ref!=='principal:jhn'||
     current.logical_agent_ref!=='agent:jhn'||!current.version||!current.scope ||
     !Array.isArray(current.scope.allowed_actions))return fail('canonical_root_mandate_unavailable');
   const forbidden=new Set(current.scope.forbidden_actions||[]);
-  if(ADD.some(x=>forbidden.has(x)))return fail('agent_mail_explicitly_forbidden');
-  const missing=ADD.filter(x=>!current.scope.allowed_actions.includes(x));
+  if(additions.some(x=>forbidden.has(x)))return fail('agent_mail_explicitly_forbidden');
+  const missing=additions.filter(x=>!current.scope.allowed_actions.includes(x));
   if(!missing.length)return {ok:true,already_authorized_in_scope:true,mandate_ref:REF,version:current.version};
   const scope={...current.scope,allowed_actions:[...current.scope.allowed_actions,...missing]};
   return {ok:true,requires_owner_consent:true,mandate_ref:REF,previous_version:current.version,
     added_capabilities:missing,mandate:{mandate_ref:REF,principal_ref:'principal:jhn',
       expected_version:current.version,scope,
       valid_from:current.valid_from,valid_until:current.valid_until,
-      reason:'Autoriser les courriels internes entre agents du même Twin, sans contrôle humain de chaque message. Aucun envoi externe.'}};
+      reason:provision?'Autoriser le provisionnement des boîtes des agents internes du Twin JHN via Stalwart, avec passage temporaire en mode administration et restauration du service. Aucun envoi externe.':'Autoriser les courriels internes entre agents du même Twin, sans contrôle humain de chaque message. Aucun envoi externe.'}};
 }
 export async function runAgentMailConsentCli({args=process.argv.slice(2),ownerShell=Boolean(process.env.SSH_CONNECTION)}={}) {
-  if(args.length!==1||!['--plan','--request'].includes(args[0]))return fail('usage: --plan|--request');
-  if(args[0]==='--request'&&!ownerShell)return fail('owner_ssh_shell_required');
+  if(args.length!==1||!['--plan','--request','--plan-provision','--request-provision'].includes(args[0]))return fail('usage: --plan|--request|--plan-provision|--request-provision');
+  if(args[0].startsWith('--request')&&!ownerShell)return fail('owner_ssh_shell_required');
   let store;
   try {
     if(realpathSync(PATH)!==PATH)return fail('canonical_cop_store_path_untrusted');
-    if(args[0]==='--plan'){
+    if(args[0].startsWith('--plan')){
       const opened=openExistingJohnCopStore(PATH);
       if(!opened.ok)return fail(opened.error);
-      try{return agentMailMandatePlan(opened.store);}finally{opened.close()}
+      try{return agentMailMandatePlan(opened.store,{provision:args[0].endsWith('-provision')});}finally{opened.close()}
     }
     store=createSqliteCopEventStore(PATH);
-    const plan=agentMailMandatePlan(store);
+    const plan=agentMailMandatePlan(store,{provision:args[0].endsWith('-provision')});
     if(!plan.ok||plan.already_authorized_in_scope)return plan;
     const workflow=createJhnCanonicalConsentWorkflow({store});
     const result=workflow.request({mandate:plan.mandate,ttl_ms:CONSENT_LINK_TTL_MS});

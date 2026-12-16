@@ -25,7 +25,7 @@ function matchesExactMandatePlan(presented,expected) {
     JSON.stringify(presented.scope)===JSON.stringify(expected.mandate.scope);
 }
 
-export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,
+export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,
   exactContinuationAmendmentPlan,requestExactContinuationConsent,
   exactRepositoryAmendmentPlan,exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,
   requestExactChatgptTurnConsent,exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null}={}) {
@@ -196,6 +196,8 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     const shouldApply=data.decision==='approve'&&(ownedClose||
       (typeof exactAgentMailAmendmentPlan==='function'&&
        matchesExactMandatePlan(presented,exactAgentMailAmendmentPlan()))||
+      (typeof exactAgentMailProvisionAmendmentPlan==='function'&&
+       matchesExactMandatePlan(presented,exactAgentMailProvisionAmendmentPlan()))||
       (typeof exactContinuationAmendmentPlan==='function'&&
        matchesExactMandatePlan(presented,exactContinuationAmendmentPlan()))||
       (typeof exactChatgptTurnAmendmentPlan==='function'&&

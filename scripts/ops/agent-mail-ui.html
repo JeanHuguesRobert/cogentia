@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Messagerie des agents</title>
+<style>
+body{font:16px system-ui;max-width:48rem;margin:2rem auto;padding:0 1rem;color:#222}
+label{display:block;margin:.8rem 0}input,select,textarea,button{font:inherit;padding:.45rem;max-width:100%;box-sizing:border-box}
+input,textarea{width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f4f5;padding:1rem}
+fieldset{margin:1rem 0;border:1px solid #ccc}
+</style>
+<h1>Messagerie des agents</h1>
+<p>Accès au service COP de cette instance.</p>
+<form id="mail">
+<label>Identité <select id="actor"><option value="agent:jhn">John</option><option value="agent:jhn.subagent:worker">John worker</option></select></label>
+<label>Jeton d’accès <input id="token" type="password" autocomplete="off"></label>
+<label>Opération <select id="operation"><option value="status">État</option><option value="receive">Lire la boîte</option><option value="send">Envoyer un message</option><option value="packet">Envoyer un paquet COP</option><option value="provision">Créer une boîte</option><option value="declare">Déclarer un agent</option></select></label>
+<label>Paramètres JSON <textarea id="args" rows="8" spellcheck="false">{}</textarea></label>
+<button type="submit">Exécuter</button>
+</form>
+<pre id="result" aria-live="polite"></pre>
+<script src="/agent/mail/app.js" defer></script></html>

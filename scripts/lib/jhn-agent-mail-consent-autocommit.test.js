@@ -53,3 +53,26 @@ test('different extension cannot autoapply through the mail-only owner option',a
   assert.equal(f.store.replay().filter(e=>e.payload?.kind==='MandateDeclaration').length,1);
  }finally{f.store.close();}
 });
+test('provision consent is a separate exact, owner-authenticated amendment',async()=>{
+ const f=fixture();try{
+  const plan=agentMailMandatePlan(f.store,{provision:true});
+  assert.deepEqual(plan.added_capabilities,['agent.mail.provision']);
+  const request=f.workflow.request({mandate:plan.mandate,ttl_ms:600000});
+  const make=provision=>createJhnConsentHttpHandler({workflow:f.workflow,origin,
+   exactAgentMailAmendmentPlan:()=>agentMailMandatePlan(f.store),
+   ...(provision?{exactAgentMailProvisionAmendmentPlan:()=>agentMailMandatePlan(f.store,{provision:true})}:{})});
+  const invoke=handler=>handler(new Request(origin+'/api/cop/principal-consent/'+request.challenge_id,{
+   method:'POST',headers:{authorization:'Bearer principal-live-session',origin,'content-type':'application/json'},
+   body:JSON.stringify({decision:'approve',payload_hash:request.payload_hash})}));
+  const unrecognized=await invoke(make(false));
+  assert.equal((await unrecognized.json()).grants_mandate_authority,false);
+  const request2=f.workflow.request({mandate:plan.mandate,ttl_ms:600000});
+  const response=await make(true)(new Request(origin+'/api/cop/principal-consent/'+request2.challenge_id,{
+   method:'POST',headers:{authorization:'Bearer principal-live-session',origin,'content-type':'application/json'},
+   body:JSON.stringify({decision:'approve',payload_hash:request2.payload_hash})}));
+  assert.equal((await response.json()).mandate_amendment_applied,true);
+  const latest=f.store.replay().filter(e=>e.payload?.kind==='MandateDeclaration').at(-1).payload;
+  assert.ok(latest.scope.allowed_actions.includes('agent.mail.provision'));
+  assert.ok(!latest.scope.allowed_actions.includes('agent.mail.send'));
+ }finally{f.store.close()}
+});

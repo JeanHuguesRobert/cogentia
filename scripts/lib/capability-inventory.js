@@ -16,6 +16,7 @@ export const CLI_COMMANDS = [
   {verb:"agent mail status",mcp_tool:"cogentia_agent_mail_status",risk:"private_read"},
   {verb:"agent mail receive",mcp_tool:"cogentia_agent_mail_receive",risk:"private_read"},
   {verb:"agent mail send",mcp_tool:"cogentia_agent_mail_send",risk:"write"},
+  {verb:"agent mail provision",mcp_tool:"cogentia_agent_mail_provision",risk:"write"},
   { verb: "memory capture", mcp_tool: "cogentia_memory_capture", risk: "private_read" },
   { verb: "agent start", mcp_tool: "cogentia_agent_start", daemon: "/api/agent/start", risk: "read" },
   { verb: "agent health", mcp_tool: "cogentia_agent_health", daemon: "/api/agent/health", risk: "read" },

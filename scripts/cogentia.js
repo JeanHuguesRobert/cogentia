@@ -583,17 +583,22 @@ async function main() {
 }
 
 async function cmdAgentMail(subcommand) {
-  // The generic CLI is a projection of the same semantic library, not a
-  // credential bypass. A standalone CLI must not infer COP authority from
-  // OS root or env variables. An integrated broker/authorizer is required.
-  const mail=createAgentMail();
-  if (subcommand==='status')return output(mail.status(),JSON.stringify(mail.status(),null,2));
-  if (subcommand==='send' || subcommand==='receive') {
-    const err=new Error('agent_mail_service_broker_and_cop_authorizer_required');
-    err.error_class='agent_mail_service_broker_and_cop_authorizer_required';
-    throw err;
+  if(subcommand==='status'&&!process.env.COGENTIA_MCP_JHN_TOKEN){
+    const status=createAgentMail().status();
+    return output(status,JSON.stringify(status,null,2));
   }
-  throw new Error('Usage: cogentia agent mail status|send|receive (effects require integrated broker and COP)');
+  if(!['status','send','receive','provision'].includes(subcommand))
+    throw new Error('Usage: cogentia agent mail status|send|receive|provision [--from-file <json>|--stdin]');
+  let args={};
+  if(subcommand!=='status'){
+    const file=valueFlag('--from-file');
+    const stdin=argv.includes('--stdin');
+    if(!file&&!stdin)throw new Error('Use --from-file <json> or --stdin for mail arguments');
+    args=JSON.parse(fs.readFileSync(file||0,'utf8'));
+  }
+  const {agentMailHttpRequest}=await import('./lib/agent-mail-client.mjs');
+  const result=await agentMailHttpRequest(subcommand,args);
+  return output(result,JSON.stringify(result,null,2));
 }
 
 async function cmdCop(args) {
@@ -935,7 +940,7 @@ Core commands:
                            Flags: --router-url <url> --check-query [--query <text>]
   instances --slug <slug> [--subject-kind living_person]  Read JHN hosted instance directory.
   agent members list|inspect|declare|activate|sync|run   COP hosted native-agent members (Principal local host).\n  agent mail status        Show private intra-Twin JMAP capability and runtime binding readiness.
-  agent mail send|receive  Reserved semantic verbs: blocked until server-side credential broker and COP authorizer are connected.
+  agent mail send|receive|provision --from-file <json>|--stdin  Call the authenticated mail service under COP.
   agent mandates plan      List repositories that need the minimal local mandate.
   agent mandates apply     Create missing local mandates from the canonical template.
   cop consent review --from <proposal.json>
@@ -3458,6 +3463,18 @@ async function cmdInstancesDirectory() {
 }
 
 async function cmdAgentMembers(sub) {
+  let remoteDeclaration;
+  if(sub==="declare"){
+    const file=peekValueFlag("--file");
+    if(file){
+      const declaration=JSON.parse(fs.readFileSync(file,"utf8"));
+      if(declaration.provision_mailbox===true){
+        const {agentMailHttpRequest}=await import("./lib/agent-mail-client.mjs");
+        remoteDeclaration=await agentMailHttpRequest("declare",declaration);
+      }
+    }
+  }
+  if(remoteDeclaration)return output(remoteDeclaration,JSON.stringify(remoteDeclaration,null,2));
   const writing = new Set(["declare", "activate", "sync", "run"]).has(sub);
   const {runtime,close} = openJohnCompositeRuntime({readOnly:!writing});
   try {

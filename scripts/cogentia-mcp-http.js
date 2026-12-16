@@ -27,6 +27,7 @@ import {createMcpCpsTaskRuntime} from "./lib/john-cps-task-runtime.mjs";
 import {createLocalMultiMcpRecoveryHandler,RECOVERY_PATH} from "./lib/multimcp-resident-recovery-http.mjs";
 import { composeMcpTasksAdapters } from "./lib/mcp-tasks-adapter-compose.mjs";
 import {createAgentMailRuntime} from "./lib/agent-mail-runtime.js";
+import {handleAgentMailHttp,agentMailPage} from "./lib/agent-mail-http.mjs";
 import {createMcpJudgmentResultRuntime} from "./lib/cogentia-mcp-judgment-result-runtime.js";
 import {createMcpStandingMissionRuntime} from "./lib/cogentia-mcp-standing-mission-runtime.js";
 import { aiRouterHealth } from "./lib/ai-router-client.js";
@@ -459,6 +460,21 @@ const server = http.createServer(async (req, res) => {
     if (method === "GET" && pathOnly === "/service-info") return sendJson(res, 200, guideServiceInfo());
     if (method === "GET" && req.url === "/health") return sendJson(res, 200, await health());
     if (method === "GET" && req.url === "/tools") return sendJson(res, 200, { tools: core.tools });
+    if(method==="GET"&&pathOnly==="/agent/mail"){
+      res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store",
+        "Content-Security-Policy":"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+        "X-Content-Type-Options":"nosniff"});
+      return res.end(agentMailPage);
+    }
+    if(method==="GET"&&pathOnly==="/agent/mail/app.js"){
+      res.writeHead(200,{"Content-Type":"text/javascript; charset=utf-8","Cache-Control":"no-store",
+        "X-Content-Type-Options":"nosniff"});
+      return res.end(fs.readFileSync(path.join(moduleDir,"ops","agent-mail-ui.js"),"utf8"));
+    }
+    if(pathOnly.startsWith("/v1/agent/mail/")||pathOnly==="/v1/agent/members/declare"){
+      return handleAgentMailHttp(req,res,{method,pathOnly,readBody,sendJson,core,
+        resolveTransport:async()=> (await resolveMcpHttpTransport(req)).transport});
+    }
     if (method === "GET" && req.url === "/guide/health") return sendJson(res, 200, await guideHealth());
     if (method === "GET" && (req.url === "/guide" || req.url === "/guide/" || req.url === "/guide/ui")) return handleGuideUi(req, res);
     if (method === "GET" && req.url?.startsWith("/ops/blackboard")) return handleBlackboardGet(req, res);
@@ -786,30 +802,8 @@ async function handleBlackboardUpsert(req, res) {
   return sendJson(res, result.ok ? 200 : 400, result);
 }
 
-async function handleMcpPost(req, res) {
-  let payload;
-  try {
-    payload = JSON.parse(await readBody(req));
-  } catch {
-    return sendJson(res, 400, jsonRpcError(null, -32700, "Parse error"));
-  }
-  const transport = transportFromHttpRequest(req);
-  // FBF 2026-11-23: SEP-2243 requires modern HTTP routing headers to be
-  // present and consistent; legacy clients retain their previous behavior.
-  const modernHeaderError = message => {
-    const declared = message?.params?._meta?.["io.modelcontextprotocol/protocolVersion"];
-    if (declared !== "2026-07-28" && transport.protocolVersionHeader !== "2026-07-28")
-      return null;
-    const method = String(message?.method || "");
-    const name = ["tools/call", "prompts/get"].includes(method) ? message?.params?.name
-      : method === "resources/read" ? message?.params?.uri
-      : ["tasks/get", "tasks/update", "tasks/cancel"].includes(method) ? message?.params?.taskId : null;
-    if (transport.protocolVersionHeader !== "2026-07-28" ||
-        transport.mcpMethod !== method ||
-        (name != null && transport.mcpName !== String(name)))
-      return jsonRpcError(message?.id ?? null, -32020, "MCP HTTP headers missing or inconsistent");
-    return null;
-  };
+// All authenticated HTTP projections share the MCP credential verification.
+async function resolveMcpHttpTransport(req,transport=transportFromHttpRequest(req)){
   const issuer = String(process.env.COGENTIA_MCP_OAUTH_ISSUER || "").trim();
   const audience = String(process.env.COGENTIA_MCP_OAUTH_RESOURCE || "").trim();
   const jwksUrl = String(process.env.COGENTIA_MCP_OAUTH_JWKS_URL || "").trim();
@@ -837,6 +831,34 @@ async function handleMcpPost(req, res) {
       }
     }
   }
+  return {issuer,audience,jwksUrl,transport};
+}
+
+async function handleMcpPost(req, res) {
+  let payload;
+  try {
+    payload = JSON.parse(await readBody(req));
+  } catch {
+    return sendJson(res, 400, jsonRpcError(null, -32700, "Parse error"));
+  }
+  const transport = transportFromHttpRequest(req);
+  // FBF 2026-11-23: SEP-2243 requires modern HTTP routing headers to be
+  // present and consistent; legacy clients retain their previous behavior.
+  const modernHeaderError = message => {
+    const declared = message?.params?._meta?.["io.modelcontextprotocol/protocolVersion"];
+    if (declared !== "2026-07-28" && transport.protocolVersionHeader !== "2026-07-28")
+      return null;
+    const method = String(message?.method || "");
+    const name = ["tools/call", "prompts/get"].includes(method) ? message?.params?.name
+      : method === "resources/read" ? message?.params?.uri
+      : ["tasks/get", "tasks/update", "tasks/cancel"].includes(method) ? message?.params?.taskId : null;
+    if (transport.protocolVersionHeader !== "2026-07-28" ||
+        transport.mcpMethod !== method ||
+        (name != null && transport.mcpName !== String(name)))
+      return jsonRpcError(message?.id ?? null, -32020, "MCP HTTP headers missing or inconsistent");
+    return null;
+  };
+  const {issuer,audience,jwksUrl}=await resolveMcpHttpTransport(req,transport);
   const requests = Array.isArray(payload) ? payload : [payload];
   if (requests.some(m => m?.method === "tools/call" && m?.params?.name === "cogentia_identity")) {
     res.setHeader("Cache-Control", "no-store");

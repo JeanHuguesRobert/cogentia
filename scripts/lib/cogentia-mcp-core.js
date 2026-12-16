@@ -106,6 +106,7 @@ export const MUTATE_TOOLS = new Set([
   "cogentia_work_turn",
   "cogentia_communication_send",
   "cogentia_agent_mail_send",
+  "cogentia_agent_mail_provision",
   "cogentia_github_write",
   "cogentia_git_write",
   "cogentia_side_effect_record",
@@ -1070,7 +1071,7 @@ export const TOOLS = [
   {
     name: "cogentia_agent_member_declare",
     description: "Declare one durable member under John's existing, current mandate. No child authority is issued; JHN-attested mutation only.",
-    inputSchema: {type:"object",properties:{agent_ref:{type:"string"},profile_ref:{type:"string"},member_of:{type:"array",items:{type:"string"}},declaration_id:{type:"string"},memory_ref:{type:"string"},source_ref:{type:"string"},metadata:{type:"object"}},required:["agent_ref","profile_ref","member_of","declaration_id"],additionalProperties:false},
+    inputSchema: {type:"object",properties:{agent_ref:{type:"string"},profile_ref:{type:"string"},member_of:{type:"array",items:{type:"string"}},declaration_id:{type:"string"},memory_ref:{type:"string"},source_ref:{type:"string"},metadata:{type:"object"},provision_mailbox:{type:"boolean"}},required:["agent_ref","profile_ref","member_of","declaration_id"],additionalProperties:false},
   },
   {
     name: "cogentia_agent_member_activate",
@@ -1259,6 +1260,11 @@ export const TOOLS = [
     name: "cogentia_agent_mail_receive",
     description: "Read this Twin agent's private mailbox through broker-backed JMAP, only after trusted COP read authorization. Never exposes credentials. Private-read.",
     inputSchema: {type:"object",properties:{agent:{type:"string",minLength:1},limit:{type:"integer",minimum:1,maximum:50}},required:["agent"],additionalProperties:false},
+  },
+  {
+    name:"cogentia_agent_mail_provision",
+    description:"Provision the internal mailbox of a declared JHN member under a separately signed agent.mail.provision mandate.",
+    inputSchema:{type:"object",properties:{agent_ref:{type:"string",minLength:1}},required:["agent_ref"],additionalProperties:false},
   },
   {
     name: "cogentia_agent_mail_send",
@@ -3065,12 +3071,23 @@ export function createMcpCore(env = process.env, extras = {}) {
             case "cogentia_agent_member_inspect": return runtime.inspect(args);
             case "cogentia_agent_member_declare":
             case "cogentia_agent_member_activate": {
+              const {provision_mailbox,...declaration}=args;
+              if(provision_mailbox===true){
+                if(name!=="cogentia_agent_member_declare"||!extras.agentMailProvision)
+                  throw Error("mail_provision_service_unavailable");
+                extras.agentMailProvision.preflight(auth,args.agent_ref);
+              }
               const result=name==="cogentia_agent_member_declare"?
-                runtime.declare(args):runtime.activate(args);
+                runtime.declare(declaration):runtime.activate(args);
               if(!result.ok)return result;
               const projection=await projectAgentToSupabase({
                 agent:runtime.inspect({agent_ref:args.agent_ref}),env});
-              return {...result,supabase_projection:projection};
+              let mailbox;
+              if(provision_mailbox===true){
+                try{mailbox=await extras.agentMailProvision({auth,agent_ref:args.agent_ref});}
+                catch(error){mailbox={ok:false,error:error.message,agent_declared:true};}
+              }
+              return {...result,supabase_projection:projection,...(mailbox?{mailbox,...(!mailbox.ok?{ok:false}:{})}:{})};
             }
             case "cogentia_agent_members_sync": {
               const selected=args.agent_ref?
@@ -3193,6 +3210,9 @@ export function createMcpCore(env = process.env, extras = {}) {
         return callHostCapability("host.fs.write", args, auth);
       case "cogentia_agent_mail_status":
         return agentMail.status();
+      case "cogentia_agent_mail_provision":
+        if(typeof extras.agentMailProvision!=="function")throw Error("mail_provision_service_unavailable");
+        return extras.agentMailProvision({auth,agent_ref:args.agent_ref});
       case "cogentia_agent_mail_receive":
         return agentMailForCaller(auth,'receive',args).receive(args);
       case "cogentia_agent_mail_send": {

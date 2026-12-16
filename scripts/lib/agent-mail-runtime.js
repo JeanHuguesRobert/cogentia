@@ -8,6 +8,7 @@ import {createMailJoinHandler,createMailJoinScheduler} from './agent-mail-join-s
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
 import {createCanonicalAgentMailAuthorizer} from './agent-mail-cop-authority.js';
 import {createAgentMailIssuerLineageVerifier} from './agent-mail-issuer-lineage.js';
+import {createAgentMailProvisioner} from './agent-mail-provision.mjs';
 import {createLocalStalwartCredentialBroker} from './agent-mail-credential-broker.js';
 
 const FINGERPRINT='SHA256:lG9BC3fIjurrBccYLO1w7VQpmc9ZMr8MvM1o3zJ6L3c';
@@ -36,7 +37,8 @@ export function createAgentMailRuntime(env=process.env) {
     const collection=createMailCollectionScheduler({store,collect:createMailCollectionRunner({store,verifyChildIssuer,credentialBroker}),
       publish:job=>publishCollectedMail({store,run:job.run,mandate_ref:job.mandate_ref,verifyChildIssuer})});
     return {enabled:true,extras:{agentMailCredentialBroker:credentialBroker,agentMailAuthorize:authorize,
-      agentMailDispatch:createMailDispatchProducer({store,verifyChildIssuer})},
+      agentMailDispatch:createMailDispatchProducer({store,verifyChildIssuer}),
+      agentMailProvision:createAgentMailProvisioner({store,verifyIssuer:rootIssuer})},
       start(){joins.start();collection.start()},close(){collection.stop();joins.stop();store.close()}};
   }catch(error){store.close();throw error;}
 }

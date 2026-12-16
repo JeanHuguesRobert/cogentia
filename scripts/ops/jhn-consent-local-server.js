@@ -41,10 +41,10 @@ function makeOptions(env) {
    enableAgentMailApply:env.COGENTIA_JHN_CONSENT_ENABLE_AGENT_MAIL_APPLY==='1'};
 }
 
-export function createLocalConsentServer({workflow,origin,enableDecision=false,exactAgentMailAmendmentPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
+export function createLocalConsentServer({workflow,origin,enableDecision=false,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
   exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
   exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null}={}) {
- const api=createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
+ const api=createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
     exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
     exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner,workObservation});
  const expectedHost=new URL(origin).host;
@@ -137,7 +137,8 @@ async function main(){
      return result.ok?result:{ok:false,error:result.error};
    },
    requestExactContinuationConsent:()=>requestContinuationConsent(store),
-   ...(opts.enableAgentMailApply?{exactAgentMailAmendmentPlan:()=>agentMailMandatePlan(store)}:{})
+   ...(opts.enableAgentMailApply?{exactAgentMailAmendmentPlan:()=>agentMailMandatePlan(store),
+    exactAgentMailProvisionAmendmentPlan:()=>agentMailMandatePlan(store,{provision:true})}:{})
  });
  server.requestTimeout=10000;
  server.headersTimeout=12000;

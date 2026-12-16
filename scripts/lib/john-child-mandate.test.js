@@ -20,12 +20,12 @@ import {sshFingerprint,SSHSIG_NAMESPACE} from './john-sshsig-approval.js';
 import {CHILD_PROOF,CHILD_SSH_NAMESPACE,prepareJohnChildMandate,issueVerifiedJohnChild,createJohnDelegatedIssuerVerifier,prepareJohnIssuerBinding,createJohnChildIssuer,ISSUER_BINDING_PROOF,ISSUER_BINDING_NAMESPACE,DELEGATED_CHILD_PROOF} from './john-child-mandate.js';
 const ROOT='mandate:jhn:john-root',CHILD='mandate:jhn:reviewer-test',AGENT='agent:jhn:claude',RETURN='cogentia.continuation.result.submit';
 const now=new Date('2026-12-09T12:00:00.000Z');
-function fixture({depth=1,mail=false}={}){
+function fixture({depth=1,mail=false,provision=false}={}){
  const store=createSqliteCopEventStore(':memory:');
  const key=generateKeyPairSync('ed25519'),pem=key.publicKey.export({type:'spki',format:'pem'});
  const root={kind:ROOT_MANDATE_KIND,mandate_id:ROOT,version:'v1',principal_ref:'principal:jhn',
   logical_agent_ref:'agent:jhn',valid_from:'2026-11-01T00:00:00.000Z',valid_until:'2027-01-01T00:00:00.000Z',
-  scope:{allowed_actions:[RETURN,'host.process.run',...(mail?['agent.mail.receive','agent.mail.send']:[])],forbidden_actions:[...RESERVED_ACTIONS],
+  scope:{allowed_actions:[RETURN,'host.process.run',...(mail?['agent.mail.receive','agent.mail.send']:[]),...(provision?['agent.mail.provision']:[])],forbidden_actions:[...RESERVED_ACTIONS],
    standing_operations:[{capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal',profile:'host.process-general/v1'}]},
   max_delegation_depth:depth,budget_limits:{max_steps:8}};
  const signed=p=>({proposal_hash:proposalHash(p),issuer_fingerprint:publicKeyFingerprint(pem),
@@ -352,5 +352,32 @@ test('packet dispatch registers collection once and never resends an ambiguous s
   assert.ok(!f.store.eventByIdempotency('mail-dispatch:submitted:producer-uncertain'));
   await assert.rejects(dispatch({run:'wrong-worker',mandate_ref:'mandate:jhn:missing',mail}),/issuer_denied/);
   assert.equal(sends,2);
+ }finally{f.close()}
+});
+
+import {createAgentMailProvisioner} from './agent-mail-provision.mjs';
+import {resolveCallerAuth} from './cogentia-mcp-auth.js';
+import {declareLogicalAgent} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
+test('mail provisioning requires signed authority and reconciles each effect once',async()=>{
+ const auth=resolveCallerAuth({COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture'},
+  {headers:{authorization:'Bearer fixture','x-cogentia-actor':'agent:jhn',
+   'x-cogentia-mandate':'mandate:chatgpt-corpus-coding'}});
+ const member='agent:jhn.subagent:example';
+ const declare=store=>assert.ok(declareLogicalAgent(store,{agent_ref:member,twin_root_ref:'twin:jhn',
+  profile_ref:'profile:example',member_of:[],reports_to:'agent:jhn',issued_by_ref:'agent:jhn',declaration_id:'example'}).ok);
+ const denied=fixture({mail:true});
+ try{
+  declare(denied.store);let calls=0;
+  const p=createAgentMailProvisioner({store:denied.store,verifyIssuer:denied.args.verifyIssuer,provider:async()=>{calls++;return {ok:true}}});
+  await assert.rejects(p({auth,agent_ref:member}));assert.equal(calls,0);
+ }finally{denied.close()}
+ const f=fixture({mail:true,provision:true});
+ try{
+  declare(f.store);let calls=0;
+  const p=createAgentMailProvisioner({store:f.store,verifyIssuer:f.args.verifyIssuer,provider:async name=>{
+   assert.equal(name,'john-example');calls++;return {ok:true}}});
+  await assert.rejects(p({auth,agent_ref:'agent:jhn.subagent:missing'}),/unbound/);
+  assert.equal((await p({auth,agent_ref:member})).status,'provisioned');
+  assert.equal((await p({auth,agent_ref:member})).status,'already_provisioned');assert.equal(calls,1);
  }finally{f.close()}
 });
