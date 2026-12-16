@@ -3,7 +3,7 @@ title: "Evidence, research and communication"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-04'
+last_modified_at: '2026-12-16'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -353,6 +353,21 @@ Preserve what resists assimilation.
 Before adding force, look for a Booster.
 Open. Take the smallest sufficient measured risk. Let Reality answer. Keep the trace. Correct.
 ```
+
+### Anti-normalization — the past is a resource, not an authority
+
+**Principal orientation, 2026-12-16.** The Corpus contains deliberately atypical approaches. The recurrent failure is not reuse but replacing a specific concept or invariant with a familiar convention without examining the difference.
+
+For consequential reasoning, design or action on a Corpus object:
+
+1. Identify the actual object and retrieve its canonical purpose, invariants, and current state.
+2. Identify any familiar template being imported and test its assumptions against those invariants. Preserve materially different semantics, even when familiar terminology suggests equivalence.
+3. Reuse the template if compatible; adapt or reject it otherwise. When a canonical invariant itself appears mistaken, surface the evidence and propose a traceable correction under the relevant mandate instead of silently substituting a convention.
+4. Where a recurrent mistake can be prevented by an effective state-dependent test, prefer that test to repeated exhortations. Use the smallest sufficient check; ordinary compatible reuse needs no elaborate ceremony.
+
+**Regression example:** a Living Book's current numbered edition remains in preparation until its authorized freeze. A new theme belongs to that edition; it does not create a successor. Consult the edition register before applying ordinary magazine publication habits. See the [canonical lifecycle rule](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/livre_vivant.md#identité-et-cycle-de-vie-des-éditions--décision-du-4-décembre-2026) and [PrivAI correction](https://github.com/JeanHuguesRobert/barons-Mariani/commit/88184487c250bc6be2a59f1120f3671df8b62ba3).
+
+Atypicality does not establish correctness or require novelty for its own sake. The criterion remains purpose, coherence, evidence and effectivity. This check is an application of Open-Possible and Source Before Projection.
 
 ### Salience before accumulation
 
