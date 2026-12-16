@@ -60,7 +60,7 @@ async function inventory(session,browserInstanceId){
  if(!Array.isArray(result?.tabs))throw Error('park_inventory_unavailable');
  return result.tabs;
 }
-export async function parkTab(session,registry,{browserInstanceId,tabId,expectedUrl,reason='memory-reserve'}){
+export async function parkTab(session,registry,{browserInstanceId,tabId,expectedUrl,guard,reason='memory-reserve'}){
  return registry.locked(async()=>{
   const tabs=await inventory(session,browserInstanceId);
   const matches=tabs.filter(t=>t.id===tabId);
@@ -73,7 +73,8 @@ export async function parkTab(session,registry,{browserInstanceId,tabId,expected
   let r;
   try{
    await closeIdentifiedTab(session,{browserInstanceId,tabId,expectedUrl:url,requireInactive:true,
-    beforeClose(){
+    async beforeClose(tab,peer){
+     if(guard && !await guard(tab,peer))throw Error('park_activity_not_quiescent');
      r=registry.write({schema,id:randomUUID(),browser_instance_id:browserInstanceId,tab_id:tabId,
        url,reason,mode:'cooperative',state:'prepared',created_at:stamp(),
        snapshot_due:['chatgpt.com','chat.openai.com','claude.ai','chat.mistral.ai','gemini.google.com'].includes(u.hostname)});

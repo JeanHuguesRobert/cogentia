@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chooseTab,regulateOnce} from './tab-regulation.js';
+import {chooseTab,regulateOnce,conversationQuiescent} from './tab-regulation.js';
 const doc={id:3,url:'https://capable.acorsica.org/',active:false};
 const ai={id:4,url:'https://chatgpt.com/c/fixture',active:false};
 test('prioritize known documents; protect foreground and transient sessions',()=>{
@@ -23,4 +23,14 @@ test('recheck reserve before effect',async()=>{
  const r=await regulateOnce({session:{async call(){return {tabs:[doc]}}},browserInstanceId:'fixture',
   pressure:()=>++reads===1?.9:.7,apply:true,park:()=>assert.fail('unexpected park')});
  assert.equal(r.decision,'reserve_sufficient');
+});
+
+test('conversation guard refuses drafts, generation, errors and missing evidence',async()=>{
+ const good={ok:true,composer_present:true,composer_blank:true,generating:false,stable_composer:true,send_failure_visible:false};
+ const check=v=>conversationQuiescent(ai,{call:async()=>({value:v})},'fixture');
+ assert.equal(await check(good),true);
+ for(const bad of [{generating:true},{composer_blank:false},{send_failure_visible:true},{composer_present:false},{stable_composer:false},{generating:undefined}]){
+  assert.equal(await check({...good,...bad}),false);
+ }
+ assert.equal(await conversationQuiescent(ai,{call:async()=>{throw Error('timeout')}},'fixture'),false);
 });

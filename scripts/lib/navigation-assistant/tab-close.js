@@ -22,7 +22,7 @@ export async function closeIdentifiedTab(session, { browserInstanceId, tabId, ex
       throw Error("tab_close_target_changed");
     }
     if (requireInactive && matches[0].active !== false) throw Error("tab_close_active");
-    if (beforeClose) await beforeClose(matches[0]);
+    if (beforeClose) await beforeClose(matches[0], peer);
     const receipt = await peer.call("tabs.close", params);
     if (receipt?.closedTabId !== tabId) throw Error("tab_close_unconfirmed");
     return { closedTabId: tabId };

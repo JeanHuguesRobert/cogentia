@@ -207,7 +207,7 @@ const clearOwnedDraftCode=String.raw`(() => {
   return {ok:true,cleared:(editor.innerText||'').trim().length===0,
     originally_matched:true,original_char_count:actual.length};
 })()`;
-const statusCode=`(() => {
+export const statusCode=`(() => {
   const expectedContinuationId=null;
   if(location.origin!=="https://chatgpt.com")return {ok:false,error:"origin_changed"};
   const composer=document.querySelector('#prompt-textarea,[contenteditable=true][role=textbox]');

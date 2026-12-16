@@ -53,3 +53,11 @@ test('uncertain wake reconciles an existing URL, never opens another tab',async 
  assert.equal(restored.state,'reopened');
  assert.equal(restored.reopened_tab_id,18);
 });
+
+test('activity guard runs before the durable intent and close, under lease',async t=>{
+ const f=fixture(t);
+ let checked=false;
+ await assert.rejects(parkTab(f.session,f.registry,{browserInstanceId,tabId:17,
+  guard:async(tab,peer)=>{checked=true;assert.equal(tab.id,17);assert.equal(peer,f.session);return false}}),/preparation_failed/);
+ assert.equal(checked,true);assert.equal(f.registry.list().length,0);assert.deepEqual(f.counts(),[0,0]);
+});
