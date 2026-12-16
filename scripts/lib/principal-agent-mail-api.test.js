@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {createPrincipalMailApi} from './principal-agent-mail-api.js';
+import {createPrincipalMailApi,createPrincipalMailIdentity} from './principal-agent-mail-api.js';
+import {JHN_VAULT_INSTANCE_ID} from '../../../inseme/apps/platform/scripts/lib/vault-catalog.js';
 
 test('mail API requires the current JHN principal and emits redacted traces',async t=>{
  const events=[];let reads=0;
@@ -32,4 +33,17 @@ test('mail API requires the current JHN principal and emits redacted traces',asy
  assert.equal(reads,1);
  assert.doesNotMatch(JSON.stringify(events),/owner-token|other-token|box@example|messages/);
  assert.deepEqual(events.map(e=>e.category),['origin_denied','session_required','principal_denied','origin_denied','listed','invalid_request','received']);
+});
+
+test('identity distinguishes provider outages from invalid credentials',async()=>{
+ let error={name:'AuthRetryableFetchError',status:503};
+ const client={
+  from(){return {select(){return {eq(){return {async single(){return {data:{
+   id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:'owner'},error:null};}};}};}};},
+  auth:{async getClaims(){return {data:null,error};},async getUser(){throw Error('unexpected');}}
+ };
+ const identity=createPrincipalMailIdentity({createClient:()=>client});
+ assert.equal((await identity.authenticate({session:{accessToken:'test-token'}})).reason,'identity_provider_unavailable');
+ error={name:'AuthInvalidJwtError',status:400};
+ assert.equal((await identity.authenticate({session:{accessToken:'test-token'}})).reason,'principal_authentication_failed');
 });

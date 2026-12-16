@@ -3,15 +3,27 @@ import { randomUUID } from 'node:crypto';
 import { createJhnAuthSessionVerifier } from '../../../inseme/apps/platform/scripts/lib/jhn-auth-session-verifier.js';
 import { createVaultPrincipalPreflight } from '../../../inseme/apps/platform/scripts/lib/vault-principal-preflight.js';
 
-export function createPrincipalMailIdentity() {
-  let preflight;
+export function createPrincipalMailIdentity({createClient}={}) {
+  let clientPromise;
   return { async authenticate({session}) {
-    if (!preflight) {
-      const {createSupabaseClient}=await import('../../../inseme/apps/platform/scripts/lib/config.js');
-      const client=createSupabaseClient();
-      preflight=createVaultPrincipalPreflight({client,authenticateHuman:createJhnAuthSessionVerifier({authClient:client})});
-    }
-    return preflight.inspect({session});
+    clientPromise??=(createClient?Promise.resolve(createClient()):
+      import('../../../inseme/apps/platform/scripts/lib/config.js').then(m=>m.createSupabaseClient()))
+      .catch(error=>{clientPromise=undefined;throw error;});
+    const client=await clientPromise;
+    let providerUnavailable=false;
+    const checked=async (method,token)=>{
+      try {
+        const result=await client.auth[method](token);
+        const error=result?.error;
+        if(error && (error.name==='AuthRetryableFetchError'||error.status===0||error.status>=500))
+          providerUnavailable=true;
+        return result;
+      } catch(error) { providerUnavailable=true; throw error; }
+    };
+    const authClient={auth:{getClaims:token=>checked('getClaims',token),getUser:token=>checked('getUser',token)}};
+    const preflight=createVaultPrincipalPreflight({client,authenticateHuman:createJhnAuthSessionVerifier({authClient})});
+    const result=await preflight.inspect({session});
+    return providerUnavailable?{authenticated:false,reason:'identity_provider_unavailable'}:result;
   }};
 }
 
@@ -48,6 +60,9 @@ export function createPrincipalMailApi({identity,viewer,origin='https://jhn.baro
     try {
       const session={accessToken:match[1]};
       const proof=await identity.authenticate({session});
+      if (['identity_provider_unavailable','instance_directory_unavailable','instance_identity_invalid',
+        'principal_identity_unbound','human_authenticator_unavailable'].includes(proof?.reason))
+        return error(503,'identity_unavailable');
       if (proof?.authenticated!==true || proof.principal_ref!=='principal:jhn') return error(403,'principal_denied');
       if (route==='boxes') return finish(200,'listed',{ok:true,boxes:await viewer.list({session})});
       let body;
