@@ -12,7 +12,7 @@
 
 import fs from "node:fs";
 import {continuationRepository} from "./lib/continuation-sqlite-repository.mjs";
-import {PUBLIC_INDEX_REENTRY_HANDLER,resumePublicIndexJudgment} from "./lib/public-index-judgment-reentry.mjs";
+import {PUBLIC_INDEX_REENTRY_HANDLER,resumePublicIndexJudgment,verifyPublicIndexReentry} from "./lib/public-index-judgment-reentry.mjs";
 import { wipInventory, wipCompare } from "./lib/wip-inventory.js";
 import { wipMergeInventories } from "./lib/wip-merge.js";
 import {createAgentMail} from "./lib/agent-mail.js";
@@ -152,6 +152,8 @@ import {
   inferLifecycleState,
   inferDocumentKind,
   explicitNavigationKind,
+  explicitAdaptedRole,
+  proceduralReferenceKind,
   classificationEquivalent,
   classifyDocumentForFrontmatter,
 } from "./lib/document-classifier.js";
@@ -6968,17 +6970,27 @@ function cmdPublishPush(ctx) {
   output(result, formatPublishResult(result));
 }
 
-function indexRoleDebtQualifier(idx) {
+function indexRoleDebtQualifier(ctx,idx) {
   return idx?({repo,rel,raw})=>{
     const row=idx.prepare("SELECT role,role_source,role_confidence,ignored,searchable_public,content_hash,indexed_at FROM documents WHERE repo=? AND path=?").get(repo.name,rel);
     if(!row||row.content_hash!==sha(raw)||(!row.ignored&&!row.searchable_public))return null;
     const issue=rel.startsWith(".cogentia/issues/");
     const ignored=issue?false:(matchesIgnore(rel,loadIgnore(repo.path))||(repo.policy.default_scope==="research"&&!rel.startsWith("research/")));
     const fm=parseFrontmatter(raw).data;
-    const role=classifyRole(repo,rel,path.resolve(repo.path,rel),fm,ignored,buildIndexSets(repo));
+    let role=classifyRole(repo,rel,path.resolve(repo.path,rel),fm,ignored,buildIndexSets(repo));
+    let accepted=null;
+    if(row.role_source==="accepted_continuation_reentry"&&!ignored&&canIndexDocForPublic(repo,{visibility:documentVisibility(repo,rel,fm),index:{ignored}})){
+      const c=resumedPublicIndexJudgments(ctx).get(repo.name+"::"+rel);
+      if(!c)return null;
+      const store=continuationRepository(ctx.registryRoot||path.dirname(ctx.configPath));
+      const artifact=store.snapshot(c.id)?.slots?.find(s=>s.slot==="reentry:public-document-index")?.result;
+      accepted=verifyPublicIndexReentry({continuation:c,artifact,sourceDigest:sha256(raw)});
+      if(!accepted.ok||accepted.status!=="computed"||!accepted.role)return null;
+      role={role:accepted.role,source:"accepted_continuation_reentry",confidence:"strong"};
+    }
     if(row.role!==role.role||row.role_source!==role.source||row.role_confidence!==role.confidence||Boolean(row.ignored)!==ignored)return null;
     if(!ignored&&(!row.searchable_public||role.role==="unknown"||role.confidence==="weak"||!canIndexDocForPublic(repo,{visibility:documentVisibility(repo,rel,fm),index:{ignored}})))return null;
-    return {role:role.role,rule:role.source,ignored,indexed_at:row.indexed_at};
+    return {role:role.role,rule:role.source,ignored,indexed_at:row.indexed_at,...(accepted?{accepted_continuation_id:accepted.continuation_id,accepted_receipt_ref:accepted.receipt_ref}:{})};
   }:null;
 }
 
@@ -6986,7 +6998,7 @@ function indexRoleDebtQualifier(idx) {
 // review, not a failed index update or a permission to cancel anything.
 function projectCommittedIndexRoleDebt(ctx,db) {
   try {
-    const plan=planRoleSupersession({ctx,qualify:indexRoleDebtQualifier(db)});
+    const plan=planRoleSupersession({ctx,qualify:indexRoleDebtQualifier(ctx,db)});
     return {status:"completed",active:plan.active,counts:plan.counts,candidate_count:plan.candidates.length,may_execute:false};
   } catch {
     return {status:"deferred",reason:"role_debt_review_unavailable",may_execute:false};
@@ -7000,7 +7012,7 @@ async function cmdContinuationReconcile(ctx) {
   // classifier. The committed index is only an additional observed effect.
   const opened=await openIndexDatabase({create:false,readOnly:true});
   const idx=opened.ok?opened.db:null;
-  const qualify=indexRoleDebtQualifier(idx);
+  const qualify=indexRoleDebtQualifier(ctx,idx);
   try {
   const plan=planRoleSupersession({ctx,qualify});
   let retired=0;const deferred=[];
@@ -7008,7 +7020,7 @@ async function cmdContinuationReconcile(ctx) {
     const old=loadContinuation(ctx,candidate.id),next=candidate.successor_id?loadContinuation(ctx,candidate.successor_id):null;
     if(!recheckRoleSupersession({ctx,candidate,old,next,qualify})){deferred.push(candidate.id);continue;}
     try{
-      if(candidate.proof)cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: index boundary no longer required; current source sha256:${candidate.source_sha256}; observed producer classification ${candidate.proof.role}/${candidate.proof.rule}, ignored=${candidate.proof.ignored}, index observation ${candidate.proof.indexed_at}. No judgment asserted; historical record retained.`);
+      if(candidate.proof)cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: index boundary no longer required; current source sha256:${candidate.source_sha256}; observed producer classification ${candidate.proof.role}/${candidate.proof.rule}, ignored=${candidate.proof.ignored}, index observation ${candidate.proof.indexed_at}${candidate.proof.accepted_receipt_ref?`; reused accepted receipt ${candidate.proof.accepted_receipt_ref}`:""}. No judgment asserted; historical record retained.`);
       else cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: historical index request superseded by continuation:${next.id}; current source sha256:${candidate.source_sha256}. No judgment asserted; historical record retained. Same subject and judgment contract, unclaimed and no recorded COP assignment.`);
       retired++;
     }catch(error){if(error.message==="continuation_revision_conflict"||error.message==="cop_v1_claim_requires_guarded_terminal"){deferred.push(candidate.id);continue;}throw error;}
@@ -9687,8 +9699,7 @@ function canIndexDocForPublic(repo, doc) {
     && (doc.visibility?.public_presence || "full") === "full";
 }
 
-function applyResumedPublicIndexJudgments(ctx, inventory) {
-  const repo = continuationRepository(ctx.registryRoot || path.dirname(ctx.configPath));
+function resumedPublicIndexJudgments(ctx) {
   const bySubject = new Map();
   for (const c of loadContinuations(ctx)) {
     if (c.kind!=="index.document_role_judgment"||c.status!=="resolved"||
@@ -9699,35 +9710,29 @@ function applyResumedPublicIndexJudgments(ctx, inventory) {
     if (!previous||String(previous.resolution?.resolved_at||"")<
         String(c.resolution?.resolved_at||"")) bySubject.set(key,c);
   }
+  return bySubject;
+}
+
+function applyResumedPublicIndexJudgments(ctx, inventory) {
+  const repo=continuationRepository(ctx.registryRoot||path.dirname(ctx.configPath));
+  const bySubject=resumedPublicIndexJudgments(ctx);
   let applied=0,invalid=0;
   const repoByName=new Map(ctx.repos.map(r=>[r.name,r]));
-  const positive=new Set(["index","source","derived"]);
   for(const doc of inventory.documents){
     const c=bySubject.get(doc.repo+"::"+doc.rel);
     if(!c||!canIndexDocForPublic(repoByName.get(doc.repo),doc))continue;
-    const state=c.resolution.return_state;
-    const original=readFileIfExists(doc.full_path);
-    const digest=sha256(original);
-    const slot=repo.snapshot(c.id)?.slots?.find(s=>s.slot==="reentry:public-document-index");
-    const a=slot?.result;
-    if(digest!==c.context?.source_sha256||a?.source_sha256!==digest||
-       a?.continuation_id!==c.id||
-       state?.output_artifact_ref!=="continuation:"+c.id+"/slot:reentry:public-document-index"||
-       state?.resume_receipt_ref!==state.output_artifact_ref+
-         "#sha256:"+sha256(JSON.stringify(a))||
-       a?.decision!==undefined&&a.decision!==c.resolution.decision||
-       a?.judgment?.decision!==undefined&&a.judgment.decision!==c.resolution.decision){
-      invalid++;continue;
-    }
-    const decision=c.resolution.decision;
-    if(decision==="needs_more_context"||a.status!=="computed")continue;
-    if(positive.has(decision)){
-      doc.role=decision;
+    const digest=sha256(readFileIfExists(doc.full_path));
+    const artifact=repo.snapshot(c.id)?.slots?.find(s=>s.slot==="reentry:public-document-index")?.result;
+    const proof=verifyPublicIndexReentry({continuation:c,artifact,sourceDigest:digest});
+    if(!proof.ok){invalid++;continue;}
+    if(proof.status!=="computed")continue;
+    if(proof.role){
+      doc.role=proof.role;
       doc.role_confidence="strong";
       doc.role_source="accepted_continuation_reentry";
-    }else if(["skip","archive","private"].includes(decision)){
+    }else if(proof.ignored){
       doc.index={...doc.index,ignored:true};
-    }else{invalid++;continue}
+    }else{invalid++;continue;}
     applied++;
   }
   return {applied,invalid,source:"accepted_sqlite_reentry_slot"};
@@ -10038,6 +10043,7 @@ function classifyRole(repo, relPath, full, fm, ignored, indexSets) {
   if (explicit.includes("index")) return { role: "index", source: "frontmatter:document_role", confidence: "strong" };
   if (explicit.includes("trail")) return { role: "trail", source: "frontmatter:document_role", confidence: "strong" };
   if (explicit.includes("archive")) return { role: "archive", source: "frontmatter:document_role", confidence: "strong" };
+  if (explicitAdaptedRole(fm)) return {role:"derived",source:"frontmatter:adapted",confidence:"strong"};
   if (derivedFrom || explicit.includes("derived") || r.includes("/derived_products/")) {
     return { role: "derived", source: "frontmatter/path:derived", confidence: "strong" };
   }
@@ -10054,6 +10060,8 @@ function classifyRole(repo, relPath, full, fm, ignored, indexSets) {
   }
   const navigation=explicitNavigationKind(fm);
   if(navigation)return {role:navigation.role,source:"frontmatter:explicit-navigation-kind",confidence:navigation.confidence};
+  const reference=proceduralReferenceKind({repo:repo.name,rel:r,frontmatter:fm});
+  if(reference)return {role:reference.role,source:"frontmatter/path:"+reference.rule,confidence:reference.confidence};
   return { role: "unknown", source: "fallback", confidence: "weak" };
 }
 

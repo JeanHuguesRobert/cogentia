@@ -9,7 +9,7 @@ import {join,resolve} from 'node:path';
 import {spawnSync,spawn} from 'node:child_process';
 import {createContinuationSqliteRepository} from './continuation-sqlite-repository.mjs';
 import {createPrimitiveContinuationStore} from './primitive-continuations.mjs';
-import {PUBLIC_INDEX_REENTRY_HANDLER} from './public-index-judgment-reentry.mjs';
+import {PUBLIC_INDEX_REENTRY_HANDLER,verifyPublicIndexReentry} from './public-index-judgment-reentry.mjs';
 
 const cli=resolve('scripts/cogentia.js');
 const sample=['---','title: Public document','visibility: public','---',
@@ -68,6 +68,11 @@ test('H0/H1: actual indexer suspends, validated Judgment resumes real chunking e
   assert.equal(resolved.resolution.return_state.delivered,true);
   assert.equal(resolved.history.filter(x=>x.event==='reentered').length,1);
   assert.equal(snap.slots[0].result.chunk_count,done.data.reentry.artifact.chunk_count);
+  const artifact=snap.slots[0].result,digest=resolved.context.source_sha256;
+  assert.equal(verifyPublicIndexReentry({continuation:resolved,artifact,sourceDigest:digest}).role,'source');
+  assert.equal(verifyPublicIndexReentry({continuation:resolved,artifact,sourceDigest:'f'.repeat(64)}).ok,false);
+  assert.equal(verifyPublicIndexReentry({continuation:resolved,artifact:{...artifact,path:'other.md'},sourceDigest:digest}).ok,false);
+  assert.equal(verifyPublicIndexReentry({continuation:{...resolved,status:'active'},artifact,sourceDigest:digest}).ok,false);
   repo.close();
   const actualIndex=c.run('index','update');
   assert.equal(actualIndex.status,0,actualIndex.stdout);

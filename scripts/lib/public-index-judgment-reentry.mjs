@@ -37,6 +37,26 @@ function source({continuation,repoRoot}){
     return {ok:true,raw,digest};
   }catch{return {ok:false,status:'source_unavailable'}}
 }
+/** Pure verification of the committed Judgment and its source-pinned memo. */
+export function verifyPublicIndexReentry({continuation:c,artifact:a,sourceDigest}={}){
+  const state=c?.resolution?.return_state;
+  if(c?.kind!=='index.document_role_judgment'||c.status!=='resolved'||
+     c.resumption_target?.handler_ref!==PUBLIC_INDEX_REENTRY_HANDLER||state?.resumed!==true||
+     !/^[a-f0-9]{64}$/.test(sourceDigest||'')||sourceDigest!==c.context?.source_sha256||
+     a?.profile!=='cogentia.public-index-reentry/v1'||a.source_sha256!==sourceDigest||
+     a.continuation_id!==c.id||state.output_artifact_ref!=='continuation:'+c.id+'/slot:'+slot||
+     state.resume_receipt_ref!==state.output_artifact_ref+'#sha256:'+sha(JSON.stringify(a))||
+     (a.decision!==undefined&&a.decision!==c.resolution.decision)||
+     (a.judgment?.decision!==undefined&&a.judgment.decision!==c.resolution.decision))
+    return {ok:false,status:'reentry_evidence_mismatch'};
+  if(a.status!=='computed')return {ok:true,status:'pending_judgment'};
+  const decision=c.resolution.decision;
+  if(a.repo!==c.subject?.repo||a.path!==c.subject?.path||a.judgment?.decision!==decision)
+    return {ok:false,status:'reentry_subject_or_decision_mismatch'};
+  if(indexable.has(decision)&&a.index_eligible===true)return {ok:true,status:'computed',role:decision,continuation_id:c.id,receipt_ref:state.resume_receipt_ref};
+  if(['skip','archive','private'].includes(decision)&&a.index_eligible===false)return {ok:true,status:'computed',ignored:true,continuation_id:c.id,receipt_ref:state.resume_receipt_ref};
+  return {ok:false,status:'reentry_decision_invalid'};
+}
 export function resumePublicIndexJudgment({continuation,repository,repoRoot,
   chunkMarkdown,emitFollowup}={}){
   const c=continuation;

@@ -6,6 +6,8 @@ import {
   classifyDocumentForFrontmatter,
   explicitDocumentRole,
   explicitNavigationKind,
+  explicitAdaptedRole,
+  proceduralReferenceKind,
 } from "../scripts/lib/document-classifier.js";
 
 // ============================================================================
@@ -148,4 +150,27 @@ test("explicit navigation kinds are shared, bounded role evidence",()=>{
   assert.equal(classifyDocumentForFrontmatter({rel:"projects/x/README.md",frontmatter}).document_role,"index");
  }
  for(const fm of [{document_kind:"project-index",document_role:"source"},{document_kind:"project-index",corpus_role:"operational"},{document_kind:"project-index",sovereign_status:"latent"},{document_kind:"project-index",derived_from:["source.md"]},{document_kind:"project-index",redirect_to:"new.md"},{document_kind:"working-note"}])assert.equal(explicitNavigationKind(fm),null);
+});
+
+// CALC-P2: semantic contract precedes an accidental vocabulary gap.
+test("adapted is canonical in frontmatter, and projects to derived without rewriting the declaration",()=>{
+ const frontmatter={document_role:"adapted",document_kind:"living-book-magazine-item"};
+ assert.equal(explicitDocumentRole(frontmatter),"adapted");
+ assert.equal(explicitAdaptedRole(frontmatter),true);
+ assert.equal(inferDocumentKind({rel:"projects/x/magazine/a.md",frontmatter}).role,"derived");
+ assert.equal(classifyDocumentForFrontmatter({rel:"projects/x/magazine/a.md",frontmatter}).document_role,"adapted");
+ assert.ok(!validateFrontmatter(frontmatter,null,{strictRole:true}).errors.some(e=>e.includes("Non-canonical document_role")));
+ for(const fm of [{document_role:"adapted",corpus_role:"source"},{document_role:"adapted",sovereign_status:"actual"},{document_role:"adapted",redirect_to:"new.md"},{document_role:"adapted hypothesis"}])assert.equal(explicitAdaptedRole(fm),false);
+ assert.equal(explicitNavigationKind({document_role:"adapted",document_kind:"project-index"}),null);
+});
+test("reviewed procedural references stay narrow and respect explicit source and derived roles",()=>{
+ const doc={repo:"barons-Mariani",rel:"projects/example/editorial-architecture.md",frontmatter:{document_role:"editorial-architecture",document_kind:"working-note"}};
+ assert.equal(proceduralReferenceKind(doc).role,"index");
+ for(const frontmatter of [{document_role:"source"},{document_role:"derived"},{document_role:"adapted"},{document_role:"editorial-architecture",derived_from:["source.md"]},{}])assert.equal(proceduralReferenceKind({...doc,frontmatter}),null);
+ assert.equal(proceduralReferenceKind({...doc,rel:"projects/example/architecture.md"}),null);
+ assert.equal(proceduralReferenceKind({repo:"cogentia",rel:"scripts/README.md"}).role,"index");
+ assert.equal(proceduralReferenceKind({repo:"other",rel:"scripts/README.md"}),null);
+ assert.equal(proceduralReferenceKind({repo:"cogentia",rel:"scripts/fixtures/README.md"}),null);
+ assert.equal(proceduralReferenceKind({repo:"cogentia",rel:"skills/demo/SKILL.md",frontmatter:{schema:"cogentia.agent_skill/v1"}}).role,"index");
+ assert.equal(proceduralReferenceKind({repo:"cogentia",rel:"skills/demo/SKILL.md",frontmatter:{schema:"other"}}),null);
 });

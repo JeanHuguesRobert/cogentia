@@ -1,19 +1,9 @@
 import { categorizeAmbiguity } from "./triage.js";
+import { CANONICAL_DOCUMENT_ROLES } from "./frontmatter-validator.js";
 
 export const CLASSIFICATION_VERSION = "1";
 
-export const DOCUMENT_ROLES = new Set([
-  "source",
-  "derived",
-  "trail",
-  "index",
-  "operational",
-  "template",
-  "example",
-  "alias",
-  "archive",
-  "unknown",
-]);
+export const DOCUMENT_ROLES = new Set(CANONICAL_DOCUMENT_ROLES);
 
 export function isGeneratedNavigationDoc(d) {
   const rel = typeof d === "string" ? d : d?.rel || "";
@@ -81,6 +71,32 @@ export function explicitNavigationKind(fm={}) {
   return kind("explicit-navigation-kind",k,"strong","Explicit navigation kind, no competing canonical role.","index");
 }
 
+// Preserve the explicitly declared specialization in frontmatter; the index
+// uses the broader role derived. Never infer source sovereignty from it.
+export function explicitAdaptedRole(fm={}) {
+  const roles=[fm.document_role,fm.corpus_role,fm.role].map(normalizedDocumentRole).filter(Boolean);
+  return normalizedDocumentRole(fm.document_role||fm.corpus_role||fm.role)==="adapted"&&
+    roles.every(r=>r==="adapted"||r==="derived")&&!fm.redirect_to&&!fm.canonical_document&&
+    (!fm.sovereign_status||fm.sovereign_status==="latent");
+}
+
+// Factor the reviewed Cogentia guides and the declared editorial-architecture
+// family. A path alone outside these narrow contracts is not authority.
+export function proceduralReferenceKind(doc={}) {
+  const fm=doc.frontmatter||{},r=String(doc.rel||"").replace(/\\/g,"/");
+  if([fm.document_role,fm.corpus_role,fm.role].map(normalizedDocumentRole).some(Boolean)||
+     fm.redirect_to||fm.canonical_document||fm.sovereign_status||fm.derived_from||fm.derived_by)return null;
+  if(doc.repo==="barons-Mariani"&&/^projects\/[^/]+\/editorial-architecture\.md$/.test(r)&&
+     fm.document_role==="editorial-architecture")
+    return kind("editorial-architecture-reference","editorial-architecture","strong","Declared Living Book editorial architecture; reviewed School precedent.","index");
+  if(doc.repo==="cogentia"&&fm.schema==="cogentia.agent_skill/v1"&&/^skills\/[^/]+\/SKILL\.md$/.test(r))
+    return kind("skill-reference-contract","skill-procedure","strong","Declared Cogentia skill schema and location.","index");
+  if(doc.repo==="cogentia"&&/^(?:scripts|test|mcp-apps|scripts\/lib\/living-book-factory\/(?:assets|site))\/README\.md$/.test(r)&&
+     !fm.document_role&&!fm.corpus_role&&!fm.role)
+    return kind("technical-readme-reference","documentation","strong","Reviewed technical README family, not a sovereign source.","index");
+  return null;
+}
+
 export function inferDocumentKind(doc) {
   const r = (doc?.rel || "").replace(/\\/g, "/");
   const rLower = r.toLowerCase();
@@ -91,8 +107,11 @@ export function inferDocumentKind(doc) {
   if (doc?.role === "alias" || fm.redirect_to || fm.canonical_document) {
     return kind("redirect-alias", "alias-redirect", "strong", "Alias or redirect metadata is present.");
   }
+  if(explicitAdaptedRole(fm))return kind("explicit-adapted-role",String(fm.document_kind||"adapted-product"),"strong","Declared adapted product, a specialization of derived.","derived");
   const navigation=explicitNavigationKind(fm);
   if(navigation)return navigation;
+  const reference=proceduralReferenceKind(doc);
+  if(reference)return reference;
   // cogentia#179 regression fixture: .cogentia/issues/** is an issue packet
   if (String(fm.document_kind || "").toLowerCase() === "issue_packet" || /(^|\/)\.cogentia\/issues\//i.test(r)) {
     return kind("issue-packet", "issue_packet", "strong", "Issue packet path or explicit kind.", "source");

@@ -66,7 +66,7 @@ const HANDLER='handler:public-document-index-judgment/v1';
 export const CANONICAL_ROLE_COP_JOURNAL='/var/lib/cogentia/cop/john-root-v1.sqlite';
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const unlinked=c=>{const r=c.return_contract;return !r||(r.mode==='continuation_result_slot'&&r.route_source==='subject_lineage'&&!r.result_recipient&&!r.lineage_ref&&!r.ownership_transferred&&!r.authority_transferred&&!r.delivery_confirmed&&r.result_ref===`continuation:${c.id}/resolution`&&same(r.subject_ref,c.subject));};
-const producer=c=>c?.context?.boundary===BOUNDARY&&c.context.blocks_index===true&&typeof c.requester?.command==='string'&&/\/scripts\/cogentia\.js (?:index update|corpus converge)(?: |$)/.test(c.requester.command)&&typeof c.requester.registry==='string';
+const producer=c=>c?.context?.boundary===BOUNDARY&&c.context.blocks_index===true&&typeof c.requester?.command==='string'&&/\/scripts\/cogentia\.js (?:index (?:update|rebuild)|corpus converge)(?: |$)/.test(c.requester.command)&&typeof c.requester.registry==='string';
 export function roleSupersessionReason(old,next,digest){
  if(!old||!next||old.id===next.id||old.status!=='active'||next.status!=='active'||old.kind!==BOUNDARY||next.kind!==BOUNDARY||key(old)!==key(next))return 'identity_or_status';
  if(!/^[a-f0-9]{64}$/.test(digest)||next.context?.source_sha256!==digest||old.context?.source_sha256===digest)return 'version_mismatch';

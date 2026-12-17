@@ -14,6 +14,7 @@ import * as yaml from "js-yaml";
 export const CANONICAL_DOCUMENT_ROLES = Object.freeze([
   "source",
   "derived",
+  "adapted", // Directed derived product, per docs/frontmatter-schema.md.
   "trail",
   "index",
   "operational",
