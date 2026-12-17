@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Project only declared public working surfaces; never deploy or freeze."""
 import argparse
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -20,6 +21,12 @@ def main():
         parser.error("No declared site surface configuration")
     for config,script in selected:
         subprocess.run([sys.executable,str(script),str(config),*(["--check"] if args.check else [])],check=True)
+    declaration=site/"editorial-indexes.json"
+    if declaration.is_file() and any(
+        item.get("target")=="reader" and item.get("reader")=="book.html"
+        for item in json.loads(declaration.read_text())["indexes"]):
+        subprocess.run([sys.executable,str(Path(__file__).with_name("render-reader-indexes.py")),
+                        str(args.project),*(["--check"] if args.check else [])],check=True)
     print("LIVING_BOOK_SITE_"+("CHECK" if args.check else "RENDER")+"_OK")
 
 if __name__=="__main__":

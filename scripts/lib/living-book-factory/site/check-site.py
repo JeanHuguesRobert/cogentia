@@ -103,4 +103,29 @@ except ValueError: pass
 else: raise AssertionError("Undeclared resource admitted")
 print("LIVING_BOOK_DECLARED_INDEX_TEST_PASS")
 print("LIVING_BOOK_EDITORIAL_INDEX_TEST_PASS")
+# Actual Cogentia consumer: staged composition, stable source identity, and
+# detection of a missing target, without modifying its source site.
+reader_indexes=module("render-reader-indexes")
+cfg=json.loads((project/"site/editorial-indexes.json").read_text())
+assert len(cfg["indexes"])==1
+expected=index.source_anchor("projects/cogentia/magazine/01-noel-2026.md")
+magazine=(project/"site/magazine.html").read_text()
+assert 'href="book.html#'+expected+'"' in magazine
+assert 'href="book.html#chapitre-2"' not in magazine
+assert "BEGIN_FEDERATED_FEED" in magazine
+assert 'data-editorial-surface="authored-evidence"' in (project/"site/annexes.html").read_text()
+with tempfile.TemporaryDirectory(prefix="lbf-reader-index-") as td:
+    dest=Path(td)
+    (dest/"magazine.html").write_text(magazine)
+    book=(project/"site/book.html").read_text()
+    (dest/"book.html").write_text(book)
+    assert reader_indexes.project_reader_indexes(project,dest)=={"magazine.html":magazine}
+    # Reordering the numbered chapters cannot change the stable index.
+    (dest/"book.html").write_text(book.replace('id="chapitre-2"','id="chapitre-99"'))
+    assert reader_indexes.project_reader_indexes(project,dest)=={"magazine.html":magazine}
+    (dest/"book.html").write_text(book.replace('id="'+expected+'"','id="absent"'))
+    try: reader_indexes.project_reader_indexes(project,dest)
+    except ValueError as exc: assert "target missing" in str(exc)
+    else: raise AssertionError("Missing selected reader source accepted")
+print("COGENTIA_READER_INDEX_REALITY_TEST_PASS")
 print("LIVING_BOOK_FACTORY_SITE_TEST_PASS")

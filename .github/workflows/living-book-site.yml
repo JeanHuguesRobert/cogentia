@@ -7,6 +7,10 @@ on:
       - 'scripts/living-book.js'
       - 'projects/cogentia/site/**'
       - 'projects/cogentia/living-book.yml'
+      - 'projects/cogentia/projections/n1-working.yml'
+      - 'projects/cogentia/manuscript/**'
+      - 'projects/cogentia/magazine/**'
+      - 'scripts/lib/living-book-factory/render-projections.js'
       - '.github/workflows/living-book-site.yml'
   workflow_dispatch:
 permissions:

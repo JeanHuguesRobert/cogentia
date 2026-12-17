@@ -1,0 +1,14 @@
+{
+  "schema": "living-book.editorial-indexes/v1",
+  "indexes": [
+    {
+      "page": "magazine.html",
+      "section": "magazine",
+      "target": "reader",
+      "reader": "book.html",
+      "region": "CURRENT MAGAZINE",
+      "heading": "Numéro et chroniques en préparation",
+      "list_id": "current-magazine-index"
+    }
+  ]
+}

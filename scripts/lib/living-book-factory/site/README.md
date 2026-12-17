@@ -60,3 +60,13 @@ The adapter passes normalized sources from the existing selection, not a
 second article list. Missing targets fail before publication. Authored detail
 pages can reserve regions via `editorial_index_regions` in homepage.json;
 the release adapter fills them after the reader/resources are rendered.
+
+For integrated `book.html` readers, `render-site.py` invokes
+`render-reader-indexes.py` after the reader has been rendered. The adapter
+uses the manifest's existing unfrozen selection and public source titles;
+it checks the actual reader anchors, independent of chapter positions or
+edition registration. For staged composition, pass `--site-dir` to the
+adapter to update the staging tree, not the source site. The common reader
+emits stable source anchors for explicitly selected public documents, even
+before an edition receives its registered identity. Legacy candidate readers
+and autonomous resource indexes remain composed by their release adapters.

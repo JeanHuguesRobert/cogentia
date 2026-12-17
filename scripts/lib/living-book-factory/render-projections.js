@@ -328,7 +328,7 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
   const chaptersHtml = chapters.map((ch, idx) => `
     <article id="chapitre-${idx + 1}" class="chapter">
       <header class="chapter-header">
-        ${bookMeta.editionIdentity && ch.sourceAnchor ? `<span id="${ch.sourceAnchor}"></span>` : ''}<p class="chapter-num">${bookMeta.editionIdentity ? ch.part + ' · ' : 'Chapitre '}${idx + 1}</p>
+        ${(bookMeta.editionIdentity || (selection && ch.frontmatter.visibility === 'public')) && ch.sourceAnchor ? `<span id="${ch.sourceAnchor}"></span>` : ''}<p class="chapter-num">${bookMeta.editionIdentity ? ch.part + ' · ' : 'Chapitre '}${idx + 1}</p>
         <h2>${ch.title}</h2>
         ${ch.subtitle ? `<p class="chapter-sub"><em>${ch.subtitle}</em></p>` : ''}
       </header>
