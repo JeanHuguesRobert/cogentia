@@ -71,3 +71,22 @@ test('verified detail exposes only explicit finish judgment and scoped receipts;
  const sealed=structuredClone(c);sealed.payload.access_context.delivery.visibility='sealed';assert.equal(make([sealed,assignment,act,finished,...b],parent,{packet_ref:packet,principal_ref:'principal:jhn'}).items.length,0);
  const historical=make(undefined,parent,{packet_ref:packet}).items[0].result_detail;assert.equal(historical.judgment,null);
 });
+
+test('the verified timed wake carries its evidence and remains visible after resumption',()=>{
+ const created=structuredClone(creation);
+ created.payload.args.request.temporal_window={not_before:'2026-11-28T13:00:00Z'};
+ const wake=event(3,'input_required',{checkpoint:{turn:{id:'scheduled-first-act'},result:{ok:true}}});
+ wake.time={occurred_at:'2026-11-28T13:00:01Z'};
+ const rows=[created,assignment,wake,...b];
+ const view=make(rows);
+ assert.deepEqual(view.recent_timed_wakes[0].timed_wake,{
+   at:wake.time.occurred_at,event_ref:{id:'e3',seq:3},awaiting_input:true,
+ });
+ assert.equal(make([...rows,event(4,'input_received')]).recent_timed_wakes[0].timed_wake.awaiting_input,false);
+ assert.equal(make([created,assignment,...b]).recent_timed_wakes.length,0);
+ assert.equal(make([created,assignment,{...wake,payload:{...wake.payload,checkpoint:{
+   ...wake.payload.checkpoint,result:{ok:false},
+ } }},...b]).recent_timed_wakes.length,0);
+ assert.equal(make([creation,assignment,wake,...b]).recent_timed_wakes.length,0);
+ assert.equal(make(rows,parent,{principal_ref:'principal:other'}).recent_timed_wakes.length,0);
+});

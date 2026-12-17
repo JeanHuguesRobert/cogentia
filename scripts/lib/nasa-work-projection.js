@@ -110,7 +110,13 @@ function projectOne(local,root,created,includeDetail){
   const terminal=['completed','failed','cancelled'].includes(phase);
   const outcome=latest?.payload?.result;
   const workStatus=phase==='completed'?(outcome?.packet_status==='blocked'?'blocked':outcome?.work_complete===true?'completed':'unassessed'):terminal?phase:phase==='created'?'created':phase==='input_required'?'input_required':phase==='reconciliation_required'?'reconciliation_required':phase==='cancel_requested'?'cancel_requested':'in_progress';
-  return {packet_ref:topic,source_ref:issuePattern.test(request?.work_ref||'')?request.work_ref:null,
+  const wake=packetProof.status==='verified'&&request?.temporal_window&&rows.find(e=>
+    e.payload?.profile===pilot&&e.payload?.phase==='input_required'&&
+    e.payload.checkpoint?.turn?.id==='scheduled-first-act'&&
+    e.payload.checkpoint.result?.ok===true);
+  const timedWake=wake?{at:text(wake.time?.occurred_at??wake.time?.recorded_at,40),
+    event_ref:eventRef(wake),awaiting_input:latest===wake}:null;
+  return {timed_wake:timedWake,packet_ref:topic,source_ref:issuePattern.test(request?.work_ref||'')?request.work_ref:null,
     purpose:packetProof.status==='verified'?text(request?.purpose,300):null,created_at:text(c.createdAt,40),
     parent_work_ref:text(contract.parent_work_ref,120),
     phase,work_status:packetProof.status!=='verified'?'unknown':workStatus,
@@ -139,6 +145,15 @@ export function projectNasaWork({workStore,rootStore,packet_ref=null,principal_r
     .sort((a,b)=>String(b.payload.createdAt).localeCompare(String(a.payload.createdAt)));
   result.total=all.length;
   const chosen=packet_ref?all.filter(e=>e.topic.id===packet_ref):all;
+  // Keep the normal sample in its existing order and include the newest wakes
+  // separately so an old packet woken today can still appear in the wake view.
+  if(!packet_ref){
+    result.recent_timed_wakes=all.filter(e=>e.payload.args?.request?.temporal_window)
+      .map(e=>{try{return projectOne(local,root,e,false)}catch{return null}})
+      .filter(x=>x?.timed_wake)
+      .sort((a,b)=>String(b.timed_wake.at??'').localeCompare(String(a.timed_wake.at??'')))
+      .slice(0,30);
+  }
   result.items=chosen.slice(0,Math.min(100,Math.max(1,Number.isSafeInteger(limit)?limit:30))).map(e=>{
     try{return projectOne(local,root,e,!!packet_ref)}
     catch{return {packet_ref:e.topic.id,work_status:'unknown',error:'projection_failed'}}
