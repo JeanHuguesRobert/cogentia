@@ -6,6 +6,7 @@ existing broker updater and its idle/forward-repair checks. Never opens sudo
 to callers or changes service-deployment policies.
 """
 import argparse
+import fcntl
 import importlib.util
 import json
 import os
@@ -54,13 +55,23 @@ def migrate_museum_directories(site, uid, gid):
     try:
         release_fd=os.open('releases',flags,dir_fd=site_fd)
         try:
-            for fd in (site_fd,release_fd):
-                st=os.fstat(fd)
-                if st.st_uid not in (0,uid) or st.st_mode & 0o022:
-                    raise ValueError('Unexpected Museum directory ownership')
-            for fd in (release_fd,site_fd):
-                if os.fstat(fd).st_uid==0:
-                    os.fchown(fd,uid,gid)
+            lock_fd=os.open('.living-book-deploy.lock',
+                            os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
+                            0o600,dir_fd=site_fd)
+            try:
+                lock=os.fstat(lock_fd)
+                if not stat.S_ISREG(lock.st_mode) or lock.st_uid not in (0,uid) or lock.st_mode & 0o077:
+                    raise ValueError('Unexpected Museum deployment lock')
+                fcntl.flock(lock_fd,fcntl.LOCK_EX | fcntl.LOCK_NB)
+                for fd in (site_fd,release_fd):
+                    st=os.fstat(fd)
+                    if st.st_uid not in (0,uid) or st.st_mode & 0o022:
+                        raise ValueError('Unexpected Museum directory ownership')
+                for fd in (lock_fd,release_fd,site_fd):
+                    if os.fstat(fd).st_uid==0:
+                        os.fchown(fd,uid,gid)
+            finally:
+                os.close(lock_fd)
         finally:
             os.close(release_fd)
     finally:
