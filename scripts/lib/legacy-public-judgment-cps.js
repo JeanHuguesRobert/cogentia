@@ -48,6 +48,10 @@ export function previewPublicLegacyJudgment({continuation,repositoryRoot,
        !statSync(full).isFile()||statSync(full).size>20_000)
       return {ok:false,status:'source_not_admitted'};
     contents=readFileSync(full,'utf8');
+    // A previously pinned request cannot silently change its input version.
+    const pinned=continuation.context?.source_sha256;
+    if(pinned!==undefined&&pinned!==sha(contents))
+      return {ok:false,status:'source_version_changed'};
     // A public GitHub repository can still contain private or accidentally
     // committed material. For the family repository, an explicit on-file
     // declaration of public visibility is mandatory in addition to GitHub.

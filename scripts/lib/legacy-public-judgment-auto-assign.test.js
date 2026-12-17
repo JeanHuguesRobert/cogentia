@@ -193,3 +193,15 @@ test('a parked parent is excluded from autonomous assignment, without being resu
   assert.equal(f.store.auditCommitments().ok,true);
  }finally{f.close()}
 });
+
+ test('retirement during admission prevents a stale COP selection intent',async()=>{
+ const f=fixture();try{
+  const out=await f.run({admit:async()=>{
+   const local=createContinuationSqliteRepository({registryRoot:f.root,dbPath:f.legacyFile});
+   try{const row=local.load('ctn_auto_alpha_1');row.status='cancelled';local.save(row);}finally{local.close();}
+   return f.admit();
+  }});
+  assert.equal(out.assigned,0);assert.equal(out.status,'selection_changed');
+  assert.equal(f.store.replay().length,0);
+ }finally{f.close()}
+});

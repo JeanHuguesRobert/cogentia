@@ -186,7 +186,12 @@ export async function autoAssignPublicLegacyJudgment({store,
          outstanding(tx,null,declared(tx))||
          !projectPacketTemperature(tx,{packet_ref:'continuation:'+preview.legacy_id}).runnable)
         return {status:'selection_changed',reserved:false};
-      const row=records.find(x=>x.id===preview.legacy_id);
+      // Admission awaited external work; never reserve from the earlier
+      // local snapshot when the request has since been retired or revised.
+      const row=local.load(preview.legacy_id);
+      const before=records.find(x=>x.id===preview.legacy_id);
+      if(!row||row.status!=='active'||JSON.stringify(row)!==JSON.stringify(before))
+        return {status:'selection_changed',reserved:false};
       if(projectEventWait(tx,row,new Date().toISOString()).status!=='unregistered')
         return {status:'selection_changed',reserved:false};
       const p={parent_ref:'continuation:'+row.id,

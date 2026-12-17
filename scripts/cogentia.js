@@ -2407,6 +2407,7 @@ async function cmdCorpusConverge(opts = {}) {
       documents: indexResult.documents,
       chunks: indexResult.chunks,
       edges: indexResult.edges,
+      role_debt_review:indexResult.role_debt_review,
     },
   };
 
@@ -6967,6 +6968,31 @@ function cmdPublishPush(ctx) {
   output(result, formatPublishResult(result));
 }
 
+function indexRoleDebtQualifier(idx) {
+  return idx?({repo,rel,raw})=>{
+    const row=idx.prepare("SELECT role,role_source,role_confidence,ignored,searchable_public,content_hash,indexed_at FROM documents WHERE repo=? AND path=?").get(repo.name,rel);
+    if(!row||row.content_hash!==sha(raw)||(!row.ignored&&!row.searchable_public))return null;
+    const issue=rel.startsWith(".cogentia/issues/");
+    const ignored=issue?false:(matchesIgnore(rel,loadIgnore(repo.path))||(repo.policy.default_scope==="research"&&!rel.startsWith("research/")));
+    const fm=parseFrontmatter(raw).data;
+    const role=classifyRole(repo,rel,path.resolve(repo.path,rel),fm,ignored,buildIndexSets(repo));
+    if(row.role!==role.role||row.role_source!==role.source||row.role_confidence!==role.confidence||Boolean(row.ignored)!==ignored)return null;
+    if(!ignored&&(!row.searchable_public||role.role==="unknown"||role.confidence==="weak"||!canIndexDocForPublic(repo,{visibility:documentVisibility(repo,rel,fm),index:{ignored}})))return null;
+    return {role:role.role,rule:role.source,ignored,indexed_at:row.indexed_at};
+  }:null;
+}
+
+// Post-commit observation only. A missing local COP journal is a deferred
+// review, not a failed index update or a permission to cancel anything.
+function projectCommittedIndexRoleDebt(ctx,db) {
+  try {
+    const plan=planRoleSupersession({ctx,qualify:indexRoleDebtQualifier(db)});
+    return {status:"completed",active:plan.active,counts:plan.counts,candidate_count:plan.candidates.length,may_execute:false};
+  } catch {
+    return {status:"deferred",reason:"role_debt_review_unavailable",may_execute:false};
+  }
+}
+
 async function cmdContinuationReconcile(ctx) {
   if (!takeFlag("--document-roles")) throw new Error("Usage: continuation reconcile --document-roles [--apply]");
   const apply=takeFlag("--apply");
@@ -6974,16 +7000,7 @@ async function cmdContinuationReconcile(ctx) {
   // classifier. The committed index is only an additional observed effect.
   const opened=await openIndexDatabase({create:false,readOnly:true});
   const idx=opened.ok?opened.db:null;
-  const qualify=idx?({repo,rel,raw})=>{
-    const issue=rel.startsWith(".cogentia/issues/");
-    const ignored=issue?false:(matchesIgnore(rel,loadIgnore(repo.path))||(repo.policy.default_scope==="research"&&!rel.startsWith("research/")));
-    const fm=parseFrontmatter(raw).data;
-    const role=classifyRole(repo,rel,path.resolve(repo.path,rel),fm,ignored,buildIndexSets(repo));
-    const row=idx.prepare("SELECT role,role_source,role_confidence,ignored,searchable_public,content_hash,indexed_at FROM documents WHERE repo=? AND path=?").get(repo.name,rel);
-    if(!row||row.content_hash!==sha(raw)||row.role!==role.role||row.role_source!==role.source||row.role_confidence!==role.confidence||Boolean(row.ignored)!==ignored)return null;
-    if(!ignored&&(!row.searchable_public||role.role==="unknown"||role.confidence==="weak"||!canIndexDocForPublic(repo,{visibility:documentVisibility(repo,rel,fm),index:{ignored}})))return null;
-    return {role:role.role,rule:role.source,ignored,indexed_at:row.indexed_at};
-  }:null;
+  const qualify=indexRoleDebtQualifier(idx);
   try {
   const plan=planRoleSupersession({ctx,qualify});
   let retired=0;const deferred=[];
@@ -9413,8 +9430,10 @@ async function indexRebuild(ctx, options = {}) {
       writeIndexState(db, indexState);
       const vectorCache = inspectVectorCacheHealth(db, indexState);
       db.exec("COMMIT");
+      const roleDebtReview=projectCommittedIndexRoleDebt(ctx,db);
       return {
         ok: true,
+        role_debt_review:roleDebtReview,
         mode,
         path: dbPath,
         schema_version: INDEX_SCHEMA_VERSION,

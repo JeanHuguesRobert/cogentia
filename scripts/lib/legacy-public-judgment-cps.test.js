@@ -19,6 +19,10 @@ test('public judgment produces a bounded self-contained prompt; rejects private 
   assert.equal(previewPublicLegacyJudgment({continuation:legacy,
     repositoryRoot:root}).ok,false,'unpublished fixture must never be sent to a model');
   assert.ok(p.question.length<4500);assert.ok(p.source_digest.length===64);
+  const pinned={...legacy,context:{source_sha256:p.source_digest}};
+  assert.equal(previewPublicLegacyJudgment({continuation:pinned,repositoryRoot:root,requirePublishedSource:false}).ok,true);
+  writeFileSync(join(root,'docs/example.md'),'# Changed source');
+  assert.equal(previewPublicLegacyJudgment({continuation:pinned,repositoryRoot:root,requirePublishedSource:false}).status,'source_version_changed');
   assert.equal(previewPublicLegacyJudgment({continuation:{...legacy,status:'resolved'},repositoryRoot:root,requirePublishedSource:false}).ok,false);
   assert.equal(previewPublicLegacyJudgment({continuation:{...legacy,subject:{repo:'private',path:'docs/example.md'}},repositoryRoot:root,requirePublishedSource:false}).ok,false);
   assert.equal(previewPublicLegacyJudgment({continuation:{...legacy,subject:{repo:'cogentia',path:'../private.md'}},repositoryRoot:root,requirePublishedSource:false}).ok,false);
