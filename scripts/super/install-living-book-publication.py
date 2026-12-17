@@ -78,11 +78,59 @@ def migrate_museum_directories(site, uid, gid):
         os.close(site_fd)
 
 
+def merge_policy(owner, prior, gid, requested):
+    """Pure additive enrollment; profiles are descriptions, not authority."""
+    expected={'schema':'cogentia.living-book-publication.owner-policy/v1','enabled':True,
+              'target':'node:fracta2','authority':'node-owner-local-role','socket_gid':gid,
+              'books':{}}
+    if prior is not None:
+        if not owner.policy_valid(prior,gid):raise ValueError('Existing publication policy is invalid')
+        expected={**prior,'books':dict(prior['books'])}
+    if not isinstance(requested,dict) or not requested:
+        raise ValueError('No requested publication targets')
+    for book, descriptor in requested.items():
+        enrolled=expected['books'].get(book)
+        if enrolled is not None and enrolled!=descriptor:
+            raise ValueError('Existing publication target differs: '+book)
+        expected['books'][book]=descriptor
+    if not owner.policy_valid(expected,gid):
+        raise ValueError('Invalid or conflicting publication target')
+    return expected
+
+
+def plan_targets(data):
+    if not isinstance(data,dict) or set(data)!={'schema','books'} or data['schema']!='living-book.owner-enrollment-plan/v1':
+        raise ValueError('Invalid owner enrollment plan')
+    books=data['books']
+    if not isinstance(books,dict) or not books:raise ValueError('Empty owner enrollment plan')
+    return books
+
+
+def preflight_site(book, descriptor, www_uid, migrate=False, webroot=Path('/srv/www')):
+    site=webroot/descriptor['origin_slug']
+    accepted={0,www_uid} if migrate else {www_uid}
+    for path in (webroot,site,site/'releases'):
+        st=path.lstat()
+        owners={0} if path==webroot else accepted
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid not in owners or st.st_mode & 0o022:
+            raise ValueError('Unexpected public site directory: '+str(path))
+    active=(site/'current').resolve(strict=True)
+    if not (site/'current').is_symlink() or active.parent!=site/'releases' or not active.is_dir():
+        raise ValueError('Expected an existing active release: '+book)
+    lock=site/'.living-book-deploy.lock'
+    if os.path.lexists(lock):
+        st=lock.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_uid not in accepted or st.st_mode & 0o077:
+            raise ValueError('Unexpected publication lock: '+book)
+    return site,active
+
+
 def main():
     a=argparse.ArgumentParser(description=__doc__)
     target=a.add_mutually_exclusive_group(required=True)
     target.add_argument('--enable-privai-working-publication',action='store_const',const='privai',dest='book')
     target.add_argument('--enable-museum-working-publication',action='store_const',const='musee',dest='book')
+    target.add_argument('--enrollment-plan',type=Path,help='Owner-reviewed batch of existing ordinary site descriptors')
     a.add_argument('--expected-old-broker',required=True)
     a.add_argument('--expected-deploy',required=True)
     args=a.parse_args()
@@ -95,22 +143,43 @@ def main():
     u.protected(BASE,directory=True);u.protected(STATE,directory=True,private=True)
     ubuntu=pwd.getpwnam('ubuntu');www=pwd.getpwnam('www-data')
     owner=sibling('publish-living-book-owner')
-    site=Path('/srv/www')/args.book
-    descriptor={'origin_slug':args.book,'canonical_host':SITES[args.book]}
-    expected={'schema':'cogentia.living-book-publication.owner-policy/v1','enabled':True,
-              'target':'node:fracta2','authority':'node-owner-local-role','socket_gid':ubuntu.pw_gid,
-              'books':{}}
+    if args.enrollment_plan:
+        plan=HERE/args.enrollment_plan.name
+        if args.enrollment_plan.absolute()!=plan:raise ValueError('Plan must be in the reviewed private bundle')
+        u.protected(plan)
+        requested=plan_targets(json.loads(plan.read_bytes(),object_pairs_hook=unique))
+    else:
+        requested={args.book:{'origin_slug':args.book,'canonical_host':SITES[args.book]}}
+    # Serialize owner enrollments against one another. The publication worker
+    # already rechecks its policy before dispatch; additive enrollment never
+    # removes or changes an existing target.
+    fd=os.open(STATE/'living-book-owner-enrollment.lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,'r+b') as lock:
+        st=os.fstat(lock.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=0 or st.st_mode & 0o077:
+            raise ValueError('Invalid owner enrollment lock')
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        enroll(u,owner,ubuntu,www,args,requested)
+
+
+def unique(items):
+    result={}
+    for k,v in items:
+        if k in result:raise ValueError('Duplicate enrollment key: '+k)
+        result[k]=v
+    return result
+
+
+def enroll(u,owner,ubuntu,www,args,requested):
+    before=None
     if os.path.lexists(POLICY):
         u.protected(POLICY,private=True)
-        expected=json.loads(POLICY.read_bytes())
-        if not owner.policy_valid(expected,ubuntu.pw_gid):
-            raise ValueError('Existing publication policy is invalid')
-    enrolled=expected['books'].get(args.book)
-    if enrolled is not None and enrolled!=descriptor:
-        raise ValueError('Existing publication target differs')
-    expected['books'][args.book]=descriptor
-    if not owner.policy_valid(expected,ubuntu.pw_gid):
-        raise ValueError('Conflicting publication target')
+        before=POLICY.read_bytes()
+    prior=json.loads(before,object_pairs_hook=unique) if before is not None else None
+    expected=merge_policy(owner,prior,ubuntu.pw_gid,requested)
+    previous_books=prior['books'] if prior is not None else {}
+    targets={book:preflight_site(book,d,www.pw_uid,migrate=(args.book=='musee' and book=='musee'))
+             for book,d in requested.items()}
     old=u.hashes(u.read_modules(BASE))
     new=u.hashes(u.read_modules(HERE))
     if old['broker.mjs'] not in (args.expected_old_broker,new['broker.mjs']) or old['service-deploy.mjs']!=args.expected_deploy or new['service-deploy.mjs']!=args.expected_deploy:
@@ -120,15 +189,6 @@ def main():
         if os.path.lexists(dest):
             u.protected(dest)
             if dest.read_bytes()!=(HERE/name).read_bytes():raise ValueError('Existing publication worker differs')
-    directories=(site,site/'releases')
-    accepted_owners={0,www.pw_uid} if args.book=='musee' else {www.pw_uid}
-    for path in directories:
-        st=path.lstat()
-        if not stat.S_ISDIR(st.st_mode) or st.st_uid not in accepted_owners or st.st_mode & 0o022:
-            raise ValueError('Unexpected public site directory: '+str(path))
-    active=(site/'current').resolve(strict=True)
-    if not (site/'current').is_symlink() or active.parent!=site/'releases' or not active.is_dir():
-        raise ValueError('Expected an existing active release')
     # No other application services or policies change. The existing updater
     # will refuse concurrent broker activity and record any forward repair.
     u.idle()
@@ -142,18 +202,22 @@ def main():
     result=probe({'op':'living-book.publish'})
     if result.get('error')!='invalid_publication_request' or result.get('effect_state')!='not_dispatched':
         raise ValueError('Publication route not observed')
-    if enrolled is None:
-        denied=probe({'op':'living-book.publish','book_id':args.book,'release':args.book+'-resources-'+'0'*64,
-                      'expected_current':active.name,'receipt_sha256':'0'*64})
-        if denied.get('error')!='owner_publication_delegation_required':
-            raise ValueError('Unenrolled operation did not refuse')
+    for book,(site,active) in targets.items():
+        if book not in previous_books:
+            denied=probe({'op':'living-book.publish','book_id':book,'release':book+'-resources-'+'0'*64,
+                          'expected_current':active.name,'receipt_sha256':'0'*64})
+            if denied.get('error')!='owner_publication_delegation_required':
+                raise ValueError('Unenrolled operation did not refuse: '+book)
     if args.book=='musee':
-        migrate_museum_directories(site,www.pw_uid,www.pw_gid)
-    if not POLICY.exists() or json.loads(POLICY.read_bytes())!=expected:
+        migrate_museum_directories(targets['musee'][0],www.pw_uid,www.pw_gid)
+    observed=POLICY.read_bytes() if POLICY.exists() else None
+    if observed!=before:raise ValueError('Publication policy changed during enrollment')
+    if prior!=expected:
         u.install_file(POLICY,(json.dumps(expected,sort_keys=True,indent=2)+'\n').encode(),0o600)
     u.protected(POLICY,private=True)
     if json.loads(POLICY.read_bytes())!=expected:raise ValueError('Publication policy verification failed')
-    print(json.dumps({'status':'PUBLICATION_OWNER_ENROLLED','books':[args.book],
+    print(json.dumps({'status':'PUBLICATION_OWNER_ENROLLED','books':sorted(requested),
+                      'new_books':sorted(set(requested)-set(previous_books)),
                       'authority':'node-owner-local-role','policy':str(POLICY),'broker_sha256':new['broker.mjs']}))
 
 
