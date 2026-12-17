@@ -6967,21 +6967,38 @@ function cmdPublishPush(ctx) {
   output(result, formatPublishResult(result));
 }
 
-function cmdContinuationReconcile(ctx) {
+async function cmdContinuationReconcile(ctx) {
   if (!takeFlag("--document-roles")) throw new Error("Usage: continuation reconcile --document-roles [--apply]");
   const apply=takeFlag("--apply");
-  const plan=planRoleSupersession({ctx});
+  // Reuse the producer's actual role and visibility rules, not a second
+  // classifier. The committed index is only an additional observed effect.
+  const opened=await openIndexDatabase({create:false,readOnly:true});
+  const idx=opened.ok?opened.db:null;
+  const qualify=idx?({repo,rel,raw})=>{
+    const issue=rel.startsWith(".cogentia/issues/");
+    const ignored=issue?false:(matchesIgnore(rel,loadIgnore(repo.path))||(repo.policy.default_scope==="research"&&!rel.startsWith("research/")));
+    const fm=parseFrontmatter(raw).data;
+    const role=classifyRole(repo,rel,path.resolve(repo.path,rel),fm,ignored,buildIndexSets(repo));
+    const row=idx.prepare("SELECT role,role_source,role_confidence,ignored,searchable_public,content_hash,indexed_at FROM documents WHERE repo=? AND path=?").get(repo.name,rel);
+    if(!row||row.content_hash!==sha(raw)||row.role!==role.role||row.role_source!==role.source||row.role_confidence!==role.confidence||Boolean(row.ignored)!==ignored)return null;
+    if(!ignored&&(!row.searchable_public||role.role==="unknown"||role.confidence==="weak"||!canIndexDocForPublic(repo,{visibility:documentVisibility(repo,rel,fm),index:{ignored}})))return null;
+    return {role:role.role,rule:role.source,ignored,indexed_at:row.indexed_at};
+  }:null;
+  try {
+  const plan=planRoleSupersession({ctx,qualify});
   let retired=0;const deferred=[];
   if (apply) for (const candidate of plan.candidates) {
-    const old=loadContinuation(ctx,candidate.id),next=loadContinuation(ctx,candidate.successor_id);
-    if(!recheckRoleSupersession({ctx,candidate,old,next})){deferred.push(candidate.id);continue;}
+    const old=loadContinuation(ctx,candidate.id),next=candidate.successor_id?loadContinuation(ctx,candidate.successor_id):null;
+    if(!recheckRoleSupersession({ctx,candidate,old,next,qualify})){deferred.push(candidate.id);continue;}
     try{
-      cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: historical index request superseded by continuation:${next.id}; current source sha256:${candidate.source_sha256}. No judgment asserted; historical record retained. Same subject and judgment contract, unclaimed and no recorded COP assignment.`);
+      if(candidate.proof)cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: index boundary no longer required; current source sha256:${candidate.source_sha256}; observed producer classification ${candidate.proof.role}/${candidate.proof.rule}, ignored=${candidate.proof.ignored}, index observation ${candidate.proof.indexed_at}. No judgment asserted; historical record retained.`);
+      else cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: historical index request superseded by continuation:${next.id}; current source sha256:${candidate.source_sha256}. No judgment asserted; historical record retained. Same subject and judgment contract, unclaimed and no recorded COP assignment.`);
       retired++;
     }catch(error){if(error.message==="continuation_revision_conflict"||error.message==="cop_v1_claim_requires_guarded_terminal"){deferred.push(candidate.id);continue;}throw error;}
   }
   const report={ok:true,mode:apply?"apply":"plan",active_before:plan.active,counts:plan.counts,retired,deferred:deferred.length};
   return output(report,JSON.stringify(report,null,2));
+  } finally { if(idx)closeIndexDatabase(idx); }
 }
 
 function cmdContinuationReview(ctx) {

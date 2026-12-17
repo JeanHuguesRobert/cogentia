@@ -81,9 +81,28 @@ function localProtected(db,id){
  for(const table of ['primitive_slots','cop_claim_epochs','cop_terminal_receipts'])if(db.prepare(`select 1 from ${table} where continuation_id=? limit 1`).get(id))return true;
  const refs=db.prepare('select source_ref from primitive_sources where continuation_id=?').all(id);
  if(refs.some(r=>!/^legacy-json:[^:]+:/.test(r.source_ref)||!r.source_ref.endsWith(`:${id}.json`)))return true;
- return !!db.prepare('select 1 from primitive_continuations where id<>? and instr(body_json,?)>0 limit 1').get(id,id);
+ // Supersession links in terminal audit history are provenance, not live
+ // consumers. Ignore only the exact generated historical link, not any other
+ // occurrence (including a result, dependency or return reference).
+ const prefix=`CALC-P2 #242 / #336: historical index request superseded by continuation:${id}; current source sha256:`;
+ for(const row of db.prepare('select status,body_json from primitive_continuations where id<>? and instr(body_json,?)>0').all(id,id)){
+  const body=JSON.parse(row.body_json),c=body.original||body;
+  if(row.status==='cancelled'&&typeof c.resolution?.reason==='string'&&c.resolution.reason.startsWith(prefix)){
+   const reason=c.resolution.reason;delete c.resolution.reason;
+   if(Array.isArray(c.history))for(const h of c.history)if(h.event==='cancelled'&&h.reason===reason)delete h.reason;
+   if(!JSON.stringify(body).includes(id))continue;
+  }
+  return true;
+ }
+ return false;
 }
-export function planRoleSupersession({ctx,dbPath=continuationDatabasePath(ctx.registryRoot),journalPath=CANONICAL_ROLE_COP_JOURNAL,maxRows=5000}={}){
+export function obsoleteBoundaryReason(c){
+ if(c?.status!=="active"||c.kind!==BOUNDARY||!producer(c))return "producer_or_status";
+ if(!unlinked(c)||c.context.parent_continuation_ref||c.resolution||!Array.isArray(c.history)||c.history.length!==1||c.history[0].event!=="emitted")return "historical_work_or_return";
+ if(c.resumption_target&&(c.resumption_target.kind!=="handler"||c.resumption_target.handler_ref!==HANDLER))return "handler_mismatch";
+ return null;
+}
+export function planRoleSupersession({ctx,dbPath=continuationDatabasePath(ctx.registryRoot),journalPath=CANONICAL_ROLE_COP_JOURNAL,maxRows=5000,qualify=null}={}){
  let db,journal;const counts={},candidates=[];const bump=k=>incr(counts,k);
  try{
   if(!statSync(dbPath).isFile()||!statSync(journalPath).isFile())throw Error('required_store_unavailable');
@@ -96,7 +115,12 @@ export function planRoleSupersession({ctx,dbPath=continuationDatabasePath(ctx.re
   for(const row of rows){const b=JSON.parse(row.body_json),c=b.original||b;if(c.id!==row.id||c.status!==row.status)throw Error('continuation_identity_mismatch');const k=key(c);if(!groups.has(k))groups.set(k,[]);groups.get(k).push({c,revision:row.revision});}
   for(const group of groups.values()){
    const first=group[0].c,raw=source(repos.get(first.subject?.repo),first.subject?.path);if(raw===null){bump('source_unavailable');continue;}const digest=sha(raw);const current=group.filter(r=>r.c.context?.source_sha256===digest);
-   for(const old of group){if(old.c.context?.source_sha256===digest)continue;if(current.length!==1){bump('no_unique_current_successor');continue;}
+   const proof=qualify?.({repo:repos.get(first.subject?.repo),rel:first.subject?.path,raw,digest});
+   for(const old of group){
+    if(proof){const reason=obsoleteBoundaryReason(old.c);if(reason){bump(reason);continue;}
+     if(old.revision!==0||localProtected(db,old.c.id)||journalHasRef(journal,old.c.id)){bump('protected_work');continue;}
+     candidates.push({id:old.c.id,source_sha256:digest,revision:old.revision,proof});bump('boundary_absent_candidate');continue;}
+    if(old.c.context?.source_sha256===digest)continue;if(current.length!==1){bump('no_unique_current_successor');continue;}
     const next=current[0],reason=roleSupersessionReason(old.c,next.c,digest);
     if(reason){bump(reason);continue;}if(old.revision!==0||localProtected(db,old.c.id)||journalHasRef(journal,old.c.id)){bump('protected_work');continue;}
     candidates.push({id:old.c.id,successor_id:next.c.id,source_sha256:digest,revision:old.revision,successor_revision:next.revision});bump('candidate');
@@ -105,11 +129,11 @@ export function planRoleSupersession({ctx,dbPath=continuationDatabasePath(ctx.re
   return {ok:true,active:rows.length,counts,candidates};
  }finally{journal?.close();db?.close();}
 }
-export function recheckRoleSupersession({ctx,candidate,old,next,dbPath=continuationDatabasePath(ctx.registryRoot),journalPath=CANONICAL_ROLE_COP_JOURNAL}){
- const raw=source(ctx.repos.find(r=>r.name===old.subject?.repo),old.subject?.path);if(raw===null||sha(raw)!==candidate.source_sha256)return false;
- if(roleSupersessionReason(old,next,candidate.source_sha256))return false;
+export function recheckRoleSupersession({ctx,candidate,old,next,dbPath=continuationDatabasePath(ctx.registryRoot),journalPath=CANONICAL_ROLE_COP_JOURNAL,qualify=null}){
+ const repo=ctx.repos.find(r=>r.name===old.subject?.repo),raw=source(repo,old.subject?.path);if(raw===null||sha(raw)!==candidate.source_sha256)return false;
+ if(candidate.proof){if(obsoleteBoundaryReason(old)||!same(candidate.proof,qualify?.({repo,rel:old.subject.path,raw,digest:candidate.source_sha256})))return false;}else if(roleSupersessionReason(old,next,candidate.source_sha256))return false;
  let db,journal;try{db=new DatabaseSync(dbPath,{readOnly:true,timeout:100});journal=new DatabaseSync(journalPath,{readOnly:true,timeout:100});
-  const get=db.prepare('select status,revision from primitive_continuations where id=?');const a=get.get(old.id),b=get.get(next.id);
-  return a?.status==='active'&&a.revision===candidate.revision&&b?.status==='active'&&b.revision===candidate.successor_revision&&!localProtected(db,old.id)&&!journalHasRef(journal,old.id);
+  const get=db.prepare('select status,revision from primitive_continuations where id=?');const a=get.get(old.id),b=next?get.get(next.id):null;
+  return a?.status==='active'&&a.revision===candidate.revision&&(candidate.proof||(b?.status==='active'&&b.revision===candidate.successor_revision))&&!localProtected(db,old.id)&&!journalHasRef(journal,old.id);
  }finally{journal?.close();db?.close();}
 }
