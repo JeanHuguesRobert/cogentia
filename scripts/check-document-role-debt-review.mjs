@@ -28,3 +28,25 @@ try{
  assert.ok(!JSON.stringify(report).includes('fixture.md'));assert.ok(!JSON.stringify(report).includes('old_hash'));
  console.log('PASS role debt: exact SHA256 grouping, SHA1 index hints, absent source/index, bounded read-only aggregate');
 }finally{index?.close();db?.close();rmSync(dir,{recursive:true,force:true});}
+
+import {planRoleSupersession,recheckRoleSupersession,roleSupersessionReason} from './lib/document-role-debt-review.mjs';
+const work=mkdtempSync(join(tmpdir(),'role-supersession-'));let store,journal;
+try{
+ const raw='# Fixture\n',digest=hash(raw),oldPin=hash('old');writeFileSync(join(work,'source.md'),raw);
+ const path=join(work,'continuations.sqlite'),jp=join(work,'cop.sqlite');
+ store=new DatabaseSync(path);store.exec(`CREATE TABLE primitive_continuations(id TEXT,status TEXT,revision INTEGER,kind TEXT,body_json TEXT);CREATE TABLE primitive_slots(continuation_id TEXT);CREATE TABLE primitive_sources(continuation_id TEXT,source_ref TEXT);CREATE TABLE cop_claim_epochs(continuation_id TEXT);CREATE TABLE cop_terminal_receipts(continuation_id TEXT)`);
+ journal=new DatabaseSync(jp);journal.exec('CREATE TABLE cop_events(envelope TEXT,topic TEXT,idem TEXT)');
+ const make=(id,pin,created_at)=>({id,status:'active',kind:'index.document_role_judgment',subject:{repo:'fixture',path:'source.md'},question:'Classify role',expected_response:{required:['decision','reason']},requester:{command:'/repo/scripts/cogentia.js index update --json',registry:'/registry'},created_at,context:{boundary:'index.document_role_judgment',blocks_index:true,...(pin?{source_sha256:pin}:{})},history:[{event:'emitted'}]});
+ const old=make('ctn_old_0001',oldPin,'2026-10-01'),next={...make('ctn_new_0002',digest,'2026-11-01'),resumption_target:{kind:'handler',handler_ref:'handler:public-document-index-judgment/v1'}};
+ const put=store.prepare('INSERT INTO primitive_continuations VALUES(?,?,?,?,?)');for(const c of [old,next])put.run(c.id,c.status,0,c.kind,JSON.stringify(c));
+ store.prepare('INSERT INTO primitive_sources VALUES(?,?)').run(old.id,`legacy-json:fixture:${old.id}.json`);
+ const opts={ctx:{registryRoot:work,repos:[{name:'fixture',path:work}]},dbPath:path,journalPath:jp};
+ const plan=planRoleSupersession(opts);assert.equal(plan.counts.candidate,1);const candidate=plan.candidates[0];assert.equal(recheckRoleSupersession({...opts,candidate,old,next}),true);
+ assert.equal(roleSupersessionReason({...old,return_contract:{result_recipient:'other'}},next,digest),'historical_work_or_return');
+ assert.equal(roleSupersessionReason({...old,question:'different'},next,digest),'producer_or_contract_mismatch');
+ journal.prepare('INSERT INTO cop_events VALUES(?,?,?)').run(JSON.stringify({assignment_ref:'legacy:'+old.id}),'other','other');assert.equal(planRoleSupersession(opts).counts.protected_work,1);assert.equal(recheckRoleSupersession({...opts,candidate,old,next}),false);journal.exec('DELETE FROM cop_events');
+ store.prepare('INSERT INTO primitive_slots VALUES(?)').run(old.id);assert.equal(planRoleSupersession(opts).counts.protected_work,1);store.exec('DELETE FROM primitive_slots');
+ store.prepare('UPDATE primitive_continuations SET revision=1 WHERE id=?').run(next.id);assert.equal(recheckRoleSupersession({...opts,candidate,old,next}),false);
+ writeFileSync(join(work,'source.md'),'changed');assert.equal(planRoleSupersession(opts).counts.candidate,undefined);
+ console.log('PASS supersession: producer, contract, archive, journal, slots, source and revision guards');
+}finally{store?.close();journal?.close();rmSync(work,{recursive:true,force:true});}

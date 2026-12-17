@@ -10,3 +10,6 @@ AGENTS.md
 interaction_packets/**
 tools/continuity/**
 docs/frontmatter-migration-v0.1.md
+
+# Synthetic test inputs are not Corpus documents or indexing judgments.
+scripts/fixtures/**

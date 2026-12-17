@@ -5,6 +5,7 @@ import {
   inferDocumentKind,
   classifyDocumentForFrontmatter,
   explicitDocumentRole,
+  explicitNavigationKind,
 } from "../scripts/lib/document-classifier.js";
 
 // ============================================================================
@@ -137,4 +138,14 @@ test("explicitDocumentRole distinguishes canonical roles from legacy free text",
   assert.equal(explicitDocumentRole({ corpus_role: "template" }), "template");
   assert.equal(explicitDocumentRole({ role: "index" }), "index");
   assert.equal(explicitDocumentRole({}), "");
+});
+
+// CALC-P2: authoritative navigation kind, without overwriting existing roles.
+test("explicit navigation kinds are shared, bounded role evidence",()=>{
+ for(const document_kind of ["project-index","living-book-magazine-index","chronology-index","issue-index"]){
+  const frontmatter={document_kind,document_role:"project"};
+  assert.equal(explicitNavigationKind(frontmatter).role,"index");
+  assert.equal(classifyDocumentForFrontmatter({rel:"projects/x/README.md",frontmatter}).document_role,"index");
+ }
+ for(const fm of [{document_kind:"project-index",document_role:"source"},{document_kind:"project-index",corpus_role:"operational"},{document_kind:"project-index",sovereign_status:"latent"},{document_kind:"project-index",derived_from:["source.md"]},{document_kind:"project-index",redirect_to:"new.md"},{document_kind:"working-note"}])assert.equal(explicitNavigationKind(fm),null);
 });

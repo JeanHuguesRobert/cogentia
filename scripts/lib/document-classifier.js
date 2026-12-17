@@ -71,6 +71,16 @@ export function inferLifecycleState(doc, kindInfo) {
   return { state: "active", rule: "default" };
 }
 
+// Explicit document kinds, not directory or keyword guesses. Existing
+// canonical roles, redirects and latent sovereignty remain authoritative.
+const NAVIGATION_KINDS=new Set(["project-index","living-book-magazine-index","chronology-index","issue-index","media-subsystem-index"]);
+export function explicitNavigationKind(fm={}) {
+  const k=String(fm.document_kind||"").trim().toLowerCase();
+  const roles=[fm.document_role,fm.corpus_role,fm.role].map(normalizedDocumentRole).filter(Boolean);
+  if(!NAVIGATION_KINDS.has(k)||roles.some(r=>r!=="index")||fm.redirect_to||fm.canonical_document||fm.sovereign_status||fm.derived_from||fm.derived_by)return null;
+  return kind("explicit-navigation-kind",k,"strong","Explicit navigation kind, no competing canonical role.","index");
+}
+
 export function inferDocumentKind(doc) {
   const r = (doc?.rel || "").replace(/\\/g, "/");
   const rLower = r.toLowerCase();
@@ -81,6 +91,8 @@ export function inferDocumentKind(doc) {
   if (doc?.role === "alias" || fm.redirect_to || fm.canonical_document) {
     return kind("redirect-alias", "alias-redirect", "strong", "Alias or redirect metadata is present.");
   }
+  const navigation=explicitNavigationKind(fm);
+  if(navigation)return navigation;
   // cogentia#179 regression fixture: .cogentia/issues/** is an issue packet
   if (String(fm.document_kind || "").toLowerCase() === "issue_packet" || /(^|\/)\.cogentia\/issues\//i.test(r)) {
     return kind("issue-packet", "issue_packet", "strong", "Issue packet path or explicit kind.", "source");

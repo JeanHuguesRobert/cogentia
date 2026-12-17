@@ -96,7 +96,7 @@ import { emitContinuationRecord } from "./lib/continuation-emitter.mjs";
 import { deriveContinuationReturn } from "./lib/continuation-return.js";
 import { currentPacketClaim } from "./lib/continuation-packet-claim.js";
 import { projectConditionReview } from "./lib/continuation-condition-review.js";
-import { auditDocumentRoleDebt } from "./lib/document-role-debt-review.mjs";
+import { auditDocumentRoleDebt, planRoleSupersession, recheckRoleSupersession } from "./lib/document-role-debt-review.mjs";
 import { isScheduledWeekly } from "./lib/continuation-maintenance-review.js";
 import { projectContinuationPlacement } from "./lib/continuation-placement.js";
 import { runMonteCarloAudit, SleepCycleReviewQueue, REVIEW_DECISIONS } from "./lib/corpus-sleep-cycle/index.js";
@@ -151,6 +151,7 @@ import {
   inferDocsKind,
   inferLifecycleState,
   inferDocumentKind,
+  explicitNavigationKind,
   classificationEquivalent,
   classifyDocumentForFrontmatter,
 } from "./lib/document-classifier.js";
@@ -1212,6 +1213,7 @@ Continuation commands:
   continuation inspect <id>
   continuation review --observation-file <json>  Project conditional review candidates (no effects).
   continuation review --document-roles          Audit document Judgment debt (no effects).
+  continuation reconcile --document-roles [--apply]  Plan or retire superseded local requests.
   continuation resolve <id> [result.json] --decision <text> --reason <text>
   continuation reenter <id>             Retry a durable, pre-approved local handler after process loss.
   continuation resume <id> [result.json]   Alias for resolve.
@@ -6855,6 +6857,8 @@ function cmdContinuation(sub) {
       return cmdContinuationInspect(ctx, argv.shift());
     case "review":
       return cmdContinuationReview(ctx);
+    case "reconcile":
+      return cmdContinuationReconcile(ctx);
     case "reenter":
       return cmdContinuationReenter(ctx,argv.shift());
     case "resolve":
@@ -6961,6 +6965,23 @@ function cmdPublishPush(ctx) {
   const dryRun = hasFlag("--dry-run") || hasFlag("-n");
   const result = publishViews(ctx, { viewId, target, dryRun });
   output(result, formatPublishResult(result));
+}
+
+function cmdContinuationReconcile(ctx) {
+  if (!takeFlag("--document-roles")) throw new Error("Usage: continuation reconcile --document-roles [--apply]");
+  const apply=takeFlag("--apply");
+  const plan=planRoleSupersession({ctx});
+  let retired=0;const deferred=[];
+  if (apply) for (const candidate of plan.candidates) {
+    const old=loadContinuation(ctx,candidate.id),next=loadContinuation(ctx,candidate.successor_id);
+    if(!recheckRoleSupersession({ctx,candidate,old,next})){deferred.push(candidate.id);continue;}
+    try{
+      cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: historical index request superseded by continuation:${next.id}; current source sha256:${candidate.source_sha256}. No judgment asserted; historical record retained. Same subject and judgment contract, unclaimed and no recorded COP assignment.`);
+      retired++;
+    }catch(error){if(error.message==="continuation_revision_conflict"||error.message==="cop_v1_claim_requires_guarded_terminal"){deferred.push(candidate.id);continue;}throw error;}
+  }
+  const report={ok:true,mode:apply?"apply":"plan",active_before:plan.active,counts:plan.counts,retired,deferred:deferred.length};
+  return output(report,JSON.stringify(report,null,2));
 }
 
 function cmdContinuationReview(ctx) {
@@ -9995,6 +10016,8 @@ function classifyRole(repo, relPath, full, fm, ignored, indexSets) {
   if (r.startsWith("trace/docs/") || r.startsWith("docs/") || r.startsWith("interaction_packets/") || r.startsWith("prompts/")) {
     return { role: "operational", source: "path:operational", confidence: "strong" };
   }
+  const navigation=explicitNavigationKind(fm);
+  if(navigation)return {role:navigation.role,source:"frontmatter:explicit-navigation-kind",confidence:navigation.confidence};
   return { role: "unknown", source: "fallback", confidence: "weak" };
 }
 
@@ -16788,6 +16811,7 @@ function continuationSchema() {
       "continuation inspect <id>",
       "continuation review --observation-file <json>",
       "continuation review --document-roles",
+      "continuation reconcile --document-roles [--apply]",
       "continuation resolve <id> <result.json>",
       "continuation resume <id> <result.json>",
       "continuation audit-backfill [<id>|all]",
