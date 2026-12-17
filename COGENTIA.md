@@ -3,7 +3,7 @@ title: Cogentia
 description: Knowledge production under AI conditions, in five distinctive moves
 layout: default
 nav_order: 0
-last_modified_at: 2026-12-04T00:00:00.000Z
+last_modified_at: '2026-12-17'
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 license: CC BY-SA 4.0
@@ -38,6 +38,10 @@ update_policy: UP-DEFAULT-REVIEWED
 > ⬅️ Previous: [Pipeline](research/pipeline.md) | ➡️ Next: [Democratic AI Safety](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/democratic_ai_safety.md)
 <!-- END_AUTO: trails -->
 ## Orientation
+
+**Plus capables. Plus libres. Plus responsables.** — More capable. Freer. More responsible.
+
+Cogentia develops tools to help people learn, understand, work and cooperate while retaining control of their choices and responsibility for their actions. AI is one means, not the purpose. [Shared purpose](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/noyau_doctrinal_rendre_capable.md#capable-avant-la-liberté-proclamée--décision-du-17-décembre-2026).
 
 Statut : document source d'identité pour Cogentia.
 

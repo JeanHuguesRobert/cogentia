@@ -5,7 +5,7 @@ description: "Consolidating note articulating FractaCognition definition, multis
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-27"
-last_modified_at: '2026-11-20'
+last_modified_at: '2026-12-17'
 version: "0.9.5"
 status: "working-paper"
 license: "CC BY-SA 4.0"
@@ -65,6 +65,12 @@ review:
 # FractaCognition — Principles, Locality, and Complementary Heuristics
 
 ## 1. Purpose and Scope
+
+### Capability-first metacognition — Principal decision, 2026-12-17
+
+The human purpose is **Plus capables. Plus libres. Plus responsables.** (More capable. Freer. More responsible.) [Canonical doctrinal source](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/noyau_doctrinal_rendre_capable.md#capable-avant-la-liberté-proclamée--décision-du-17-décembre-2026). Capability comes first; it must not be dissolved into a generic invocation of freedom. Freedom is the extent of one's capabilities among which one chooses to mobilize some. Power is the means available for mobilization; actual capability is situated and must be tested. Responsibility concerns choices, acts and their effects under applicable mandates, not an automatic increase in obligations.
+
+At meaningful changes to a cognitive system, its tools, rules or rules for changing rules, evaluate recursively: (1) which effective capabilities are created, preserved or lost, and for whom; (2) which resources and powers are actually available, at what cost and under whose control; (3) who may choose, decline, redirect or revoke their use; (4) who decides, acts and answers for the effects, and how this is observable and corrigible. Compare against the actual baseline, including the cost of inaction. A rule that adds power without usable capability, removes choice without a demonstrated need, or imposes responsibility without means warrants examination and proportionate correction. Apply this through existing net-value, mandate, measured-risk and Reality Test mechanisms, not a new approval ritual or universal score. Technical capability is never authority; an agent's delegated discretion is not human sovereignty.
 
 FractaCognition benefits from small metacognitive rules that improve how a reasoner chooses representations, interprets causes, explores adjacent work, and prepares action.
 

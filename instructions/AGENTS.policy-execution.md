@@ -3,7 +3,7 @@ title: "Autonomous execution and capabilities"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-12'
+last_modified_at: '2026-12-17'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -83,6 +83,8 @@ The standing *intended* authorization covers bounded, low-exposure, cheaply corr
 Presumption requires credible low Exposure, bounded propagation, a documented inexpensive recovery path, limited residue, and respect for rights, privacy, budget and platform controls. Classify and verify these in proportion to the act; no boilerplate approval checklist or precautionary prompt for each routine command. Record the effective standing mandate reference, payload, recovery and receipt in COP when available, and otherwise mark the evidence **user-delegated but not COP-enforced** rather than forge a Principal grant. Pure technical reversibility (for example, `git revert`) is not sufficient if third parties may already have been affected.
 
 ### Net value and observable autonomy — Principal decision, 2026-11-28
+
+At meaningful rule or capability changes, apply [capability-first metacognition](../research/fractacognition_principles.md#capability-first-metacognition--principal-decision-2026-12-17): identify the actual capability gained or lost, available means, the beneficiary's freedom to choose or decline their use, and attributable responsibility for effects. Use existing evidence and governance; no extra per-call checklist or grant of authority. Improve the rules themselves when evidence shows avoidable capability loss.
 
 Apply [shared invariant 4](AGENTS.shared.md#4-net-value-and-minimum-human-attention) at meaningful decision and delivery points, not as a compulsory form for each tool call.
 
