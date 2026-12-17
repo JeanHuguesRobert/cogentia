@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Exercise additive owner policy composition, without changing privileges."""
 import copy
+import os
+import tempfile
+import fcntl
 import importlib.util
 from pathlib import Path
 import re
@@ -36,5 +39,31 @@ class Tests(unittest.TestCase):
                   {'schema':'living-book.owner-enrollment-plan/v1','books':{'alpha':A},'grant':True}):
             with self.assertRaises(ValueError):m.plan_targets(p)
         with self.assertRaises(ValueError):m.unique([('alpha',1),('alpha',2)])
+
+    def test_explicit_migration_plan(self):
+        proof={'expected_current':'alpha-resources-'+'a'*64,'receipt_sha256':'b'*64}
+        data={'schema':'living-book.owner-enrollment-plan/v2','books':{'alpha':A},'owner_migrations':{'alpha':proof}}
+        self.assertEqual(m.plan_targets(data),{'alpha':A})
+        for migration in ({'other':proof},{'alpha':{**proof,'expected_current':'../escape'}},
+                          {'alpha':{**proof,'receipt_sha256':'bad'}},{'alpha':{**proof,'command':'id'}}):
+            with self.assertRaises(ValueError):m.plan_targets({**data,'owner_migrations':migration})
+    def test_lock_current_and_preserve_release(self):
+        with tempfile.TemporaryDirectory() as td:
+            site=Path(td)/'alpha'; active=site/'releases'/'old'
+            active.mkdir(parents=True)
+            data=active/'index.html';data.write_bytes(b'original')
+            (site/'current').symlink_to(active)
+            with m.locked_owner_migration(site,os.getuid(),os.getgid(),'old') as apply:
+                with self.assertRaises(BlockingIOError):
+                    with m.locked_owner_migration(site,os.getuid(),os.getgid(),'old'):pass
+                self.assertEqual(apply(),[])
+            with self.assertRaises(ValueError):
+                with m.locked_owner_migration(site,os.getuid(),os.getgid(),'other'):pass
+            self.assertEqual(data.read_bytes(),b'original')
+            self.assertEqual((site/'current').resolve(),active)
+            lock=site/'.living-book-deploy.lock';lock.unlink();lock.symlink_to(data)
+            with self.assertRaises(OSError):
+                with m.locked_owner_migration(site,os.getuid(),os.getgid(),'old'):pass
+            self.assertEqual(data.read_bytes(),b'original')
 
 if __name__=='__main__':unittest.main()

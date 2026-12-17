@@ -7,6 +7,8 @@ to callers or changes service-deployment policies.
 """
 import argparse
 import fcntl
+import re
+from contextlib import contextmanager, ExitStack
 import importlib.util
 import json
 import os
@@ -49,7 +51,9 @@ def ensure_directory(path,uid,gid,mode):
         raise ValueError('Unexpected publication directory: '+str(path))
 
 
-def migrate_museum_directories(site, uid, gid):
+@contextmanager
+def locked_owner_migration(site,uid,gid,expected_current=None):
+    """Lock the existing deployment control directories, never their contents."""
     flags=os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     site_fd=os.open(site,flags)
     try:
@@ -61,21 +65,53 @@ def migrate_museum_directories(site, uid, gid):
             try:
                 lock=os.fstat(lock_fd)
                 if not stat.S_ISREG(lock.st_mode) or lock.st_uid not in (0,uid) or lock.st_mode & 0o077:
-                    raise ValueError('Unexpected Museum deployment lock')
+                    raise ValueError('Unexpected deployment lock: '+str(site))
                 fcntl.flock(lock_fd,fcntl.LOCK_EX | fcntl.LOCK_NB)
                 for fd in (site_fd,release_fd):
                     st=os.fstat(fd)
                     if st.st_uid not in (0,uid) or st.st_mode & 0o022:
-                        raise ValueError('Unexpected Museum directory ownership')
-                for fd in (lock_fd,release_fd,site_fd):
-                    if os.fstat(fd).st_uid==0:
-                        os.fchown(fd,uid,gid)
+                        raise ValueError('Unexpected directory ownership: '+str(site))
+                if expected_current is not None and (not (site/'current').is_symlink()
+                        or (site/'current').resolve(strict=True)!=site/'releases'/expected_current):
+                    raise ValueError('Current changed during migration: '+str(site))
+                def apply():
+                    changed=[]
+                    for label,fd in (('.living-book-deploy.lock',lock_fd),('releases',release_fd),('.',site_fd)):
+                        if os.fstat(fd).st_uid==0:
+                            os.fchown(fd,uid,gid);changed.append(label)
+                    if any(os.fstat(fd).st_uid!=uid for fd in (lock_fd,release_fd,site_fd)):
+                        raise ValueError('Owner migration incomplete: '+str(site))
+                    return changed
+                yield apply
             finally:
                 os.close(lock_fd)
         finally:
             os.close(release_fd)
     finally:
         os.close(site_fd)
+
+
+def verify_migration_receipt(book,descriptor,proof,ubuntu):
+    # All content and receipt reads use the unprivileged identity. The
+    # expected receipt hash comes from the independently reviewed plan.
+    code="""import sys,json,hashlib,importlib.util,pathlib
+spec=importlib.util.spec_from_file_location('kernel',sys.argv[1])
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+book,slug,host,current,sha=sys.argv[2:]
+site=pathlib.Path('/srv/www')/slug
+active=(site/'current').resolve(strict=True)
+assert active==site/'releases'/current
+raw=(pathlib.Path('/var/lib/cogentia/state/living-book-resource-receipts')/current/'receipt.json').read_bytes()
+assert hashlib.sha256(raw).hexdigest()==sha
+r=json.loads(raw)
+assert (r.get('schema'),r.get('book_id'),r.get('canonical_host'),r.get('release'),r.get('status'),r.get('outcome'))==('living-book.resource-release/v1',book,host,current,'working-non-frozen','RELEASE_PREPARED')
+assert m.inventory(active)==r['files'] and m.tree(r['files'])==r['tree_sha256'] and current==book+'-resources-'+r['tree_sha256']
+"""
+    subprocess.run(['/usr/bin/python3','-I','-B','-c',code,str(BASE/'activate-living-book-release.py'),
+                    book,descriptor['origin_slug'],descriptor['canonical_host'],
+                    proof['expected_current'],proof['receipt_sha256']],
+                   user=ubuntu.pw_uid,group=ubuntu.pw_gid,extra_groups=[],cwd='/',
+                   env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8'},check=True,timeout=30)
 
 
 def merge_policy(owner, prior, gid, requested):
@@ -99,10 +135,21 @@ def merge_policy(owner, prior, gid, requested):
 
 
 def plan_targets(data):
-    if not isinstance(data,dict) or set(data)!={'schema','books'} or data['schema']!='living-book.owner-enrollment-plan/v1':
+    if not isinstance(data,dict):raise ValueError('Invalid owner enrollment plan')
+    schema=data.get('schema')
+    keys={'schema','books'} if schema=='living-book.owner-enrollment-plan/v1' else {'schema','books','owner_migrations'}
+    if schema not in ('living-book.owner-enrollment-plan/v1','living-book.owner-enrollment-plan/v2') or set(data)!=keys:
         raise ValueError('Invalid owner enrollment plan')
     books=data['books']
     if not isinstance(books,dict) or not books:raise ValueError('Empty owner enrollment plan')
+    migrations=data.get('owner_migrations',{})
+    if not isinstance(migrations,dict) or set(migrations)-set(books):raise ValueError('Invalid owner migration scope')
+    for b,p in migrations.items():
+        if (not isinstance(p,dict) or set(p)!={'expected_current','receipt_sha256'}
+                or not all(isinstance(v,str) for v in p.values())
+                or not re.fullmatch(re.escape(b)+r'-resources-[0-9a-f]{64}',p['expected_current'])
+                or not re.fullmatch(r'[0-9a-f]{64}',p['receipt_sha256'])):
+            raise ValueError('Invalid owner migration proof: '+b)
     return books
 
 
@@ -147,9 +194,12 @@ def main():
         plan=HERE/args.enrollment_plan.name
         if args.enrollment_plan.absolute()!=plan:raise ValueError('Plan must be in the reviewed private bundle')
         u.protected(plan)
-        requested=plan_targets(json.loads(plan.read_bytes(),object_pairs_hook=unique))
+        data=json.loads(plan.read_bytes(),object_pairs_hook=unique)
+        requested=plan_targets(data)
+        migrations=data.get('owner_migrations',{})
     else:
         requested={args.book:{'origin_slug':args.book,'canonical_host':SITES[args.book]}}
+        migrations={}
     # Serialize owner enrollments against one another. The publication worker
     # already rechecks its policy before dispatch; additive enrollment never
     # removes or changes an existing target.
@@ -159,7 +209,7 @@ def main():
         if not stat.S_ISREG(st.st_mode) or st.st_uid!=0 or st.st_mode & 0o077:
             raise ValueError('Invalid owner enrollment lock')
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        enroll(u,owner,ubuntu,www,args,requested)
+        enroll(u,owner,ubuntu,www,args,requested,migrations)
 
 
 def unique(items):
@@ -170,7 +220,7 @@ def unique(items):
     return result
 
 
-def enroll(u,owner,ubuntu,www,args,requested):
+def enroll(u,owner,ubuntu,www,args,requested,migrations):
     before=None
     if os.path.lexists(POLICY):
         u.protected(POLICY,private=True)
@@ -178,7 +228,7 @@ def enroll(u,owner,ubuntu,www,args,requested):
     prior=json.loads(before,object_pairs_hook=unique) if before is not None else None
     expected=merge_policy(owner,prior,ubuntu.pw_gid,requested)
     previous_books=prior['books'] if prior is not None else {}
-    targets={book:preflight_site(book,d,www.pw_uid,migrate=(args.book=='musee' and book=='musee'))
+    targets={book:preflight_site(book,d,www.pw_uid,migrate=(book in migrations or (args.book=='musee' and book=='musee')))
              for book,d in requested.items()}
     old=u.hashes(u.read_modules(BASE))
     new=u.hashes(u.read_modules(HERE))
@@ -208,17 +258,39 @@ def enroll(u,owner,ubuntu,www,args,requested):
                           'expected_current':active.name,'receipt_sha256':'0'*64})
             if denied.get('error')!='owner_publication_delegation_required':
                 raise ValueError('Unenrolled operation did not refuse: '+book)
-    if args.book=='musee':
-        migrate_museum_directories(targets['musee'][0],www.pw_uid,www.pw_gid)
+    # Validate all reviewed identities before any ownership change. Acquire
+    # every migration lock first, so a busy site cannot split the batch.
+    changes={}
+    with ExitStack() as stack:
+        operations={}
+        for book,proof in sorted(migrations.items()):
+            site,active=targets[book]
+            if active.name!=proof['expected_current']:raise ValueError('Reviewed current changed: '+book)
+            operations[book]=stack.enter_context(locked_owner_migration(site,www.pw_uid,www.pw_gid,active.name))
+        for book,proof in sorted(migrations.items()):
+            verify_migration_receipt(book,requested[book],proof,ubuntu)
+        if args.book=='musee':
+            operations['musee']=stack.enter_context(locked_owner_migration(targets['musee'][0],www.pw_uid,www.pw_gid,targets['musee'][1].name))
+        for book,apply in operations.items():
+            changes[book]=apply()
+        for book,proof in sorted(migrations.items()):
+            verify_migration_receipt(book,requested[book],proof,ubuntu)
+        for book,d in requested.items():
+            preflight_site(book,d,www.pw_uid)
+        persist_policy(u,before,prior,expected)
+    print(json.dumps({'status':'PUBLICATION_OWNER_ENROLLED','books':sorted(requested),
+                      'new_books':sorted(set(requested)-set(previous_books)),
+                      'owner_migrations':changes,
+                      'authority':'node-owner-local-role','policy':str(POLICY),'broker_sha256':new['broker.mjs']}))
+
+
+def persist_policy(u,before,prior,expected):
     observed=POLICY.read_bytes() if POLICY.exists() else None
     if observed!=before:raise ValueError('Publication policy changed during enrollment')
     if prior!=expected:
         u.install_file(POLICY,(json.dumps(expected,sort_keys=True,indent=2)+'\n').encode(),0o600)
     u.protected(POLICY,private=True)
     if json.loads(POLICY.read_bytes())!=expected:raise ValueError('Publication policy verification failed')
-    print(json.dumps({'status':'PUBLICATION_OWNER_ENROLLED','books':sorted(requested),
-                      'new_books':sorted(set(requested)-set(previous_books)),
-                      'authority':'node-owner-local-role','policy':str(POLICY),'broker_sha256':new['broker.mjs']}))
 
 
 if __name__=='__main__':main()
