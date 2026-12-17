@@ -96,6 +96,7 @@ import { emitContinuationRecord } from "./lib/continuation-emitter.mjs";
 import { deriveContinuationReturn } from "./lib/continuation-return.js";
 import { currentPacketClaim } from "./lib/continuation-packet-claim.js";
 import { projectConditionReview } from "./lib/continuation-condition-review.js";
+import { auditDocumentRoleDebt } from "./lib/document-role-debt-review.mjs";
 import { isScheduledWeekly } from "./lib/continuation-maintenance-review.js";
 import { projectContinuationPlacement } from "./lib/continuation-placement.js";
 import { runMonteCarloAudit, SleepCycleReviewQueue, REVIEW_DECISIONS } from "./lib/corpus-sleep-cycle/index.js";
@@ -1210,6 +1211,7 @@ Continuation commands:
                            Liveness filters: alive|open|awake, hibernating|dormant, closed|all
   continuation inspect <id>
   continuation review --observation-file <json>  Project conditional review candidates (no effects).
+  continuation review --document-roles          Audit document Judgment debt (no effects).
   continuation resolve <id> [result.json] --decision <text> --reason <text>
   continuation reenter <id>             Retry a durable, pre-approved local handler after process loss.
   continuation resume <id> [result.json]   Alias for resolve.
@@ -6962,6 +6964,10 @@ function cmdPublishPush(ctx) {
 }
 
 function cmdContinuationReview(ctx) {
+  if (takeFlag("--document-roles")) {
+    const report = auditDocumentRoleDebt({ctx,indexPath:indexDbPath()});
+    return output(report, JSON.stringify(report,null,2));
+  }
   const file = valueFlag("--observation-file");
   if (!file) throw new Error("Usage: continuation review --observation-file <json>");
   const observation = JSON.parse(fs.readFileSync(path.resolve(file), "utf8"));
@@ -16781,6 +16787,7 @@ function continuationSchema() {
       "continuation export --status alive|hibernating|closed|all [--full]",
       "continuation inspect <id>",
       "continuation review --observation-file <json>",
+      "continuation review --document-roles",
       "continuation resolve <id> <result.json>",
       "continuation resume <id> <result.json>",
       "continuation audit-backfill [<id>|all]",
