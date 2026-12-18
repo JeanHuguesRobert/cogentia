@@ -13,6 +13,7 @@
 import fs from "node:fs";
 import {continuationRepository} from "./lib/continuation-sqlite-repository.mjs";
 import {PUBLIC_INDEX_REENTRY_HANDLER,resumePublicIndexJudgment,verifyPublicIndexReentry} from "./lib/public-index-judgment-reentry.mjs";
+import {livingBookArchitectureEvidence} from "./lib/living-book-factory/document-role-evidence.mjs";
 import { wipInventory, wipCompare } from "./lib/wip-inventory.js";
 import { wipMergeInventories } from "./lib/wip-merge.js";
 import {createAgentMail} from "./lib/agent-mail.js";
@@ -6990,7 +6991,7 @@ function indexRoleDebtQualifier(ctx,idx) {
     }
     if(row.role!==role.role||row.role_source!==role.source||row.role_confidence!==role.confidence||Boolean(row.ignored)!==ignored)return null;
     if(!ignored&&(!row.searchable_public||role.role==="unknown"||role.confidence==="weak"||!canIndexDocForPublic(repo,{visibility:documentVisibility(repo,rel,fm),index:{ignored}})))return null;
-    return {role:role.role,rule:role.source,ignored,indexed_at:row.indexed_at,...(accepted?{accepted_continuation_id:accepted.continuation_id,accepted_receipt_ref:accepted.receipt_ref}:{})};
+    return {role:role.role,rule:role.source,ignored,indexed_at:row.indexed_at,...(role.manifest?{manifest:role.manifest,manifest_sha256:role.manifest_sha256,slot:role.slot}:{}),...(accepted?{accepted_continuation_id:accepted.continuation_id,accepted_receipt_ref:accepted.receipt_ref}:{})};
   }:null;
 }
 
@@ -7020,7 +7021,7 @@ async function cmdContinuationReconcile(ctx) {
     const old=loadContinuation(ctx,candidate.id),next=candidate.successor_id?loadContinuation(ctx,candidate.successor_id):null;
     if(!recheckRoleSupersession({ctx,candidate,old,next,qualify})){deferred.push(candidate.id);continue;}
     try{
-      if(candidate.proof)cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: index boundary no longer required; current source sha256:${candidate.source_sha256}; observed producer classification ${candidate.proof.role}/${candidate.proof.rule}, ignored=${candidate.proof.ignored}, index observation ${candidate.proof.indexed_at}${candidate.proof.accepted_receipt_ref?`; reused accepted receipt ${candidate.proof.accepted_receipt_ref}`:""}. No judgment asserted; historical record retained.`);
+      if(candidate.proof)cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: index boundary no longer required; current source sha256:${candidate.source_sha256}; observed producer classification ${candidate.proof.role}/${candidate.proof.rule}, ignored=${candidate.proof.ignored}, index observation ${candidate.proof.indexed_at}${candidate.proof.manifest?`; producer ${candidate.proof.manifest}#${candidate.proof.slot} sha256:${candidate.proof.manifest_sha256}`:""}${candidate.proof.accepted_receipt_ref?`; reused accepted receipt ${candidate.proof.accepted_receipt_ref}`:""}. No judgment asserted; historical record retained.`);
       else cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: historical index request superseded by continuation:${next.id}; current source sha256:${candidate.source_sha256}. No judgment asserted; historical record retained. Same subject and judgment contract, unclaimed and no recorded COP assignment.`);
       retired++;
     }catch(error){if(error.message==="continuation_revision_conflict"||error.message==="cop_v1_claim_requires_guarded_terminal"){deferred.push(candidate.id);continue;}throw error;}
@@ -10062,6 +10063,8 @@ function classifyRole(repo, relPath, full, fm, ignored, indexSets) {
   if(navigation)return {role:navigation.role,source:"frontmatter:explicit-navigation-kind",confidence:navigation.confidence};
   const reference=proceduralReferenceKind({repo:repo.name,rel:r,frontmatter:fm});
   if(reference)return {role:reference.role,source:"frontmatter/path:"+reference.rule,confidence:reference.confidence};
+  const producerEvidence=livingBookArchitectureEvidence({root:repo.path,rel:r,frontmatter:fm});
+  if(producerEvidence)return producerEvidence;
   return { role: "unknown", source: "fallback", confidence: "weak" };
 }
 
