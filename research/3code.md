@@ -156,6 +156,8 @@ La vocalisation pourra utiliser l'alphabet phonétique OACI/OTAN pour les lettre
 
 ### Classe 1 — identifiant personnel communicable (décision du 18 décembre 2026)
 
+Le concepteur a choisi le préfixe `1` parce qu'il évoque le mot « unique » : l'unicité de la personne. Ce choix mnémotechnique ne signifie pas que le code court soit mondialement unique.
+
 La représentation `1XX-XXX-XXX` conserve les huit positions aléatoires de Crockford Base32, soit `2^40 = 1 099 511 627 776` valeurs. Elle désigne une identité personnelle émise par un fournisseur d'identité ; la classe `2` et les autres classes ne reçoivent pas de nouvelle sémantique. Les règles de présentation et de normalisation sont communes aux classes 1 et 3 ; aucun checksum supplémentaire n'est introduit.
 
 Le premier fournisseur prévu est `id.acorsica.org` ([paquet directeur acorsica.org#1](https://github.com/acorsica/acorsica.org/issues/1)). L'attribution a lieu à l'enrôlement effectif, par tirage cryptographiquement uniforme et réservation atomique sous contrainte d'unicité locale ; en cas de collision, nouveau tirage. À `n` valeurs occupées, la probabilité par tirage est `n/2^40` et le nombre moyen de tirages `1/(1-n/2^40)` ; même à huit milliards d'attributions, environ 1,0073 tirage suffit en moyenne. Pas de compteur global. Les codes attribués ne sont jamais réattribués, même après retrait. L'identifiant reste stable lors des changements d'adresse de contact et de moyens d'authentification. Un rejeu de la même opération d'enrôlement doit rendre le même code, sans double attribution. Un code de classe 1 attribué n'est pas un crédit d'attribution de classe 3.
