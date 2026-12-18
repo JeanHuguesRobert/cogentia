@@ -196,6 +196,16 @@ Il peut exister :
 
 Le **droit de modifier un enregistrement** ne découle jamais de la simple connaissance de son code.
 
+### Journal d'événements commun aux classes 1 et 3 (18 décembre 2026)
+
+Décision du Principal : rester simple. Pour la classe 1, le minimum fonctionnel est « un email, un 3Code », avec un journal d'événements. Une adresse vérifiée selon la preuve effectivement disponible est associée à un seul identifiant personnel actif dans le fournisseur initial. Une demande répétée correctement vérifiée retrouve le même identifiant, sans nouvelle attribution. Ce régime ne constitue pas une déduplication mondiale des personnes physiques. Les cas de changement d'adresse, perte d'accès ou contestation seront traités progressivement selon les difficultés réelles, en conservant la stabilité du code.
+
+Les deux classes partagent le même contrat de journalisation : une suite d'événements datés, ordonnés et ajoutés sans réécriture de l'histoire, rattachée à l'enregistrement technique stable et donc à son 3Code qualifié par le fournisseur. En cas d'homonymie, les journaux restent distincts. Chaque événement porte au minimum un type, une date, un identifiant stable et, lorsqu'elle existe, une référence à la demande ou à la preuve. L'attribution constitue le premier événement ; les modifications, restitutions, révocations et corrections ultérieures sont ajoutées au fil des opérations effectivement offertes. Les écritures d'état et de journal doivent réussir ensemble, avec idempotence lors du retraitement d'une demande. Une correction est un nouvel événement.
+
+Le journal est privé par défaut ; le code communicable ne donne aucun droit de consulter le courrier, les preuves ou l'historique privé. Ne pas recopier le message brut, les secrets ou les jetons dans ce journal. Réutiliser la persistance du service, sans imposer de blockchain, de nouveau bus d'événements ni une architecture complète d'event sourcing. Pour le premier incrément, une table d'événements et la transaction d'attribution suffisent. Le mécanisme doit être réutilisable en classe 3 sans imposer un stockage commun à toutes les instances.
+
+L'état de l'art sur la certification, la déduplication, les attestations, l'usurpation et la portabilité reste une réserve de recherche ; ne pas en faire des prérequis au premier enrôlement. Les garanties déjà nécessaires à l'authentification, à l'intégrité de l'attribution et à la confidentialité ne sont pas supprimées.
+
 ### Cas d'application — identité des éditions des Livres vivants (4 décembre 2026)
 
 La [décision canonique](https://github.com/JeanHuguesRobert/barons-Mariani/blob/95725d36bac595c47e9359f10902d227924ce0a4/research/livre_vivant.md) attribue le 3Code d'une édition dès sa naissance en préparation. Le gel conserve ce code et crée un successeur distinct, doté d'un nouveau code. L'identité technique de l'édition ne se confond ni avec celle d'une révision ni avec celle d'un exemplaire. Dans le registrar maîtrisé, le régime initial rejette les collisions par nouveau tirage et réservation atomique ; cela ne change pas le protocole fédéré qui accepte les homonymies. Supabase de John est le registre opérationnel des Livres vivants. Le lien historique conserve son référent ; une destination dynamique de contribution est distincte. Implémentation à coordonner avec #323 et #353.
