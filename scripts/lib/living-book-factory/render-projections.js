@@ -297,6 +297,14 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
     });
   }
 
+  // Resolve the editable source map before writing any projection.
+  let editSources=null;
+  if (selection?.editorialEdit) {
+    if (chapters.some(ch=>ch.frontmatter.visibility!=='public'))
+      throw Error('EDIT requires an explicitly public working reader');
+    editSources=Object.fromEntries(chapters.map((ch,i)=>['chapitre-'+(i+1),editorialSource(ch.absolute,ch.sourceSha256)]));
+  }
+
   const detached = bookMeta.tract ? detachedTract(bookMeta.tract) : null;
 
   // Ensure directories
@@ -474,12 +482,9 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
 </footer>
 </body>
 </html>`;
-  if (selection?.editorialEdit) {
-    if (!isolated || chapters.some(ch=>ch.frontmatter.visibility!=='public'))
-      throw Error('EDIT requires an isolated, explicitly public working reader');
-    const sources=Object.fromEntries(chapters.map((ch,i)=>['chapitre-'+(i+1),editorialSource(ch.absolute,ch.sourceSha256)]));
+  if (editSources) {
     const edit=editorialSurface({book:bookMeta.id,edition:bookMeta.editionIdentity?.edition_id||'working',
-      sources,identity:selection.selectionSha256});
+      sources:editSources,identity:{selection:selection.selectionSha256,reader:crypto.createHash('sha256').update(siteBookContent).digest('hex')}});
     siteBookContent=siteBookContent.replace('</body>',edit+'</body>');
   }
   siteBookContent = siteBookContent.replace(/^[ ]+$/gm, '');

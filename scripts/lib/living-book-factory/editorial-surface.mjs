@@ -18,8 +18,8 @@ export function editorialSource(file,expected){
   return {url:'https://github.com/'+match[1]+'/blob/'+rev+'/'+rel,path:rel,sha256:expected,repository:match[1],revision:rev};
 }
 export function editorialSurface({book,edition='working',sources,identity}){
-  const config={book,edition,revision:sha(JSON.stringify({book,edition,sources,identity})),sources};
   const source=fs.readFileSync(new URL('./site/editorial-edit.js',import.meta.url),'utf8');
+  const config={book,edition,revision:sha(JSON.stringify({book,edition,sources,identity,implementation:sha(source)})),sources};
   if(/<\/script/i.test(source))throw Error('Unexpected inline script boundary');
   return '<!-- BEGIN LBF WEB EDIT --><script>'+source+
     '\nif(new URLSearchParams(location.search).get("edit")==="1")window.__lbfEditorialEdit.install('+
