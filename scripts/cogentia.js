@@ -14,6 +14,7 @@ import fs from "node:fs";
 import {continuationRepository} from "./lib/continuation-sqlite-repository.mjs";
 import {PUBLIC_INDEX_REENTRY_HANDLER,resumePublicIndexJudgment,verifyPublicIndexReentry} from "./lib/public-index-judgment-reentry.mjs";
 import {livingBookArchitectureEvidence} from "./lib/living-book-factory/document-role-evidence.mjs";
+import {resourceDiscoveryEvidence,exploratoryDocument,exploratoryKey,writeExploratoryProjection,hasExploratoryProjection,verifyExploratoryProjection} from "./lib/living-book-factory/exploratory-resource-index.mjs";
 import { wipInventory, wipCompare } from "./lib/wip-inventory.js";
 import { wipMergeInventories } from "./lib/wip-merge.js";
 import {createAgentMail} from "./lib/agent-mail.js";
@@ -1110,6 +1111,7 @@ Index commands:
                            continuation rather than failing the rebuild.
   index update             Same coverage as rebuild, incremental.
   index search <query>     Search the local FTS5 index. Flags: --repo <name|all>
+  index explore <query>    Local discovery of selected unclassified resources (no authority).
                            --limit <n>
 
 Semantic search (continuation-based):
@@ -1216,7 +1218,7 @@ Continuation commands:
   continuation inspect <id>
   continuation review --observation-file <json>  Project conditional review candidates (no effects).
   continuation review --document-roles          Audit document Judgment debt (no effects).
-  continuation reconcile --document-roles [--apply]  Plan or retire superseded local requests.
+  continuation reconcile --document-roles [--exploratory-only] [--apply]  Plan or retire superseded local requests.
   continuation resolve <id> [result.json] --decision <text> --reason <text>
   continuation reenter <id>             Retry a durable, pre-approved local handler after process loss.
   continuation resume <id> [result.json]   Alias for resolve.
@@ -6971,10 +6973,27 @@ function cmdPublishPush(ctx) {
   output(result, formatPublishResult(result));
 }
 
+function currentExploratoryResource(repo,rel,raw) {
+  if(!repo||repoVisibility(repo)!=="public")return null;
+  const issue=rel.startsWith(".cogentia/issues/");
+  const ignored=issue?false:(matchesIgnore(rel,loadIgnore(repo.path))||(repo.policy.default_scope==="research"&&!rel.startsWith("research/")));
+  const full=path.resolve(repo.path,rel),fm=parseFrontmatter(raw).data,visibility=documentVisibility(repo,rel,fm);
+  if(!canIndexDocForPublic(repo,{visibility,index:{ignored}})||!classifyIndexableFile(full,repo.policy.indexing,DEFAULT_INDEXING_POLICY).indexable)return null;
+  const role=classifyRole(repo,rel,full,fm,ignored,buildIndexSets(repo));
+  return exploratoryDocument({repo:repo.name,rel,title:extractTitle(raw,full,fm),role:role.role,role_confidence:role.confidence,frontmatter:fm,visibility,index:{ignored}},resourceDiscoveryEvidence(repo.path).get(rel),raw);
+}
+
 function indexRoleDebtQualifier(ctx,idx) {
   return idx?({repo,rel,raw})=>{
     const row=idx.prepare("SELECT role,role_source,role_confidence,ignored,searchable_public,content_hash,indexed_at FROM documents WHERE repo=? AND path=?").get(repo.name,rel);
-    if(!row||row.content_hash!==sha(raw)||(!row.ignored&&!row.searchable_public))return null;
+    if(!row||row.content_hash!==sha(raw))return null;
+    if(!row.ignored&&!row.searchable_public){
+      if(row.role!=="unknown"||row.role_confidence!=="weak"||!hasExploratoryProjection(idx)||
+          !idx.prepare("SELECT 1 FROM exploratory_fts WHERE repo=? AND path=? LIMIT 1").get(repo.name,rel))return null;
+      const local=currentExploratoryResource(repo,rel,raw);
+      if(!verifyExploratoryProjection(idx,local))return null;
+      return {role:"unknown",rule:"local_exploratory_discovery",ignored:false,indexed_at:row.indexed_at,exploratory_proof:local.proof};
+    }
     const issue=rel.startsWith(".cogentia/issues/");
     const ignored=issue?false:(matchesIgnore(rel,loadIgnore(repo.path))||(repo.policy.default_scope==="research"&&!rel.startsWith("research/")));
     const fm=parseFrontmatter(raw).data;
@@ -7007,7 +7026,7 @@ function projectCommittedIndexRoleDebt(ctx,db) {
 }
 
 async function cmdContinuationReconcile(ctx) {
-  if (!takeFlag("--document-roles")) throw new Error("Usage: continuation reconcile --document-roles [--apply]");
+  if (!takeFlag("--document-roles")) throw new Error("Usage: continuation reconcile --document-roles [--exploratory-only] [--apply]");
   const apply=takeFlag("--apply");
   // Reuse the producer's actual role and visibility rules, not a second
   // classifier. The committed index is only an additional observed effect.
@@ -7016,17 +7035,19 @@ async function cmdContinuationReconcile(ctx) {
   const qualify=indexRoleDebtQualifier(ctx,idx);
   try {
   const plan=planRoleSupersession({ctx,qualify});
+  const exploratoryOnly=takeFlag("--exploratory-only");
+  const selected=exploratoryOnly?plan.candidates.filter(c=>c.proof?.exploratory_proof):plan.candidates;
   let retired=0;const deferred=[];
-  if (apply) for (const candidate of plan.candidates) {
+  if (apply) for (const candidate of selected) {
     const old=loadContinuation(ctx,candidate.id),next=candidate.successor_id?loadContinuation(ctx,candidate.successor_id):null;
     if(!recheckRoleSupersession({ctx,candidate,old,next,qualify})){deferred.push(candidate.id);continue;}
     try{
-      if(candidate.proof)cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: index boundary no longer required; current source sha256:${candidate.source_sha256}; observed producer classification ${candidate.proof.role}/${candidate.proof.rule}, ignored=${candidate.proof.ignored}, index observation ${candidate.proof.indexed_at}${candidate.proof.manifest?`; producer ${candidate.proof.manifest}#${candidate.proof.slot} sha256:${candidate.proof.manifest_sha256}`:""}${candidate.proof.accepted_receipt_ref?`; reused accepted receipt ${candidate.proof.accepted_receipt_ref}`:""}. No judgment asserted; historical record retained.`);
+      if(candidate.proof)cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: index boundary no longer required; current source sha256:${candidate.source_sha256}; observed producer classification ${candidate.proof.role}/${candidate.proof.rule}, ignored=${candidate.proof.ignored}, index observation ${candidate.proof.indexed_at}${candidate.proof.exploratory_proof?`; local discovery only, no role or external admissibility asserted; producer evidence ${JSON.stringify(candidate.proof.exploratory_proof)}`:""}${candidate.proof.manifest?`; producer ${candidate.proof.manifest}#${candidate.proof.slot} sha256:${candidate.proof.manifest_sha256}`:""}${candidate.proof.accepted_receipt_ref?`; reused accepted receipt ${candidate.proof.accepted_receipt_ref}`:""}. No judgment asserted; historical record retained.`);
       else cancelContinuationRecord(ctx,old,`CALC-P2 #242 / #336: historical index request superseded by continuation:${next.id}; current source sha256:${candidate.source_sha256}. No judgment asserted; historical record retained. Same subject and judgment contract, unclaimed and no recorded COP assignment.`);
       retired++;
     }catch(error){if(error.message==="continuation_revision_conflict"||error.message==="cop_v1_claim_requires_guarded_terminal"){deferred.push(candidate.id);continue;}throw error;}
   }
-  const report={ok:true,mode:apply?"apply":"plan",active_before:plan.active,counts:plan.counts,retired,deferred:deferred.length};
+  const report={ok:true,mode:apply?"apply":"plan",active_before:plan.active,counts:plan.counts,selected:selected.length,scope:exploratoryOnly?"exploratory_only":"all",retired,deferred:deferred.length};
   return output(report,JSON.stringify(report,null,2));
   } finally { if(idx)closeIndexDatabase(idx); }
 }
@@ -8256,6 +8277,12 @@ async function cmdIndex(sub) {
       const result = await indexRebuild(ctx, { mode: "update" });
       return output(result, formatIndexRebuild(result));
     }
+    case "explore": {
+      const query=argv.shift()||"";
+      if(!query)throw new Error('Usage: index explore "<query>" [--repo <name|all>] [--limit <n>]');
+      const result=await indexExplore(ctx,query,{repo:valueFlag("--repo")||"all",limit:Number(valueFlag("--limit")||25)||25});
+      return output(result,formatIndexSearch(result));
+    }
     case "search": {
       const query = argv.shift() || "";
       if (!query) throw new Error('Usage: index search "<query>" [--repo <name|all>] [--limit <n>] [--json]');
@@ -8266,7 +8293,7 @@ async function cmdIndex(sub) {
       return output(result, formatIndexSearch(result));
     }
     default:
-      throw new Error(`Unknown index subcommand "${sub}". Use status, estimate, rebuild, update, or search.`);
+      throw new Error(`Unknown index subcommand "${sub}". Use status, estimate, rebuild, update, search, or explore.`);
   }
 }
 
@@ -8837,6 +8864,7 @@ async function indexStatus(ctx) {
         documents_public: documentsPublic,
         chunks,
         searchable_public: searchablePublic,
+        local_exploration:{documents:Number(state.exploratory_documents||0),fragments:Number(state.exploratory_fragments||0),hash:state.exploratory_hash||""},
         edges,
         continuations: Number(state.continuations || 0),
         partial: state.partial === "true",
@@ -9323,7 +9351,8 @@ async function indexRebuild(ctx, options = {}) {
     // Consume accepted, source-pinned local re-entry artifacts before finding
     // new boundaries. No external provider dispatch or silent source writes.
     const resumedIndexJudgments = applyResumedPublicIndexJudgments(ctx, inventory);
-    const boundaries = indexJudgmentBoundaries(ctx, inventory);
+    const exploratory=prepareExploratoryResources(ctx,inventory);
+    const boundaries = indexJudgmentBoundaries(ctx, inventory, exploratory);
     const continuations = emitIndexContinuations(ctx, boundaries);
     const boundaryKeys = new Set(boundaries.filter(b => b.blocks_index).map(b => `${b.repo}/${b.path}`));
     const repoByName = new Map(ctx.repos.map(repo => [repo.name, repo]));
@@ -9362,7 +9391,9 @@ async function indexRebuild(ctx, options = {}) {
         const raw = readFileIfExists(doc.full_path);
         const repo = repoByName.get(doc.repo);
         const fileClass = classifyIndexableFile(doc.full_path, repo?.policy?.indexing, DEFAULT_INDEXING_POLICY);
-        const searchablePublic = Boolean(repo && canIndexDocForPublic(repo, doc) && !boundaryKeys.has(`${doc.repo}/${doc.rel}`));
+        const localOnly=exploratory.get(exploratoryKey(doc.repo,doc.rel));
+        if(localOnly&&sha256(raw)!==localOnly.proof.source_sha256)throw new Error("exploratory_source_changed");
+        const searchablePublic = Boolean(!localOnly && repo && canIndexDocForPublic(repo, doc) && !boundaryKeys.has(`${doc.repo}/${doc.rel}`));
         const result = insertDocument.run(
           doc.repo,
           doc.branch,
@@ -9384,7 +9415,7 @@ async function indexRebuild(ctx, options = {}) {
         const documentId = Number(result.lastInsertRowid);
         documentIds.set(path.resolve(doc.full_path), documentId);
         indexedDocuments++;
-        if (!fileClass.indexable || doc.index?.ignored || boundaryKeys.has(`${doc.repo}/${doc.rel}`)) continue;
+        if (localOnly || !fileClass.indexable || doc.index?.ignored || boundaryKeys.has(`${doc.repo}/${doc.rel}`)) continue;
         for (const chunk of chunkMarkdown(raw, doc.title)) {
           const chunkHash = sha(`${doc.repo}\n${doc.rel}\n${chunk.heading_path}\n${chunk.start_line}\n${chunk.text}`);
           const chunkResult = insertChunk.run(
@@ -9418,6 +9449,7 @@ async function indexRebuild(ctx, options = {}) {
         insertEdge.run(from.repo, from.rel, to.repo, to.rel, edge.url || "");
       }
       const embeddingRetention = delta?delta.finish():restoreChunkEmbeddings(db, embeddingSnapshot);
+      const localExploration=writeExploratoryProjection(db,exploratory);
       const indexHash = computeIndexHash(db);
       const indexState = {
         schema_version: INDEX_SCHEMA_VERSION,
@@ -9430,6 +9462,9 @@ async function indexRebuild(ctx, options = {}) {
         chunks: String(indexedChunks),
         edges: String(inventory.edges.length),
         continuations: String(continuations.length),
+        exploratory_hash: localExploration.hash,
+        exploratory_documents: String(localExploration.documents),
+        exploratory_fragments: String(localExploration.fragments),
         partial: String(boundaries.some(b => b.blocks_index)),
       };
       if (issueRefresh) {
@@ -9447,6 +9482,7 @@ async function indexRebuild(ctx, options = {}) {
       return {
         ok: true,
         role_debt_review:roleDebtReview,
+        local_exploration:localExploration,
         mode,
         path: dbPath,
         schema_version: INDEX_SCHEMA_VERSION,
@@ -9480,6 +9516,38 @@ async function indexRebuild(ctx, options = {}) {
     closeIndexDatabase(db);
     invalidateSharedIndexDatabase();
   }
+}
+
+// CLI-local only; no daemon/MCP route, no ordinary chunk or vector exposure.
+async function indexExplore(ctx,query,options={}) {
+  const q=String(query||"").trim(),repo=options.repo||"all",limit=Math.max(1,Math.min(Number(options.limit)||25,100));
+  const opened=await openIndexDatabase({create:false,readOnly:true});
+  if(!opened.ok)return {ok:false,code:opened.code,query:q};
+  const {db}=opened;
+  try{
+    if(!hasExploratoryProjection(db))return {ok:true,query:q,repo,scope:"local_exploratory",count:0,results:[]};
+    const ftsQuery=ftsQueryFromText(q);if(!ftsQuery)return {ok:false,code:"empty_fts_query",query:q};
+    const rows=db.prepare(`SELECT repo,path,title,heading_path,start_line,end_line,
+      snippet(exploratory_fts,6,'[',']','...',24) AS snippet,bm25(exploratory_fts) AS score,proof
+      FROM exploratory_fts WHERE exploratory_fts MATCH ? AND (?='all' OR repo=?)
+      ORDER BY score,repo,path,start_line LIMIT ?`).all(ftsQuery,repo,repo,Math.min(limit*3,300));
+    const validated=new Map(),results=[];
+    for(const row of rows){
+      const k=exploratoryKey(row.repo,row.path);
+      if(!validated.has(k)){
+        const owner=ctx.repos.find(r=>r.name===row.repo);
+        // Only read a path still admitted by the producer contract.
+        const evidence=owner&&repoVisibility(owner)==="public"?resourceDiscoveryEvidence(owner.path).get(row.path):null;
+        const doc=evidence?currentExploratoryResource(owner,row.path,readFileIfExists(path.resolve(owner.path,row.path))):null;
+        validated.set(k,verifyExploratoryProjection(db,doc));
+      }
+      if(!validated.get(k))continue;
+      const {proof,...fields}=row;
+      results.push({...fields,role:"unknown",role_confidence:"weak",visibility:"public",admissible:false,authority:"unqualified",local_only:true,rank:row.score,proof:JSON.parse(proof)});
+      if(results.length>=limit)break;
+    }
+    return {ok:true,query:q,repo,limit,scope:"local_exploratory",count:results.length,results};
+  }finally{closeIndexDatabase(db);}
 }
 
 async function indexSearch(ctx, query, options = {}) {
@@ -9739,13 +9807,29 @@ function applyResumedPublicIndexJudgments(ctx, inventory) {
   return {applied,invalid,source:"accepted_sqlite_reentry_slot"};
 }
 
-function indexJudgmentBoundaries(ctx, inventory) {
+function prepareExploratoryResources(ctx,inventory) {
+  const result=new Map(),evidenceByRepo=new Map(),repos=new Map(ctx.repos.map(r=>[r.name,r]));
+  for(const doc of inventory.documents){
+    const repo=repos.get(doc.repo);
+    if(!repo||repoVisibility(repo)!=="public"||!canIndexDocForPublic(repo,doc)||doc.role!=="unknown"||doc.role_confidence!=="weak"||doc.frontmatter?.visibility!=="public")continue;
+    if(!classifyIndexableFile(doc.full_path,repo.policy.indexing,DEFAULT_INDEXING_POLICY).indexable)continue;
+    if(!evidenceByRepo.has(repo.name))evidenceByRepo.set(repo.name,resourceDiscoveryEvidence(repo.path));
+    const evidence=evidenceByRepo.get(repo.name).get(doc.rel);
+    if(!evidence)continue;
+    const projected=exploratoryDocument(doc,evidence,readFileIfExists(doc.full_path));
+    if(projected)result.set(exploratoryKey(doc.repo,doc.rel),projected);
+  }
+  return result;
+}
+
+function indexJudgmentBoundaries(ctx, inventory, exploratory=new Map()) {
   const repoByName = new Map(ctx.repos.map(repo => [repo.name, repo]));
   const boundaries = [];
   for (const doc of inventory.documents) {
     if (doc.index?.ignored) continue;
     const repo = repoByName.get(doc.repo);
     if (!repo || !canIndexDocForPublic(repo, doc)) continue;
+    if (exploratory.has(exploratoryKey(doc.repo,doc.rel))) continue;
     if (doc.role === "unknown" || doc.role_confidence === "weak") {
       boundaries.push({
         source_sha256: sha256(readFileIfExists(doc.full_path)),
@@ -15706,7 +15790,7 @@ function formatIndexEstimate(result) {
 function formatIndexSearch(result) {
   if (!result.ok) return `Index search failed: ${result.error || result.code || "unknown error"}`;
   if (!result.results.length) return `No index matches for "${result.query}".`;
-  const lines = [`\nIndex search for "${result.query}" (${result.results.length})\n`];
+  const lines = [`\n${result.scope==="local_exploratory"?"Local exploratory search (unqualified, not Guide evidence)":"Index search"} for "${result.query}" (${result.results.length})\n`];
   for (const m of result.results) {
     lines.push(`- ${m.repo}/${m.path}:${m.start_line}-${m.end_line} [${m.heading_path}] ${m.snippet}`);
   }
@@ -16858,7 +16942,7 @@ function continuationSchema() {
       "continuation inspect <id>",
       "continuation review --observation-file <json>",
       "continuation review --document-roles",
-      "continuation reconcile --document-roles [--apply]",
+      "continuation reconcile --document-roles [--exploratory-only] [--apply]",
       "continuation resolve <id> <result.json>",
       "continuation resume <id> <result.json>",
       "continuation audit-backfill [<id>|all]",
