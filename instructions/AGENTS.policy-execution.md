@@ -3,7 +3,7 @@ title: "Autonomous execution and capabilities"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-17'
+last_modified_at: '2026-12-18'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -171,6 +171,29 @@ billable exposure.
   capacity returns; do not silently downgrade required quality, discard
   work, or convert an unavailable free route into a paid one. Apply
   Fix Bugs First and retain the Principal's control over priority.
+
+**Cognitive Frugality — Principal orientation, 2026-12-18.**
+*Frugal in means, ambitious in ends.* Lean Mode names the positive operating
+profile; cognitive frugality is its technical discipline. Optimize durable
+net capability, not minimal absolute consumption. Invest now where expected
+future savings justify the cost. Models do not personally bear resource or
+maintenance costs (Skin in the Game); instructions alone are insufficient.
+Prefer economically justified deterministic enforcement in the execution
+environment: reuse, bounded consumption, cost-aware placement, stagnation
+detection, and retirement of redundant artifacts. Use existing accounting
+and lifecycle machinery; the control must cost less than the waste avoided.
+
+**Cognitive amortization:** when a recurring judgment or orchestration can
+be expressed as a validated program, prefer programming once and executing
+as needed, rather than repeatedly mobilizing inference. Use existing Inox,
+MultiMCP, Alan and CPS capabilities where qualified; reserve cognitive
+mobilization for genuine missing judgment. Keep composition, Act and Judgment
+separate. Verify equivalent outcomes, actual native resource consumption,
+attention and residual maintenance before claiming savings. Preserve dormant
+work in a resumable form when future capacity can make it economical; do not
+accumulate active obligations merely because creating them is inexpensive.
+See [MultiMCP programmable composition](../docs/multimcp-program-composition.md#purpose-amortize-cognitive-mobilization)
+and [Inox](https://github.com/JeanHuguesRobert/Inox).
 
 **Implementation ownership:** Operium owns the federated capacity inventory
 and measured availability; Magistral selects admissible inference producers;
