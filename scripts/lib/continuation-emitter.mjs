@@ -56,7 +56,9 @@ export function emitContinuationRecord(ctx, request, {loadContinuations, findAct
     resolution: null,
     history: [{ at: now, event: "emitted" }],
     resume: {
-      command: `node scripts/cogentia.js continuation resolve ${id} <result.json>`,
+      command: addressing
+        ? `node scripts/cogentia.js work respond --principal ${addressing.principal_ref} --identity ${addressing.addressed_to} --continuation ${id} --revision 0 --decision <decision> --reason <reason>`
+        : `node scripts/cogentia.js continuation resolve ${id} <result.json>`,
     },
   };
   saveContinuation(ctx, continuation);

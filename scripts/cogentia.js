@@ -82,7 +82,8 @@ import { replaceIndexCatalog, stripIndexCatalog } from "./lib/research-index-nav
 import { listAgentSkills, getAgentSkill } from "./lib/cogentia-agent-skills.js";
 import { registerModule, invokeCapability } from "./lib/v3-modules.js";
 import { observeWork } from "./lib/work-observation.js";
-import { judgmentStorePath } from "./lib/judgment-notebook.js";
+import { judgmentStorePath,judgmentRegistryRoot } from "./lib/judgment-notebook.js";
+import { respondJudgment } from "./lib/judgment-response.js";
 import "./lib/memory-capture.js";
 import { captureMemoryForSurface, readMemoryCaptureStdin } from "./lib/memory-capture-surface.js";
 import { resolveCallerAuth, deriveLockers } from "./lib/cogentia-mcp-auth.js";
@@ -1165,6 +1166,7 @@ Semantic search (continuation-based):
 
 Navigation (v3 module seam, #80/#108 / #122):
   work list --principal REF --identity REF --notebook orders|work|results|judgment
+  work respond --principal REF --identity REF --continuation ID --revision N --decision TEXT --reason TEXT
                              Read existing COP stores (--work-store PATH --root-store PATH).
                              Scoped commissioned work projection; --json for machines.
   memory capture --stdin   Normalize a private KYS/AMI reply from stdin only.
@@ -6172,6 +6174,7 @@ function daemonHttpContinuationResolve(ctx, body = {}) {
   } catch (e) {
     return [404, { ok: false, error: "continuation_not_found", message: e.message, id }];
   }
+  if(continuation.addressed_to)return [409,{ok:false,error:"addressed_judgment_requires_identity_bound_response",id}];
   if (continuation.status !== "active") {
     return [409, {
       ok: false,
@@ -6858,6 +6861,18 @@ function cmdDashboard(sub) {
 }
 
 async function cmdWorkObserve(sub) {
+  if(sub==='respond'){
+    const principal_ref=valueFlag('--principal'),identity_ref=valueFlag('--identity')||principal_ref;
+    const registryRoot=judgmentRegistryRoot(),continuationsPath=valueFlag('--continuations-store')||judgmentStorePath();
+    const response={continuation_id:valueFlag('--continuation'),revision:Number(valueFlag('--revision')??NaN),
+      decision:valueFlag('--decision'),reason:valueFlag('--reason')};
+    if(argv.length||!principal_ref||!identity_ref)throw Error('Explicit local operator identity required');
+    const result=await respondJudgment({registryRoot,continuationsPath,principal_ref,identity_ref,response},
+      {...CLI_TRUSTED_AUTH,principal_ref,judgment_identity_ref:identity_ref});
+    if(!result.ok)process.exitCode=1;
+    return output(result,JSON.stringify(result,null,2));
+  }
+
   if(sub!=='list')throw Error('Usage: work list --principal REF --identity REF --notebook orders|work|results|judgment --work-store PATH --root-store PATH');
   const principal_ref=valueFlag('--principal'),identity_ref=valueFlag('--identity')||principal_ref;
   const notebook=valueFlag('--notebook')||'orders';
@@ -7179,6 +7194,7 @@ function retainCompetingJudgment(ctx,continuation,alternate){
 function cmdContinuationResolve(ctx, id) {
   if (!id) throw new Error("Usage: continuation resolve <id> [result.json] --decision <text> --reason <text>");
   const continuation = loadContinuation(ctx, id);
+  if(continuation.addressed_to)throw Error("Use work respond with explicit identity and observed revision for addressed Judgment");
   const payload = readContinuationPayload();
   if (continuation.status === "resolved" && continuation.resumption_target) {
     const requestedDecision=valueFlag("--decision") || payload.decision || payload.chosen_alternative || payload.status || "";

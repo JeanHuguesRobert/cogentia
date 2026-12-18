@@ -50,7 +50,7 @@ export function createContinuationSqliteRepository({registryRoot,dbPath=null}={}
     const row=store.get(id);
     return row?unpack(row):null;
   }
-  function save(document,{allowUnversionedCreate=true}={}){
+  function save(document,{allowUnversionedCreate=true,requireUnclaimed=false}={}){
     if(!document||typeof document!=='object'||!isId(document.id)||
        typeof document.status!=='string'||!document.status.trim())
       throw Error('invalid_continuation_document');
@@ -74,9 +74,9 @@ export function createContinuationSqliteRepository({registryRoot,dbPath=null}={}
       ?{...current.body,original:structuredClone(document)}
       :structuredClone(document);
     const result=store.compareAndSwap(document.id,current.revision,{
-      status:document.status,body,verb:'save_continuation',
+      status:document.status,body,requireUnclaimed,verb:'save_continuation',
       detail:{registry_root_hash:rootKey}});
-    if(!result.ok)throw Error('continuation_revision_conflict');
+    if(!result.ok)throw Error(result.code==='claim_requires_guarded_terminal'?result.code:'continuation_revision_conflict');
     decorate(document,result.row,filename);
     return {ok:true,row:result.row,created:false};
   }

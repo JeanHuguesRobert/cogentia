@@ -1,14 +1,17 @@
 import {DatabaseSync} from 'node:sqlite';
 import {dirname} from 'node:path';
 import {continuationDatabasePath} from './continuation-sqlite-repository.mjs';
+import {judgmentOptions} from './judgment-response.js';
 import {judgmentAddress} from './judgment-addressing.js';
 
 // Same registry locality used by the existing production frontier; a host
 // may supply its configured registry root. No client path in HTTP or MCP.
-export function judgmentStorePath(env=process.env){
- const root=env.COGENTIA_WORK_FRONTIER_REGISTRY_ROOT||
+export function judgmentRegistryRoot(env=process.env){
+ return env.COGENTIA_WORK_FRONTIER_REGISTRY_ROOT||
    (env.COGENTIA_REGISTRY?dirname(env.COGENTIA_REGISTRY):'/srv/cogentia/repos/JeanHuguesRobert');
- return env.COGENTIA_CONTINUATIONS_DB||continuationDatabasePath(root);
+}
+export function judgmentStorePath(env=process.env){
+ return env.COGENTIA_CONTINUATIONS_DB||continuationDatabasePath(judgmentRegistryRoot(env));
 }
 export function readJudgmentNotebook({continuationsPath,principal_ref,identity_ref,limit=30,now=()=>new Date()}={}){
  if(typeof principal_ref!=='string'||!/^principal:[A-Za-z0-9_.:-]+$/.test(principal_ref)||
@@ -24,6 +27,11 @@ export function readJudgmentNotebook({continuationsPath,principal_ref,identity_r
  try{
   db=new DatabaseSync(continuationsPath,{readOnly:true,timeout:1000});
   const rows=db.prepare("SELECT id,kind,status,revision,body_json,updated_at FROM primitive_continuations WHERE status IN ('active','hibernating') AND kind<>'conversation_turn' ORDER BY updated_at DESC,id").all();
+  const claims=new Set();
+  for(const table of ['cop_claim_epochs','resolver_claims']){
+   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table))
+    for(const row of db.prepare('SELECT DISTINCT continuation_id FROM '+table).all())claims.add(row.continuation_id);
+  }
   const items=[];let unaddressed=0,invalid=0;
   for(const row of rows){
    let c,a;
@@ -38,6 +46,8 @@ export function readJudgmentNotebook({continuationsPath,principal_ref,identity_r
    items.push({continuation_id:row.id,packet_ref:'continuation:'+row.id,
     work_status:'awaiting_judgment',
     judgment:{question:c.question,requested_by_ref:a.requested_by_ref,addressed_to:a.addressed_to,
+      allowed_decisions:judgmentOptions(c),
+      answerable:row.status==='active'&&!claims.has(row.id)&&c.return_contract?.result_ref==='continuation:'+row.id+'/resolution'&&Array.isArray(c.expected_response?.required)&&c.expected_response.required.every(k=>['decision','reason','answer'].includes(k))&&(c.expected_response.allowed_decisions===undefined||!!judgmentOptions(c)),
       return_ref:c.return_contract?.result_ref==='continuation:'+row.id+'/resolution'?c.return_contract.result_ref:null},
     continuation_status:row.status,revision:row.revision,updated_at:row.updated_at});
   }

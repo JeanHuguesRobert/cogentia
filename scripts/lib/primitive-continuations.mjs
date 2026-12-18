@@ -126,7 +126,17 @@ export function createPrimitiveContinuationStore(path){
   }
   function compareAndSwap(id,expectedRevision,change){
     if(!validId(id)||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error('invalid_expected_revision');
-    return transaction(()=>transitionWithin(id,expectedRevision,change));
+    return transaction(()=>{
+      if(change.requireUnclaimed===true){
+        // Share the same SQLite write boundary with both existing claim modes.
+        for(const table of ['cop_claim_epochs','resolver_claims']){
+          if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)&&
+             db.prepare('SELECT 1 FROM '+table+' WHERE continuation_id=? LIMIT 1').get(id))
+            return {ok:false,code:'claim_requires_guarded_terminal'};
+        }
+      }
+      return transitionWithin(id,expectedRevision,change);
+    });
   }
   function claim(id,{ready=['queued','deferred','suspended'],busy=['running','uncertain']}={}){
     if(!validId(id))throw Error('invalid_continuation_id');

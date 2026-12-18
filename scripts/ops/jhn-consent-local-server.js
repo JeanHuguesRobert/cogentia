@@ -13,7 +13,8 @@ import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/s
 import {CONSENT_LINK_TTL_MS} from '../lib/jhn-canonical-consent-workflow.js';
 import {createJhnCanonicalConsentWorkflow} from '../lib/jhn-canonical-consent-workflow.js';
 import {observeWork} from '../lib/work-observation.js';
-import {judgmentStorePath} from '../lib/judgment-notebook.js';
+import {respondJudgment} from '../lib/judgment-response.js';
+import {judgmentRegistryRoot,judgmentStorePath} from '../lib/judgment-notebook.js';
 import {createJhnConsentHttpHandler} from '../lib/jhn-consent-http-handler.js';
 import {agentMailMandatePlan,agentMailDecommissionPlan} from './jhn-agent-mail-consent-cli.js';
 import {johnContinuationMandatePlan} from '../lib/jhn-continuation-mandate-plan.js';
@@ -44,10 +45,10 @@ function makeOptions(env) {
 
 export function createLocalConsentServer({workflow,origin,enableDecision=false,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
   exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
-  exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null}={}) {
+  exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null,judgmentRespond=null}={}) {
  const api=createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
     exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
-    exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner,workObservation});
+    exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner,workObservation,judgmentRespond});
  const expectedHost=new URL(origin).host;
  return createServer(async(req,res)=>{
    const response=(status,body)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(body));};
@@ -111,6 +112,9 @@ async function main(){
  const nativePool=startLocalNativePool({store,adminClient,report:r=>console.log(JSON.stringify({schema:'cogentia.native_pool_resident/v1',...r}))});
  const server=createLocalConsentServer({...opts,workflow,workCommissioner:work.commissioner,
    workObservation:({packet_ref,principal_ref,notebook,identity_ref})=>observeWork({workPath:process.env.COGENTIA_JHN_WORK_COMMISSION_STORE,rootPath:opts.path,continuationsPath:judgmentStorePath(),packet_ref,principal_ref,notebook,identity_ref,limit:12},{lockers:{private:{read:true}}}),
+   judgmentRespond:(response,identity)=>respondJudgment({continuationsPath:judgmentStorePath(),registryRoot:judgmentRegistryRoot(),
+      principal_ref:identity.principal_ref,identity_ref:identity.principal_ref,response},
+     {principal_ref:identity.principal_ref,judgment_identity_ref:identity.principal_ref,lockers:{private:{write:true}}}),
    exactContinuationAmendmentPlan:()=>johnContinuationMandatePlan({store}),
    exactRepositoryAmendmentPlan:()=>johnRepositoryMandatePlan({store}),
    exactStandingAmendmentPlan:()=>johnStandingMandatePlan({store}),

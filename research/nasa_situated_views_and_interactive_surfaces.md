@@ -155,7 +155,16 @@ CPS continuations through the same module. Its explicit relation is
 it is not a mandate. Existing unaddressed continuations are excluded,
 not converted into Principal requests. A human-directed request carries
 `human.judgment` and retains its original result slot. Read-only projection
-does not establish an authenticated response or effective reentry.
+does not establish effective reentry. The shared `judgment.respond`
+module accepts a decision and reason for the observed revision from
+the independently authenticated addressee; CLI local operator, Principal
+HTTPS, and root-agent MCP adapters supply identity, never the request body.
+The existing SQLite CAS rejects any local COP or legacy claim. A
+duplicate answer retrieves the original result, a conflicting answer
+cannot replace it. A known, source-pinned public-index reentry executes
+the existing chunk calculation and verifies its receipt. Other return
+contracts remain available to their requester, not falsely marked resumed.
+No automatic effect authority or publication is conferred by an answer.
 Test semantic parity with the same observed source,
 identity and permitted scope, not declared endpoint counts. Reuse
 [Capability Symmetry](../patterns/capability-symmetry/PATTERN.md) and

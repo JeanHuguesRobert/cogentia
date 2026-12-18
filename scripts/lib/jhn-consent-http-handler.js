@@ -28,7 +28,7 @@ function matchesExactMandatePlan(presented,expected) {
 export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,
   exactContinuationAmendmentPlan,requestExactContinuationConsent,
   exactRepositoryAmendmentPlan,exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,
-  requestExactChatgptTurnConsent,exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null}={}) {
+  requestExactChatgptTurnConsent,exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null,judgmentRespond=null}={}) {
   if(!workflow||typeof workflow.inspect!=='function'||typeof workflow.decide!=='function'||typeof workflow.authenticate!=='function')
     throw Error('canonical_consent_workflow_required');
   if(typeof origin!=='string'||!/^https:\/\/[^/]+$/.test(origin))
@@ -39,6 +39,7 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     if(url.origin!==origin)return denied(403,'wrong_origin');
     // Reuse the existing authenticated Principal transport for read-only work observation.
     const observation=/^\/api\/cop\/principal-consent\/work-observation(?:-([0-9a-f-]{36}))?$/.exec(url.pathname);
+    const isJudgmentResponse=url.pathname==='/api/cop/principal-consent/judgment-response';
     const isWorkCommission=url.pathname==='/api/cop/principal-consent/work-commission';
     const isDirectStandingApply=url.pathname==='/api/cop/principal-consent/standing-apply';
     const isNativeResourceApply=url.pathname==='/api/cop/principal-consent/native-resource-apply';
@@ -47,11 +48,11 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     const isRepositoryRequest=url.pathname==='/api/cop/principal-consent/repository-request';
     const isChatgptRequest=url.pathname==='/api/cop/principal-consent/chatgpt-turn-request';
     const match=/^\/api\/cop\/principal-consent\/([a-f0-9-]{36})$/.exec(url.pathname);
-    if(!observation&&!mailRoute&&!isWorkCommission&&!isDirectStandingApply&&!isNativeResourceApply&&!isContinuationRequest&&!isRepositoryRequest&&!isChatgptRequest&&(!match||!ID.test(match[1])))return denied(404,'consent_route_not_found');
+    if(!isJudgmentResponse&&!observation&&!mailRoute&&!isWorkCommission&&!isDirectStandingApply&&!isNativeResourceApply&&!isContinuationRequest&&!isRepositoryRequest&&!isChatgptRequest&&(!match||!ID.test(match[1])))return denied(404,'consent_route_not_found');
     const notebook=observation?url.searchParams.get('notebook'):null;
     if(observation&&(request.method!=='GET'||(url.search&&
        (observation[1]||[...url.searchParams.keys()].length!==1||!['orders','work','results','judgment'].includes(notebook)))))return denied(405,'method_not_allowed');
-    if((mailRoute||isWorkCommission||isDirectStandingApply||isNativeResourceApply||isContinuationRequest||isRepositoryRequest||isChatgptRequest)&&request.method!=='POST')return denied(405,'method_not_allowed');
+    if((isJudgmentResponse||mailRoute||isWorkCommission||isDirectStandingApply||isNativeResourceApply||isContinuationRequest||isRepositoryRequest||isChatgptRequest)&&request.method!=='POST')return denied(405,'method_not_allowed');
     if(request.method==='POST'&&request.headers.get('origin')!==origin)
       return denied(403,'cross_origin_decision_forbidden');
     const token=request.headers.get('authorization')?.match(/^Bearer\s+([^\s]+)$/i)?.[1];
@@ -62,6 +63,15 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     catch{return denied(503,'principal_preflight_unavailable');}
     if(identity?.ok!==true||identity.authenticated!==true||identity.principal_ref!=='principal:jhn')
       return denied(403,'principal_session_not_verified');
+    if(isJudgmentResponse){
+      if(url.search||typeof judgmentRespond!=='function')return denied(405,'judgment_response_unavailable');
+      let body;
+      try{const raw=await request.text();if(Buffer.byteLength(raw)>2048)return denied(413,'judgment_response_too_large');body=JSON.parse(raw)}catch{return denied(400,'invalid_judgment_response')}
+      try{
+        const result=await judgmentRespond(body,identity);
+        return reply(result?.ok?200:409,result);
+      }catch{return denied(503,'judgment_response_unavailable')}
+    }
     if(observation){
       if(typeof workObservation!=='function')return denied(503,'work_observation_unavailable');
       try{

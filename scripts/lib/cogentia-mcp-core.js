@@ -28,7 +28,8 @@ import {
 import { resolveCallerAuth, deriveLockers, parseBearer, safeEqualString, isResolvedCallerAuth } from "./cogentia-mcp-auth.js";
 import { captureMemoryForSurface, MEMORY_CAPTURE_MAX_BYTES } from "./memory-capture-surface.js";
 import { observeWork } from "./work-observation.js";
-import { judgmentStorePath } from "./judgment-notebook.js";
+import { judgmentStorePath,judgmentRegistryRoot } from "./judgment-notebook.js";
+import { respondJudgment } from "./judgment-response.js";
 import { compareMandateAttenuation } from "./mandate-attenuation.js";
 import { assessProportionateRisk } from "./proportionate-risk.js";
 import {normalizeJohnReadArguments} from "./john-read-argument-gate.js";
@@ -812,6 +813,7 @@ export const TOOLS = [
         id: { type: "string", minLength: 1, description: "Continuation ID to resolve" },
         decision: { type: "string", minLength: 1, description: "Decision text or JSON resolution payload" },
         reason: { type: "string", description: "Rationale for the decision" },
+        revision: {type:"integer",minimum:0,description:"Observed CPS revision for an addressed Judgment. Answers only as the authenticated root agent, never the Principal."},
       },
       required: ["id", "decision"],
       additionalProperties: false,
@@ -2489,6 +2491,16 @@ export function createMcpCore(env = process.env, extras = {}) {
       case "cogentia_continuation_resolve":
         requireString(args.id, "id");
         requireString(args.decision, "decision");
+        if(args.revision!==undefined){
+          if(!isResolvedCallerAuth(auth)||!workReaderAllowed(auth)||auth.allowMutate!==true||
+             auth.reason!=="jhn_attested")
+            throw Object.assign(Error("authenticated_jhn_answer_required"),{error_class:"tier_forbidden"});
+          return respondJudgment({registryRoot:judgmentRegistryRoot(env),continuationsPath:judgmentStorePath(env),
+            principal_ref:auth.principal_ref,identity_ref:auth.actor,
+            response:{continuation_id:args.id,revision:args.revision,decision:args.decision,reason:args.reason}},
+            {...auth,judgment_identity_ref:auth.actor});
+        }
+
         return daemonPost("/api/ops/continuations/resolve", {
           id: args.id,
           decision: args.decision,

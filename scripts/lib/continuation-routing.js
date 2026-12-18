@@ -41,6 +41,7 @@ export function nextContinuation(root, continuations, profile, { claim = false, 
   if (!registered) return { status: "resolver_not_registered", continuation: null };
   const effective = { ...profile, judgement: profile.judgement === true && registered.capabilities.includes("Judgement"), capabilities: profile.capabilities.filter((v) => registered.capabilities.includes(v)) };
   const candidates = [...continuations].filter((c) => c && c.status === "active" && (c.id || c.continuation_id))
+    .filter((c) => !c.addressed_to) // addressed judgments use their identity-bound answer port
     .filter((c) => matching(c, effective) && (!isJudgement(c) || hasJudgement(effective)))
     .filter((c) => admissible(c, effective) === true).sort(rank);
   for (const c of candidates) {
