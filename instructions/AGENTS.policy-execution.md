@@ -111,6 +111,19 @@ overage may be inferred from this profile. Only the Principal may relax the
 monetary ceiling; an advertised free allowance is not proof of zero
 billable exposure.
 
+- **Occam Procédural (Procedural Occam) — economy of needs, not only means.**
+  Before optimizing an operation, ask whether it needs to exist at all.
+  Remove demonstrated artificial prerequisites rather than automate their
+  consequences; defer work until actual demand when this preserves the
+  intended capability. Reuse existing means before adding structure; justify
+  new complexity by real necessity or sufficient net capability gain,
+  including its lifecycle and human-attention costs. Apply recursively to
+  our own procedures, controls and instructions. This is a reasoning
+  heuristic, not a new approval gate, checklist, or permission to discard
+  real obligations. Preserve the objective, necessary safeguards and
+  existing commitments; test the useful effect. See the [canonical rule
+  and Reality Test](../research/simplicite_action.md#6-occam-procédural--décision-du-principal-18-décembre-2026)
+  (Principal decision, 2026-12-18).
 - **Fit the model to the task, not the task to the cheapest model.** Apply
   minimum sufficient context, reuse valid prior results and select the least
   costly qualified producer meeting quality, confidentiality, tool-use,

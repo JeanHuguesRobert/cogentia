@@ -5,8 +5,8 @@ description: "Consolidating note articulating FractaCognition definition, multis
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-27"
-last_modified_at: '2026-12-17'
-version: "0.9.5"
+last_modified_at: '2026-12-18'
+version: "0.9.6"
 status: "working-paper"
 license: "CC BY-SA 4.0"
 language: "en"
@@ -232,7 +232,7 @@ existing mechanism sufficient
 
 Occam is not equivalent to "simpler is true". It is a complexity prior and design discipline. Reality may justify the more complex explanation or mechanism.
 
-Within the Corpus, its main specialized source remains [Simplicité d'action](simplicite_action.md).
+Within the Corpus, its main specialized source remains [Simplicité d'action](simplicite_action.md). Its [Occam Procédural extension](simplicite_action.md#6-occam-procédural--décision-du-principal-18-décembre-2026) applies the same economy to the necessity and timing of operations, not only to their means.
 
 The complementary [indirection heuristic](indirection_as_metacognitive_heuristic.md) asks whether one explicit mediation removes a demonstrated coupling. Occam asks whether that added layer is truly necessary; the aphorism does not override this test.
 
@@ -795,6 +795,8 @@ The rule's effect will be observed **naturally** in subsequent explorations. Rec
 
 **The three woodcutters (heuristic).** Faced with many trees: (1) the first begins immediately with an axe; (2) the second spends time sharpening it; (3) the third assesses the scale and designs or acquires a chainsaw. The third does not merely optimize an existing process: they change the available **capability** and thereby the space of attainable actions. This is not a rule that building a chainsaw always wins: for one tree, a sharp axe may be better; tool construction consumes time and resources, can fail, and demands maintenance, training, permission and safety. The relevant decision is **when to execute, improve an existing method, reuse/compose an existing capability, or invest in a new capability**.
 
+**The fourth woodcutter (Principal decision, 2026-12-18).** Before asking which tool to use, ask which trees actually need cutting, and when. A change to the causal prerequisites of the task may eliminate more work than a better tool. This complements rather than replaces the three woodcutters: economy of necessity, timing, procedure and capacity serve the same real objective. The fourth question comes first when material. See [Occam Procédural](simplicite_action.md#6-occam-procédural--décision-du-principal-18-décembre-2026); no separate metacognitive control loop is implied.
+
 Before committing to a long repetitive plan, evaluate, with bounded effort:
 
 1. **Reality of the workload:** expected number and diversity of instances; magnitude, recurrence, deadlines and reversibility.
@@ -806,7 +808,7 @@ Before committing to a long repetitive plan, evaluate, with bounded effort:
 
 This is a form of *second-order agility*: not merely replanning which tree to cut next, but reconsidering the means of cutting at all. FBF and non-regression remain constraints on the **change**, not reasons to preserve an inferior method indefinitely.
 
-**Minimal decision test:** “Are we executing with an axe, sharpening the axe, reusing an existing chainsaw, or justified in building one — and what observation would make us change course?”
+**Minimal decision test:** “Does this work need to be done, and now? If so, are we executing with an axe, sharpening the axe, reusing an existing chainsaw, or justified in building one — and what observation would make us change course?”
 
 **Reality Case:** [barons-Mariani #127](https://github.com/JeanHuguesRobert/barons-Mariani/issues/127) — an umbrella packet for an extensive judicial supplemental message. Its outline and children are revised on discovery, subject to a non-regression checklist, while the already filed petition remains historically immutable. The proposed reuse of this method is general; legal admissibility of any late material is a separate question.
 

@@ -4,11 +4,14 @@ subtitle: KISS, Small is beautiful, Worse is better — éthique de l'action con
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-06-01'
-status: working-note — méthodologique v0.2 (articulation avec ideas_to_explore_as_issues)
-version: '0.2'
+status: working-paper — note méthodologique v0.3 (Occam Procédural)
+language: fr
+version: '0.3'
+last_modified_at: '2026-12-18'
 license: CC BY-SA 4.0
 ai_assisted_by:
   - Claude — articulation, 2026-05-30 ; absorption insight anti-capture (2026-06-01)
+  - GPT-6.2 — Occam Procédural, 2026-12-18, décision du Principal
 canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/simplicite_action.md
 last_stamped_at: 2026-06-01T00:00:00.000Z
 document_role: source
@@ -121,6 +124,22 @@ Les deux gestes — *agir* et *tracer* — ont la même hygiène : ne pas faire 
 Cela inscrit Occam dans la doctrine anti-capture globale du corpus (cf [Democratic AI Safety](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/democratic_ai_safety.md), [pathologie du secret](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/pathologie_du_secret.md)) : la simplicité d'action et l'économie de contenant ne sont pas du confort méthodologique, ce sont des **conditions d'autonomie**. Un dispositif sur-instrumenté capture ses propres utilisateurs aussi sûrement qu'un dispositif opaque.
 
 > *Rigueur sur la trace, simplicité sur le geste — et économie sur le contenant.*
+
+---
+
+## 6. Occam Procédural — décision du Principal, 18 décembre 2026
+
+> **Avant d'optimiser une opération, examiner la nécessité de son existence. Préférer la suppression d'une dépendance artificielle à l'automatisation de ses conséquences. Différer jusqu'au besoin effectif ce qui peut l'être ; ne complexifier que pour une nécessité réelle ou un gain de capacité suffisamment démontré.**
+
+La simplicité ne concerne pas seulement les entités, les moyens et les contenants, mais aussi les causalités qui engendrent le travail. Une procédure supplémentaire constitue une dette potentielle : son coût comprend sa conception, son intelligibilité, son exécution, sa vérification, son entretien et l'attention qu'elle réclame. Les LLM peuvent favoriser une complexification prématurée en proposant des abstractions, des contrôles ou des obligations avant que leur nécessité ne soit établie.
+
+L'Occam Procédural prolonge le [principe d'Occam](fractacognition_principles.md#2-the-occam-principle) et l'heuristique du bûcheron : avant de choisir ou de perfectionner l'outil, réexaminer le besoin de l'acte. Si le besoin demeure, considérer sa temporalité, réutiliser les capacités disponibles et traiter directement le cas lorsque cela suffit. Construire une capacité générique lorsque son bénéfice net le justifie. La réactivité à la demande (Water) conserve les conditions de réactualisation sans imposer leur calcul prématuré.
+
+Ce principe s'applique récursivement aux procédures, y compris à la gouvernance, à la métacognition et à l'Occam Procédural lui-même. Il ne prescrit ni checklist, ni preuve administrative systématique, ni nouveau contrôle. Il ne supprime pas une obligation réelle, un engagement ou une protection nécessaire à l'effectivité du but. Un Stabilisateur Procédural doit rester révisable pour ne pas devenir une Machine à Empêcher.
+
+**Application :** [Lean Mode](../instructions/AGENTS.policy-execution.md#lean-mode--constrained-resource-allocation-principal-decision-2026-12-12) ; [Reality Test de la Calculette](calculette_of_the_mind.md#312-procedural-occam-and-demand-driven-judgment).
+
+> Rigueur sur la trace, simplicité sur le geste, économie sur le contenant et discernement sur la nécessité d'agir.
 
 ---
 

@@ -5,8 +5,8 @@ description: "Self-contained synthesis of the Calculette as an instrument to ext
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-10-16"
-last_modified_at: "2026-12-03"
-version: "0.6"
+last_modified_at: "2026-12-18"
+version: "0.7"
 status: "working-paper — principal-approved synthesis"
 license: "CC BY-SA 4.0"
 language: en
@@ -131,6 +131,14 @@ This is a **measurement framework**, not an experimentally validated physical eq
 ### 3.1.1 Program once, execute many deterministic operations
 
 The Principal clarified on 2026-12-03 that programmability is a means of saving cognitive mobilizations, not just another execution mode. Prefer a cognitive phase that produces a program, followed by a deterministic phase that executes it and invokes N capabilities without requiring N further model turns. Use [MultiMCP](../docs/multimcp-program-composition.md) for composition, existing COP governance for individual effects and CPS for genuinely necessary suspensions. Reuse tested programs instead of reconstructing their control flow. Compare cognitive invocations and tokens separately from deterministic calls, execution costs and verified outcomes. See the [canonical Programmable Network principle](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/the_network_is_the_learning_computer.md#organizational-mimesis-and-the-programmable-network-2026-11-26). This principle concerns net cognitive economy, not removing provider or mandate controls.
+
+### 3.1.2 Procedural Occam and demand-driven judgment
+
+Cognitive economy includes avoiding the production of unnecessary cognitive obligations. Apply [Occam Procédural](simplicite_action.md#6-occam-procédural--décision-du-principal-18-décembre-2026) and [Lean Mode](../instructions/AGENTS.policy-execution.md#lean-mode--constrained-resource-allocation-principal-decision-2026-12-12) before automating a repeated task. Distinguish an actual prerequisite from one imposed by our own representation or implementation. Keep the means of qualifying a possibility available without demanding qualification in advance of its use.
+
+**Reality Test — CALC-P2, 18 December 2026.** The document-role Judgment backlog initially contained 588 active requests. Reconciliation, reuse of accepted Judgments and producer declarations reduced it to 218; separating local discovery from qualified public serving reduced it to 2. In the observed index, 217 unqualified public documents became locally searchable (1,607 FTS fragments; 217/217 title probes), with no overlap with ordinary serving chunks and no external embedding dispatch for those fragments. The two remaining requests reflected a protected COP engagement and an ambiguous visibility declaration. The total of 608 audited cancellations includes requests produced during intermediate index updates. This is a reduction of unnecessary obligations, not a claim that the semantic roles of all documents were determined.
+
+The implemented CLI operations are `index explore` (local unqualified discovery) and `index qualify` (explicit, source-pinned, non-blocking Judgment). The existing index transaction, continuation and re-entry contracts are reused. The result illustrates the Water principle of actualization on demand, not a new scheduler or automatic authority. See [CALC-P2 evidence](https://github.com/JeanHuguesRobert/cogentia/issues/242#issuecomment-7836129719), [pilot](https://github.com/JeanHuguesRobert/cogentia/commit/c55f2ad731b23bb8f16efba73cda6dc8dc54ac94), [generalization](https://github.com/JeanHuguesRobert/cogentia/commit/9240ea3c0b1ada2b24d6f253c6e6ba5feae79b18) and [index contract](../docs/cogentia-index-layer.md#continuations). The numbers are dated observations, not a universal productivity metric.
 
 ### 3.2 Examples of elementary cognitive operations
 
