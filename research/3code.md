@@ -4,12 +4,12 @@ description: "Présentation à double lecture du projet 3Code : utilité publiqu
 author: "Jean Hugues Noël Robert (conception et témoignage)"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-11-12"
-last_modified_at: "2026-12-05"
+last_modified_at: "2026-12-18"
 license: "CC BY-SA 4.0"
 language: fr
 canonical_url: "https://github.com/JeanHuguesRobert/cogentia/blob/main/research/3code.md"
 status: "working-paper — présentation publique non validée"
-version: "0.1.3"
+version: "0.1.4"
 document_role: source
 document_kind: presentation
 visibility: public
@@ -198,7 +198,7 @@ Le **droit de modifier un enregistrement** ne découle jamais de la simple conna
 
 ### Journal d'événements commun aux classes 1 et 3 (18 décembre 2026)
 
-Décision du Principal : rester simple. Pour la classe 1, le minimum fonctionnel est « un email, un 3Code », avec un journal d'événements. Une adresse vérifiée selon la preuve effectivement disponible est associée à un seul identifiant personnel actif dans le fournisseur initial. Une demande répétée correctement vérifiée retrouve le même identifiant, sans nouvelle attribution. Ce régime ne constitue pas une déduplication mondiale des personnes physiques. Les cas de changement d'adresse, perte d'accès ou contestation seront traités progressivement selon les difficultés réelles, en conservant la stabilité du code.
+Décision du Principal : rester simple. Pour la classe 1, le minimum fonctionnel initial est « un email, un 3Code », avec un journal d'événements. Précision du Principal du 18 décembre 2026 : une identité peut avoir plusieurs adresses électroniques. Chaque adresse vérifiée selon la preuve effectivement disponible est associée à au plus un identifiant personnel actif dans le fournisseur initial ; les adresses principales et secondaires d'une même identité résolvent le même 3Code. Un rattachement supplémentaire produit un événement `email_linked`, sans créer de compte, de code, de moyen de connexion ni de mandat supplémentaire. La connaissance d'une adresse ou le champ From seul ne constituent pas une preuve de provenance du message. Une demande répétée correctement vérifiée retrouve le même identifiant, sans nouvelle attribution. Ce régime ne constitue pas une déduplication mondiale des personnes physiques. Les cas de changement d'adresse, perte d'accès ou contestation seront traités progressivement selon les difficultés réelles, en conservant la stabilité du code.
 
 Les deux classes partagent le même contrat de journalisation : une suite d'événements datés, ordonnés et ajoutés sans réécriture de l'histoire, rattachée à l'enregistrement technique stable et donc à son 3Code qualifié par le fournisseur. En cas d'homonymie, les journaux restent distincts. Chaque événement porte au minimum un type, une date, un identifiant stable et, lorsqu'elle existe, une référence à la demande ou à la preuve. L'attribution constitue le premier événement ; les modifications, restitutions, révocations et corrections ultérieures sont ajoutées au fil des opérations effectivement offertes. Les écritures d'état et de journal doivent réussir ensemble, avec idempotence lors du retraitement d'une demande. Une correction est un nouvel événement.
 
@@ -259,6 +259,12 @@ Pendant une partition réseau :
 - la reconnexion doit permettre anti-entropie, détection des divergences et réconciliation contrôlée.
 
 **Une autorité canonique de modification n'implique pas un serveur canonique unique.** La portabilité de cette autorité après la disparition d'un registrar reste un problème majeur à résoudre.
+
+### Persistance des classes 1 et 3 et FractaCache (18 décembre 2026)
+
+Décision du Principal : les attributions confirmées, enregistrements, associations, réservations, crédits, révocations et journaux nécessaires des deux classes doivent survivre à la perte de Fracta2. Pour les registrars initiaux de John, Supabase JHN est le stockage durable retenu (le registre des éditions des Livres Vivants y existe déjà). Ce choix de placement ne crée ni registre mondial obligatoire ni dépendance universelle au fournisseur Supabase. Conserver les autorités de chaque registrar et leurs localités distinctes. Les autres instances choisissent leur propre persistance et leur chemin de récupération, proportionnés aux enjeux. Voir [Locality Principle — FractaCache et FractaNodes reconstructibles](locality_principle.md#1213-reconstructible-fractanodes-and-proportionate-damage-control-principal-clarification-2026-12-18) et [Measured Risk](measured_risk.md).
+
+Fracta2 peut accélérer la résolution, la génération des projections, le rendu des QR codes et les calculs par des caches reconstruisibles. Les attributions et modifications acquittées, y compris les crédits et l'événement correspondant, ne dépendent pas de la survie d'une file locale volatile. Ne pas confondre cache de lecture, travail provisoire, réplique durable et autorité d'écriture. En cas d'indisponibilité du stockage de John, une lecture en cache peut rester utile avec son état de fraîcheur explicite ; ne pas annoncer un nouvel enregistrement comme acquis tant que la persistance requise n'est pas effective. Le régime fédéré demeure compatible avec d'autres registrars autonomes dont les écritures sont durablement engagées dans leur propre localité. Pas de changement du format, du quota ou de la sémantique des collisions. Tester la reconstruction d'un résolveur depuis une localité de travail vide et la continuité des références historiques avant d'ajouter des mécanismes de haute disponibilité coûteux.
 
 ## 6. Résolution progressive et courrier électronique
 

@@ -4,8 +4,8 @@ subtitle: "Smallest sufficient locality, explicit crossing, and global reference
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica, France"
 date: "2026-09-19"
-last_modified_at: "2026-11-26"
-version: "0.7"
+last_modified_at: "2026-12-18"
+version: "0.8"
 status: "working-paper — locality doctrine candidate"
 document_role: "source"
 document_kind: "architecture-principle"
@@ -65,6 +65,7 @@ classification_version: "1"
 classification_rule: "explicit-metadata"
 classification_confidence: "medium"
 changelog:
+  - "v0.8 (2026-12-18) — records the Principal clarification on reconstructible FractaNodes, durable locality, FractaCache and proportionate Damage Control."
   - "v0.7 (2026-11-26) — applies source locality to administrative Acts, delegated budgets and node receipts; separates pre-T accounting experiments from future strict continuity."
   - "v0.6 (2026-10-17) — adds bounded operational continuity under coordinator loss, grounded in FractaX RT-1 deterministic evidence; separates cached reachability from authority and records retry/reconciliation as a Locality Closure consequence."
   - "v0.5 (2026-10-07) — formalizes effective coupling between data plane/cognition and control plane/metacognition; adds Applicable Local Control First and control-plane activation failure as a stigmergic correction."
@@ -613,6 +614,16 @@ and explicit recovery path instead of introducing a global state owner.
 For `instance_config`, do not infer a design flaw solely from a broad non-secret read policy. First identify the actual disclosure contract and whether the row represents ordinary shareable configuration or genuinely restricted material. Protect the latter at a justified boundary; do not automatically add RLS walls between mutually cooperative logical agents. No SQL or RLS change is mandated by this clarification.
 
 See [Optimistic Mainline Governance](optimistic_mainline_governance.md), [Digital Twin Trust Model](digital_twin_trust_model.md), [Packet/Continuation Machine](packet_continuation_machine.md), and [COP authority boundaries](capability_authority_control_data_planes_2026-11-10.md).
+
+### 12.1.3 Reconstructible FractaNodes and proportionate Damage Control (Principal clarification, 2026-12-18)
+
+Fracta2 is a comparatively stable FractaNode, not an indestructible authority. Treat its operational environment as replaceable and, in a functional sense, as a FractaCache: compute, working copies, indexes, derived views, bounded transient work and selective caches may live near execution to reduce latency, transfer and load on durable stores. The loss of the node must not entail loss of crucial information that cannot be reconstructed at an acceptable cost. This is a placement and recovery principle, not a declaration that all state currently on the node is disposable or that every FractaNode is merely a cache.
+
+Preserve Minimum Sufficient Locality. The durable authority belongs to the smallest sufficient governed domain, not to one universal database. Supabase JHN is an appropriate current durable store for John's own registrars; Git is canonical for versioned Corpus sources; other localities may choose their own suitable stores and recovery paths. Use references, selective materialization, replication or recovery copies as justified by the value at stake and actual failure domains. No automatic global aggregation, mandatory multi-provider replication or universal backup schedule follows from this decision.
+
+Acknowledge durable effects (e.g. a 3Code allocation, accepted registration or a required causal journal entry) only after the authoritative commit or an explicitly qualified durable handoff. A local transient write buffer may improve throughput, but must not silently become the only copy of an acknowledged crucial effect. During loss of the authoritative store, serve admissible cached observations with appropriate freshness/validity semantics, and distinguish provisional work from committed state. Cached data is not fresh authority. Protect materialized private data according to its actual disclosure contract. Preserve idempotence and reconciliation at the relevant locality; avoid synchronizing every intermediate computation.
+
+Apply [Measured Risk](measured_risk.md#10-stop-loss-and-damage-control-regimes): assess acceptable loss of work, recovery effort, availability interruption, compromise and propagation. Prefer preventing disproportionate irreversible loss over attempting to eliminate every failure. Choose practical recovery objectives from actual value, cost and dependencies rather than prescribing zero loss and instant recovery everywhere. Loss of cache and recomputation may be entirely acceptable. For crucial material, identify a recoverable authority outside the single node's failure domain, including the minimum configuration and secret recovery path actually required to rebuild the service. In a bounded recovery test, start with an empty replacement working environment, resolve the canonical sources, reconstruct the needed service and verify continuity of acknowledged durable records. Do not destructively test a live host merely to demonstrate the principle. Reuse existing Operium Semantic Backup (#21), Fractanet recovery work and source inventories; no new universal storage system is implied.
 
 ### Stigmergic evaporation, cooling and glacial retention
 
