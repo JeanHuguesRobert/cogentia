@@ -149,8 +149,14 @@ COP journals; notebooks are filters, not persistent registers.
 
 The first three projections initially cover commissioned-work locality,
 not all CPS packets. Preserve unknown coverage and reconcile historical
-assignments on activation. Judgment addressing remains a separate
-implementation gap. Test semantic parity with the same observed source,
+assignments on activation. The Judgment notebook now reads addressed local
+CPS continuations through the same module. Its explicit relation is
+`principal_ref`, `requested_by_ref`, `addressed_to`, `visibility`;
+it is not a mandate. Existing unaddressed continuations are excluded,
+not converted into Principal requests. A human-directed request carries
+`human.judgment` and retains its original result slot. Read-only projection
+does not establish an authenticated response or effective reentry.
+Test semantic parity with the same observed source,
 identity and permitted scope, not declared endpoint counts. Reuse
 [Capability Symmetry](../patterns/capability-symmetry/PATTERN.md) and
 the existing work packets #341 and #351.

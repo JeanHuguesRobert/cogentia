@@ -50,7 +50,7 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     if(!observation&&!mailRoute&&!isWorkCommission&&!isDirectStandingApply&&!isNativeResourceApply&&!isContinuationRequest&&!isRepositoryRequest&&!isChatgptRequest&&(!match||!ID.test(match[1])))return denied(404,'consent_route_not_found');
     const notebook=observation?url.searchParams.get('notebook'):null;
     if(observation&&(request.method!=='GET'||(url.search&&
-       (observation[1]||[...url.searchParams.keys()].length!==1||!['orders','work','results'].includes(notebook)))))return denied(405,'method_not_allowed');
+       (observation[1]||[...url.searchParams.keys()].length!==1||!['orders','work','results','judgment'].includes(notebook)))))return denied(405,'method_not_allowed');
     if((mailRoute||isWorkCommission||isDirectStandingApply||isNativeResourceApply||isContinuationRequest||isRepositoryRequest||isChatgptRequest)&&request.method!=='POST')return denied(405,'method_not_allowed');
     if(request.method==='POST'&&request.headers.get('origin')!==origin)
       return denied(403,'cross_origin_decision_forbidden');

@@ -28,6 +28,7 @@ import {
 import { resolveCallerAuth, deriveLockers, parseBearer, safeEqualString, isResolvedCallerAuth } from "./cogentia-mcp-auth.js";
 import { captureMemoryForSurface, MEMORY_CAPTURE_MAX_BYTES } from "./memory-capture-surface.js";
 import { observeWork } from "./work-observation.js";
+import { judgmentStorePath } from "./judgment-notebook.js";
 import { compareMandateAttenuation } from "./mandate-attenuation.js";
 import { assessProportionateRisk } from "./proportionate-risk.js";
 import {normalizeJohnReadArguments} from "./john-read-argument-gate.js";
@@ -177,9 +178,9 @@ export const TOOLS = [
   },
   {
     name: "cogentia_work_observe",
-    description: "Read a situated notebook of directly commissioned unfinished work, assigned unfinished work, or completed results. Uses existing canonical COP stores only. Private read; JHN root context required. Coverage excludes unmaterialized or legacy CPS work.",
+    description: "Read a situated notebook of directly commissioned unfinished work, assigned unfinished work, completed results, or explicitly addressed unresolved local CPS judgments. Uses existing COP/CPS stores only. Private read; JHN root context required. Coverage excludes unmaterialized or legacy CPS work.",
     inputSchema:{type:"object",additionalProperties:false,required:["notebook"],properties:{
-      notebook:{type:"string",enum:["orders","work","results"]},
+      notebook:{type:"string",enum:["orders","work","results","judgment"]},
       identity_ref:{type:"string",enum:["principal:jhn","agent:jhn"]},
       limit:{type:"integer",minimum:1,maximum:100}
     }},
@@ -2186,11 +2187,11 @@ export function createMcpCore(env = process.env, extras = {}) {
       case "cogentia_work_observe": {
         const {notebook,identity_ref="agent:jhn",limit=30}=args;
         if(Object.keys(args).some(k=>!["notebook","identity_ref","limit"].includes(k))||
-           !["orders","work","results"].includes(notebook)||!["principal:jhn","agent:jhn"].includes(identity_ref)||
+           !["orders","work","results","judgment"].includes(notebook)||!["principal:jhn","agent:jhn"].includes(identity_ref)||
            !Number.isSafeInteger(limit)||limit<1||limit>100)
           throw Object.assign(Error("invalid_work_notebook_scope"),{error_class:"invalid_input"});
         return observeWork({workPath:env.COGENTIA_JHN_WORK_COMMISSION_STORE,
-          rootPath:env.COGENTIA_JHN_CANONICAL_STORE_PATH,principal_ref:auth.principal_ref,
+          rootPath:env.COGENTIA_JHN_CANONICAL_STORE_PATH,continuationsPath:judgmentStorePath(env),principal_ref:auth.principal_ref,
           identity_ref,notebook,limit},auth);
       }
       case "cogentia_mcp_apps_demo":
