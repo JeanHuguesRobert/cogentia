@@ -48,7 +48,9 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     const isChatgptRequest=url.pathname==='/api/cop/principal-consent/chatgpt-turn-request';
     const match=/^\/api\/cop\/principal-consent\/([a-f0-9-]{36})$/.exec(url.pathname);
     if(!observation&&!mailRoute&&!isWorkCommission&&!isDirectStandingApply&&!isNativeResourceApply&&!isContinuationRequest&&!isRepositoryRequest&&!isChatgptRequest&&(!match||!ID.test(match[1])))return denied(404,'consent_route_not_found');
-    if(observation&&(request.method!=='GET'||url.search))return denied(405,'method_not_allowed');
+    const notebook=observation?url.searchParams.get('notebook'):null;
+    if(observation&&(request.method!=='GET'||(url.search&&
+       (observation[1]||[...url.searchParams.keys()].length!==1||!['orders','work','results'].includes(notebook)))))return denied(405,'method_not_allowed');
     if((mailRoute||isWorkCommission||isDirectStandingApply||isNativeResourceApply||isContinuationRequest||isRepositoryRequest||isChatgptRequest)&&request.method!=='POST')return denied(405,'method_not_allowed');
     if(request.method==='POST'&&request.headers.get('origin')!==origin)
       return denied(403,'cross_origin_decision_forbidden');
@@ -65,10 +67,11 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
       try{
         const packet_ref=observation[1]?'packet:pkt-mcp-'+observation[1]:null;
         if(observation[1]&&!ID.test(observation[1]))return denied(404,'work_not_found');
-        const view=await workObservation({packet_ref,principal_ref:identity.principal_ref});
+        const view=await workObservation({packet_ref,principal_ref:identity.principal_ref,
+          ...(notebook?{notebook,identity_ref:identity.principal_ref}:{})});
         if(packet_ref&&view.sources?.work==='available'&&!view.items?.length)return denied(404,'work_not_found');
         // List and detail share the same projection. Strip detailed histories from list.
-        if(!packet_ref)view.items=view.items.map(({timeline,proofs,result,result_detail,...item})=>item);
+        if(!packet_ref&&!notebook)view.items=view.items.map(({timeline,proofs,result,result_detail,...item})=>item);
         return reply(200,view);
       }catch{return denied(503,'work_observation_unavailable')}
     }

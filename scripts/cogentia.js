@@ -81,6 +81,7 @@ import { buildConsolidateSession } from "./lib/consolidate-session.js";
 import { replaceIndexCatalog, stripIndexCatalog } from "./lib/research-index-navigation.js";
 import { listAgentSkills, getAgentSkill } from "./lib/cogentia-agent-skills.js";
 import { registerModule, invokeCapability } from "./lib/v3-modules.js";
+import { observeWork } from "./lib/work-observation.js";
 import "./lib/memory-capture.js";
 import { captureMemoryForSurface, readMemoryCaptureStdin } from "./lib/memory-capture-surface.js";
 import { resolveCallerAuth, deriveLockers } from "./lib/cogentia-mcp-auth.js";
@@ -494,6 +495,8 @@ async function main() {
       return cmdPacketRelateOrCapsule();
     case "continuation":
       return cmdContinuation(argv.shift() || "list");
+    case "work":
+      return cmdWorkObserve(argv.shift() || "list");
     case "effect":
       return cmdEffect(argv);
     case "cop":
@@ -1160,6 +1163,9 @@ Semantic search (continuation-based):
                            --dimensions <n> --source <label>
 
 Navigation (v3 module seam, #80/#108 / #122):
+  work list --principal REF --identity REF --notebook orders|work|results
+                             Read existing COP stores (--work-store PATH --root-store PATH).
+                             Scoped commissioned work projection; --json for machines.
   memory capture --stdin   Normalize a private KYS/AMI reply from stdin only.
                              JSON output; max 262144 UTF-8 bytes. Local,
                              in-memory operation, without daemon or storage.
@@ -6850,6 +6856,18 @@ function cmdDashboard(sub) {
   ].join("\n"));
 }
 
+async function cmdWorkObserve(sub) {
+  if(sub!=='list')throw Error('Usage: work list --principal REF --identity REF --notebook orders|work|results --work-store PATH --root-store PATH');
+  const principal_ref=valueFlag('--principal'),identity_ref=valueFlag('--identity')||principal_ref;
+  const notebook=valueFlag('--notebook')||'orders';
+  const workPath=valueFlag('--work-store')||process.env.COGENTIA_JHN_WORK_COMMISSION_STORE;
+  const rootPath=valueFlag('--root-store')||process.env.COGENTIA_JHN_CANONICAL_STORE_PATH||process.env.COGENTIA_JHN_COP_STORE;
+  const limit=Number(valueFlag('--limit')||30);
+  if(argv.length||!principal_ref||!workPath||!rootPath||!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error('Explicit principal, existing store paths and valid limit required');
+  const result=await observeWork({workPath,rootPath,principal_ref,identity_ref,notebook,limit},CLI_TRUSTED_AUTH);
+  output(result,[`Work notebook: ${notebook} / ${identity_ref} — ${result.total??'unknown'}`,...result.items.map(x=>`${x.work_status}  ${x.packet_ref}  ${x.purpose??''}`),'Coverage: commissioned work only, not the entire CPS.'].join('\n'));
+  if(result.sources.work!=='available'||result.sources.root!=='available')process.exitCode=1;
+}
 function cmdContinuation(sub) {
   const ctx = loadContext();
   switch (sub) {

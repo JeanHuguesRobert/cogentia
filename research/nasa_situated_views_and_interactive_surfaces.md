@@ -132,6 +132,29 @@ The projections may differ for accessibility and safety, but their object
 identity, state, provenance, capability limits, and authority boundaries should
 remain intelligible across surfaces.
 
+### 5.1. Pilot station notebooks — Principal orientation, 2026-12-18
+
+The presentation layer (NASA WebUI) is not the semantic pilot station.
+Use Cogentia Core's existing v3 module registry, shared by CLI, API and
+MCP. `work.observe` projects verified commissioned work from existing
+COP journals; notebooks are filters, not persistent registers.
+
+- Orders: unfinished work directly commissioned by the observing identity,
+  not every descendant acting for the same ultimate Principal.
+- Work: unfinished work for which that identity is responsible.
+- Results: completed work directly commissioned by or assigned to it.
+- Judgment: unresolved questions explicitly addressed to that identity;
+  result ownership, handler capability and pending transport input do not
+  establish a Judgment addressee.
+
+The first three projections initially cover commissioned-work locality,
+not all CPS packets. Preserve unknown coverage and reconcile historical
+assignments on activation. Judgment addressing remains a separate
+implementation gap. Test semantic parity with the same observed source,
+identity and permitted scope, not declared endpoint counts. Reuse
+[Capability Symmetry](../patterns/capability-symmetry/PATTERN.md) and
+the existing work packets #341 and #351.
+
 ## 6. Progressive implementation
 
 1. Preserve NASA evidence and provenance semantics before adding presentation.

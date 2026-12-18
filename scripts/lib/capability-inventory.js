@@ -64,6 +64,7 @@ export const CLI_COMMANDS = [
   { verb: "index update", mcp_resource: "cogentia://cli/catalog", risk: "write" },
   { verb: "embeddings status", mcp_tool: "cogentia_embeddings_status", daemon: "/api/cli/embeddings/status", risk: "read" },
   { verb: "git verify", mcp_tool: "cogentia_git_verify", daemon: "/api/cli/git/verify", risk: "read" },
+  { verb: "work list", mcp_tool: "cogentia_work_observe", risk: "private_read" },
   { verb: "continuation list", mcp_tool: "cogentia_continuation_list", daemon: "/api/cli/continuation/list", risk: "read" },
   { verb: "continuation inspect", mcp_tool: "cogentia_continuation_inspect", daemon: "/api/cli/continuation/inspect", risk: "read" },
   { verb: "continuation schema", mcp_tool: "cogentia_continuation_schema", daemon: "/api/cli/continuation/schema", risk: "read" },

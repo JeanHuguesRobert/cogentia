@@ -12,7 +12,7 @@ import {realpathSync,statSync} from 'node:fs';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {CONSENT_LINK_TTL_MS} from '../lib/jhn-canonical-consent-workflow.js';
 import {createJhnCanonicalConsentWorkflow} from '../lib/jhn-canonical-consent-workflow.js';
-import {readNasaWork} from '../lib/nasa-work-projection.js';
+import {observeWork} from '../lib/work-observation.js';
 import {createJhnConsentHttpHandler} from '../lib/jhn-consent-http-handler.js';
 import {agentMailMandatePlan,agentMailDecommissionPlan} from './jhn-agent-mail-consent-cli.js';
 import {johnContinuationMandatePlan} from '../lib/jhn-continuation-mandate-plan.js';
@@ -109,7 +109,7 @@ async function main(){
  const work=createLocalWorkCommissionRuntime({store,workflow});
  const nativePool=startLocalNativePool({store,adminClient,report:r=>console.log(JSON.stringify({schema:'cogentia.native_pool_resident/v1',...r}))});
  const server=createLocalConsentServer({...opts,workflow,workCommissioner:work.commissioner,
-   workObservation:({packet_ref,principal_ref})=>readNasaWork({workPath:process.env.COGENTIA_JHN_WORK_COMMISSION_STORE,rootPath:opts.path,packet_ref,principal_ref,limit:12}),
+   workObservation:({packet_ref,principal_ref,notebook,identity_ref})=>observeWork({workPath:process.env.COGENTIA_JHN_WORK_COMMISSION_STORE,rootPath:opts.path,packet_ref,principal_ref,notebook,identity_ref,limit:12},{lockers:{private:{read:true}}}),
    exactContinuationAmendmentPlan:()=>johnContinuationMandatePlan({store}),
    exactRepositoryAmendmentPlan:()=>johnRepositoryMandatePlan({store}),
    exactStandingAmendmentPlan:()=>johnStandingMandatePlan({store}),

@@ -134,15 +134,46 @@ function projectOne(local,root,created,includeDetail){
     timeline:rows.slice(-32).map(e=>({seq:e.topic.seq,phase:text(e.payload?.phase,40),event_ref:eventRef(e)}))
   };
 }
-export function projectNasaWork({workStore,rootStore,packet_ref=null,principal_ref=null,limit=30,now=()=>new Date()}={}){
+// A notebook is a situated filter, never a new collection or authority.
+export const WORK_NOTEBOOKS=Object.freeze(['orders','work','results']);
+function notebookItem(item){
+  const {timeline,proofs,result_detail,...rest}=item;
+  return {...rest,proof_status:proofs?.packet?.status??'unknown'};
+}
+function inNotebook(item,notebook,identity){
+  if(item.proofs?.packet?.status!=='verified')return false;
+  const direct=item.commissioned_by_principal_ref===identity||item.commissioned_by_agent_ref===identity;
+  const responsible=item.responsible_agent_ref===identity;
+  // Failed or blocked work can still require attention. Cancelled work is
+  // no longer a command; transport completion alone is not work completion.
+  const unfinished=!['completed','cancelled','unknown'].includes(item.work_status);
+  return notebook==='orders'?direct&&unfinished:notebook==='work'?responsible&&unfinished:
+    (direct||responsible)&&item.work_status==='completed';
+}
+export function projectNasaWork({workStore,rootStore,packet_ref=null,principal_ref=null,notebook=null,identity_ref=null,limit=30,now=()=>new Date()}={}){
   const result={schema,generated_at:now().toISOString(),scope:'commissioned-work-locality',
     sources:{work:'unavailable',root:'unavailable'},total:null,items:[]};
+  if(notebook!==null){
+    if(!WORK_NOTEBOOKS.includes(notebook)||!/^principal:[A-Za-z0-9_.:-]+$/.test(principal_ref||'')||
+       !/^(?:principal|agent|logical-agent):[A-Za-z0-9_.:-]+$/.test(identity_ref||'')||
+       (identity_ref.startsWith('principal:')&&identity_ref!==principal_ref)||packet_ref)
+      throw Object.assign(Error('invalid_work_notebook_scope'),{error_class:'invalid_input'});
+    Object.assign(result,{notebook,identity_ref,principal_ref,coverage:{source:'commissioned-work-locality',all_cps_packets:false,unverified_assignment_count:null}});
+  }
   let local,root;
   try{local=source(workStore);if(local)result.sources.work='available'}catch{}
   try{root=source(rootStore);if(root)result.sources.root='available'}catch{}
   if(!local)return result;
   const all=[...local.topics.values()].map(rows=>rows[0]).filter(workCreated).filter(e=>!principal_ref||(e.payload.access_context.principal_ref===principal_ref&&['public','restricted'].includes(e.payload.access_context.delivery?.visibility)))
     .sort((a,b)=>String(b.payload.createdAt).localeCompare(String(a.payload.createdAt)));
+  if(notebook!==null){
+    const projected=all.map(e=>{try{return projectOne(local,root,e,false)}catch{return {packet_ref:e.topic.id,work_status:'unknown'}}});
+    result.coverage.unverified_assignment_count=projected.filter(x=>x.proofs?.packet?.status!=='verified'||!x.assignment_revision).length;
+    const matches=projected.filter(x=>inNotebook(x,notebook,identity_ref));
+    result.total=matches.length;
+    result.items=matches.slice(0,Math.min(100,Math.max(1,Number.isSafeInteger(limit)?limit:30))).map(notebookItem);
+    return result;
+  }
   result.total=all.length;
   const chosen=packet_ref?all.filter(e=>e.topic.id===packet_ref):all;
   // Keep the normal sample in its existing order and include the newest wakes

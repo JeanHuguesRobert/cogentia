@@ -27,6 +27,7 @@ import {
 } from "./cogentia-mcp-envelope.js";
 import { resolveCallerAuth, deriveLockers, parseBearer, safeEqualString, isResolvedCallerAuth } from "./cogentia-mcp-auth.js";
 import { captureMemoryForSurface, MEMORY_CAPTURE_MAX_BYTES } from "./memory-capture-surface.js";
+import { observeWork } from "./work-observation.js";
 import { compareMandateAttenuation } from "./mandate-attenuation.js";
 import { assessProportionateRisk } from "./proportionate-risk.js";
 import {normalizeJohnReadArguments} from "./john-read-argument-gate.js";
@@ -130,6 +131,7 @@ export const MUTATE_TOOLS = new Set([
  */
 export const PRIVATE_READ_TOOLS = new Set([
   "cogentia_memory_capture",
+  "cogentia_work_observe",
   "cogentia_config_hygiene_audit",
   "cogentia_cop_consent_review",
   "cogentia_john_mandate_pending", // historic alias
@@ -172,6 +174,15 @@ export const TOOLS = [
       },
       required: ["id", "direction"], additionalProperties: false
     }
+  },
+  {
+    name: "cogentia_work_observe",
+    description: "Read a situated notebook of directly commissioned unfinished work, assigned unfinished work, or completed results. Uses existing canonical COP stores only. Private read; JHN root context required. Coverage excludes unmaterialized or legacy CPS work.",
+    inputSchema:{type:"object",additionalProperties:false,required:["notebook"],properties:{
+      notebook:{type:"string",enum:["orders","work","results"]},
+      identity_ref:{type:"string",enum:["principal:jhn","agent:jhn"]},
+      limit:{type:"integer",minimum:1,maximum:100}
+    }},
   },
   {
     name: "cogentia_memory_capture",
@@ -1469,11 +1480,17 @@ export function createMcpCore(env = process.env, extras = {}) {
   const oauthResultConfigured = env.COGENTIA_MCP_OAUTH_PROFILE === "supabase" &&
     env.COGENTIA_MCP_OAUTH_ADMISSION_SOURCE === "instance_config" &&
     typeof extras.mcpOAuthContinuationResultHost === "function";
-  const activeTools = TOOLS.filter(tool => tool.name !== "operium_calendar_schedule" ||
-    typeof extras.scheduleOperiumCalendar === "function");
+  const workObservationConfigured=Boolean(env.COGENTIA_JHN_WORK_COMMISSION_STORE&&env.COGENTIA_JHN_CANONICAL_STORE_PATH);
+  const workReaderAllowed=auth=>auth?.auth==="jhn"&&auth.principal_ref==="principal:jhn"&&
+    auth.actor==="agent:jhn"&&auth?.lockers?.private?.read===true&&
+    ["jhn_attested","oauth_private_read_verified"].includes(auth.reason)&&
+    (!auth.logical_agent_ref||auth.logical_agent_ref==="agent:jhn");
+  const activeTools = TOOLS.filter(tool =>
+    (tool.name !== "operium_calendar_schedule" || typeof extras.scheduleOperiumCalendar === "function")&&
+    (tool.name !== "cogentia_work_observe" || workObservationConfigured));
   const tools = activeTools.filter((tool) =>
     (staticAllowMutate || !MUTATE_TOOLS.has(tool.name)) &&
-    (allowPrivateReadStatic || !PRIVATE_READ_TOOLS.has(tool.name))
+    (allowPrivateReadStatic || !PRIVATE_READ_TOOLS.has(tool.name)) && tool.name!=="cogentia_work_observe"
   );
 
   let hostRouter = extras.hostRouter || null;
@@ -1680,6 +1697,7 @@ export function createMcpCore(env = process.env, extras = {}) {
     const allowPrivateRead = view === "full" || auth?.auth === "jhn";
     return activeTools.filter((tool) =>
       (tool.name !== "cogentia_memory_capture" || (auth?.memoryCaptureRead ?? auth?.lockers?.private?.read) === true) &&
+      (tool.name !== "cogentia_work_observe" || workReaderAllowed(auth)) &&
       (allow || !MUTATE_TOOLS.has(tool.name) ||
         (oauthResultConfigured && tool.name === "cogentia_continuation_result_submit")) &&
       (allowPrivateRead || !PRIVATE_READ_TOOLS.has(tool.name))
@@ -1738,7 +1756,7 @@ export function createMcpCore(env = process.env, extras = {}) {
     };
     if (era === "modern") {
       return { ...base, ttlMs: LIST_TTL_MS, cacheScope: view === "public" &&
-        !callerTools.some((tool) => tool.name === "cogentia_memory_capture") ? "public" : "private" };
+        !callerTools.some((tool) => ["cogentia_memory_capture","cogentia_work_observe"].includes(tool.name)) ? "public" : "private" };
     }
     return base;
   }
@@ -2023,7 +2041,7 @@ export function createMcpCore(env = process.env, extras = {}) {
         const correlation = extractCorrelation(resolved.meta || {});
         const ctx = {
           protocolEra: resolved.era === "modern" ? "modern" : "legacy",
-          view: name === "cogentia_memory_capture" && auth?.lockers?.private?.read ? "full" : view,
+          view: (name === "cogentia_memory_capture" || name==="cogentia_work_observe") && auth?.lockers?.private?.read ? "full" : view,
           allowMutate: auth.allowMutate,
           correlation,
         };
@@ -2036,7 +2054,7 @@ export function createMcpCore(env = process.env, extras = {}) {
             (args.request?.input?.arguments?.action==='image'||args.read_arguments?.action==='image');
           if(transientVisualRequested&&message.params?.task!==undefined)
             return jsonRpcError(message.id,-32602,'Transient visual read cannot be a durable task');
-          const taskableTool=!transientVisualRequested&&name!=="cogentia_identity"&&name!=="operium_calendar_schedule" &&(activeTools.some(tool=>tool.name===name) ||
+          const taskableTool=!transientVisualRequested&&name!=="cogentia_work_observe"&&name!=="cogentia_identity"&&name!=="operium_calendar_schedule" &&(activeTools.some(tool=>tool.name===name) ||
             (extras.mcpProgramSurface?.tools?.some(tool=>tool.name===name) &&
               (name!== "multimcp_program_execute" ||
                 extras.mcpProgramSurface.verifiedTaskCaller(auth)===true)))&&
@@ -2151,6 +2169,8 @@ export function createMcpCore(env = process.env, extras = {}) {
       // full-view HTTP server whose legacy private-read gate is static.
       throw Object.assign(new Error("tier_forbidden: memory.capture requires private.read"), { error_class: "tier_forbidden" });
     }
+    if(name==="cogentia_work_observe"&&!workReaderAllowed(auth))
+      throw Object.assign(Error("tier_forbidden: work.observe requires authenticated JHN root private read"),{error_class:"tier_forbidden"});
     const oauthResultCaller = name === "cogentia_continuation_result_submit" &&
       oauthResultConfigured && readAdmittedMcpOAuthContext(callOpts.oauthIdentityAdmission,callOpts.oauthIdentityToken);
     if (MUTATE_TOOLS.has(name) && !oauthResultCaller) requireMutate(name, auth);
@@ -2163,6 +2183,16 @@ export function createMcpCore(env = process.env, extras = {}) {
     switch (name) {
       case "cogentia_memory_capture":
         return captureMemoryForSurface(args, auth);
+      case "cogentia_work_observe": {
+        const {notebook,identity_ref="agent:jhn",limit=30}=args;
+        if(Object.keys(args).some(k=>!["notebook","identity_ref","limit"].includes(k))||
+           !["orders","work","results"].includes(notebook)||!["principal:jhn","agent:jhn"].includes(identity_ref)||
+           !Number.isSafeInteger(limit)||limit<1||limit>100)
+          throw Object.assign(Error("invalid_work_notebook_scope"),{error_class:"invalid_input"});
+        return observeWork({workPath:env.COGENTIA_JHN_WORK_COMMISSION_STORE,
+          rootPath:env.COGENTIA_JHN_CANONICAL_STORE_PATH,principal_ref:auth.principal_ref,
+          identity_ref,notebook,limit},auth);
+      }
       case "cogentia_mcp_apps_demo":
         return { ok: true, kind: "cogentia.mcp_apps_demo.v1", label: "FractaTest MCP Apps", mode: "read_only", message: "Démonstrateur interactif sans effet externe." };
       case "cogentia_cop_consent_review": {
