@@ -14,6 +14,8 @@ import {
   readPackageVersion,
 } from "../lib/daemon-observability.js";
 
+import { probePeer } from "../lib/fractanet-peer-health.js";
+
 // Parse CLI arguments for env files
 const args = process.argv.slice(2);
 const envFiles = [];
@@ -40,17 +42,6 @@ function logMessage(text) {
   try {
     fs.appendFileSync(logPath, line, "utf8");
   } catch (_) {}
-}
-
-async function probeUrl(url) {
-  const started = Date.now();
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    const elapsed = Date.now() - started;
-    return { ok: res.ok, status: res.status, elapsed };
-  } catch (error) {
-    return { ok: false, error: error.message || "timeout", elapsed: Date.now() - started };
-  }
 }
 
 // OS Notification Helpers
@@ -90,45 +81,34 @@ function triggerAlert(message) {
 }
 
 let consecutiveFailures = 0;
+let consecutiveInvalid = 0;
 
 async function checkHealth() {
-  logMessage(`Running peer check on coordinator: ${BLACKBOARD_URL}`);
-  
-  // Probes the core endpoints
-  const endpoints = [
-    { name: "Cogentia Daemon", url: `${BLACKBOARD_URL}/health` },
-    { name: "Guide Stack", url: `${BLACKBOARD_URL}/guide/health` },
-  ];
-
-  let anyFailed = false;
-  let reportDetails = [];
-
-  for (const endpoint of endpoints) {
-    const probe = await probeUrl(endpoint.url);
-    if (probe.ok) {
-      reportDetails.push(`${endpoint.name} online (${probe.elapsed}ms)`);
-    } else {
-      anyFailed = true;
-      reportDetails.push(`${endpoint.name} offline: ${probe.error || `HTTP ${probe.status}`} (${probe.elapsed}ms)`);
-    }
+  const probe = await probePeer(BLACKBOARD_URL);
+  const detail = probe.guideHealthy === undefined ? "" :
+    ` | Guide=${probe.guideHealthy ? "healthy" : "unhealthy"} | Daemon context API=${probe.daemonHealthy ? "healthy" : "unhealthy"}`;
+  logMessage(`Status: ${probe.state} (${probe.reason}, ${probe.elapsed}ms)${detail}`);
+  if (probe.state === "probe_invalid") {
+    consecutiveInvalid++;
+    logMessage(`Invalid probe: ${consecutiveInvalid}/${FAIL_THRESHOLD}; coordinator health unknown`);
+    if (!runOnce && consecutiveInvalid === FAIL_THRESHOLD)
+      triggerAlert("Fractanet watchdog: health probe contract or access invalid; coordinator health unknown.");
+    return probe.state;
   }
-
-  logMessage(`Status: ${reportDetails.join(" | ")}`);
-
-  if (anyFailed) {
+  consecutiveInvalid = 0;
+  if (probe.state !== "healthy") {
     consecutiveFailures++;
     logMessage(`Consecutive failures: ${consecutiveFailures}/${FAIL_THRESHOLD}`);
-    
-    if (consecutiveFailures === FAIL_THRESHOLD) {
-      triggerAlert(`Coordinator VPS at ${BLACKBOARD_URL} is experiencing connection dropouts or resource fatigue.`);
-    }
+    if (!runOnce && consecutiveFailures === FAIL_THRESHOLD)
+      triggerAlert(`Coordinator health check failed: ${probe.state} (${probe.reason}).`);
   } else {
-    if (consecutiveFailures >= FAIL_THRESHOLD) {
-      logMessage("Coordinator VPS has recovered. Clearing alert state.");
-      triggerAlert("Coordinator VPS has recovered and is now back online.");
+    if (!runOnce && consecutiveFailures >= FAIL_THRESHOLD) {
+      logMessage("Coordinator health verified. Clearing alert state.");
+      triggerAlert("Coordinator health check has recovered.");
     }
     consecutiveFailures = 0;
   }
+  return probe.state;
 }
 
 function loadOptionalEnvFiles(files) {
@@ -178,7 +158,14 @@ logMessage(JSON.stringify(createDaemonIdentity({
 logMessage(`Peer Watchdog active. Target coordinator: ${BLACKBOARD_URL}`);
 logMessage(`Log path: ${logPath}`);
 
-await checkHealth();
-if (!runOnce) {
-  setInterval(checkHealth, INTERVAL_MS);
+const initial = await checkHealth();
+if (runOnce) {
+  process.exitCode = initial === "healthy" ? 0 : 1;
+} else {
+  // Schedule after completion, never overlap checks.
+  const next = () => setTimeout(async () => {
+    await checkHealth();
+    next();
+  }, INTERVAL_MS);
+  next();
 }
