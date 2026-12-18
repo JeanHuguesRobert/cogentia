@@ -15,7 +15,7 @@ import {createContinuationSqliteRepository} from '../continuation-sqlite-reposit
 import {receiveEditorialBatch} from './editorial-intake.mjs';
 const url=CAPABLE_READER+'?edit=1';
 test('collector refuses non-pilot target before accessing the browser',async()=>{
- await assert.rejects(collectEditorialOutbox({expectedUrl:'https://example.test/?edit=1'}),/explicit_capable_edit_target_required/);
+ await assert.rejects(collectEditorialOutbox({expectedUrl:'https://example.test/?edit=1'}),/explicit_editorial_edit_target_required/);
 });
 test('real Chromium, actual gateway RPC and SQLite: queue, lost return, retry, durable receipt',{skip:!process.env.LBF_EDIT_TEST_URL,timeout:60000},async()=>{
  const root=mkdtempSync(join(tmpdir(),'editorial-navigation-'));

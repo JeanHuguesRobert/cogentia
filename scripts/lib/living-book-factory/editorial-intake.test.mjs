@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {createContinuationSqliteRepository} from '../continuation-sqlite-repository.mjs';
 import {receiveEditorialBatch,inspectEditorialBatch,readEditorialPayload} from './editorial-intake.mjs';
 const note={id:'11111111-2222-4333-8444-555555555555',state:'prepared',intention:'Synthetic test only',target:{
- book:'capable',edition:'fixture',revision:'a'.repeat(64),url:'https://example.test/reader#chapter',anchor:'chapter',
+ book:'capable',edition:'fixture',revision:'a'.repeat(64),url:'https://capable.acorsica.org/candidate.html#chapter',anchor:'chapter',
  source:{path:'projects/capable/manuscript/fixture.md',sha256:'b'.repeat(64)},
  selector:{type:'TextQuoteSelector',exact:'A sentence.',prefix:'',suffix:''},
  position:{type:'TextPositionSelector',start:0,end:11}}};

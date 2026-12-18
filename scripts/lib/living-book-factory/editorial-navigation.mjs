@@ -1,12 +1,13 @@
 // Owner-side, one bounded transfer over the existing Navigation Assistant.
 // No web ingress or background dispatch. The authorized caller selects the
 // browser and tab; the page only provides explicitly queued observations.
-export const CAPABLE_READER='https://capable.acorsica.org/candidate.html';
-export async function collectEditorialOutbox({session,browserId,tabId,expectedUrl,receive}={}){
-  const u=new URL(expectedUrl);
-  if(u.origin+u.pathname!==CAPABLE_READER||u.searchParams.get('edit')!=='1'||
+import {matchReader,legacyEditorialProfiles} from './editorial-profiles.mjs';
+export {CAPABLE_READER} from './editorial-profiles.mjs';
+export async function collectEditorialOutbox({session,browserId,tabId,expectedUrl,receive,profiles=legacyEditorialProfiles}={}){
+  const profile=matchReader(expectedUrl,profiles);
+  if(!profile||
      !browserId||!Number.isInteger(tabId)||typeof receive!=='function')
-    throw Error('explicit_capable_edit_target_required');
+    throw Error('explicit_editorial_edit_target_required');
   return session.withTabLease(browserId,tabId,async peer=>{
     const evaluate=async code=>{
       const r=await peer.call('page.evaluate',{browser_instance_id:browserId,tabId,expectedUrl,code});
@@ -20,7 +21,8 @@ export async function collectEditorialOutbox({session,browserId,tabId,expectedUr
     if(!batch.notes.length)return {ok:true,status:'empty',received:0};
     if(Buffer.byteLength(JSON.stringify(batch))>2*1024*1024)throw Error('outbox_too_large');
     // No browser-side assertion about a receipt is used as CPS authority.
-    const result=await receive(batch);
+    if(batch.notes.some(n=>n.target?.book!==profile.book_id))throw Error('editorial_book_scope_mismatch');
+    const result=await receive(batch,profile);
     if(!Array.isArray(result?.receipts))throw Error('intake_result_unavailable');
     const receiptBatch={profile:result.profile,receipts:result.receipts};
     let returned;

@@ -15,6 +15,9 @@
         bounded(t.url,4096)&&bounded(t.anchor,256)&&t.anchor&&t.source&&bounded(t.source.url,4096)&&
         (t.source.path===undefined||bounded(t.source.path,1024))&&
         (t.source.sha256===undefined||/^[a-f0-9]{64}$/.test(t.source.sha256))&&
+        ((t.source.repository===undefined&&t.source.revision===undefined)||
+          (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(t.source.repository)&&/^[a-f0-9]{40}$/.test(t.source.revision)))&&
+        (t.object===undefined||(t.object?.type==='table'&&/^table-[1-9][0-9]*$/.test(t.object.id)))&&
         t.selector?.type==='TextQuoteSelector'&&bounded(t.selector.exact,8000)&&t.selector.exact.trim()&&
         bounded(t.selector.prefix,96)&&bounded(t.selector.suffix,96)&&
         t.position?.type==='TextPositionSelector'&&Number.isSafeInteger(t.position.start)&&
@@ -27,9 +30,9 @@
     function cleanNote(n){
       const t=n.target,src=t.source;
       return {id:n.id,target:{book:t.book,edition:t.edition,revision:t.revision,url:t.url,anchor:t.anchor,
-        source:{url:src.url,...(src.path===undefined?{}:{path:src.path}),...(src.sha256===undefined?{}:{sha256:src.sha256})},
+        source:{url:src.url,...(src.path===undefined?{}:{path:src.path}),...(src.sha256===undefined?{}:{sha256:src.sha256}),...(src.repository===undefined?{}:{repository:src.repository,revision:src.revision})},
         selector:{type:'TextQuoteSelector',exact:t.selector.exact,prefix:t.selector.prefix,suffix:t.selector.suffix},
-        position:{type:'TextPositionSelector',start:t.position.start,end:t.position.end}},
+        position:{type:'TextPositionSelector',start:t.position.start,end:t.position.end},...(t.object?{object:{type:t.object.type,id:t.object.id}}:{})},
         intention:n.intention,state:'prepared'};
     }
     const same=(a,b)=>JSON.stringify(cleanNote(a))===JSON.stringify(cleanNote(b));
@@ -62,7 +65,7 @@
     document.head.append(style);document.body.append(toolbar);
     // Keep a selection available when clicking the toolbar in desktop browsers.
     el('edit').addEventListener('pointerdown', e => { if (window.getSelection()?.toString()) e.preventDefault(); });
-    function capture() {
+    function capture(objectTable=null) {
       const selection = window.getSelection();
       if (!selection || selection.rangeCount !== 1 || selection.isCollapsed) return null;
       const range = selection.getRangeAt(0);
@@ -72,11 +75,15 @@
       const before = document.createRange(), after = document.createRange();
       before.selectNodeContents(start);before.setEnd(range.startContainer,range.startOffset);
       after.selectNodeContents(start);after.setStart(range.endContainer,range.endOffset);
+      const tableOf=node=>(node.nodeType===1?node:node.parentElement)?.closest('table[data-wiki-edit-object]');
+      const a=tableOf(range.startContainer),b=tableOf(range.endContainer);
+      const table=objectTable||(a&&a===b?a:null);
+      if(table&&!start.contains(table))return null;
       const exact = range.toString();
       if (!exact.trim() || exact.length > 8000) return null;
       const prefix = before.toString(), suffix = after.toString();
       const url = new URL(location.href);url.search='';url.hash=start.id;
-      return {book,edition,revision,url:url.href,anchor:start.id,source:{...sources[start.id]},selector:{type:'TextQuoteSelector',exact,prefix:prefix.slice(-96),suffix:suffix.slice(0,96)},position:{type:'TextPositionSelector',start:prefix.length,end:prefix.length+exact.length}};
+      return {book,edition,revision,url:url.href,anchor:start.id,source:{...sources[start.id]},selector:{type:'TextQuoteSelector',exact,prefix:prefix.slice(-96),suffix:suffix.slice(0,96)},position:{type:'TextPositionSelector',start:prefix.length,end:prefix.length+exact.length},...(table?{object:{type:'table',id:table.dataset.wikiEditObject}}:{})};
     }
     function readLocal(key){
       try{return storage?JSON.parse(storage.getItem(key)||'null'):null;}
@@ -104,7 +111,7 @@
            !/^[a-f0-9]{64}$/.test(r.request_fingerprint))continue;
         const t=n.target;
         const state={id:n.id,intention:n.intention,target:{book:t.book,edition:t.edition,revision:t.revision,url:t.url,anchor:t.anchor,
-          source:{path:t.source.path,sha256:t.source.sha256},selector:{...t.selector},position:{...t.position}}};
+          source:{path:t.source.path,sha256:t.source.sha256,...(t.source.repository===undefined?{}:{repository:t.source.repository,revision:t.source.revision})},selector:{...t.selector},position:{...t.position},...(t.object?{object:{...t.object}}:{})}};
         const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(state)))),b=>b.toString(16).padStart(2,'0')).join('');
         if(hash!==r.intent_sha256)continue;
         const old=receipt(n);
@@ -139,7 +146,7 @@
     }
     function saveDraft(){return save(draftKey,target?{id:draftId,target,intention:field.value}:null);}
     function close(){target=null;draftId=null;field.value='';el('panel').hidden=true;}
-    function showTarget(){el('target').textContent=target.selector.exact+(target.revision!==revision?' — version antérieure':'');el('panel').hidden=false;}
+    function showTarget(){el('target').textContent=(target.object?'Tableau '+target.object.id+' — ':'')+target.selector.exact+(target.revision!==revision?' — version antérieure':'');el('panel').hidden=false;}
     refresh();
     try{
       const draft=storage&&JSON.parse(storage.getItem(draftKey)||'null');
@@ -183,6 +190,26 @@
       const url=URL.createObjectURL(new Blob([JSON.stringify(handoff(),null,2)],{type:'application/json'}));
       const a=document.createElement('a');a.href=url;a.download=book+'-intentions.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
+    for(const [anchor,source] of Object.entries(sources)){
+      const section=document.getElementById(anchor);
+      if(!section)continue;
+      [...section.querySelectorAll('table')].forEach((table,i)=>{
+        if(!table.tHead)return;
+        table.dataset.wikiEditObject='table-'+(i+1);
+        const button=document.createElement('button');
+        button.type='button';button.textContent='Éditer ce tableau';
+        button.dataset.wikiEditTable=table.dataset.wikiEditObject;
+        button.addEventListener('click',()=>{
+          if(target){field.focus();return;}
+          const range=document.createRange();range.selectNodeContents(table.tHead);
+          const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+          target=capture(table);
+          if(!target){el('status').textContent='Sélection du tableau indisponible.';return;}
+          draftId=crypto.randomUUID();showTarget();el('status').textContent='';if(!saveDraft())refresh();field.focus();
+        });
+        table.before(button);
+      });
+    }
     el('edit').addEventListener('click',()=>{
       if(el('panel').hidden===false){field.focus();return;}
       target=capture();

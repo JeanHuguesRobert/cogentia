@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import * as jsYaml from 'js-yaml';
 import { marked, Renderer } from 'marked';
 import { loadManifest } from './manifest.js';
+import { editorialSource, editorialSurface } from './editorial-surface.mjs';
 import { renderLivingBookPdf } from './pdf-book-renderer.js';
 import { renderLivingBookEpub } from './epub-renderer.js';
 import { loadWorkingSelection } from './projection-selection.js';
@@ -288,6 +289,7 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
       href => resolveSourceLink(href, fullPath, siteRoot, repoContext, linkWarnings));
     chapters.push({
       file: source.declaredPath,
+      absolute: fullPath,
       sourceAnchor: repoContext ? 'source-' + crypto.createHash('sha256').update(path.relative(repoContext.root, fullPath).split(path.sep).join('/')).digest('hex').slice(0,12) : null,
       part: source.part,
       sourceSha256: crypto.createHash('sha256').update(rawContent).digest('hex'),
@@ -472,6 +474,14 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
 </footer>
 </body>
 </html>`;
+  if (selection?.editorialEdit) {
+    if (!isolated || chapters.some(ch=>ch.frontmatter.visibility!=='public'))
+      throw Error('EDIT requires an isolated, explicitly public working reader');
+    const sources=Object.fromEntries(chapters.map((ch,i)=>['chapitre-'+(i+1),editorialSource(ch.absolute,ch.sourceSha256)]));
+    const edit=editorialSurface({book:bookMeta.id,edition:bookMeta.editionIdentity?.edition_id||'working',
+      sources,identity:selection.selectionSha256});
+    siteBookContent=siteBookContent.replace('</body>',edit+'</body>');
+  }
   siteBookContent = siteBookContent.replace(/^[ ]+$/gm, '');
   fs.writeFileSync(siteBookPath, siteBookContent, 'utf8');
 

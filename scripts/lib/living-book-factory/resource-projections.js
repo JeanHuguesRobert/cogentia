@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { marked, Renderer } from 'marked';
 import { loadManifest } from './manifest.js';
+import { editorialSource, editorialSurface } from './editorial-surface.mjs';
 import { loadWorkingSelection } from './projection-selection.js';
 
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
@@ -12,7 +13,7 @@ const escape = value => String(value).replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const indexRoute = '/ressources/index.html';
 const implementationSha = () => sha(Buffer.concat([
-  './resource-projections.js', './projection-selection.js', './manifest.js',
+  './resource-projections.js', './projection-selection.js', './manifest.js', './editorial-surface.mjs', './site/editorial-edit.js',
   '../../../schemas/delta-disposition.v0.schema.json', '../../../pnpm-lock.yaml'
 ].map(relative => fs.readFileSync(new URL(relative, import.meta.url)))));
 
@@ -246,7 +247,14 @@ export function renderPreparedResourceProjection({ root, book, selected, inputs,
       return help + table;
     };
     const body = marked.parse(resource.body, { renderer, async: false }) + (attached ? '' : help);
-    files.set(resource.route, page(resource.title, book, body, resource.interactiveTable,{id:resource.id,sha256:resource.sha256,implementationSha256:inputs.implementation_sha256},topics));
+    let html=page(resource.title, book, resource.editorialEdit?'<article id="resource-'+resource.id+'">'+body+'</article>':body,
+      resource.interactiveTable,{id:resource.id,sha256:resource.sha256,implementationSha256:inputs.implementation_sha256},topics);
+    if(resource.editorialEdit){
+      const edit=editorialSurface({book:book.id,sources:{['resource-'+resource.id]:editorialSource(resource.absolute,resource.sha256)},
+        identity:{resource:resource.id,implementation:inputs.implementation_sha256}});
+      html=html.replace('</body>',edit+'</body>');
+    }
+    files.set(resource.route,html);
   }
   files.set(indexRoute, page('Ressources', book, '<h1>Ressources</h1><ul>' +
     selected.resources.map(r => '<li><a href="' + r.route + '">' + escape(r.title) + '</a></li>').join('') +

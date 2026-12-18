@@ -37,3 +37,13 @@ test('reject browser authority claims and invalid source or locality',()=>{
  const p=prepareEditorialJudgment({...note,authority:'admin'},refs).proposal;
  assert.equal(p.cop_authority_granted,false);assert.equal(p.resumption_context.state.authority,undefined);
 });
+test('table intention keeps exact provenance and object identity; no authority',()=>{
+ const target={...note.target,source:{...note.target.source,repository:'fixture/corpus',revision:'c'.repeat(40)},
+  object:{type:'table',id:'table-1'}};
+ const p=prepareEditorialJudgment({...note,target},refs);
+ assert.equal(p.ok,true);
+ assert.deepEqual(p.proposal.resumption_context.state.target.object,target.object);
+ assert.equal(p.proposal.resumption_context.state.target.source.revision,'c'.repeat(40));
+ assert.equal(prepareEditorialJudgment({...note,target:{...target,object:{type:'command',id:'table-1'}}},refs).ok,false);
+ assert.equal(prepareEditorialJudgment({...note,target},{...refs,reader_urls:['https://other.example/reader']}).ok,false);
+});

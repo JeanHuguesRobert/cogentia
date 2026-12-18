@@ -6,11 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createGatewaySession} from '../lib/navigation-assistant/gateway-session.js';
-import {collectEditorialOutbox,CAPABLE_READER} from '../lib/living-book-factory/editorial-navigation.mjs';
+import {collectEditorialOutbox} from '../lib/living-book-factory/editorial-navigation.mjs';
+import {readerProfiles,matchReader,legacyEditorialProfiles,editorialContext} from '../lib/living-book-factory/editorial-profiles.mjs';
 import {continuationDatabasePath,createContinuationSqliteRepository} from '../lib/continuation-sqlite-repository.mjs';
 import {receiveEditorialBatch} from '../lib/living-book-factory/editorial-intake.mjs';
 const endpoint='ws://127.0.0.1:8776/assistant';
-const isReader=value=>{try{const u=new URL(value);return u.origin+u.pathname===CAPABLE_READER&&u.searchParams.get('edit')==='1';}catch{return false;}};
 const deferred=new Set(['outbox_unavailable','receipt_return_pending','receipt_return_incomplete']);
 function errorCode(e){
   if(e?.code===-32026)return 'tab_busy';
@@ -18,7 +18,7 @@ function errorCode(e){
   if(String(e?.message).includes('timeout'))return 'timeout';
   return 'operation_failed';
 }
-export async function reconcileEditorialOutboxes({session,browserIds,receive,collect=collectEditorialOutbox}={}){
+export async function reconcileEditorialOutboxes({session,browserIds,receive,profiles=legacyEditorialProfiles,collect=collectEditorialOutbox}={}){
   const summary={browsers:0,reader_tabs:0,received:0,returned:0,deferred:0,errors:0,unavailable:0};
   const known=await session.call('browser.instances');
   // No fallback to active or unregistered browsers. No other tab content read.
@@ -29,17 +29,19 @@ export async function reconcileEditorialOutboxes({session,browserIds,receive,col
     let tabs;
     try{tabs=(await session.call('tabs.list',{browser_instance_id:browserId})).tabs;}
     catch{summary.unavailable++;return;}
-    const readers=tabs.filter(t=>Number.isInteger(t.id)&&isReader(t.url));
+    const readers=tabs.filter(t=>Number.isInteger(t.id)&&matchReader(t.url,profiles));
     summary.reader_tabs+=readers.length;
-    // The outbox is origin-local, shared by tabs of the same browser profile.
-    // Prefer a single reader tab per registered browser per cycle.
-    const tab=readers.find(t=>t.active)||readers[0];
-    if(!tab)return;
-    try{
-      const r=await collect({session,browserId,tabId:tab.id,expectedUrl:tab.url,receive});
-      summary.received+=r.received||0;summary.returned+=r.returned||0;
-      if(!r.ok){if(deferred.has(r.status))summary.deferred++;else summary.errors++;}
-    }catch(e){if(['tab_busy','browser_unavailable','timeout'].includes(errorCode(e)))summary.deferred++;else summary.errors++;}
+    // Outboxes are shared by tabs of the same book and origin, not across origins.
+    for(const profile of profiles){
+      const candidates=readers.filter(t=>matchReader(t.url,profiles)===profile);
+      const tab=candidates.find(t=>t.active)||candidates[0];
+      if(!tab)continue;
+      try{
+        const r=await collect({session,browserId,tabId:tab.id,expectedUrl:tab.url,receive,profiles});
+        summary.received+=r.received||0;summary.returned+=r.returned||0;
+        if(!r.ok){if(deferred.has(r.status))summary.deferred++;else summary.errors++;}
+      }catch(e){if(['tab_busy','browser_unavailable','timeout'].includes(errorCode(e)))summary.deferred++;else summary.errors++;}
+    }
   }));
   return summary;
 }
@@ -48,7 +50,10 @@ export async function runScheduledHeartbeat({args=[],openSession=createGatewaySe
   let session,repo;
   try{
     // All scope is provided by the trusted local job, not by the page.
-    const [registry,...browserIds]=args;
+    const [registry,...scope]=args;
+    const bookArg=scope.find(a=>a.startsWith('--books='));
+    const browserIds=scope.filter(a=>a!==bookArg);
+    const books=bookArg?bookArg.slice(8).split(','):['capable'];
     if(!registry||!path.isAbsolute(registry)||browserIds.length<1||browserIds.length>4||
        browserIds.some(x=>!/^[-a-zA-Z0-9_]{1,80}$/.test(x))||
        new Set(browserIds).size!==browserIds.length)throw Error('explicit_local_scope_required');
@@ -57,12 +62,11 @@ export async function runScheduledHeartbeat({args=[],openSession=createGatewaySe
       throw Error('existing_registry_required');
     const db=continuationDatabasePath(root);
     if(!fs.existsSync(db)||!fs.statSync(db).isFile())throw Error('existing_continuation_store_required');
+    const profiles=bookArg?readerProfiles(configPath,books):legacyEditorialProfiles;
     session=await openSession(endpoint,{timeoutMs:4000});
-    const detail=await reconcileEditorialOutboxes({session,browserIds,receive:batch=>{
+    const detail=await reconcileEditorialOutboxes({session,browserIds,profiles,receive:(batch,profile)=>{
       repo??=createContinuationSqliteRepository({registryRoot:root,dbPath:db});
-      return receiveEditorialBatch(batch,{repository:repo,context:{book_id:'capable',
-        origin_ref:'principal:jhn:living-book:capable',owner_ref:'principal:jhn',
-        work_ref:'issue:JeanHuguesRobert/cogentia#375'}});
+      return receiveEditorialBatch(batch,{repository:repo,context:editorialContext(profile)});
     }});
     return {ok:detail.errors===0,exitCode:detail.errors===0?0:1,event:'editorial.outbox.reconciled.v1',
       detail:{...detail,duration_ms:Date.now()-started}};

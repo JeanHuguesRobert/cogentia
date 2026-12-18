@@ -88,7 +88,9 @@ function loadResources(projectReal, data) {
           return false;
         }))
       throw new Error('Invalid contextual_help: ' + id);
-    return { id, route, source, absolute, title: metadata.title, interactiveTable: metadata.interactive_table === true,
+    if (entry.editorial_edit !== undefined && typeof entry.editorial_edit !== 'boolean')
+      throw new Error('editorial_edit must be boolean: ' + id);
+    return { id, route, source, absolute, title: metadata.title, editorialEdit: entry.editorial_edit === true, interactiveTable: metadata.interactive_table === true,
       contextualHelp,
       body: raw.slice(match[0].length),
       sha256: crypto.createHash('sha256').update(raw).digest('hex') };
@@ -159,6 +161,8 @@ export function loadWorkingSelection(projectDir, manifest, { resourcesOnly = fal
   }
   if (data.source_scope !== undefined && data.source_scope !== 'corpus-public')
     throw new Error('Unsupported projection source scope');
+  if (data.editorial_edit !== undefined && typeof data.editorial_edit !== 'boolean')
+    throw new Error('editorial_edit must be boolean');
   const sources = [], editorialNotes = [];
   const seen = new Set();
   for (const [key, part] of [
@@ -186,7 +190,7 @@ export function loadWorkingSelection(projectDir, manifest, { resourcesOnly = fal
   const { editionIdentity, editionIdentityFile } = loadEditionIdentity(projectReal, manifest,
     resourcesOnly ? undefined : data.edition_identity);
   return {
-    editionIdentity, editionIdentityFile,
+    editionIdentity, editionIdentityFile, editorialEdit: data.editorial_edit === true,
     selectionFile: file,
     selectionSha256: crypto.createHash('sha256').update(buffer).digest('hex'),
     sources, editorialNotes,
