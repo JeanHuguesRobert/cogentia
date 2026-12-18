@@ -148,11 +148,21 @@ Forme de représentation : `3XX-XXX-XXX`.
 - Les tirets et espaces sont des séparateurs de présentation, ignorés lors de la normalisation.
 - Les lettres peuvent être acceptées en minuscules lors de la saisie. Les confusions courantes `O→0`, `I/L→1` peuvent être prises en charge par le parseur.
 - **Aucun caractère de contrôle n'est prévu dans cette classe** : les huit positions postérieures au préfixe restent aléatoires.
-- Les autres classes sont réservées : aucune sémantique n'est définie ici pour elles.
+- La classe `1` est définie ci-dessous pour les identités personnelles ; les autres classes restent réservées.
 
 Le 3Code **n'est pas** un secret, un titre de propriété, une authentification ou une preuve d'autorité.
 
 La vocalisation pourra utiliser l'alphabet phonétique OACI/OTAN pour les lettres, avec dénomination explicite des chiffres ; son ergonomie réelle devra être testée.
+
+### Classe 1 — identifiant personnel communicable (décision du 18 décembre 2026)
+
+La représentation `1XX-XXX-XXX` conserve les huit positions aléatoires de Crockford Base32, soit `2^40 = 1 099 511 627 776` valeurs. Elle désigne une identité personnelle émise par un fournisseur d'identité ; la classe `2` et les autres classes ne reçoivent pas de nouvelle sémantique. Les règles de présentation et de normalisation sont communes aux classes 1 et 3 ; aucun checksum supplémentaire n'est introduit.
+
+Le premier fournisseur prévu est `id.acorsica.org` ([paquet directeur acorsica.org#1](https://github.com/acorsica/acorsica.org/issues/1)). L'attribution a lieu à l'enrôlement effectif, par tirage cryptographiquement uniforme et réservation atomique sous contrainte d'unicité locale ; en cas de collision, nouveau tirage. À `n` valeurs occupées, la probabilité par tirage est `n/2^40` et le nombre moyen de tirages `1/(1-n/2^40)` ; même à huit milliards d'attributions, environ 1,0073 tirage suffit en moyenne. Pas de compteur global. Les codes attribués ne sont jamais réattribués, même après retrait. L'identifiant reste stable lors des changements d'adresse de contact et de moyens d'authentification. Un rejeu de la même opération d'enrôlement doit rendre le même code, sans double attribution. Un code de classe 1 attribué n'est pas un crédit d'attribution de classe 3.
+
+Le code court est une référence humaine publique au sens de communicable, non un secret, ni une preuve d'identité civile, de contrôle ou de mandat. Il n'est pas nécessairement publié dans un annuaire. Deux fournisseurs indépendants peuvent attribuer le même code ; la référence qualifiée comprend le fournisseur, par exemple `https://id.acorsica.org/1K7-M4P-9TX` (exemple fictif, route cible). L'identité technique Better Auth et le couple OIDC `(issuer, sub)` restent distincts et stables ; une résolution de code ne crée aucune liaison de Subject ou de Twin et ne révèle aucune adresse de messagerie par défaut. Le modèle fédéré de classe 3, avec homonymies admises, demeure inchangé.
+
+L'instance d'identité peut attribuer les codes de sa propre classe 1 sans attendre le registrar généraliste de classe 3. Elle réutilise le contrat de représentation 3Code ; ne pas créer un second registre généraliste ni faire dépendre le premier pilote d'un consensus inter-registrars. Les premières preuves attendues sont la normalisation, le tirage uniforme par construction, la collision forcée, l'attribution concurrente et idempotente, la stabilité après redémarrage, la non-réattribution et la résolution qualifiée de deux codes homonymes émis par deux instances. La publication volontaire dans DIASPORA est une étape distincte.
 
 ## 2. La collision n'est pas une erreur de protocole
 
