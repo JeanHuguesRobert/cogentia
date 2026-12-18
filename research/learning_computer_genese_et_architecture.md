@@ -5,7 +5,7 @@ description: "Document source souverain établissant la genèse historique, l'an
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-04"
-last_modified_at: "2026-10-24"
+last_modified_at: "2026-12-18"
 license: "CC BY-SA 4.0"
 language: "fr"
 version: "0.1"
@@ -162,7 +162,7 @@ Une intelligence artificielle n'a pas de chair. Elle ne ressent ni la brûlure d
 
 Pour que le Learning Computer apprenne réellement, il doit être doté d'un **Synthetic Skin in the Game** rigoureusement architecturé :
 - **Consommation réelle de ressources :** Chaque tentative, chaque appel d'inférence, chaque action externe consomme un budget fini, attesté par un tiers extérieur (facturation d'énergie, quota de fournisseur, jetons vérifiables).
-- **Révocation et restriction d'autorité :** Une stratégie démentie par le Réel ne peut pas continuer à prétendre à la même autonomie. Son champ de mandat est automatiquement restreint, exigeant une validation humaine renforcée (DHITL).
+- **Redevabilité persistante et réexamen contextualisé de l'autorité :** Un démenti du Réel est enregistré et donne lieu à un apprentissage ; il peut justifier une réévaluation motivée de la confiance, des ressources, de l'autonomie ou de la supervision. Un échec exploratoire proportionné et autorisé ne justifie pas à lui seul une restriction ; une réussite imprudente peut inversement justifier un examen. Les limites impératives du mandat et les budgets restent opposables. Les décisions engageantes relèvent des personnes ou collectifs légitimes (DHITL — *Democratic Humans in the Loop*). Voir le [Principe Rossignol, §6.1–6.2](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/principe_rossignol.md#61-du-skin-in-the-game-biologique-au-synthetic-skin-in-the-game), le [Mandat raisonnable](mandate_reasonable_agency.md#finality-first-mandate-and-responsible-exploration-2026-11-02-clarification) et [Janus, §16](janus_cognitive_gatekeeper.md#16-synthetic-skin-in-the-game--operational-interpretation).
 - **Non-réinitialisabilité unilatérale :** L'agent qui a échoué ne doit pas pouvoir effacer son passif en créant un sous-processus ou en réinstanciant un contexte vierge. L'imputation de l'échec est gravée dans une mémoire causale persistante et opposable.
 
 Sans *Synthetic Skin in the Game*, l'apprentissage n'est qu'un mot creux désignant la mise à jour de paramètres dans un simulateur docile.
@@ -327,7 +327,7 @@ La machine locale de von Neumann ne disparaît pas : elle cesse simplement d'êt
 Le présent travail vient enrichir et compléter la JHN Architecture sur quatre dimensions décisives :
 1. **Élévation ontologique de la Trace (\(T\)) :** Dans le cadre Trace-Centric, \(T\) ne désigne plus seulement la trace d'exécution procédurale interne de la machine, mais l'empreinte matérielle et évidentielle universelle par laquelle le Réel contraint le système.
 2. **Dynamique réflexive du Hop :** La transition d'état intègre explicitement l'enveloppe de stratégie de raisonnement \((\sigma_{\text{in}} \to \sigma_{\text{out}})\) et l'imputation irréversible des coûts réels \(\Delta c\).
-3. **Non-réinitialisabilité du Synthetic Skin in the Game :** L'épuisement d'un budget ou le démenti d'un mandat grève l'autorité future et survit à tout fork, restart ou remplacement de handler dans \(\mathcal{J}\).
+3. **Non-réinitialisabilité du Synthetic Skin in the Game :** L'épuisement d'un budget reste opposable, et les démentis du Réel, engagements et éventuelles révisions d'autorité restent inscrits dans la trace causale ; ils survivent à tout fork, restart ou remplacement de handler dans \(\mathcal{J}\).
 4. **Organisation fractale des stores (\(S\)) :** La FractaCognition hiérarchise les mémoires de travail de la micro-localité RAM (\(`side.js`\)) jusqu'aux vues réintégrées de la souveraineté territoriale (DHITL).
 
 ---
