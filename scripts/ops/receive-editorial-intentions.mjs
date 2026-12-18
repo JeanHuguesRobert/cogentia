@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {continuationDatabasePath,createContinuationSqliteRepository} from '../lib/continuation-sqlite-repository.mjs';
 import {receiveEditorialBatch,inspectEditorialBatch} from '../lib/living-book-factory/editorial-intake.mjs';
-import {readerProfiles,legacyEditorialProfiles,editorialContext} from '../lib/living-book-factory/editorial-profiles.mjs';
+import {readerProfiles,editorialContext} from '../lib/living-book-factory/editorial-profiles.mjs';
 const fail=status=>{console.log(JSON.stringify({ok:false,status}));process.exitCode=1;};
 const args=process.argv.slice(2);
 if(args.length!==5||!['receive','inspect'].includes(args[0])||args[1]!=='--registry'||args[3]!=='--book'||!/^[-a-z0-9]+$/.test(args[4])){
@@ -28,7 +28,7 @@ if(args.length!==5||!['receive','inspect'].includes(args[0])||args[1]!=='--regis
   if(Buffer.byteLength(raw)>2*1024*1024)throw Error('batch_too_large');
   const batch=JSON.parse(raw);
   repo=createContinuationSqliteRepository({registryRoot:root,dbPath:db});
-  const context=editorialContext(args[4]==='capable'?legacyEditorialProfiles[0]:readerProfiles(registry,[args[4]])[0]);
+  const context=editorialContext(readerProfiles(registry,[args[4]])[0]);
   const result=(args[0]==='receive'?receiveEditorialBatch:inspectEditorialBatch)(batch,{repository:repo,context});
   console.log(JSON.stringify(result));if(!result.ok)process.exitCode=1;
  }catch(error){fail(['existing_registry_required','invalid_registry','existing_continuation_store_required','batch_too_large'].includes(error.message)?error.message:'editorial_intake_failed');}

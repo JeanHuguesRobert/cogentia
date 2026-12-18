@@ -51,12 +51,15 @@ test('preflight whole batch, reject content conflicts and invalid source before 
 });
 
 test('owner-side command reuses an existing SQLite store and returns a replayable receipt',async()=>{
- const {writeFileSync}=await import('node:fs');
+ const {writeFileSync,mkdirSync}=await import('node:fs');
  const {spawnSync}=await import('node:child_process');
  const root=mkdtempSync(join(tmpdir(),'editorial-cli-'));
  const db=join(root,'fixture.sqlite'),registry=join(root,'.cogentia.json');
  const repo=createContinuationSqliteRepository({registryRoot:root,dbPath:db});repo.close();
- writeFileSync(registry,JSON.stringify({repos:[{name:'cogentia',path:'.',branch:'main'}]}));
+ mkdirSync(join(root,'corpus/scripts/ops'),{recursive:true});
+ writeFileSync(join(root,'corpus/scripts/ops/living-book-publication-profiles.json'),JSON.stringify({
+  schema:'living-book.publication-profiles/v1',books:{capable:{canonical_host:'capable.acorsica.org',editorial_readers:['/candidate.html','/book.html']}}}));
+ writeFileSync(registry,JSON.stringify({repos:[{name:'cogentia',path:'.',branch:'main'},{name:'barons-Mariani',path:'corpus',branch:'main'}]}));
  const invoke=operation=>{
    const r=spawnSync(process.execPath,['scripts/ops/receive-editorial-intentions.mjs',operation,'--registry',registry,'--book','capable'],{
      input:JSON.stringify(batch(note)),encoding:'utf8',env:{...process.env,COGENTIA_CONTINUATIONS_DB:db}});
