@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {listTabs,evaluateInTab} from '../../ops/navigation-assistant.js';
 import {createContinuationSqliteRepository} from '../continuation-sqlite-repository.mjs';
@@ -90,13 +91,38 @@ for(const fixture of cases)test('live EDIT: '+fixture.book_id,{skip:process.env.
     if(process.env.LBF_EDIT_RESULT_TEST==='1'){
       // Use the new browser component if the public release still exposes the
       // previous version. Never rewrite a served file for a Reality Test.
-      if(!await evaluateInTab(tab,"typeof window.__lbfEditorialOutbox.pendingResults==='function'")){
+      if(!await evaluateInTab(tab,"window.__lbfEditorialOutbox.pendingResults?.().some(x=>x.accept_progress===true)===true")){
         const source=await readFile(new URL('./site/editorial-edit.js',import.meta.url),'utf8');
         await evaluateInTab(tab,`(()=>{document.querySelector('#lbf-edit').remove();${source}
           window.__lbfEditorialEdit.install(${JSON.stringify({book:fixture.book_id,edition:target.edition,revision:target.revision,sources:{[target.anchor]:{...target.source,url:'https://github.com/'+target.source.repository+'/blob/'+target.source.revision+'/'+target.source.path}}})});
           return true;})()`);
       }
       const c=repo.load(repo.list()[0].id),id=c.id;
+      // A real interactive research outcome is not a terminal COP Judgment.
+      // Use synthetic evidence here; the same private attachment mechanism
+      // already exists in production. No fabricated provider receipt.
+      const evidence={kind:'user-directed-research-evidence',
+        execution:'interactive_chatgpt_not_resident_cps',admission:'not_cop_verified',
+        status:'research_progress_published',corpus_revision:'a'.repeat(40),
+        research_source:'projects/fixture/source.md',conclusion:'Synthetic research evidence',terminal:false};
+      const digest=createHash('sha256').update(JSON.stringify(evidence)).digest('hex');
+      assert.equal(repo.attachSource(id,'editorial-research-evidence:sha256:'+digest,digest,evidence).ok,true);
+      const progressTransfer={session,browserId:'isolated-fixture',tabId:1,expectedUrl:url,profiles:[profile],
+        receive:(b,p)=>receiveEditorialBatch(b,{repository:repo,context}),
+        readResults:(requests,p)=>readEditorialResults(requests,{repository:repo,profile:p})};
+      const initialRequests=await evaluateInTab(tab,'window.__lbfEditorialOutbox.pendingResults()');
+      assert.equal(initialRequests.length,1);assert.equal(initialRequests[0].accept_progress,true);
+      assert.equal(readEditorialResults([{...initialRequests[0],intent_sha256:'0'.repeat(64)}],{repository:repo,profile}).progress,undefined);
+      assert.equal(readEditorialResults([{...initialRequests[0],accept_progress:false}],{repository:repo,profile}).progress,undefined);
+      const observed=readEditorialResults(initialRequests,{repository:repo,profile});
+      assert.equal(observed.results.length,0);assert.equal(observed.progress[0].terminal,false);
+      assert.equal(observed.progress[0].admission,'not_cop_verified');
+      const progressReturn=await collectEditorialOutbox(progressTransfer);
+      assert.equal(progressReturn.progress_returned,1);
+      assert.equal(await evaluateInTab(tab,"document.querySelector('#lbf-edit [data-list]').textContent.includes('Recherche documentée (non clôturée)')"),true);
+      assert.equal((await evaluateInTab(tab,'window.__lbfEditorialOutbox.pendingResults()'))[0].progress_sha256,digest);
+      assert.equal((await collectEditorialOutbox(progressTransfer)).status,'empty');
+      assert.equal(repo.load(id).status,'hibernating');
       // Fixture-only admission/activation; never promote a production
       // hibernating proposal or mint authority from a browser.
       c.status='active';c.required_capabilities=['judgment'];c.resumeTo='judgment';c.packet_ref='continuation:'+id;repo.save(c);

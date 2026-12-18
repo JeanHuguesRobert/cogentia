@@ -6,7 +6,7 @@
     const notes = [];
     let target = null, draftId = null, storage = null, storageProblem = false;
     const scope = 'lbf.editorial/v1/'+encodeURIComponent(book)+'/';
-    const notePrefix=scope+'note/', draftKey=scope+'draft', queuePrefix=scope+'queued/', receiptPrefix=scope+'receipt/', resultPrefix=scope+'result/';
+    const notePrefix=scope+'note/', draftKey=scope+'draft', queuePrefix=scope+'queued/', receiptPrefix=scope+'receipt/', resultPrefix=scope+'result/', progressPrefix=scope+'progress/';
     try { storage=window.localStorage;storage.getItem(draftKey); } catch { storage=null;storageProblem=true; }
     const bounded=(x,n)=>typeof x==='string'&&x.length<=n;
     const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x);
@@ -136,12 +136,24 @@
     function result(n){
       const r=readLocal(resultPrefix+n.id);return validResult(r,receipt(n))?r:null;
     }
+    function validProgress(r,ack){
+      return r?.profile==='living-book.editorial-progress/v1'&&ack&&
+        ['note_id','continuation_id','request_fingerprint','intent_sha256','source_revision'].every(k=>r[k]===ack[k])&&
+        r.status==='research_documented'&&r.terminal===false&&r.admission==='not_cop_verified'&&
+        /^[a-f0-9]{64}$/.test(r.evidence_sha256)&&bounded(r.summary,4000)&&r.summary.trim()&&
+        /^https:\/\/github\.com\/JeanHuguesRobert\/barons-Mariani\/blob\/[a-f0-9]{40}\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.md$/.test(r.source_ref)&&
+        !new URL(r.source_ref).pathname.split('/').some(x=>x==='.'||x==='..');
+    }
+    function progress(n){
+      const r=readLocal(progressPrefix+n.id);return validProgress(r,receipt(n))?r:null;
+    }
     function pendingResults(){
       restoreNotes();
-      return notes.filter(n=>receipt(n)&&!result(n)).slice(0,100).map(n=>receipt(n));
+      return notes.filter(n=>receipt(n)&&!result(n)).slice(0,100).map(n=>({...receipt(n),accept_progress:true,...(progress(n)?{progress_sha256:progress(n).evidence_sha256}:{})}));
     }
     function applyResults(batch){
-      if(batch?.profile!=='living-book.editorial-results/v1'||!Array.isArray(batch.results)||batch.results.length>100)
+      if(batch?.profile!=='living-book.editorial-results/v1'||!Array.isArray(batch.results)||batch.results.length>100||
+         (batch.progress!==undefined&&(!Array.isArray(batch.progress)||batch.progress.length>100)))
         throw Error('invalid_editorial_results');
       restoreNotes();let saved=0;
       for(const r of batch.results){
@@ -151,7 +163,13 @@
         if(old&&JSON.stringify(old)!==JSON.stringify(r))continue;
         if(save(resultPrefix+n.id,r))saved++;
       }
-      refresh();return {saved};
+      let progressSaved=0;
+      for(const r of batch.progress||[]){
+        const n=notes.find(x=>x.id===r?.note_id);
+        if(!n||!validProgress(r,receipt(n)))continue;
+        if(save(progressPrefix+n.id,r))progressSaved++;
+      }
+      refresh();return {saved,...(batch.progress?{progress_saved:progressSaved}:{})};
     }
     el('send').addEventListener('click',()=>{
       restoreNotes();let count=0;
@@ -168,7 +186,8 @@
       el('send').disabled=!notes.some(n=>!receipt(n)&&!queued(n));
       el('list').replaceChildren(...notes.map(n=>{
         const li=document.createElement('li');
-        const r=receipt(n),outcome=result(n);li.textContent=n.intention+(n.target.revision!==revision?' (version antérieure)':'')+' — '+(outcome?resultLabels[outcome.status]:r?'Reçue par Cogentia':queued(n)?'En attente de reçu':'Locale');
+        const r=receipt(n),outcome=result(n),observed=progress(n);li.textContent=n.intention+(n.target.revision!==revision?' (version antérieure)':'')+' — '+(outcome?resultLabels[outcome.status]:observed?'Recherche documentée (non clôturée)':r?'Reçue par Cogentia':queued(n)?'En attente de reçu':'Locale');
+        if(observed){const detail=document.createElement('p');detail.textContent=observed.summary+' — ';const a=document.createElement('a');a.href=observed.source_ref;a.textContent='Consulter la recherche';a.target='_blank';a.rel='noopener noreferrer';detail.append(a);li.append(detail);}
         if(outcome){const detail=document.createElement('p');detail.textContent=outcome.reason+(outcome.summary?' — '+outcome.summary:'');li.append(detail);}
         return li;
       }));

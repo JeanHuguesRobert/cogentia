@@ -21,14 +21,18 @@ export async function collectEditorialOutbox({session,browserId,tabId,expectedUr
         throw Error('invalid_editorial_result_requests');
       if(!requests.length)return summary;
       const batch=await readResults(requests,profile);
-      if(batch?.ok!==true||!Array.isArray(batch.results)||batch.results.length>requests.length)
+      if(batch?.ok!==true||!Array.isArray(batch.results)||batch.results.length>requests.length||
+         (batch.progress!==undefined&&(!Array.isArray(batch.progress)||batch.results.length+batch.progress.length>requests.length)))
         throw Error('editorial_results_unavailable');
-      if(!batch.results.length)return summary;
+      const progress=batch.progress?.length||0;
+      if(!batch.results.length&&!progress)return summary;
+      const available={results_available:batch.results.length,...(progress?{progress_available:progress}:{})};
       try{
         const returned=await evaluate('window.__lbfEditorialOutbox.applyResults('+JSON.stringify(batch)+')');
-        return {...summary,results_available:batch.results.length,results_returned:returned?.saved??0,
-          ...(returned?.saved===batch.results.length?{}:{ok:false,status:'result_return_pending'})};
-      }catch{return {...summary,ok:false,status:'result_return_pending',results_available:batch.results.length,results_returned:0};}
+        return {...summary,...available,results_returned:returned?.saved??0,
+          ...(progress?{progress_returned:returned?.progress_saved??0}:{}),
+          ...(returned?.saved===batch.results.length&&(!progress||returned?.progress_saved===progress)?{}:{ok:false,status:'result_return_pending'})};
+      }catch{return {...summary,ok:false,status:'result_return_pending',...available,results_returned:0,...(progress?{progress_returned:0}:{})};}
     }
     const batch=await evaluate('window.__lbfEditorialOutbox?.pendingBatch() ?? null');
     if(!batch)return {ok:false,status:'outbox_unavailable'};

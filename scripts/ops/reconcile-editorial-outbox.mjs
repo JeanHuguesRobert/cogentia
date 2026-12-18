@@ -41,6 +41,7 @@ export async function reconcileEditorialOutboxes({session,browserIds,receive,rea
         const r=await collect({session,browserId,tabId:tab.id,expectedUrl:tab.url,receive,readResults,profiles});
         summary.received+=r.received||0;summary.returned+=r.returned||0;
         if(r.results_available){summary.results_available=(summary.results_available||0)+r.results_available;summary.results_returned=(summary.results_returned||0)+(r.results_returned||0);}
+        if(r.progress_available){summary.progress_available=(summary.progress_available||0)+r.progress_available;summary.progress_returned=(summary.progress_returned||0)+(r.progress_returned||0);}
         if(!r.ok){if(deferred.has(r.status))summary.deferred++;else summary.errors++;}
       }catch(e){if(['tab_busy','browser_unavailable','timeout'].includes(errorCode(e)))summary.deferred++;else summary.errors++;}
     }

@@ -63,5 +63,17 @@ test('resolve a real Git source, transform only the fixture, render, then re-anc
   assert.equal(resolve({...state,target:{...state.target,source:{...state.target.source,sha256:'0'.repeat(64)}}}).reason,'original_source_hash_mismatch');
   assert.equal(resolve({...state,target:{...state.target,source:{...state.target.source,path:'projects/fixture/private.md'}}}).reason,'source_not_selected');
   assert.equal(resolve({...state,target:{...state.target,url:'https://other.example'+route}}).reason,'reader_scope_mismatch');
+  // The actual browser may select the same header before or after
+  // DataTables removes inter-cell whitespace.
+  const tableBody=original+'\n| Patronyme | Prénoms (fiche) | Naissance | Décès |\n| --- | --- | --- | --- |\n| X | Y | 1704 | — |\n';
+  write('sample.md',tableBody);const tableRev=commit();
+  const tableState={...state,target:{...state.target,source:{repository:'fixture/corpus',revision:tableRev,path:name,sha256:sha(tableBody)},object:{type:'table',id:'table-1'}}};
+  for(const exact of ['\nPatronyme\nPrénoms (fiche)\nNaissance\nDécès\n','\nPatronymePrénoms (fiche)NaissanceDécès\n']){
+    const t={...tableState,target:{...tableState.target,selector:{exact,prefix:'',suffix:''}}};
+    assert.equal(resolve(t).status,'source_verified',JSON.stringify(resolve(t)));
+  }
+  write('sample.md',tableBody+'\n'+tableBody.slice(tableBody.indexOf('| Patronyme')));commit();
+  const duplicate={...tableState,target:{...tableState.target,selector:{exact:'PatronymePrénoms (fiche)NaissanceDécès'}}};
+  assert.equal(resolve(duplicate).status,'needs_judgment');
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });

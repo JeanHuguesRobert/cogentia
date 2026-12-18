@@ -78,10 +78,12 @@ function locate(body,target){
  if(target.object?.type==='table'){
   const tables=[];
   marked.walkTokens(marked.lexer(body),token=>{if(token.type==='table')tables.push(token);});
-  // A DOM quote over the header has no delimiter between adjacent cells.
-  // Never treat a changed table ordinal by itself as a re-anchor.
+  // Plain marked HTML has newline separators between cells. DataTables
+  // may remove them when it enhances the same table. Both witnessed DOM
+  // encodings refer to the same header; never use the ordinal alone.
   const norm=x=>x.replace(/\s+/gu,' ').trim();
-  const matches=tables.map((t,i)=>({i,header:t.header.map(c=>c.text).join('') })).filter(t=>norm(t.header)===norm(exact));
+  const matches=tables.map((t,i)=>({i,cells:t.header.map(c=>c.text)}))
+    .filter(t=>['',' '].some(separator=>norm(t.cells.join(separator))===norm(exact)));
   if(matches.length===1)return {kind:'table_header',object:{type:'table',id:'table-'+(matches[0].i+1)}};
   return {kind:'semantic_review_required',reason:'table_header_not_unique'};
  }

@@ -45,9 +45,31 @@ export function persistEditorialChoice({repository,profile,binding,choice,result
  if(!saved.ok||sha(saved.result)!==sha({result,choice}))return {ok:false,status:'editorial_result_conflict'};
  return {ok:true,result_hash,receipt_ref};
 }
+// Observed work may precede formal Judgment admission. Project the existing
+// attached research evidence as nonterminal progress, never as a COP receipt.
+function editorialProgress(repository,identity,request){
+ if(request.accept_progress!==true)return null;
+ const candidates=repository.sources(identity.continuation_id).filter(source=>{
+  const e=source.payload;
+  return hash(source.source_hash)&&source.source_ref==='editorial-research-evidence:sha256:'+source.source_hash&&
+    sha(e)===source.source_hash&&e?.kind==='user-directed-research-evidence'&&
+    e.execution==='interactive_chatgpt_not_resident_cps'&&e.admission==='not_cop_verified'&&
+    e.status==='research_progress_published'&&e.terminal===false&&bounded(e.conclusion,4000)&&
+    /^[a-f0-9]{40}$/.test(e.corpus_revision||'')&&
+    /^(projects|research)\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.md$/.test(e.research_source||'')&&
+    !e.research_source.split('/').some(x=>x==='.'||x==='..');
+ }).sort((a,b)=>String(b.payload.observed_at||'').localeCompare(String(a.payload.observed_at||''))||b.source_hash.localeCompare(a.source_hash));
+ const source=candidates[0];
+ if(!source||request.progress_sha256===source.source_hash)return null;
+ const e=source.payload;
+ return {profile:'living-book.editorial-progress/v1',...identity,
+   evidence_sha256:source.source_hash,status:'research_documented',summary:e.conclusion,
+   source_ref:'https://github.com/JeanHuguesRobert/barons-Mariani/blob/'+e.corpus_revision+'/'+e.research_source,
+   terminal:false,admission:'not_cop_verified'};
+}
 export function readEditorialResults(requests,{repository,profile}={}){
  if(!Array.isArray(requests)||requests.length>100)return {ok:false,profile:'living-book.editorial-results/v1',results:[]};
- const results=[];
+ const results=[],progress=[];
  for(const request of requests){
   if(!id(request?.continuation_id))continue;
   const identity=editorialResultIdentity(repository,request.continuation_id,profile);
@@ -55,8 +77,12 @@ export function readEditorialResults(requests,{repository,profile}={}){
   const memo=repository.snapshot(identity.continuation_id)?.slots?.find(s=>s.slot===EDITORIAL_RESULT_SLOT);
   const {result:r,choice}=memo?.result||{};
   if(memo?.input_hash!==identity.request_fingerprint||r?.profile!=='living-book.editorial-result/v1'||
-     !Object.entries(identity).every(([k,v])=>r[k]===v)||!copHash(r.result_hash)||!validEditorialChoice(choice)||hashPayload(choice)!==r.result_hash||r.status!==choice.status||r.reason!==choice.reason||r.summary!==choice.proposal.summary||r.publication_verified!==false)continue;
+     !Object.entries(identity).every(([k,v])=>r[k]===v)||!copHash(r.result_hash)||!validEditorialChoice(choice)||hashPayload(choice)!==r.result_hash||r.status!==choice.status||r.reason!==choice.reason||r.summary!==choice.proposal.summary||r.publication_verified!==false){
+    const observed=editorialProgress(repository,identity,request);
+    if(observed)progress.push(observed);
+    continue;
+  }
   results.push(r);
  }
- return {ok:true,profile:'living-book.editorial-results/v1',results};
+ return {ok:true,profile:'living-book.editorial-results/v1',results,...(progress.length?{progress}:{})};
 }
