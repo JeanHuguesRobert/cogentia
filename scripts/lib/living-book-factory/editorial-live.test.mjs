@@ -10,6 +10,8 @@ import {listTabs,evaluateInTab} from '../../ops/navigation-assistant.js';
 import {createContinuationSqliteRepository} from '../continuation-sqlite-repository.mjs';
 import {receiveEditorialBatch,readEditorialPayload} from './editorial-intake.mjs';
 import {collectEditorialOutbox} from './editorial-navigation.mjs';
+import {prepareEditorialWork} from './editorial-source-resolution.mjs';
+import {editorialContext} from './editorial-profiles.mjs';
 const cases=[
  {book_id:'privai',url:'https://privai.acorsica.org/book.html',table:false},
  {book_id:'rise-and-fall',url:'https://riseandfall.baronsmariani.org/ressources/gaffory-annuaire.html',table:true}
@@ -57,7 +59,7 @@ for(const fixture of cases)test('live EDIT: '+fixture.book_id,{skip:process.env.
   else assert.equal(target.object,undefined);
   repo=createContinuationSqliteRepository({registryRoot:root,dbPath:join(root,'isolated.sqlite')});
   const profile={book_id:fixture.book_id,readers:[fixture.url]};
-  const context={book_id:fixture.book_id,reader_urls:profile.readers,origin_ref:'isolated-test',owner_ref:'isolated-owner',work_ref:'isolated-work'};
+  const context=process.env.LBF_EDIT_REGISTRY?editorialContext(profile):{book_id:fixture.book_id,reader_urls:profile.readers,origin_ref:'isolated-test',owner_ref:'isolated-owner',work_ref:'isolated-work'};
   // Real browser and real CPS store. The lease adapter is deliberately local;
   // the existing separate gateway integration tests cover the network transport.
   const session={async withTabLease(browserId,tabId,fn){return fn({async call(method,p){
@@ -71,6 +73,17 @@ for(const fixture of cases)test('live EDIT: '+fixture.book_id,{skip:process.env.
   assert.deepEqual(readEditorialPayload(repo,repo.list()[0].id).target.object,target.object);
   assert.equal(await evaluateInTab(tab,'window.__lbfEditorialOutbox.pendingBatch().notes.length'),0);
   assert.equal(await evaluateInTab(tab,"document.querySelector('#lbf-edit [data-list]').textContent.includes('Reçue par Cogentia')"),true);
+  if(process.env.LBF_EDIT_REGISTRY){
+    const work=prepareEditorialWork({registry:process.env.LBF_EDIT_REGISTRY,repository:repo,id:repo.list()[0].id,book:fixture.book_id});
+    assert.equal(work.ok,true,JSON.stringify(work.qualification));
+    assert.equal(work.qualification.status,'source_verified',JSON.stringify(work.qualification));
+    if(fixture.table){
+      assert.equal(work.qualification.route.direct_edit,false);
+      assert.equal(work.qualification.route.inputs.length,2);
+      assert.ok(work.qualification.route.generator);
+    }else assert.equal(work.qualification.route.direct_edit,true);
+    console.log('LIVE_EDIT_SOURCE_VERIFIED',fixture.book_id,work.qualification.route.kind);
+  }
   console.log('LIVE_EDIT_RECEIPT_VERIFIED',fixture.book_id,target.source.path,fixture.table?'table-1':'text');
  }finally{
   repo?.close();browser.kill();await new Promise(r=>{if(browser.exitCode!==null||browser.signalCode!==null)r();else browser.once('exit',r)});

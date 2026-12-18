@@ -1,6 +1,7 @@
 // Local persistence only. Caller must establish authority before invoking.
 // A stored proposal is not an assigned or runnable COP continuation.
 import {prepareContinuationProduction} from './continuation-production-recipes.mjs';
+import {deriveContinuationReturn} from './continuation-return.js';
 export function materializeContinuationProposal(repository,proposal){
   const checked=prepareContinuationProduction(proposal);
   if(!checked.ok||checked.proposal.identity_ref!==proposal.identity_ref||
@@ -21,6 +22,11 @@ export function materializeContinuationProposal(repository,proposal){
     status:'hibernating',kind:p.producer_class,title:p.producer_ref,
     question:p.class_input.question||p.producer_class,dedupe_key:p.identity_ref,
     subject:{packet_id:p.work_ref},context:{production_proposal:p},
+    ...(p.return_contract?{return_contract:{
+      ...deriveContinuationReturn({id,subject:{packet_id:p.work_ref}}),
+      owner_ref:p.return_contract.owner_ref,result_slot_ref:p.return_contract.result_slot_ref,
+      delivery:p.return_contract.delivery,after_delivery:p.return_contract.after_delivery
+    }}:{}),
     expected_response:p.class_input.expected_response||{},
     created_at:now,updated_at:now,resolution:null,history:[{at:now,event:'prepared'}]};
   try{repository.save(record)}catch(error){const result=replay();if(result)return result;throw error;}
