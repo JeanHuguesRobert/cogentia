@@ -3,7 +3,7 @@
 // browser and tab; the page only provides explicitly queued observations.
 import {matchReader,legacyEditorialProfiles} from './editorial-profiles.mjs';
 export {CAPABLE_READER} from './editorial-profiles.mjs';
-export async function collectEditorialOutbox({session,browserId,tabId,expectedUrl,receive,profiles=legacyEditorialProfiles}={}){
+export async function collectEditorialOutbox({session,browserId,tabId,expectedUrl,receive,readResults,profiles=legacyEditorialProfiles}={}){
   const profile=matchReader(expectedUrl,profiles);
   if(!profile||
      !browserId||!Number.isInteger(tabId)||typeof receive!=='function')
@@ -14,11 +14,27 @@ export async function collectEditorialOutbox({session,browserId,tabId,expectedUr
       if(r?.tab?.id!==tabId||r.tab.url!==expectedUrl)throw Error('editorial_tab_identity_changed');
       return r.value;
     };
+    async function returnResults(summary){
+      if(typeof readResults!=='function')return summary;
+      const requests=await evaluate('window.__lbfEditorialOutbox?.pendingResults?.() ?? []');
+      if(!Array.isArray(requests)||requests.length>100||Buffer.byteLength(JSON.stringify(requests))>256*1024)
+        throw Error('invalid_editorial_result_requests');
+      if(!requests.length)return summary;
+      const batch=await readResults(requests,profile);
+      if(batch?.ok!==true||!Array.isArray(batch.results)||batch.results.length>requests.length)
+        throw Error('editorial_results_unavailable');
+      if(!batch.results.length)return summary;
+      try{
+        const returned=await evaluate('window.__lbfEditorialOutbox.applyResults('+JSON.stringify(batch)+')');
+        return {...summary,results_available:batch.results.length,results_returned:returned?.saved??0,
+          ...(returned?.saved===batch.results.length?{}:{ok:false,status:'result_return_pending'})};
+      }catch{return {...summary,ok:false,status:'result_return_pending',results_available:batch.results.length,results_returned:0};}
+    }
     const batch=await evaluate('window.__lbfEditorialOutbox?.pendingBatch() ?? null');
     if(!batch)return {ok:false,status:'outbox_unavailable'};
     if(batch.kind!=='editorial-intent-batch'||batch.status!=='prepared'||!Array.isArray(batch.notes)||batch.notes.length>100)
       throw Error('invalid_outbox');
-    if(!batch.notes.length)return {ok:true,status:'empty',received:0};
+    if(!batch.notes.length)return returnResults({ok:true,status:'empty',received:0});
     if(Buffer.byteLength(JSON.stringify(batch))>2*1024*1024)throw Error('outbox_too_large');
     // No browser-side assertion about a receipt is used as CPS authority.
     if(batch.notes.some(n=>n.target?.book!==profile.book_id))throw Error('editorial_book_scope_mismatch');
@@ -29,7 +45,7 @@ export async function collectEditorialOutbox({session,browserId,tabId,expectedUr
     try{returned=await evaluate('window.__lbfEditorialOutbox.applyReceipts('+JSON.stringify(receiptBatch)+')');}
     catch{return {ok:false,status:'receipt_return_pending',received:result.receipts.length};}
     const complete=result.ok===true&&returned?.saved===result.receipts.length;
-    return {ok:complete,status:complete?'received_and_returned':'receipt_return_incomplete',
-      received:result.receipts.length,returned:returned?.saved??0};
+    return returnResults({ok:complete,status:complete?'received_and_returned':'receipt_return_incomplete',
+      received:result.receipts.length,returned:returned?.saved??0});
   },120000);
 }

@@ -9,16 +9,17 @@ import {createGatewaySession} from '../lib/navigation-assistant/gateway-session.
 import {collectEditorialOutbox} from '../lib/living-book-factory/editorial-navigation.mjs';
 import {readerProfiles,matchReader,legacyEditorialProfiles,editorialContext} from '../lib/living-book-factory/editorial-profiles.mjs';
 import {continuationDatabasePath,createContinuationSqliteRepository} from '../lib/continuation-sqlite-repository.mjs';
+import {readEditorialResults} from '../lib/living-book-factory/editorial-result.mjs';
 import {receiveEditorialBatch} from '../lib/living-book-factory/editorial-intake.mjs';
 const endpoint='ws://127.0.0.1:8776/assistant';
-const deferred=new Set(['outbox_unavailable','receipt_return_pending','receipt_return_incomplete']);
+const deferred=new Set(['outbox_unavailable','receipt_return_pending','receipt_return_incomplete','result_return_pending']);
 function errorCode(e){
   if(e?.code===-32026)return 'tab_busy';
   if(e?.code===-32020||e?.code===-32021)return 'browser_unavailable';
   if(String(e?.message).includes('timeout'))return 'timeout';
   return 'operation_failed';
 }
-export async function reconcileEditorialOutboxes({session,browserIds,receive,profiles=legacyEditorialProfiles,collect=collectEditorialOutbox}={}){
+export async function reconcileEditorialOutboxes({session,browserIds,receive,readResults,profiles=legacyEditorialProfiles,collect=collectEditorialOutbox}={}){
   const summary={browsers:0,reader_tabs:0,received:0,returned:0,deferred:0,errors:0,unavailable:0};
   const known=await session.call('browser.instances');
   // No fallback to active or unregistered browsers. No other tab content read.
@@ -37,8 +38,9 @@ export async function reconcileEditorialOutboxes({session,browserIds,receive,pro
       const tab=candidates.find(t=>t.active)||candidates[0];
       if(!tab)continue;
       try{
-        const r=await collect({session,browserId,tabId:tab.id,expectedUrl:tab.url,receive,profiles});
+        const r=await collect({session,browserId,tabId:tab.id,expectedUrl:tab.url,receive,readResults,profiles});
         summary.received+=r.received||0;summary.returned+=r.returned||0;
+        if(r.results_available){summary.results_available=(summary.results_available||0)+r.results_available;summary.results_returned=(summary.results_returned||0)+(r.results_returned||0);}
         if(!r.ok){if(deferred.has(r.status))summary.deferred++;else summary.errors++;}
       }catch(e){if(['tab_busy','browser_unavailable','timeout'].includes(errorCode(e)))summary.deferred++;else summary.errors++;}
     }
@@ -67,6 +69,9 @@ export async function runScheduledHeartbeat({args=[],openSession=createGatewaySe
     const detail=await reconcileEditorialOutboxes({session,browserIds,profiles,receive:(batch,profile)=>{
       repo??=createContinuationSqliteRepository({registryRoot:root,dbPath:db});
       return receiveEditorialBatch(batch,{repository:repo,context:editorialContext(profile)});
+    },readResults:(requests,profile)=>{
+      repo??=createContinuationSqliteRepository({registryRoot:root,dbPath:db});
+      return readEditorialResults(requests,{repository:repo,profile});
     }});
     return {ok:detail.errors===0,exitCode:detail.errors===0?0:1,event:'editorial.outbox.reconciled.v1',
       detail:{...detail,duration_ms:Date.now()-started}};

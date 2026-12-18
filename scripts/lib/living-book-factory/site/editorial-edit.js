@@ -6,7 +6,7 @@
     const notes = [];
     let target = null, draftId = null, storage = null, storageProblem = false;
     const scope = 'lbf.editorial/v1/'+encodeURIComponent(book)+'/';
-    const notePrefix=scope+'note/', draftKey=scope+'draft', queuePrefix=scope+'queued/', receiptPrefix=scope+'receipt/';
+    const notePrefix=scope+'note/', draftKey=scope+'draft', queuePrefix=scope+'queued/', receiptPrefix=scope+'receipt/', resultPrefix=scope+'result/';
     try { storage=window.localStorage;storage.getItem(draftKey); } catch { storage=null;storageProblem=true; }
     const bounded=(x,n)=>typeof x==='string'&&x.length<=n;
     const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x);
@@ -125,6 +125,34 @@
       if(saved&&!storageProblem)el('status').textContent=saved+' reçu(s) Cogentia. Traitement non encore confirmé.';
       return {saved};
     }
+    const resultLabels={proposed:'Proposition (non appliquée)',conflict:'Conflit',needs_clarification:'Précision nécessaire',blocked:'Traitement bloqué'};
+    function validResult(r,ack){
+      return r?.profile==='living-book.editorial-result/v1'&&ack&&
+        ['note_id','continuation_id','request_fingerprint','intent_sha256','source_revision'].every(k=>r[k]===ack[k])&&
+        Object.hasOwn(resultLabels,r.status)&&bounded(r.reason,4000)&&r.reason.trim()&&
+        (r.summary===undefined||bounded(r.summary,8000))&&/^sha256:[a-f0-9]{64}$/.test(r.result_hash)&&
+        /^cop:event:[^\s]+$/.test(r.receipt_ref)&&r.publication_verified===false;
+    }
+    function result(n){
+      const r=readLocal(resultPrefix+n.id);return validResult(r,receipt(n))?r:null;
+    }
+    function pendingResults(){
+      restoreNotes();
+      return notes.filter(n=>receipt(n)&&!result(n)).slice(0,100).map(n=>receipt(n));
+    }
+    function applyResults(batch){
+      if(batch?.profile!=='living-book.editorial-results/v1'||!Array.isArray(batch.results)||batch.results.length>100)
+        throw Error('invalid_editorial_results');
+      restoreNotes();let saved=0;
+      for(const r of batch.results){
+        const n=notes.find(x=>x.id===r?.note_id);
+        if(!n||!validResult(r,receipt(n)))continue;
+        const old=result(n);
+        if(old&&JSON.stringify(old)!==JSON.stringify(r))continue;
+        if(save(resultPrefix+n.id,r))saved++;
+      }
+      refresh();return {saved};
+    }
     el('send').addEventListener('click',()=>{
       restoreNotes();let count=0;
       for(const n of notes){
@@ -140,7 +168,9 @@
       el('send').disabled=!notes.some(n=>!receipt(n)&&!queued(n));
       el('list').replaceChildren(...notes.map(n=>{
         const li=document.createElement('li');
-        const r=receipt(n);li.textContent=n.intention+(n.target.revision!==revision?' (version antérieure)':'')+' — '+(r?'Reçue par Cogentia':queued(n)?'En attente de reçu':'Locale');return li;
+        const r=receipt(n),outcome=result(n);li.textContent=n.intention+(n.target.revision!==revision?' (version antérieure)':'')+' — '+(outcome?resultLabels[outcome.status]:r?'Reçue par Cogentia':queued(n)?'En attente de reçu':'Locale');
+        if(outcome){const detail=document.createElement('p');detail.textContent=outcome.reason+(outcome.summary?' — '+outcome.summary:'');li.append(detail);}
+        return li;
       }));
       if(storageProblem)el('status').textContent='Persistance locale incomplète. Exportez vos demandes avant de quitter.';
     }
@@ -234,7 +264,7 @@
       try{await navigator.clipboard.writeText(packet.value);el('status').textContent='Demandes copiées, non transmises.';}
       catch{packet.focus();packet.select();el('status').textContent='Copiez les demandes sélectionnées.';}
     });
-    const outbox=Object.freeze({pendingBatch,applyReceipts});
+    const outbox=Object.freeze({pendingBatch,applyReceipts,pendingResults,applyResults});
     window.__lbfEditorialOutbox=outbox;
     return Object.freeze({capture,handoff,importBatch,...outbox});
   }

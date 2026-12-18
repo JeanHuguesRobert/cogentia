@@ -12,6 +12,10 @@ import {receiveEditorialBatch,readEditorialPayload} from './editorial-intake.mjs
 import {collectEditorialOutbox} from './editorial-navigation.mjs';
 import {prepareEditorialWork} from './editorial-source-resolution.mjs';
 import {editorialContext} from './editorial-profiles.mjs';
+import {createEditorialJudgmentHandler} from './editorial-judgment-handler.mjs';
+import {readEditorialResults} from './editorial-result.mjs';
+import {pullReadyContinuations} from '../continuation-pull.js';
+import {createSqliteCopEventStore} from '../../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 const cases=[
  {book_id:'privai',url:'https://privai.acorsica.org/book.html',table:false},
  {book_id:'rise-and-fall',url:'https://riseandfall.baronsmariani.org/ressources/gaffory-annuaire.html',table:true}
@@ -83,6 +87,68 @@ for(const fixture of cases)test('live EDIT: '+fixture.book_id,{skip:process.env.
       assert.ok(work.qualification.route.generator);
     }else assert.equal(work.qualification.route.direct_edit,true);
     console.log('LIVE_EDIT_SOURCE_VERIFIED',fixture.book_id,work.qualification.route.kind);
+    if(process.env.LBF_EDIT_RESULT_TEST==='1'){
+      // Use the new browser component if the public release still exposes the
+      // previous version. Never rewrite a served file for a Reality Test.
+      if(!await evaluateInTab(tab,"typeof window.__lbfEditorialOutbox.pendingResults==='function'")){
+        const source=await readFile(new URL('./site/editorial-edit.js',import.meta.url),'utf8');
+        await evaluateInTab(tab,`(()=>{document.querySelector('#lbf-edit').remove();${source}
+          window.__lbfEditorialEdit.install(${JSON.stringify({book:fixture.book_id,edition:target.edition,revision:target.revision,sources:{[target.anchor]:{...target.source,url:'https://github.com/'+target.source.repository+'/blob/'+target.source.revision+'/'+target.source.path}}})});
+          return true;})()`);
+      }
+      const c=repo.load(repo.list()[0].id),id=c.id;
+      // Fixture-only admission/activation; never promote a production
+      // hibernating proposal or mint authority from a browser.
+      c.status='active';c.required_capabilities=['judgment'];c.resumeTo='judgment';c.packet_ref='continuation:'+id;repo.save(c);
+      let cop=createSqliteCopEventStore(join(root,'cop.sqlite')),calls=0;
+      const choice={status:'proposed',reason:'Jugement synthétique de recette.',proposal:{summary:'Proposition témoin — aucune modification publique.'}};
+      const resolver=createEditorialJudgmentHandler({registry:process.env.LBF_EDIT_REGISTRY,repository:repo,books:[fixture.book_id],
+        invokeAdmitted:async({binding,request})=>{
+          calls++;assert.equal(request.privacy,'private');
+          assert.equal(request.qualification.route.kind,work.qualification.route.kind);
+          assert.equal(binding.authorization_ref,'fixture:admission');
+          const e=cop.append({topic_id:binding.packet_ref,event_type:'cop.event/v1',actor_id:'fixture:judgment',
+            subject_ref:binding.packet_ref,visibility:'restricted',epistemic_status:'observed',
+            idempotency_key:'fixture:inference',payload:{profile:'fixture.synthetic-judgment/v1',binding}});
+          assert.equal(e.ok,true);
+          const event=cop.listTopic(binding.packet_ref).find(x=>x.payload?.profile==='fixture.synthetic-judgment/v1');
+          return {ok:true,choice,receipt_ref:'cop:event:'+event.event_id};
+        },
+        verifyReceipt:async({binding,observed})=>cop.listTopic(binding.packet_ref).some(e=>'cop:event:'+e.event_id===observed.receipt_ref&&e.payload?.profile==='fixture.synthetic-judgment/v1'&&JSON.stringify(e.payload.binding)===JSON.stringify(binding))});
+      try{
+        const pull=granted=>pullReadyContinuations({store:cop,continuations:[c],
+          handlers:[{id:'handler:fixture-judgment',node:'fracta2',available:true,capabilities:['judgment']}],
+          node:'fracta2',admit:async()=>({granted,authorization_ref:'fixture:admission'}),handlerResolver:resolver});
+        assert.equal((await pull(false)).work_executed,0);assert.equal(calls,0);
+        const first=await pull(true);assert.equal(first.work_executed,1,JSON.stringify(first));assert.equal(calls,1);
+        const requests=await evaluateInTab(tab,'window.__lbfEditorialOutbox.pendingResults()');
+        assert.equal(requests.length,1);
+        assert.equal(readEditorialResults([{...requests[0],intent_sha256:'0'.repeat(64)}],{repository:repo,profile}).results.length,0);
+        assert.equal(readEditorialResults(requests,{repository:repo,profile:{...profile,book_id:'foreign'}}).results.length,0);
+        assert.equal(readEditorialResults(requests,{repository:repo,profile}).results.length,1);
+        assert.equal(JSON.stringify(cop.replay()).includes(choice.reason),false);
+        assert.equal(JSON.stringify(repo.load(id)).includes(choice.reason),false);
+        const transfer={session,browserId:'isolated-fixture',tabId:1,expectedUrl:url,profiles:[profile],
+          receive:(b,p)=>receiveEditorialBatch(b,{repository:repo,context}),
+          readResults:(requests,p)=>readEditorialResults(requests,{repository:repo,profile:p})};
+        const failingSession={async withTabLease(browserId,tabId,fn){return session.withTabLease(browserId,tabId,peer=>fn({async call(method,p){
+          if(p.code.includes('applyResults'))throw Error('fixture lost return');
+          return peer.call(method,p);
+        }}));}};
+        assert.equal((await collectEditorialOutbox({...transfer,session:failingSession})).status,'result_return_pending');
+        assert.equal(await evaluateInTab(tab,'window.__lbfEditorialOutbox.pendingResults().length'),1);
+        cop.close();cop=createSqliteCopEventStore(join(root,'cop.sqlite'));
+        assert.equal((await pull(true)).work_executed,0);assert.equal(calls,1);
+        const returned=await collectEditorialOutbox(transfer);
+        assert.equal(returned.results_returned,1);
+        assert.equal(await evaluateInTab(tab,'window.__lbfEditorialOutbox.pendingResults().length'),0);
+        assert.equal(await evaluateInTab(tab,"document.querySelector('#lbf-edit [data-list]').textContent.includes('Proposition (non appliquée)')"),true);
+        assert.equal((await collectEditorialOutbox(transfer)).status,'empty');
+        assert.equal(cop.auditCommitments().ok,true);
+        console.log('LIVE_EDIT_JUDGMENT_RETURN_VERIFIED',fixture.book_id,'fixture-admission',calls,'invocation');
+      }finally{cop.close();}
+    }
+
   }
   console.log('LIVE_EDIT_RECEIPT_VERIFIED',fixture.book_id,target.source.path,fixture.table?'table-1':'text');
  }finally{
