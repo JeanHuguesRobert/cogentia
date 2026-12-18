@@ -340,9 +340,33 @@ The daemon returns compact JSON. It does not expose raw SQL.
 The indexer is deterministic. It does not call an AI provider and does not make hidden semantic judgments.
 
 If an explicit metadata or governance boundary prevents deterministic indexing,
-the tool emits a Cogentia continuation instead of guessing. The current durable
-indexing boundary is intentionally narrow: a public-searchable document with
-unknown or weak document role is blocked and a continuation is emitted.
+the tool emits a Cogentia continuation instead of guessing. The ordinary public-serving index retains its role boundary. Local discovery
+is a separate projection, not a judgment: a document with unknown role and weak
+confidence can be found through the CLI without being admitted to public serving.
+
+The registry field `index_exploration` selects `selected-resources` (the default,
+validated Living Book working resource selections) or `public-local` (all
+eligible public documents of public repositories). Both respect effective
+visibility, ignore rules and the indexing policy. The broader scope rejects
+malformed/conflicting visibility metadata and non-local or oversized sources.
+
+The `exploratory_fts` table in the same reconstructible SQLite cache is refreshed
+with the ordinary index transaction. Its receipt is separate from the ordinary
+index hash. It has no rows in ordinary chunks, embedding selection or Supabase
+serving; no public daemon or MCP search route is added. Every result is labeled
+unqualified and rechecked against current source and policy/selection evidence.
+
+```bash
+node scripts/cogentia.js index explore "query" --json
+node scripts/cogentia.js index qualify repo/path.md --json
+```
+
+The second command explicitly requests a source-pinned, non-blocking role
+judgment via the existing continuation/re-entry contract. No model is called by
+discovery. Historical blocking requests can be retired by the governed
+reconciliation after verifying the actual projection; claims, COP events and
+return contracts remain protected. Role and sovereignty are not changed by
+local discovery. Public-serving admissibility remains a separate decision.
 
 Continuation kinds reserved for index work include:
 

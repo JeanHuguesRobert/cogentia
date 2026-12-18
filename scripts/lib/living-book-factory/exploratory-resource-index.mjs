@@ -5,8 +5,10 @@ import {createHash} from 'node:crypto';
 import {loadManifest,validateManifest} from './manifest.js';
 import {loadWorkingSelection} from './projection-selection.js';
 import {chunkMarkdown} from '../markdown-chunker.js';
+import {extractFrontmatter} from '../frontmatter-validator.js';
 const sha=raw=>createHash('sha256').update(raw).digest('hex');
 export const EXPLORATORY_POLICY='living-book-resource-local-fts/v1';
+export const PUBLIC_LOCAL_POLICY='public-local-fts/v1';
 const key=(repo,rel)=>JSON.stringify([repo,rel]);
 export const exploratoryKey=key;
 
@@ -38,15 +40,36 @@ export function resourceDiscoveryEvidence(root){
  }
  return result;
 }
+// Public-local is an explicit registry rollout policy. Scope is checked by
+// the caller using the same repo/document visibility and ignore predicates.
+export function readExploratorySource(root,rel){
+ if(typeof rel!=='string'||!rel.endsWith('.md')||path.isAbsolute(rel)||rel.includes('\\')||rel.split('/').some(s=>!s||s==='.'||s==='..'))return null;
+ try{const base=fs.realpathSync(root),file=path.join(base,rel),stat=fs.statSync(file);
+  if(fs.realpathSync(file)!==file||!stat.isFile()||stat.size>1000000)return null;
+  return fs.readFileSync(file,'utf8');
+ }catch{return null;}
+}
+export function publicLocalDiscoveryEvidence(repo,doc,raw){
+ if(typeof raw!=='string')return null;
+ const parsed=extractFrontmatter(raw);
+ if(parsed.attempted&&parsed.error)return null; // malformed visibility is not public evidence
+ const fm=parsed.data||{};
+ for(const v of [fm.visibility,fm.privacy_level,fm.confidentiality,repo.policy?.visibility,repo.policy?.privacy])
+  if(v!==undefined&&v!==null&&v!==''&&String(v).toLowerCase()!=='public')return null;
+ for(const v of [fm.public_presence,fm.publicPresence,repo.policy?.public_presence])
+  if(v!==undefined&&v!==null&&v!==''&&String(v).toLowerCase()!=='full')return null;
+ return {policy:PUBLIC_LOCAL_POLICY,visibility_source:doc.visibility.source,
+  registry_policy_sha256:sha(JSON.stringify(repo.policy||{})),source_sha256:sha(raw)};
+}
 export function exploratoryDocument(doc,evidence,raw){
- if(!evidence||doc.role!=='unknown'||doc.role_confidence!=='weak'||doc.frontmatter?.visibility!=='public'||
+ if(!evidence||doc.role!=='unknown'||doc.role_confidence!=='weak'||(evidence.policy===EXPLORATORY_POLICY&&doc.frontmatter?.visibility!=='public')||
     doc.visibility?.level!=='public'||doc.visibility?.public_presence!=='full'||doc.index?.ignored||
     sha(raw)!==evidence.source_sha256)return null;
  const fragments=chunkMarkdown(raw,doc.title);
  if(!fragments.length)return null;
  return {repo:doc.repo,path:doc.rel,title:doc.title,role:doc.role,role_confidence:doc.role_confidence,proof:evidence,fragments};
 }
-export function writeExploratoryProjection(db,entries){
+export function writeExploratoryProjection(db,entries,{scope="selected-resources"}={}){
  db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS exploratory_fts USING fts5(
   repo UNINDEXED,path UNINDEXED,title,heading_path,start_line UNINDEXED,end_line UNINDEXED,text,
   proof UNINDEXED,tokenize='unicode61 remove_diacritics 2');
@@ -55,7 +78,7 @@ export function writeExploratoryProjection(db,entries){
  const ordered=[...entries.values()].sort((a,b)=>key(a.repo,a.path).localeCompare(key(b.repo,b.path)));
  let fragments=0;
  for(const d of ordered)for(const c of d.fragments){put.run(d.repo,d.path,d.title,c.heading_path,c.start_line,c.end_line,c.text,JSON.stringify(d.proof));fragments++;}
- return {policy:EXPLORATORY_POLICY,documents:ordered.length,fragments,hash:sha(JSON.stringify(ordered)),external_eligible:false};
+ return {policy:scope==="public-local"?PUBLIC_LOCAL_POLICY:EXPLORATORY_POLICY,scope,documents:ordered.length,fragments,hash:sha(JSON.stringify(ordered)),external_eligible:false};
 }
 export function hasExploratoryProjection(db){
  return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='exploratory_fts'").get();

@@ -14,7 +14,7 @@ import fs from "node:fs";
 import {continuationRepository} from "./lib/continuation-sqlite-repository.mjs";
 import {PUBLIC_INDEX_REENTRY_HANDLER,resumePublicIndexJudgment,verifyPublicIndexReentry} from "./lib/public-index-judgment-reentry.mjs";
 import {livingBookArchitectureEvidence} from "./lib/living-book-factory/document-role-evidence.mjs";
-import {resourceDiscoveryEvidence,exploratoryDocument,exploratoryKey,writeExploratoryProjection,hasExploratoryProjection,verifyExploratoryProjection} from "./lib/living-book-factory/exploratory-resource-index.mjs";
+import {resourceDiscoveryEvidence,exploratoryDocument,exploratoryKey,writeExploratoryProjection,hasExploratoryProjection,verifyExploratoryProjection,publicLocalDiscoveryEvidence,readExploratorySource} from "./lib/living-book-factory/exploratory-resource-index.mjs";
 import { wipInventory, wipCompare } from "./lib/wip-inventory.js";
 import { wipMergeInventories } from "./lib/wip-merge.js";
 import {createAgentMail} from "./lib/agent-mail.js";
@@ -1111,7 +1111,8 @@ Index commands:
                            continuation rather than failing the rebuild.
   index update             Same coverage as rebuild, incremental.
   index search <query>     Search the local FTS5 index. Flags: --repo <name|all>
-  index explore <query>    Local discovery of selected unclassified resources (no authority).
+  index explore <query>    Local discovery of unclassified resources (no authority).
+  index qualify <repo/path.md>  Request judgment on a discovered document, on demand.
                            --limit <n>
 
 Semantic search (continuation-based):
@@ -6973,24 +6974,43 @@ function cmdPublishPush(ctx) {
   output(result, formatPublishResult(result));
 }
 
-function currentExploratoryResource(repo,rel,raw) {
-  if(!repo||repoVisibility(repo)!=="public")return null;
+function explorationScope(ctx) {
+  const scope=ctx.config?.index_exploration??"selected-resources";
+  if(!["selected-resources","public-local"].includes(scope))throw new Error("invalid_index_exploration_scope");
+  return scope;
+}
+
+function currentExploratoryResource(ctx,repo,rel,raw,acceptedBySubject=null) {
+  if(!repo||repoVisibility(repo)!=="public"||typeof raw!=="string"||readExploratorySource(repo.path,rel)!==raw)return null;
   const issue=rel.startsWith(".cogentia/issues/");
   const ignored=issue?false:(matchesIgnore(rel,loadIgnore(repo.path))||(repo.policy.default_scope==="research"&&!rel.startsWith("research/")));
   const full=path.resolve(repo.path,rel),fm=parseFrontmatter(raw).data,visibility=documentVisibility(repo,rel,fm);
   if(!canIndexDocForPublic(repo,{visibility,index:{ignored}})||!classifyIndexableFile(full,repo.policy.indexing,DEFAULT_INDEXING_POLICY).indexable)return null;
   const role=classifyRole(repo,rel,full,fm,ignored,buildIndexSets(repo));
-  return exploratoryDocument({repo:repo.name,rel,title:extractTitle(raw,full,fm),role:role.role,role_confidence:role.confidence,frontmatter:fm,visibility,index:{ignored}},resourceDiscoveryEvidence(repo.path).get(rel),raw);
+  // An accepted decision on this exact source supersedes discovery even
+  // before the next index update (including skip/private decisions).
+  const accepted=(acceptedBySubject||resumedPublicIndexJudgments(ctx)).get(repo.name+"::"+rel);
+  if(accepted){
+    const store=continuationRepository(ctx.registryRoot||path.dirname(ctx.configPath));
+    const artifact=store.snapshot(accepted.id)?.slots?.find(s=>s.slot==="reentry:public-document-index")?.result;
+    const proof=verifyPublicIndexReentry({continuation:accepted,artifact,sourceDigest:sha256(raw)});
+    if(proof.ok&&proof.status==="computed")return null;
+  }
+  const doc={repo:repo.name,rel,title:extractTitle(raw,full,fm),role:role.role,role_confidence:role.confidence,frontmatter:fm,visibility,index:{ignored}};
+  const evidence=explorationScope(ctx)==="public-local"?publicLocalDiscoveryEvidence(repo,doc,raw):resourceDiscoveryEvidence(repo.path).get(rel);
+  return exploratoryDocument(doc,evidence,raw);
 }
 
 function indexRoleDebtQualifier(ctx,idx) {
+  let acceptedBySubject=null;
   return idx?({repo,rel,raw})=>{
     const row=idx.prepare("SELECT role,role_source,role_confidence,ignored,searchable_public,content_hash,indexed_at FROM documents WHERE repo=? AND path=?").get(repo.name,rel);
     if(!row||row.content_hash!==sha(raw))return null;
     if(!row.ignored&&!row.searchable_public){
       if(row.role!=="unknown"||row.role_confidence!=="weak"||!hasExploratoryProjection(idx)||
           !idx.prepare("SELECT 1 FROM exploratory_fts WHERE repo=? AND path=? LIMIT 1").get(repo.name,rel))return null;
-      const local=currentExploratoryResource(repo,rel,raw);
+      acceptedBySubject??=resumedPublicIndexJudgments(ctx);
+      const local=currentExploratoryResource(ctx,repo,rel,raw,acceptedBySubject);
       if(!verifyExploratoryProjection(idx,local))return null;
       return {role:"unknown",rule:"local_exploratory_discovery",ignored:false,indexed_at:row.indexed_at,exploratory_proof:local.proof};
     }
@@ -8277,6 +8297,11 @@ async function cmdIndex(sub) {
       const result = await indexRebuild(ctx, { mode: "update" });
       return output(result, formatIndexRebuild(result));
     }
+    case "qualify": {
+      const ref=argv.shift()||"";
+      const result=await indexQualify(ctx,ref);
+      return output(result,JSON.stringify(result,null,2));
+    }
     case "explore": {
       const query=argv.shift()||"";
       if(!query)throw new Error('Usage: index explore "<query>" [--repo <name|all>] [--limit <n>]');
@@ -8293,7 +8318,7 @@ async function cmdIndex(sub) {
       return output(result, formatIndexSearch(result));
     }
     default:
-      throw new Error(`Unknown index subcommand "${sub}". Use status, estimate, rebuild, update, search, or explore.`);
+      throw new Error(`Unknown index subcommand "${sub}". Use status, estimate, rebuild, update, search, explore, or qualify.`);
   }
 }
 
@@ -9449,7 +9474,7 @@ async function indexRebuild(ctx, options = {}) {
         insertEdge.run(from.repo, from.rel, to.repo, to.rel, edge.url || "");
       }
       const embeddingRetention = delta?delta.finish():restoreChunkEmbeddings(db, embeddingSnapshot);
-      const localExploration=writeExploratoryProjection(db,exploratory);
+      const localExploration=writeExploratoryProjection(db,exploratory,{scope:explorationScope(ctx)});
       const indexHash = computeIndexHash(db);
       const indexState = {
         schema_version: INDEX_SCHEMA_VERSION,
@@ -9518,6 +9543,24 @@ async function indexRebuild(ctx, options = {}) {
   }
 }
 
+// Explicit demand, not an automatic consequence of local discovery.
+async function indexQualify(ctx,ref) {
+  const slash=ref.indexOf("/"),name=ref.slice(0,slash),rel=ref.slice(slash+1);
+  const repo=slash>0&&ctx.repos.find(r=>r.name===name);
+  if(!repo||repoVisibility(repo)!=="public")return {ok:false,code:"invalid_exploratory_reference"};
+  const raw=readExploratorySource(repo.path,rel);
+  const doc=raw===null?null:currentExploratoryResource(ctx,repo,rel,raw);
+  const opened=await openIndexDatabase({create:false,readOnly:true});
+  if(!opened.ok)return {ok:false,code:opened.code};
+  try{
+    if(!verifyExploratoryProjection(opened.db,doc))return {ok:false,code:"current_exploratory_projection_required"};
+    const b={source_sha256:doc.proof.source_sha256,kind:"index.document_role_judgment",repo:name,path:rel,title:doc.title,blocks_index:false,
+      reason:"Determine the role of this document for a requested qualified use; local discovery does not grant source authority."};
+    const [result]=emitIndexContinuations(ctx,[b]);
+    return {ok:true,created:result.created,continuation:stripContinuationBody(result.continuation),blocks_index:result.continuation.context?.blocks_index!==false};
+  }finally{closeIndexDatabase(opened.db);}
+}
+
 // CLI-local only; no daemon/MCP route, no ordinary chunk or vector exposure.
 async function indexExplore(ctx,query,options={}) {
   const q=String(query||"").trim(),repo=options.repo||"all",limit=Math.max(1,Math.min(Number(options.limit)||25,100));
@@ -9531,14 +9574,14 @@ async function indexExplore(ctx,query,options={}) {
       snippet(exploratory_fts,6,'[',']','...',24) AS snippet,bm25(exploratory_fts) AS score,proof
       FROM exploratory_fts WHERE exploratory_fts MATCH ? AND (?='all' OR repo=?)
       ORDER BY score,repo,path,start_line LIMIT ?`).all(ftsQuery,repo,repo,Math.min(limit*3,300));
-    const validated=new Map(),results=[];
+    const validated=new Map(),results=[],acceptedBySubject=resumedPublicIndexJudgments(ctx);
     for(const row of rows){
       const k=exploratoryKey(row.repo,row.path);
       if(!validated.has(k)){
         const owner=ctx.repos.find(r=>r.name===row.repo);
         // Only read a path still admitted by the producer contract.
-        const evidence=owner&&repoVisibility(owner)==="public"?resourceDiscoveryEvidence(owner.path).get(row.path):null;
-        const doc=evidence?currentExploratoryResource(owner,row.path,readFileIfExists(path.resolve(owner.path,row.path))):null;
+        const raw=owner&&repoVisibility(owner)==="public"?readExploratorySource(owner.path,row.path):null;
+        const doc=raw===null?null:currentExploratoryResource(ctx,owner,row.path,raw,acceptedBySubject);
         validated.set(k,verifyExploratoryProjection(db,doc));
       }
       if(!validated.get(k))continue;
@@ -9809,14 +9852,19 @@ function applyResumedPublicIndexJudgments(ctx, inventory) {
 
 function prepareExploratoryResources(ctx,inventory) {
   const result=new Map(),evidenceByRepo=new Map(),repos=new Map(ctx.repos.map(r=>[r.name,r]));
+  const scope=explorationScope(ctx);
   for(const doc of inventory.documents){
     const repo=repos.get(doc.repo);
-    if(!repo||repoVisibility(repo)!=="public"||!canIndexDocForPublic(repo,doc)||doc.role!=="unknown"||doc.role_confidence!=="weak"||doc.frontmatter?.visibility!=="public")continue;
+    if(!repo||repoVisibility(repo)!=="public"||!canIndexDocForPublic(repo,doc)||doc.role!=="unknown"||doc.role_confidence!=="weak"||(scope==="selected-resources"&&doc.frontmatter?.visibility!=="public"))continue;
     if(!classifyIndexableFile(doc.full_path,repo.policy.indexing,DEFAULT_INDEXING_POLICY).indexable)continue;
-    if(!evidenceByRepo.has(repo.name))evidenceByRepo.set(repo.name,resourceDiscoveryEvidence(repo.path));
-    const evidence=evidenceByRepo.get(repo.name).get(doc.rel);
-    if(!evidence)continue;
-    const projected=exploratoryDocument(doc,evidence,readFileIfExists(doc.full_path));
+    const raw=readExploratorySource(repo.path,doc.rel);if(raw===null)continue;
+    let evidence;
+    if(scope==="public-local")evidence=publicLocalDiscoveryEvidence(repo,doc,raw);
+    else{
+      if(!evidenceByRepo.has(repo.name))evidenceByRepo.set(repo.name,resourceDiscoveryEvidence(repo.path));
+      evidence=evidenceByRepo.get(repo.name).get(doc.rel);
+    }
+    const projected=exploratoryDocument(doc,evidence,raw);
     if(projected)result.set(exploratoryKey(doc.repo,doc.rel),projected);
   }
   return result;
@@ -9864,7 +9912,7 @@ function emitIndexContinuations(ctx, boundaries) {
       priority: b.blocks_index ? 2 : 1,
       // A changed source is a new Judgment question; never reuse a stale
       // active continuation that was pinned to a different document version.
-      dedupe_key: `index:${b.kind}:${b.repo}:${b.path}:${b.source_sha256}`,
+      dedupe_key: `index:${b.blocks_index?"":"on-demand:"}${b.kind}:${b.repo}:${b.path}:${b.source_sha256}`,
       subject: { repo: b.repo, path: b.path },
       context: {
         boundary: b.kind,
@@ -9872,7 +9920,7 @@ function emitIndexContinuations(ctx, boundaries) {
         reason: b.reason,
         blocks_index: b.blocks_index,
         source_sha256: b.source_sha256,
-        expected_action: "Resolve with a structured decision before relying on indexed exposure for this document.",
+        expected_action: b.blocks_index?"Resolve with a structured decision before relying on indexed exposure for this document.":"Resolve with a structured role decision for the requested qualified use; local discovery remains independent.",
       },
       expected_response: {
         format: "json",

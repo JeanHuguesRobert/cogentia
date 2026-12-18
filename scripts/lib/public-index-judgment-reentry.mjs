@@ -100,7 +100,7 @@ export function resumePublicIndexJudgment({continuation,repository,repoRoot,
         :'Provide verifiable additional context to classify '+c.subject.repo+
           '/'+c.subject.path+'; original reason: '+reason.slice(0,400),
       context:{boundary:c.kind,parent_continuation_ref:'continuation:'+c.id,
-        source_sha256:original.digest,blocks_index:true},
+        source_sha256:original.digest,blocks_index:c.context?.blocks_index!==false},
       expected_response:decision==='public'?{...c.expected_response,
         allowed_decisions:c.expected_response.allowed_decisions.filter(d=>d!=='public')}
         :c.expected_response,

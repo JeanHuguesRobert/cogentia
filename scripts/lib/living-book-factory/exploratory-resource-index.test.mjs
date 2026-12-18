@@ -49,5 +49,31 @@ test('local discovery, authority separation, revocation and no ordinary chunks o
   assert.equal(run('index','explore','Zephyrlocal').count,0);
   assert.equal(run('index','update').local_exploration.documents,0);
   assert.equal(run('index','explore','Privateneedle').count,0);
+  // Generalize under explicit local registry policy, not external eligibility.
+  fs.writeFileSync(cfg,JSON.stringify({index_exploration:'public-local',repos:[{name:'fixture',path:repo,branch:'main',kind:'public'}]}));
+  fs.writeFileSync(path.join(dir,'inherited.md'),'# Inheritedneedle\n');
+  fs.writeFileSync(path.join(dir,'malformed.md'),'---\nvisibility: [public\n---\n# Malformedneedle\n');
+  const broad=run('index','update');
+  assert.equal(broad.local_exploration.scope,'public-local');assert.equal(broad.local_exploration.documents,3);
+  assert.equal(broad.boundary_count,1); // malformed visibility remains unresolved
+  assert.equal(run('index','explore','Unselectedneedle').count,1);
+  assert.equal(run('index','explore','Inheritedneedle').count,1);
+  assert.equal(run('index','explore','Privateneedle').count,0);
+  assert.equal(run('index','explore','Malformedneedle').count,0);
+  assert.equal(run('index','search','Inheritedneedle').count,0);
+  const a=run('index','qualify','fixture/projects/demo/inherited.md');
+  assert.equal(a.ok,true);assert.equal(a.created,true);assert.equal(a.blocks_index,false);
+  const b=run('index','qualify','fixture/projects/demo/inherited.md');
+  assert.equal(b.created,false);assert.equal(b.continuation.id,a.continuation.id);
+  const next=run('index','update');assert.equal(next.boundary_count,1);
+  assert.equal(run('index','explore','Inheritedneedle').count,1);
+  const state=new DatabaseSync(dbPath,{readOnly:true});
+  try{const row=JSON.parse(state.prepare('select body_json from primitive_continuations where id=?').get(a.continuation.id).body_json);assert.equal((row.original||row).context.blocks_index,false);}finally{state.close();}
+  const verdict=path.join(root,'decision.json');fs.writeFileSync(verdict,JSON.stringify({decision:'private',reason:'Fixture decision: no qualified use.'}));
+  const resolved=run('continuation','resolve',a.continuation.id,verdict);
+  assert.equal(resolved.ok,true);
+  assert.equal(run('index','explore','Inheritedneedle').count,0);
+  assert.equal(run('index','update').local_exploration.documents,2);
+
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
