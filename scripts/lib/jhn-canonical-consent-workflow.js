@@ -113,7 +113,7 @@ export function createJhnCanonicalConsentWorkflow({store,adminClient,authClient,
      * Supabase Auth plus canonical JHN instance binding is the independent
      * issuer evidence. A one-use event supplies the existing COP kernel's
      * approval_evidence_ref; the caller cannot select a scope or approval. */
-    async applyAuthenticated({session,mandate,beforeApply}={}) {
+    async applyAuthenticated({session,mandate,beforeApply,afterApply}={}) {
       if(!store?.append||!store?.replay||!store?.listTopic)
         return deny('canonical_store_required');
       let identity;
@@ -131,7 +131,7 @@ export function createJhnCanonicalConsentWorkflow({store,adminClient,authClient,
           const proposal=validatedMandate(tx,mandate);
           if(!proposal)throw Error('mandate_proposal_invalid_or_inactive');
           if(beforeApply!==undefined){
-            try{if(typeof beforeApply!=='function'||beforeApply(proposal)!==true)
+            try{if(typeof beforeApply!=='function'||beforeApply(proposal,tx)!==true)
               throw Error('issuer_precommit_preflight_refused');}
             catch{throw Error('issuer_precommit_preflight_refused');}
           }
@@ -156,7 +156,12 @@ export function createJhnCanonicalConsentWorkflow({store,adminClient,authClient,
           });
           if(!result?.ok)throw Error(result?.error||'mandate_amendment_failed');
           if(result.receipt?.approval_evidence_ref!==evidence_ref)throw Error('mandate_amendment_failed');
-          return {ok:true,mandate_amendment_applied:true,grants_mandate_authority:true,
+          // Only a trusted server-side composition supplies this hook.
+          // It runs synchronously under the same transaction, never from HTTP data.
+          const extension=afterApply===undefined?{}:afterApply(tx,proposal,result);
+          if(!extension||typeof extension!=='object'||Array.isArray(extension)||typeof extension.then==='function')
+            throw Error('issuer_post_amendment_commit_failed');
+          return {...extension,ok:true,mandate_amendment_applied:true,grants_mandate_authority:true,
             mandate_ref:result.mandate_ref,mandate_version:result.version,approval_evidence_ref:evidence_ref};
         });
         if(!committed.ok)return deny(['mandate_proposal_invalid_or_inactive',

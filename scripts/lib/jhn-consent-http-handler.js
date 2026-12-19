@@ -1,4 +1,5 @@
 import {CONSENT_LINK_TTL_MS} from "./jhn-canonical-consent-workflow.js";
+import {fundConsentedStepExtension} from "./john-step-budget-extension.mjs";
 /**
  * Optional authenticated browser adapter for the canonical consent workflow.
  * Mount ONLY behind a trusted application HTTPS origin; the hosting server
@@ -28,7 +29,7 @@ function matchesExactMandatePlan(presented,expected) {
 export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,
   exactContinuationAmendmentPlan,requestExactContinuationConsent,
   exactRepositoryAmendmentPlan,exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,
-  requestExactChatgptTurnConsent,exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null,judgmentRespond=null}={}) {
+  requestExactChatgptTurnConsent,exactStandingAmendmentPlan,exactNativeResourcePlan,exactStepBudgetPlan,workCommissioner=null,workObservation=null,judgmentRespond=null}={}) {
   if(!workflow||typeof workflow.inspect!=='function'||typeof workflow.decide!=='function'||typeof workflow.authenticate!=='function')
     throw Error('canonical_consent_workflow_required');
   if(typeof origin!=='string'||!/^https:\/\/[^/]+$/.test(origin))
@@ -43,16 +44,17 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     const isWorkCommission=url.pathname==='/api/cop/principal-consent/work-commission';
     const isDirectStandingApply=url.pathname==='/api/cop/principal-consent/standing-apply';
     const isNativeResourceApply=url.pathname==='/api/cop/principal-consent/native-resource-apply';
+    const isStepBudgetApply=url.pathname==='/api/cop/principal-consent/step-budget-apply';
     const mailRoute=/^\/api\/cop\/principal-consent\/(agent-mail(?:-provision)?)-(apply|status|decommission)$/.exec(url.pathname);
     const isContinuationRequest=url.pathname==='/api/cop/principal-consent/continuation-request';
     const isRepositoryRequest=url.pathname==='/api/cop/principal-consent/repository-request';
     const isChatgptRequest=url.pathname==='/api/cop/principal-consent/chatgpt-turn-request';
     const match=/^\/api\/cop\/principal-consent\/([a-f0-9-]{36})$/.exec(url.pathname);
-    if(!isJudgmentResponse&&!observation&&!mailRoute&&!isWorkCommission&&!isDirectStandingApply&&!isNativeResourceApply&&!isContinuationRequest&&!isRepositoryRequest&&!isChatgptRequest&&(!match||!ID.test(match[1])))return denied(404,'consent_route_not_found');
+    if(!isJudgmentResponse&&!observation&&!mailRoute&&!isWorkCommission&&!isDirectStandingApply&&!isNativeResourceApply&&!isStepBudgetApply&&!isContinuationRequest&&!isRepositoryRequest&&!isChatgptRequest&&(!match||!ID.test(match[1])))return denied(404,'consent_route_not_found');
     const notebook=observation?url.searchParams.get('notebook'):null;
     if(observation&&(request.method!=='GET'||(url.search&&
        (observation[1]||[...url.searchParams.keys()].length!==1||!['orders','work','results','judgment'].includes(notebook)))))return denied(405,'method_not_allowed');
-    if((isJudgmentResponse||mailRoute||isWorkCommission||isDirectStandingApply||isNativeResourceApply||isContinuationRequest||isRepositoryRequest||isChatgptRequest)&&request.method!=='POST')return denied(405,'method_not_allowed');
+    if((isJudgmentResponse||mailRoute||isWorkCommission||isDirectStandingApply||isNativeResourceApply||isStepBudgetApply||isContinuationRequest||isRepositoryRequest||isChatgptRequest)&&request.method!=='POST')return denied(405,'method_not_allowed');
     if(request.method==='POST'&&request.headers.get('origin')!==origin)
       return denied(403,'cross_origin_decision_forbidden');
     const token=request.headers.get('authorization')?.match(/^Bearer\s+([^\s]+)$/i)?.[1];
@@ -122,6 +124,26 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     // plan. No intermediate challenge, second approval, or expiration link.
     // Distinct intentional Principal action; never repurpose the historical
     // standing link to approve an additional budget policy.
+    if(isStepBudgetApply){
+      if(typeof exactStepBudgetPlan!=='function'||typeof workflow.applyAuthenticated!=='function')
+        return denied(403,'step_budget_apply_not_enabled');
+      let body;
+      try{const raw=await request.text();if(url.search||raw.length>256)throw Error('invalid');body=JSON.parse(raw);}
+      catch{return denied(400,'invalid_step_budget_request');}
+      if(!body||Object.keys(body).sort().join(',')!=='max_steps,plan_hash'||
+         !Number.isSafeInteger(body.max_steps)||body.max_steps<1||!/^sha256:[a-f0-9]{64}$/.test(body.plan_hash||''))
+        return denied(400,'exact_step_budget_plan_required');
+      const plan=exactStepBudgetPlan(body.max_steps);
+      if(!plan?.ok||plan.plan_hash!==body.plan_hash)return denied(409,plan?.error||'step_budget_plan_changed');
+      if(plan.already_applied)return reply(200,{...plan,mandate_amendment_applied:true,grants_mandate_authority:true});
+      const applied=await workflow.applyAuthenticated({session,mandate:plan.mandate,
+        beforeApply:(proposal,tx)=>{
+          const current=exactStepBudgetPlan(body.max_steps,tx);
+          return current?.plan_hash===body.plan_hash&&matchesExactMandatePlan(proposal,current);
+        },
+        afterApply:(tx,proposal,result)=>fundConsentedStepExtension(tx,proposal,result,plan)});
+      return applied?.ok?reply(200,applied):denied(409,applied?.error||'step_budget_apply_failed');
+    }
     if(isNativeResourceApply){
       if(typeof exactNativeResourcePlan!=='function'||typeof workflow.applyAuthenticated!=='function')
         return denied(403,'native_resource_apply_not_enabled');

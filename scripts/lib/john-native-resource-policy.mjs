@@ -10,6 +10,7 @@ import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envel
 import {JOHN_NATIVE_RESOURCE_POLICY as POLICY} from './john-native-resource-scope.mjs';
 import {cloudflareDailyPoolRef,cloudflareQuantity,resolveCloudflareDailyPool} from './cloudflare-native-pool.mjs';
 import {STANDING_MANDATE_REF,STANDING_GENERAL_HOST_PROFILE} from './john-standing-mission-authority.js';
+import {onlyStepCeilingIncrease} from './john-step-budget-extension.mjs';
 
 const REF=STANDING_MANDATE_REF;
 const deny=error=>({ok:false,error,mandate_amended:false});
@@ -76,12 +77,26 @@ function poolExpectation({store,verifyIssuer,account,now}){
  const {budget_id,dimension}=cloudflareDailyPoolRef(account,now());
  const version=Number(m.version.slice(1));
  const limits={[dimension]:encodeNativeBudgetQuantity(dimension,cloudflareQuantity(Number(POLICY.ceiling)))};
- const reason='derived-native-policy:'+hashPayload({mandate_ref:REF,version:m.version,policy:POLICY,budget_id});
+ const reasonFor=v=>'derived-native-policy:'+hashPayload({mandate_ref:REF,version:v,policy:POLICY,budget_id});
+ const reason=reasonFor(m.version);
+ // An already-funded daily pool remains the SAME pool across a verified
+ // Step-ceiling-only amendment. No native grant is recreated or enlarged.
+ // The current issuer proof verifies the uninterrupted signed lineage;
+ // any other amendment terminates this narrow compatibility chain.
+ const compatible=new Set([version]);
+ const declarations=store.listTopic('mandate:'+REF).filter(e=>e.payload?.kind==='MandateDeclaration').map(e=>e.payload);
+ if(declarations.at(-1)?.version!==m.version)return null;
+ for(let i=declarations.length-1;i>0;i--){
+  const prior=declarations[i-1],next=declarations[i];
+  if(!onlyStepCeilingIncrease(prior,next)||!equal(prior.scope.native_resource_allowance,POLICY)||
+     Number(next.version.slice(1))!==Number(prior.version.slice(1))+1)break;
+  compatible.add(Number(prior.version.slice(1)));
+ }
  const stillCurrent=()=>current()?.version===m.version&&cloudflareDailyPoolRef(account,now()).budget_id===budget_id;
  const verifyGrant=({grant,snapshot})=>stillCurrent()&&
    grant.actor_ref===m.principal_ref&&grant.payload?.principal_ref===m.principal_ref&&
-   grant.payload?.mandate_ref===REF&&grant.payload?.authority_version===version&&
-   grant.payload?.reason===reason&&equal(grant.payload?.limits,limits)&&equal(snapshot.limits,limits);
+   grant.payload?.mandate_ref===REF&&compatible.has(grant.payload?.authority_version)&&
+   grant.payload?.reason===reasonFor('v'+grant.payload.authority_version)&&equal(grant.payload?.limits,limits)&&equal(snapshot.limits,limits);
  return {budget_id,dimension,version,limits,reason,principal_ref:m.principal_ref,stillCurrent,verifyGrant};
 }
 export async function resolveJohnDailyNativePool({store,verifyIssuer,vault,verifyAdmission,now=Date.now}={}){

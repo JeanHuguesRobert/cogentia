@@ -20,6 +20,7 @@ import {agentMailMandatePlan,agentMailDecommissionPlan} from './jhn-agent-mail-c
 import {johnContinuationMandatePlan} from '../lib/jhn-continuation-mandate-plan.js';
 import {johnRepositoryMandatePlan} from '../lib/jhn-repository-mandate-plan.js';
 import {johnStandingMandatePlan} from '../lib/jhn-standing-mandate-plan.js';
+import {johnStepBudgetPlan} from '../lib/john-step-budget-extension.mjs';
 import {createJohnDailyNativePoolIssuer,johnNativeResourcePlan,nativeResourceAmendmentWorkClear} from '../lib/john-native-resource-policy.mjs';
 import {openExistingJohnCopStore} from '../lib/john-cop-existing-store.js';
 import {johnChatgptTurnMandatePlan,johnChatgptOwnedCloseMandatePlan} from '../lib/jhn-chatgpt-turn-mandate-plan.js';
@@ -45,10 +46,10 @@ function makeOptions(env) {
 
 export function createLocalConsentServer({workflow,origin,enableDecision=false,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
   exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
-  exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner=null,workObservation=null,judgmentRespond=null}={}) {
+  exactStandingAmendmentPlan,exactNativeResourcePlan,exactStepBudgetPlan,workCommissioner=null,workObservation=null,judgmentRespond=null}={}) {
  const api=createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
     exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
-    exactStandingAmendmentPlan,exactNativeResourcePlan,workCommissioner,workObservation,judgmentRespond});
+    exactStandingAmendmentPlan,exactNativeResourcePlan,exactStepBudgetPlan,workCommissioner,workObservation,judgmentRespond});
  const expectedHost=new URL(origin).host;
  return createServer(async(req,res)=>{
    const response=(status,body)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(body));};
@@ -118,6 +119,20 @@ async function main(){
    exactContinuationAmendmentPlan:()=>johnContinuationMandatePlan({store}),
    exactRepositoryAmendmentPlan:()=>johnRepositoryMandatePlan({store}),
    exactStandingAmendmentPlan:()=>johnStandingMandatePlan({store}),
+   exactStepBudgetPlan:(maxSteps,source=store)=>{
+     try{
+       const verifyIssuer=createConfiguredStandingIssuerVerifier(process.env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS);
+       const plan=johnStepBudgetPlan({store:source,verifyIssuer,maxSteps});
+       if(!plan.ok||plan.already_applied)return plan;
+       const path=process.env.COGENTIA_JHN_WORK_COMMISSION_STORE;
+       if(path!=='/var/lib/cogentia/cop/work-fracta2-v1.sqlite')return {ok:false,error:'canonical_work_preflight_unavailable'};
+       const opened=openExistingJohnCopStore(path);
+       if(!opened.ok)return {ok:false,error:'canonical_work_preflight_unavailable'};
+       try{return nativeResourceAmendmentWorkClear(opened.store,plan.previous_version)?plan:
+         {ok:false,error:'pinned_work_requires_reconciliation'};}
+       finally{opened.close();}
+     }catch{return {ok:false,error:'step_budget_plan_unavailable'}}
+   },
    exactNativeResourcePlan:()=>{
      try{
        const verifyIssuer=createConfiguredStandingIssuerVerifier(process.env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS);
