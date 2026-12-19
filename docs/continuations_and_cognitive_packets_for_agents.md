@@ -226,6 +226,8 @@ terminal status, subject, decision, reason, and terminal timestamp. For records
 resolved by an earlier CLI version, run the explicit, idempotent repair command:
 
 ```bash
+node scripts/cogentia.js continuation audit-backfill <id>
+```
 
 ## Conditional review and continuation debt (CALC-P2, 2026-12-14)
 
@@ -244,8 +246,21 @@ The ordinary configured Corpus Sleep Cycle runs a bounded, local, read-only
 review phase before expensive missions; the accelerated embeddings-only cycle
 and interactions-only mission do not run it. The initial local observation
 adapter reads the Agent John rate-limiter state, not message content. Shared
-cycle evidence contains counts, not continuation IDs or bodies. To request
-only this phase on the owning host, from the Cogentia checkout:
+cycle evidence contains counts, not continuation IDs or bodies.
+
+The routing pilot (CALC-P2, 2026-12-19) reuses the local Operium blackboard.
+A declared condition with source
+`blackboard:resource://fracta2:operium.node.v1`, field `advertised_online`
+and expected value `true` requests review when a matching owner-operated
+node advertises fresh online status and the node-status verb. Use the actual
+heartbeat timestamp, not file read time. Absent, expired, ambiguous or
+unreadable advertisements remain unknown. An advertisement is not evidence
+of handler admission, mandate, execution or completion. The configured
+registry store and local store share the same 500-row/one-second ceiling;
+no new timer, queue or automatic terminal transition is introduced.
+
+To request only this phase on the owning host, from the Cogentia checkout
+(optionally pass `--registry /path/to/.cogentia.json`):
 
 ```bash
 node scripts/run-corpus-sleep-cycle.js --continuation-review-only --json --no-cop-evidence --budget-ms 1000

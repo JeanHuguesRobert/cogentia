@@ -122,7 +122,7 @@ export async function runCorpusSleepCycle(options = {}) {
   // Explicit local demand uses the same bounded phase, never the other missions.
   if (options.continuationReviewOnly) {
     const run = options.continuationReviewRunner || runConfiguredContinuationReview;
-    const receipt = await run({root,maxWallTimeMs:budget.maxWallTimeMs === null ? 1000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs),
+    const receipt = await run({root,registryPath:options.registryPath||process.env.COGENTIA_REGISTRY,maxWallTimeMs:budget.maxWallTimeMs === null ? 1000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs),
       isIdle:()=>options.force || qualifySystemAvailability(options).is_idle,includeCandidates:true});
     phases.push({name:"continuation_condition_review",status:receipt.status,evidence:receipt});
     return {status:receipt.status,attention_required:receipt.status==="failed"||receipt.status==="PARTIAL",mode:"continuation_review_only",phases};
@@ -180,7 +180,7 @@ export async function runCorpusSleepCycle(options = {}) {
   if (!options.interactionsOnly && (options.continuationReviewRunner || options.registryPath || process.env.COGENTIA_REGISTRY)) {
     const run = options.continuationReviewRunner || runConfiguredContinuationReview;
     const remaining = budget.maxWallTimeMs === null ? 1000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
-    const receipt = await run({root,maxWallTimeMs:Math.min(1000,remaining),isIdle:()=>options.force || qualifySystemAvailability(options).is_idle});
+    const receipt = await run({root,registryPath:options.registryPath||process.env.COGENTIA_REGISTRY,maxWallTimeMs:Math.min(1000,remaining),isIdle:()=>options.force || qualifySystemAvailability(options).is_idle});
     phases.push({name:"continuation_condition_review",status:receipt.status,evidence:receipt});
     if(receipt.status==="deferred")return {status:"preempted",reason:receipt.code,availability,budget:budgetStatus(budget),phases};
   }

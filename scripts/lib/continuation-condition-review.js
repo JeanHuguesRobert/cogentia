@@ -1,6 +1,12 @@
 /** Read-only review of explicitly declared continuation conditions. A match
  * is a candidate for judgment, never a terminal transition or execution grant. */
 export const RATE_LIMIT_REVIEW = Object.freeze({source_ref:'agent-john-whatsapp:rate-limiter',field:'tripped',equals:false});
+// A fresh advertisement is a signal to reconsider a routing dependency,
+// not proof that a particular handler is authorized or runnable.
+export const FRACTA2_NODE_REVIEW=Object.freeze({
+  source_ref:'blackboard:resource://fracta2:operium.node.v1',field:'advertised_online',equals:true
+});
+
 export function reviewCondition(continuation) {
   if (continuation.review_condition) return {condition:continuation.review_condition,origin:'declared'};
   // Narrow historical adapter: only the exact producer's reset alarm.
