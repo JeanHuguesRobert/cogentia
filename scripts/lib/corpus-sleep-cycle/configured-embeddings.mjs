@@ -98,6 +98,14 @@ export async function runConfiguredEmbeddings({
    return report('deferred',reason,extra);
   if(!result.ok||!progress.ok)return report('failed',safeCode(reason),extra);
   return report('completed',progress.complete_eligible?'eligible_corpus_complete':'bounded_increment',extra);
- }catch(e){return report('failed',safeCode(e?.error_class??'sleep_embedding_runtime_unavailable'),{trace_id:e?.trace?.trace_id??null});}
+ }catch(e){
+  const code=safeCode(e?.error_class??'sleep_embedding_runtime_unavailable');
+  // A hard, unspent budget admission refusal is expected preemption.
+  // Never downgrade an uncertain accounting outcome or provider failure.
+  if(code==='budget_exhausted'&&!e?.canonical_accounting_error&&
+     e?.trace?.authorization_id===null&&e?.trace?.provider_receipt==null)
+   return report('deferred','standing_budget_exhausted',{trace_id:e.trace.trace_id??null,complete_eligible:false});
+  return report('failed',code,{trace_id:e?.trace?.trace_id??null});
+ }
  finally{try{await router?.stop();}finally{runtime?.close();}}
 }

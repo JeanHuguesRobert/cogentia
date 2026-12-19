@@ -73,3 +73,13 @@ test('empty backfill returns completion without opening the standing runtime',as
  const failed=await runConfiguredEmbeddings({...options,env,hasPending:async()=>{throw Error('fixture')}});
  assert.equal(failed.code,'embedding_backlog_unavailable');
 });
+
+test('exhausted standing budget defers without claiming completion; other denials fail',async()=>{
+ const env={...enabled,COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture-token'};
+ const run=async error_class=>runConfiguredEmbeddings({...options,env,
+  openRuntime:async()=>({enabled:true,extras:{missionAuthorityResolver:()=>{},resolveAdmittedRecipe:()=>{}},close(){}}),
+  createRouter:async()=>({invoke:async()=>{throw Object.assign(Error(error_class),{error_class,trace:{authorization_id:null,provider_receipt:null,trace_id:'fixture'}})},stop(){}})});
+ const r=await run('budget_exhausted');
+ assert.equal(r.status,'deferred');assert.equal(r.code,'standing_budget_exhausted');assert.equal(r.complete_eligible,false);
+ assert.equal((await run('authorization_missing')).status,'failed');
+});

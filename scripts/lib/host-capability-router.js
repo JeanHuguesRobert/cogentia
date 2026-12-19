@@ -382,6 +382,7 @@ export function createHostCapabilityRouter(options = {}) {
         if (ctx.authorization) {
           validateSideEffectAuthorization(ctx.authorization, { action_class: capability, target: effectTarget, payload });
         } else {
+          let denialCode="authorization_missing";
           missionAuthority = await resolveHostMissionAuthority(options.missionAuthorityResolver, {
             actor, principal, mandate, capability, target, provider: providerName,
             execution_mode: argsIn.execution_mode ?? "normal",
@@ -393,10 +394,10 @@ export function createHostCapabilityRouter(options = {}) {
             command: argsIn.command || null,
             // Internal handler context only; never take a packet ID from tool args.
             packet_ref: ctx.packet_ref ?? null,
-          });
+          },{onDenied:code=>{denialCode=code;}});
           if (!missionAuthority) {
-            const err = new Error("authorization_missing: no verified mission or effect grant");
-            err.error_class = "authorization_missing";
+            const err = new Error(denialCode==="budget_exhausted"?"budget_exhausted: standing execution budget depleted":"authorization_missing: no verified mission or effect grant");
+            err.error_class = denialCode;
             throw err;
           }
         }

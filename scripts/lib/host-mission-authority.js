@@ -4,9 +4,15 @@
  * A positive verdict authorizes a specific internal effect within an
  * already-granted mission; no per-command Principal approval is implied.
  */
-export async function resolveHostMissionAuthority(resolver, request) {
+export async function resolveHostMissionAuthority(resolver, request, {onDenied=()=>{}}={}) {
   if (typeof resolver !== 'function') return null;
   const verdict = await resolver(Object.freeze({ ...request }));
+  // The trusted resolver may distinguish a depleted budget from absent
+  // authority. This is diagnostic only; it never conveys a positive grant.
+  if(verdict?.allowed===false && verdict.verified===false && verdict.reason==='budget_exhausted'){
+    onDenied('budget_exhausted');
+    return null;
+  }
   if (!verdict || verdict.allowed !== true || verdict.verified !== true
       || typeof verdict.authority_id !== 'string' || !verdict.authority_id
       || verdict.actor !== request.actor || verdict.mandate !== request.mandate

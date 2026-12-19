@@ -153,6 +153,11 @@ Once no eligible chunks remain, a read-only check avoids any further
 host Step or provider call; the owner restores the normal timer and
 clears the temporary backfill-only configuration. Oversized fragments
 remain separate work. This is not a second scheduler or a new grant.
+A verified standing-budget exhaustion is a deferred phase
+(`standing_budget_exhausted`), not a provider failure, completion, or permission
+to replenish the budget. The owner should restore the ordinary cadence when
+catch-up cannot progress; retained reservations require their own effect
+witnesses before release or settlement.
 
 Activation is an operational effect owned by Operium and the node owner;
 a published source or passing fixture does not establish that the real

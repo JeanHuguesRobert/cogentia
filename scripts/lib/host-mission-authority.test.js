@@ -61,3 +61,18 @@ test('super requires explicit execution-mode scope in a trusted mission verdict'
   const scoped={...grant,allowed_execution_modes:['normal','super']};
   assert.equal((await resolveHostMissionAuthority(async()=>scoped,elevated)).authority_id,'mission:1');
 });
+
+test('trusted budget refusal remains a refusal and reaches the router without provider dispatch', async()=>{
+ const {createHostCapabilityRouter}=await import('./host-capability-router.js');
+ let calls=0;
+ const router=createHostCapabilityRouter({cacheKey:'budget-denial-test',providerName:'unix-process',
+  missionAuthorityResolver:async()=>({allowed:false,verified:false,reason:'budget_exhausted'}),
+  providerFactory:async()=>{calls++;assert.fail('provider must not dispatch');}});
+ try{
+  await assert.rejects(router.invoke('host.process.run',{command:'hostname'},
+   {actor:request.actor,principal:'principal:jhn',mandate:request.mandate,
+    auth:{lockers:{private:{write:true}}},target:request.target,provider:'unix-process'}),
+   e=>e.error_class==='budget_exhausted'&&e.trace.authorization_id===null&&e.trace.provider_receipt==null);
+  assert.equal(calls,0);
+ }finally{await router.stop();}
+});
