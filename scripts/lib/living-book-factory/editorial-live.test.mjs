@@ -14,6 +14,8 @@ import {collectEditorialOutbox} from './editorial-navigation.mjs';
 import {prepareEditorialWork} from './editorial-source-resolution.mjs';
 import {editorialContext} from './editorial-profiles.mjs';
 import {createEditorialJudgmentHandler} from './editorial-judgment-handler.mjs';
+import {editorialProposalContract} from './editorial-proposal-contract.mjs';
+import {inspectProposalBinding,bindAdmittedProposal} from '../continuation-proposal-binding.mjs';
 import {readEditorialResults} from './editorial-result.mjs';
 import {pullReadyContinuations} from '../continuation-pull.js';
 import {createSqliteCopEventStore} from '../../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
@@ -123,9 +125,19 @@ for(const fixture of cases)test('live EDIT: '+fixture.book_id,{skip:process.env.
       assert.equal((await evaluateInTab(tab,'window.__lbfEditorialOutbox.pendingResults()'))[0].progress_sha256,digest);
       assert.equal((await collectEditorialOutbox(progressTransfer)).status,'empty');
       assert.equal(repo.load(id).status,'hibernating');
-      // Fixture-only admission/activation; never promote a production
-      // hibernating proposal or mint authority from a browser.
-      c.status='active';c.required_capabilities=['judgment'];c.resumeTo='judgment';c.packet_ref='continuation:'+id;repo.save(c);
+      // Use the common binding recipe, with fixture-only authority.
+      const contracts=[editorialProposalContract({registry:process.env.LBF_EDIT_REGISTRY,books:[fixture.book_id]})];
+      const plan=inspectProposalBinding(repo.load(id),{repository:repo,contracts});
+      assert.equal(plan.status,'requires_admission',JSON.stringify(plan));
+      const admission={granted:true,authorization_ref:'fixture:admission'};
+      const bind=verifyAdmission=>bindAdmittedProposal({repository:repo,id,contracts,
+        expectedBindingHash:plan.binding_hash,admission,verifyAdmission});
+      assert.equal((await bind(async()=>false)).status,'admission_not_verified');
+      assert.equal(repo.load(id).status,'hibernating');
+      const activated=await bind(async({binding,binding_hash,admission})=>
+        binding_hash===plan.binding_hash&&binding.continuation_id===id&&admission.authorization_ref==='fixture:admission');
+      assert.equal(activated.status,'handler_bound',JSON.stringify(activated));
+      const bound=activated.continuation;
       let cop=createSqliteCopEventStore(join(root,'cop.sqlite')),calls=0;
       const choice={status:'proposed',reason:'Jugement synthétique de recette.',proposal:{summary:'Proposition témoin — aucune modification publique.'}};
       const resolver=createEditorialJudgmentHandler({registry:process.env.LBF_EDIT_REGISTRY,repository:repo,books:[fixture.book_id],
@@ -142,8 +154,8 @@ for(const fixture of cases)test('live EDIT: '+fixture.book_id,{skip:process.env.
         },
         verifyReceipt:async({binding,observed})=>cop.listTopic(binding.packet_ref).some(e=>'cop:event:'+e.event_id===observed.receipt_ref&&e.payload?.profile==='fixture.synthetic-judgment/v1'&&JSON.stringify(e.payload.binding)===JSON.stringify(binding))});
       try{
-        const pull=granted=>pullReadyContinuations({store:cop,continuations:[c],
-          handlers:[{id:'handler:fixture-judgment',node:'fracta2',available:true,capabilities:['judgment']}],
+        const pull=granted=>pullReadyContinuations({store:cop,continuations:[bound],
+          handlers:[{id:'handler:living-book.editorial-judgment',node:'fracta2',available:true,capabilities:['judgment']}],
           node:'fracta2',admit:async()=>({granted,authorization_ref:'fixture:admission'}),handlerResolver:resolver});
         assert.equal((await pull(false)).work_executed,0);assert.equal(calls,0);
         const first=await pull(true);assert.equal(first.work_executed,1,JSON.stringify(first));assert.equal(calls,1);

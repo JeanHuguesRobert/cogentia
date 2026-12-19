@@ -92,3 +92,12 @@ test('suspending a continuation overrides a warm packet placement independently'
   assert.equal(view().entries[0].blocked_reason,'temperature:parked');
  }finally{store.close()}
 });
+
+test('a bound proposal is not dispatched to a different handler advertising the same capability',()=>{
+ const continuation={id:'ctn_bound',status:'active',required_capabilities:['judgment'],
+   execution_binding:{profile:'cogentia.proposal-binding/v1',handler_ref:'handler:bound'}};
+ const handlers=['handler:other','handler:bound'].map(id=>({id,node:'fracta2',available:true,capabilities:['judgment']}));
+ const view=projectContinuationPlacement({continuations:[continuation],handlers});
+ assert.deepEqual(view.entries[0].handler_candidates.map(h=>h.handler_id),['handler:bound']);
+ assert.equal(projectContinuationPlacement({continuations:[continuation],handlers:[handlers[0]]}).counts.runnable_candidates,0);
+});

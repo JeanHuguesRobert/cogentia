@@ -31,7 +31,9 @@ export function projectContinuationPlacement({continuations=[],handlers=[],homeN
     const blocked=projections.find(x=>!x.runnable);
     const warmth=blocked||projections[0]||null;
     const cold=Boolean(blocked);
-    const matches=handlers.filter(h=>h&&string(h.id||h.resolver_id)&&h.available===true&&required.every(cap=>h.capabilities?.includes(cap)))
+    const bound=c.execution_binding;
+    const matches=handlers.filter(h=>h&&string(h.id||h.resolver_id)&&h.available===true&&required.every(cap=>h.capabilities?.includes(cap))&&
+      (!bound||(bound.profile==='cogentia.proposal-binding/v1'&&bound.handler_ref===string(h.id||h.resolver_id))))
       .map(h=>({handler_id:string(h.id||h.resolver_id),node:string(h.node||h.home_node||h.locality),match_basis:'declared_capabilities_only',capability_confidence:['verified','observed','declared'].includes(h.capability_confidence)?h.capability_confidence:'declared',locality:locality&&string(h.node||h.home_node||h.locality)===locality?'same_home':locality?'remote_or_unknown':'unplaced',mandate_verified:false,claim_acquired:false}));
     matches.sort((a,b)=>(a.locality==='same_home'?0:1)-(b.locality==='same_home'?0:1)||a.handler_id.localeCompare(b.handler_id));
     entries.push({continuation_id:id,packet_ref:packetRef,packet_projection:packetRef.startsWith('continuation:')?'minimal_from_continuation':'derived_from_lineage',home_node:locality||null,required_capabilities:required,priority:Number(c.priority)||0,wait_age_seconds:age,temperature:warmth?.effective_temperature||null,temperature_ref:temperatureRef,runnable_candidate:!waiting&&!cold&&matches.length>0,blocked_reason:cold?(warmth.deleted?'deleted':'temperature:'+warmth.effective_temperature):waiting?'waiting_until_due':matches.length?'':'no_declared_available_capable_handler',handler_candidates:matches,selected_handler:null,claim_acquired:false,effect_authorized:false,return_ref:c.return_contract?.result_ref||`continuation:${id}/resolution`});

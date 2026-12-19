@@ -13,6 +13,7 @@ import {listAssignedChatgptCpsContinuations} from './chatgpt-cps-assigned-dispat
 import {listChatgptCpsWakes} from './chatgpt-cps-wake-consumer.js';
 import {listChatgptCpsNextSteps} from './chatgpt-cps-next-step.js';
 import {createContinuationSqliteRepository,continuationDatabasePath} from './continuation-sqlite-repository.mjs';
+import {inspectProposalBinding} from './continuation-proposal-binding.mjs';
 
 const counts=(items,key)=>{const field=typeof key==='function'?key:x=>x[key];
   return Object.fromEntries([...new Set(items.map(field))].sort().map(k=>
@@ -48,9 +49,11 @@ function classifyLocal(row,store){
 
 /** No private questions, prompts, secrets or arbitrary handler parameters are
  * returned. Only counts and boundaries, safe for status/ONA logs. */
-export function projectProductionWorkFrontier({store,localRecords=[]}={}){
+export function projectProductionWorkFrontier({store,localRecords=[],repository,proposalContracts=[]}={}){
   if(typeof store?.replay!=='function'||!Array.isArray(localRecords))
     return {ok:false,status:'invalid_frontier_input'};
+  const prepared=localRecords.filter(row=>row.status==='hibernating'&&row.context?.production_proposal)
+    .map(row=>inspectProposalBinding(row,{repository,contracts:proposalContracts}));
   const local=localRecords.map(row=>({kind:row.kind||'unknown',...classifyLocal(row,store)}));
   const canonical=store.replay().filter(e=>e.payload?.profile==='cop/continuation')
     .filter(e=>e.topic?.id==='continuation:'+e.payload.continuation?.continuation_id);
@@ -69,6 +72,8 @@ export function projectProductionWorkFrontier({store,localRecords=[]}={}){
       by_kind:counts(local,'kind'),by_blocker:counts(local,'state'),
       requiring_contract:local.filter(x=>x.state==='no_executable_handler_contract').length,
       candidates_needing_admission:local.filter(x=>x.placement_candidate).length},
+    prepared_proposals:{total:prepared.length,by_status:counts(prepared,'status'),
+      candidates_needing_admission:prepared.filter(p=>p.ok).length},
     cop:{declared:canonical.length,assigned_ready:assignedReady.length,
       result_wakes_ready:wakeReady.length,next_steps_ready:nextReady.length,
       needs_reconciliation:unsafe,
@@ -82,10 +87,10 @@ export function projectProductionWorkFrontier({store,localRecords=[]}={}){
 }
 
 export function inspectHostProductionWorkFrontier({store,
-  registryRoot='/srv/cogentia/repos/JeanHuguesRobert'}={}){
+  registryRoot='/srv/cogentia/repos/JeanHuguesRobert',proposalContracts=[]}={}){
   if(!existsSync(continuationDatabasePath(registryRoot)))
     return {ok:false,status:'host_local_continuation_store_missing',read_only:true};
   const local=createContinuationSqliteRepository({registryRoot});
-  try{return projectProductionWorkFrontier({store,localRecords:local.list()});}
+  try{return projectProductionWorkFrontier({store,localRecords:local.list(),repository:local,proposalContracts});}
   finally{local.close()}
 }
