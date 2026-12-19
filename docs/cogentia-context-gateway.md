@@ -194,12 +194,15 @@ returns embeddings through `embeddings store`.
 For retrieval, `hybrid` and `semantic` first look for a cached query embedding
 with the same provider, model, dimensions, and policy as the stored corpus
 chunks. On a cache miss the daemon **does not** call an embedding provider
-inline (IoC / Fix Bugs First): it emits a `semantic-search` continuation and
-returns `semantic_continuation_required` (HTTP 202 when emitted). `hybrid` then
-falls back to keyword search. Query embeddings are supplied by continuation
-fulfillment — `embeddings search-with <result.json> --cache-query`, a worker, or
-an explicit fulfiller host — not by silent OpenAI/router calls on the public
-context path.
+inline. Public reads return `semantic_query_requires_admission` (HTTP 409 for
+explicit semantic mode); they do not persist the visitor's query as work,
+regardless of provider. Hybrid falls back to keyword without emitting a
+continuation, including in full view. An explicit authorized semantic request
+in full view may emit `semantic-search` and return
+`semantic_continuation_required` (HTTP 202 when emitted). Query embeddings
+are supplied by admitted, explicit semantic work or a compatible cached
+result — not by silent provider calls or speculative deferred work on the
+context path. See [Occam Procédural](../research/simplicite_action.md#6-occam-procédural--décision-du-principal-18-décembre-2026).
 
 When `search-with --cache-query` runs after continuation fulfillment, Cogentia
 also stores the ranked semantic result IDs for the current `index_hash`. Later

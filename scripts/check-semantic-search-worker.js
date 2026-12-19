@@ -70,6 +70,17 @@ try {
     "scripts/semantic-search-worker.js","run","--id",governed.id,"--no-search"
   ],testEnv()),err=>String(err.stderr).includes("semantic_query_policy_requires_qualified_transport"));
   assert.equal(continuationStore.load(governed.id).status,"active");
+  const legacy=testContinuation();
+  legacy.id=legacy.continuation_id="ctn_public_legacy";
+  legacy.dedupe_key="test-public-legacy";
+  legacy.requester.command="/usr/bin/node /repo/scripts/cogentia.js daemon --host 127.0.0.1 --port 8790";
+  continuationStore.save(legacy);
+  await assert.rejects(execFileAsync(process.execPath,[
+    "scripts/semantic-search-worker.js","run","--id",legacy.id,"--no-search"
+  ],testEnv()),err=>String(err.stderr).includes("semantic_query_requires_fresh_admission"));
+  assert.equal(continuationStore.load(legacy.id).status,"active");
+  assert.equal(fs.existsSync(path.join(stateDir,"semantic_search_result_"+legacy.id+".json")),false);
+
   console.log(JSON.stringify({ ok: true, continuation_id: continuationId, dimensions: result.dimensions }, null, 2));
 } finally {
   await new Promise(resolve => router.close(resolve));

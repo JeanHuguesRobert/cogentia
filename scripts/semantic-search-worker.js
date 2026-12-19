@@ -2,6 +2,7 @@
 
 import fs from "fs";
 import {continuationRepository} from './lib/continuation-sqlite-repository.mjs';
+import {isPublicDaemonSemanticRequest} from "./lib/semantic-demand-review.mjs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { execFileSync } from "child_process";
@@ -27,6 +28,7 @@ function activeSemanticContinuations(options = {}) {
   return continuationStore.list()
     .filter(cont=>cont.status==='active'&&cont.kind==='semantic-search')
     .filter(cont=>!options.id||cont.id===options.id)
+    .filter(cont=>options.id||!isPublicDaemonSemanticRequest(cont))
     .sort((a,b)=>(b.priority||0)-(a.priority||0)||
       String(a.created_at||'').localeCompare(String(b.created_at||'')));
 }
@@ -128,6 +130,8 @@ function resolveContinuation(continuation, resultPath) {
 }
 
 async function processContinuation(continuation, options = {}) {
+  // Legacy public read requests are not an admitted provider dispatch.
+  if(isPublicDaemonSemanticRequest(continuation))throw Error("semantic_query_requires_fresh_admission");
   const ctx = continuation.context || {};
   const profile = ctx.embedding_profile || {};
   const query = String(ctx.query || "").trim();

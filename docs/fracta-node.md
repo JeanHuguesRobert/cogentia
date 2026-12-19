@@ -110,8 +110,10 @@ COGENTIA_DATA_DIR=/var/lib/cogentia \
 node /srv/cogentia/repos/cogentia/scripts/cogentia.js embeddings import-cache /tmp/cache.jsonl.gz --json
 ```
 
-For query-time semantic retrieval, continuations and `search-with --cache-query`
-must also target the active cache:
+For query-time semantic retrieval, admitted continuations and `search-with --cache-query`
+must also target the active cache. Historical public-daemon read requests are
+not admitted provider work; the worker skips them in batch and refuses explicit
+legacy IDs pending a fresh authorized request:
 
 ```bash
 COGENTIA_REGISTRY=/srv/cogentia/repos/JeanHuguesRobert/.cogentia.json \

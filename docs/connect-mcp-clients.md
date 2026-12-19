@@ -138,8 +138,9 @@ Expected properties:
 
 Semantic query embeddings still follow the continuation boundary. Public
 hybrid search uses a cached query vector when one has been replayed into the
-daemon cache; otherwise it can report `semantic_continuation_required` and fall
-back to keyword search. Replay fulfilled semantic continuations with
+daemon cache; otherwise it falls back to keyword without producing a durable
+obligation. Explicit public semantic cache misses report
+`semantic_query_requires_admission`; request governed semantic work separately. Replay fulfilled semantic continuations with
 `embeddings search-with <result.json> --cache-query` or
 `embeddings cache-query <result.json>`.
 

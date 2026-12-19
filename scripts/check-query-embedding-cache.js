@@ -100,6 +100,7 @@ try {
       COGENTIA_REGISTRY: path.join(tempRoot, ".cogentia.json"),
       COGENTIA_DATA_DIR: tempRoot,
       COGENTIA_DAEMON_VIEW: "public",
+      COGENTIA_CONTINUATIONS_DB: path.join(tempRoot,"continuations.sqlite"),
       COGENTIA_RATE_LIMIT_MAX: "20",
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -128,14 +129,14 @@ try {
     }finally{writer.close()}
 
 
-    // IoC: uncached semantic query must emit continuation (or 202), not call a provider inline.
+    // Public cache miss is observational for every provider, not a queued obligation.
     const missResponse = await fetch(`${base}/api/context/search?q=uncached%20query&mode=semantic&limit=2`);
     const miss = await missResponse.json();
     assert.equal(miss.ok, false);
-    assert.equal(miss.error, "semantic_continuation_required");
-    assert.equal(miss.continuation_emitted, true);
-    assert.ok(miss.continuation_id || miss.continuation?.id);
-    assert.ok([202, 409].includes(missResponse.status), `expected 202/409, got ${missResponse.status}`);
+    assert.equal(miss.error, "semantic_query_requires_admission");
+    assert.equal(miss.continuation_emitted, false);
+    assert.equal(miss.continuation_id,undefined);
+    assert.equal(missResponse.status,409);
 
     // Hybrid must not call a provider inline; fixture has no FTS so keyword may fail,
     // but the error must surface continuation/keyword path, not a live embed provider error.
@@ -149,7 +150,7 @@ try {
     } else {
       assert.match(
         String(hybrid.error || hybrid.warnings?.join(" ") || ""),
-        /continuation|keyword|fts|empty/i,
+        /admission|keyword|fts|empty/i,
       );
     }
     // A qualified public Gemma space is preferred even when historical
@@ -176,6 +177,13 @@ try {
     try{unqualified.prepare("UPDATE query_embeddings SET source='generic-import' WHERE model_name=?").run(gemmaModel)}finally{unqualified.close()}
     const refusedCache=await (await fetch(base+"/api/context/search?q=gemma%20known%20query&mode=semantic")).json();
     assert.equal(refusedCache.error,"semantic_query_requires_admission");
+    const statePath=path.join(tempRoot,"continuations.sqlite");
+    if(fs.existsSync(statePath)){
+      const state=new DatabaseSync(statePath,{readOnly:true});
+      try{assert.equal(state.prepare("select count(*) n from primitive_continuations where kind='semantic-search'").get().n,0);}
+      finally{state.close();}
+    }
+
   } finally {
     await stopDaemon(daemon);
   }

@@ -102,6 +102,7 @@ import { deriveContinuationReturn } from "./lib/continuation-return.js";
 import { currentPacketClaim } from "./lib/continuation-packet-claim.js";
 import { projectConditionReview } from "./lib/continuation-condition-review.js";
 import { auditDocumentRoleDebt, planRoleSupersession, recheckRoleSupersession } from "./lib/document-role-debt-review.mjs";
+import {planSemanticDemandReview} from "./lib/semantic-demand-review.mjs";
 import { isScheduledWeekly } from "./lib/continuation-maintenance-review.js";
 import { projectContinuationPlacement } from "./lib/continuation-placement.js";
 import { runMonteCarloAudit, SleepCycleReviewQueue, REVIEW_DECISIONS } from "./lib/corpus-sleep-cycle/index.js";
@@ -1228,6 +1229,7 @@ Continuation commands:
   continuation inspect <id>
   continuation review --observation-file <json>  Project conditional review candidates (no effects).
   continuation review --document-roles          Audit document Judgment debt (no effects).
+  continuation reconcile --semantic-search --before <ISO> [--apply]  Review historical optional hybrid requests.
   continuation reconcile --document-roles [--exploratory-only] [--apply]  Plan or retire superseded local requests.
   continuation resolve <id> [result.json] --decision <text> --reason <text>
   continuation reenter <id>             Retry a durable, pre-approved local handler after process loss.
@@ -5797,6 +5799,7 @@ function contextErrorStatus(result) {
   if (["document_not_found", "result_not_found"].includes(result.error)) return 404;
   if (["forbidden_document", "full_view_not_authorized"].includes(result.error)) return 403;
   if (result.error === "semantic_continuation_required") return result.continuation_emitted ? 202 : 409;
+  if (["semantic_query_requires_admission","semantic_query_cache_miss"].includes(result.error)) return 409;
   if (result.error === "semantic_not_available") return 501;
   return 503;
 }
@@ -7085,6 +7088,24 @@ function projectCommittedIndexRoleDebt(ctx,db) {
 }
 
 async function cmdContinuationReconcile(ctx) {
+  if(takeFlag("--semantic-search")){
+    const before=valueFlag("--before"),apply=takeFlag("--apply");
+    if(!before||argv.length)throw Error("Usage: continuation reconcile --semantic-search --before <ISO timestamp> [--apply]");
+    const options={registryRoot:ctx.registryRoot,before};
+    const plan=planSemanticDemandReview(options);
+    let retired=0,deferred=0;
+    if(apply)for(const candidate of plan.candidates){
+      const c=loadContinuation(ctx,candidate.id);
+      const current=planSemanticDemandReview({...options,onlyId:candidate.id}).candidates[0];
+      if(!current||current.request_hash!==candidate.request_hash){deferred++;continue;}
+      try{
+        cancelContinuationRecord(ctx,c,"CALC-P2 #242: historical optional public hybrid ranking request, no admitted ongoing demand or recorded engagement found; superseded by read-only cache-miss policy. No search completion asserted; original request retained.",{requireUnclaimed:true});
+        retired++;
+      }catch(e){if(["continuation_revision_conflict","cop_v1_claim_requires_guarded_terminal","claim_requires_guarded_terminal"].includes(e.message)){deferred++;continue;}throw e;}
+    }
+    const result={ok:true,mode:apply?"apply":"plan",before,active_before:plan.active,counts:plan.counts,selected:plan.candidates.length,retired,deferred};
+    return output(result,JSON.stringify(result,null,2));
+  }
   if (!takeFlag("--document-roles")) throw new Error("Usage: continuation reconcile --document-roles [--exploratory-only] [--apply]");
   const apply=takeFlag("--apply");
   // Reuse the producer's actual role and visibility rules, not a second
@@ -7263,7 +7284,7 @@ function cmdContinuationResolve(ctx, id) {
     "\nReentry: " + reentry.status + (reentry.artifact_ref ? " ("+reentry.artifact_ref+")" : ""));
 }
 
-function cancelContinuationRecord(ctx, continuation, reason) {
+function cancelContinuationRecord(ctx, continuation, reason, {requireUnclaimed=false}={}) {
   assertNoClaimedContinuationTerminalBypass(ctx, continuation.id);
   const now = new Date().toISOString();
   continuation.status = "cancelled";
@@ -7274,7 +7295,10 @@ function cancelContinuationRecord(ctx, continuation, reason) {
   };
   if (!Array.isArray(continuation.history)) continuation.history = [];
   continuation.history.push({ at: now, event: "cancelled", reason });
-  saveContinuation(ctx, continuation);
+  if(requireUnclaimed){
+    continuationRepository(ctx.registryRoot||path.dirname(ctx.configPath)).save(continuation,{requireUnclaimed:true});
+    invalidateContinuationsCache();
+  }else saveContinuation(ctx, continuation);
   appendContinuationAudit(ctx, continuation, "cancelled");
   return continuation;
 }
@@ -14845,15 +14869,18 @@ async function contextSemanticSearch(ctx, q, options = {}) {
       ],
     };
   }
-  // Public Gemma cache misses are read-only: do not persist a visitor's
-  // question in a continuation or send it to a provider. The governed
-  // semantic tool is an explicit separate act under authenticated authority.
-  if(view!==FULL_VIEW&&target.policy==="cloudflare-gemma2-public-search-v1")
+  // Procedural Occam: an optional ranking improvement is not a standing
+  // obligation. The public read surface must not persist a visitor query,
+  // independent of provider or embedding space. A qualified, explicit
+  // semantic demand is a separate act; hybrid falls back without emitting.
+  if(view!==FULL_VIEW)
     return {ok:false,error:"semantic_query_requires_admission",continuation_emitted:false,
-      query:q,mode, warnings:["Qualified Gemma query vector unavailable; use governed semantic search with explicit public disclosure or keyword retrieval."]};
-  // IoC / Fix Bugs First: never call AI-router or OpenAI for query embed on the
-  // public context path. Emit a semantic-search continuation; hybrid falls back
-  // to keyword. Fulfill via embeddings search-with / worker, then retry.
+      query:q,mode,warnings:["Compatible query vector unavailable; use governed semantic search with explicit disclosure or keyword retrieval."]};
+  if(mode==="hybrid")
+    return {ok:false,error:"semantic_query_cache_miss",continuation_emitted:false,
+      query:q,mode,warnings:["Optional semantic ranking unavailable; use keyword retrieval or explicitly request semantic work."]};
+  // Preserve explicit semantic demand on the authorized full-view surface.
+  // Never call a provider inline; fulfil through the existing governed path.
   const emitted = emitSemanticSearchContinuation(ctx, q, {
     target,
     view,
