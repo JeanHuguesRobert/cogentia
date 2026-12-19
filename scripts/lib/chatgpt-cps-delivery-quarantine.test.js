@@ -99,3 +99,54 @@ test('confirmed click or result is not converted retroactively into uncertainty 
   }finally{s.close()}
  }
 });
+
+function standaloneFixture({uncertain=true,linked=false}={}){
+ const s=createSqliteCopEventStore(':memory:');
+ assert.equal(add(s,ct,ct+':declared',{profile:'cop/continuation',continuation:{
+   continuation_id:child,packet_ref:'packet:'+child,lifecycle:'suspended',
+   provider:'chatgpt',channel:'browser',resumeTo:'handler:chatgpt-browser-result-observer',
+   budget_reservation_id:'reservation:fixture',claim:{claim_id:'claim:fixture',epoch:1},
+   state:{assignment_ref:'packet:pkt-mcp-fixture:slot:1',dispatch_mode:'cps:assigned-browser-turn/v1',
+     question:'Synthetic assignment'}}}).ok,true);
+ assert.equal(add(s,ct,intent,{profile:'cop.continuation-browser-dispatch/v1',phase:'intent_committed',continuation_id:child}).ok,true);
+ if(uncertain)assert.equal(add(s,ct,`chatgpt-browser:${child}:first-dispatch-unconfirmed`,{
+   profile:'cop.continuation-browser-dispatch/v1',phase:'delivery_unconfirmed',
+   diagnostic_code:'john_transport_ambiguous',outcome_ambiguous:true,retry_authorized:false}).ok,true);
+ if(linked)assert.equal(linkPacketChild(s,{parent_ref:pt,child_ref:ct}).ok,true);
+ return s;
+}
+test('standalone uncertain delivery uses its own continuation and packet, never the commissioning work',()=>{
+ const s=standaloneFixture();try{
+  const before=inspectQuarantinedBrowserDelivery(s,child);
+  assert.equal(before.standalone,true);assert.equal(before.quarantined,false);
+  const r=quarantineUncertainBrowserDelivery(s,{continuation_id:child});
+  assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.quarantined,true);
+  assert.equal(r.retry_authorized,false);
+  for(const ref of [ct,'packet:'+child])assert.equal(projectPacketTemperature(s,{packet_ref:ref}).temperature,'parked');
+  assert.equal(projectPacketTemperature(s,{packet_ref:'packet:pkt-mcp-fixture'}).temperature,'active');
+  assert.equal(listAssignedChatgptCpsContinuations(s)[0].status,'parked');
+  assert.equal(quarantineUncertainBrowserDelivery(s,{continuation_id:child}).duplicate,true);
+  assert.equal(add(s,ct,'late:standalone',{profile:'cop.continuation-result/v1',phase:'returned'}).ok,true);
+  assert.equal(inspectQuarantinedBrowserDelivery(s,child).late_return_observed,true);
+  assert.equal(s.auditCommitments().ok,true);
+ }finally{s.close()}
+});
+test('standalone scope requires positive uncertainty evidence and no parent or child links',()=>{
+ for(const opts of [{uncertain:false},{linked:true}]){
+  const s=standaloneFixture(opts);try{
+   assert.equal(quarantineUncertainBrowserDelivery(s,{continuation_id:child}).ok,false);
+   assert.equal(projectPacketTemperature(s,{packet_ref:ct}).temperature,'active');
+   assert.equal(projectPacketTemperature(s,{packet_ref:'packet:'+child}).temperature,'active');
+  }finally{s.close()}
+ }
+});
+
+test('standalone isolation is atomic when the second temperature transition cannot be applied',()=>{
+ const s=standaloneFixture();try{
+  assert.equal(changePacketTemperature(s,{packet_ref:'packet:'+child,temperature:'archived',transition_id:'already-archived'}).ok,true);
+  assert.equal(quarantineUncertainBrowserDelivery(s,{continuation_id:child}).ok,false);
+  assert.equal(projectPacketTemperature(s,{packet_ref:ct}).temperature,'active');
+  assert.equal(projectPacketTemperature(s,{packet_ref:'packet:'+child}).temperature,'archived');
+  assert.equal(inspectQuarantinedBrowserDelivery(s,child).quarantined,false);
+ }finally{s.close()}
+});
