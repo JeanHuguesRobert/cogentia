@@ -33,8 +33,9 @@ export function createPrincipalMailApi({identity,viewer,origin='https://jhn.baro
   return async function handle(req,res,{method,pathOnly,readBody}) {
     const started=now(),request_id=randomUUID();
     const route=pathOnly.slice('/cop/agent/mail-api/'.length);
+    const thread=/^thread\/([0-9a-f]{64})$/.exec(route)?.[1];
     const finish=(status,category,data)=>{
-      log({kind:'principal_mail.request.v1',request_id,route:['boxes','receive'].includes(route)?route:'unknown',
+      log({kind:'principal_mail.request.v1',request_id,route:thread?'thread':['boxes','receive'].includes(route)?route:'unknown',
         status,category,duration_ms:Math.max(0,now()-started)});
       res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store',
         'x-content-type-options':'nosniff','x-request-id':request_id,
@@ -43,7 +44,7 @@ export function createPrincipalMailApi({identity,viewer,origin='https://jhn.baro
       res.end(JSON.stringify(data));
     };
     const error=(status,category)=>finish(status,category,{ok:false,error:category,request_id});
-    if (!['boxes','receive'].includes(route)) return error(404,'not_found');
+    if (!thread&&!['boxes','receive'].includes(route)) return error(404,'not_found');
     if (method==='OPTIONS') {
       if (String(req.headers.host||'').toLowerCase()!==host || req.headers.origin!==origin) return error(403,'origin_denied');
       res.writeHead(204,{'access-control-allow-origin':origin,'vary':'Origin',
@@ -51,7 +52,7 @@ export function createPrincipalMailApi({identity,viewer,origin='https://jhn.baro
         'access-control-max-age':'600','cache-control':'no-store'});
       return res.end();
     }
-    if (method!==({boxes:'GET',receive:'POST'})[route]) return error(405,'method_not_allowed');
+    if (method!==(thread?'GET':({boxes:'GET',receive:'POST'})[route])) return error(405,'method_not_allowed');
     if (String(req.headers.host||'').toLowerCase()!==host ||
         (req.headers.origin && req.headers.origin!==origin) ||
         (method==='POST' && req.headers.origin!==origin)) return error(403,'origin_denied');
@@ -64,6 +65,10 @@ export function createPrincipalMailApi({identity,viewer,origin='https://jhn.baro
         'principal_identity_unbound','human_authenticator_unavailable'].includes(proof?.reason))
         return error(503,'identity_unavailable');
       if (proof?.authenticated!==true || proof.principal_ref!=='principal:jhn') return error(403,'principal_denied');
+      if (thread) {
+        const view=await viewer.observeThread({session,thread});
+        return view?finish(200,'observed',{ok:true,view}):error(404,'thread_not_found');
+      }
       if (route==='boxes') return finish(200,'listed',{ok:true,boxes:await viewer.list({session})});
       let body;
       try {body=JSON.parse(await readBody(req,4096));} catch {return error(400,'invalid_request');}

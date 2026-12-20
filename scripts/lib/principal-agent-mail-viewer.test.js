@@ -35,6 +35,7 @@ test('only the authenticated Principal can read verified inboxes, with attribute
    verifyChildIssuer:createJohnDelegatedIssuerVerifier({verifyIssuer:rootIssuer,trustedPublicKeyPem:pem}),
    authenticate:async({session})=>({authenticated:session==='owner',principal_ref:'principal:jhn'}),
    isEnrolled:address=>['john-chatgpt@mail.fractavolta.com','john-claude@mail.fractavolta.com'].includes(address),
+   isOwnedMailbox:address=>['john-worker@mail.fractavolta.com','john-chatgpt@mail.fractavolta.com','john-claude@mail.fractavolta.com'].includes(address),
    makeMail:({authorize})=>({async receive({agent}){
     const grant=await authorize({capability:'agent.mail.receive',agent});
     await grant.finalize({outcome:'completed'});

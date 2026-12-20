@@ -10,6 +10,7 @@ test('mail API requires the current JHN principal and emits redacted traces',asy
   return session.accessToken==='owner-token-12345'?{authenticated:true,principal_ref:'principal:jhn'}:{authenticated:false};
  }};
  const viewer={async list(){return [{address:'box@example.test',label:'John'}];},
+  async observeThread({thread}){return thread==='a'.repeat(64)?{thread}:null;},
   async receive({address,limit}){reads++;assert.equal(address,'box@example.test');assert.equal(limit,20);return {ok:true,messages:[]};}};
  let handle;
  const server=createServer((req,res)=>handle(req,res,{method:req.method,
@@ -31,8 +32,16 @@ test('mail API requires the current JHN principal and emits redacted traces',asy
  assert.equal((await fetch(base+'/receive',{method:'POST',headers,body:'invalid'})).status,400);
  assert.equal((await fetch(base+'/receive',{method:'POST',headers,body:JSON.stringify({address:'box@example.test'})})).status,200);
  assert.equal(reads,1);
+ const thread='/thread/'+'a'.repeat(64);
+ assert.equal((await fetch(base+thread)).status,401);
+ assert.equal((await fetch(base+thread,{headers:{authorization:'Bearer other-token-12345'}})).status,403);
+ assert.equal((await fetch(base+thread,{method:'POST',headers})).status,405);
+ assert.equal((await fetch(base+thread,{headers})).status,200);
+ assert.equal((await fetch(base+'/thread/'+'b'.repeat(64),{headers})).status,404);
+ assert.equal((await fetch(base+'/thread/not-a-hash',{headers})).status,404);
  assert.doesNotMatch(JSON.stringify(events),/owner-token|other-token|box@example|messages/);
- assert.deepEqual(events.map(e=>e.category),['origin_denied','session_required','principal_denied','origin_denied','listed','invalid_request','received']);
+ assert.deepEqual(events.map(e=>e.category),['origin_denied','session_required','principal_denied','origin_denied','listed','invalid_request','received',
+  'session_required','principal_denied','method_not_allowed','observed','thread_not_found','not_found']);
 });
 
 test('identity distinguishes provider outages from invalid credentials',async()=>{

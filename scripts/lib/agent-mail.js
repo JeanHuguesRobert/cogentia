@@ -5,6 +5,7 @@
  * a callable tool, email address or user's JSON payload.
  */
 import { randomUUID } from 'node:crypto';
+import {mailDispatchHtml} from './agent-mail-references.js';
 
 export const AGENT_MAIL_VERSION = 'cogentia.agent_mail.v1';
 export const DEFAULT_LOCAL_DOMAIN = 'mail.fractavolta.com';
@@ -106,7 +107,10 @@ export function createAgentMail({
       // Receiving private messages requires an independently scoped read grant.
       if (typeof authorize!=='function') failure('cop_read_authorization_required');
       const grant=await authorize({capability:'agent.mail.receive',agent:address,limit});
-      if (!grant || grant.authorized!==true || grant.capability!=='agent.mail.receive' || grant.agent!==address || grant.actor!==address || grant.principal!=='principal:jhn') failure('cop_read_authorization_required');
+      if (!grant || grant.authorized!==true || grant.capability!=='agent.mail.receive' || grant.agent!==address ||
+          !(grant.actor===address || (grant.actor==='john@mail.fractavolta.com' &&
+            grant.actor_ref==='agent:jhn' && grant.mailbox===address)) ||
+          grant.principal!=='principal:jhn') failure('cop_read_authorization_required');
       let outcome='failed';
       try {
       const account=await accountId(address);
@@ -144,8 +148,10 @@ export function createAgentMail({
       const identityIds=identities.filter(i=>i.email?.toLowerCase()===sender).map(i=>i.id);
       if (identityIds.length!==1) failure('sender_identity_missing_or_ambiguous');
       const drafts=mailbox(pick(mailboxResult,'b','Mailbox/get').list||[],'drafts');
+      const html=mailDispatchHtml(body);
       const created={mailboxIds:{[drafts]:true},keywords:{$draft:true},from:[{email:sender}],to:[{email:recipient}],
         subject,textBody:[{partId:'p1',type:'text/plain'}],bodyValues:{p1:{value:body}}};
+      if(html){created.htmlBody=[{partId:'p2',type:'text/html'}];created.bodyValues.p2={value:html};}
       const submission={accountId:account,create:{s:{emailId:'#m',identityId:identityIds[0],envelope:{mailFrom:{email:sender},rcptTo:[{email:recipient}]}}},onSuccessDestroyEmail:['#s']};
       const response=await request(sender,[['Email/set',{accountId:account,create:{m:created}},'e'],['EmailSubmission/set',submission,'s']]);
       const stage=pick(response,'e','Email/set');

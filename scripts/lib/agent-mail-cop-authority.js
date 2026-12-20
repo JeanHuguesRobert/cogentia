@@ -14,9 +14,9 @@ const BUDGET='budget:'+REF;
 const DIMENSION='max_steps';
 const CONTRACT='cogentia.agent_mail_cop.v1';
 const fail=code=>{throw Object.assign(new Error(code),{error_class:code});};
-export function createCanonicalAgentMailAuthorizer({store,verifyIssuer,transportMandateLabel='mandate:chatgpt-corpus-coding'}={}) {
+export function createCanonicalAgentMailAuthorizer({store,verifyIssuer,isOwnedMailbox=()=>false,transportMandateLabel='mandate:chatgpt-corpus-coding'}={}) {
   if(!store?.replay||!store?.listTopic||!store?.append||typeof verifyIssuer!=='function')fail('canonical_mail_authority_not_configured');
-  // The connected MCP caller cannot select a delegated mailbox.
+  // John reads owned sub-agent mailboxes under John's own mandate.
   return async function admit({request,caller}={}) {
     if(!request||!caller||caller.principal_ref!=='principal:jhn'||
        caller.actor_ref!=='agent:jhn'||caller.mailbox!=='john@mail.fractavolta.com')fail('mail_canonical_agent_binding_missing');
@@ -24,7 +24,9 @@ export function createCanonicalAgentMailAuthorizer({store,verifyIssuer,transport
     if(!['agent.mail.send','agent.mail.receive'].includes(capability))fail('mail_canonical_capability_invalid');
     if(capability==='agent.mail.send') {
       if(request.actor!==caller.mailbox||request.principal!=='principal:jhn')fail('mail_actor_scope_mismatch');
-    } else if(request.agent!==caller.mailbox)fail('mail_actor_scope_mismatch');
+    } else if(request.agent!==caller.mailbox &&
+      !(caller.target_mailbox===request.agent && isOwnedMailbox(request.agent)===true))
+      fail('mail_actor_scope_mismatch');
     const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:BUDGET,limits:{max_steps:2048},require_authority_grant:true});
     const activeMandate=resolveMandate(store,REF);
     if(!activeMandate?.version)fail('mail_canonical_mandate_absent');
@@ -82,6 +84,7 @@ export function reserveMail({request,caller,ledger,capability,mandate_ref,viewer
       capability,
       principal:'principal:jhn',
       actor:request.actor||caller.mailbox,
+      actor_ref:caller.actor_ref,mailbox:request.agent,
       agent:request.agent,
       to:request.to,subject:request.subject,body:request.body,
       correlation_id:request.correlation_id,
@@ -96,7 +99,7 @@ export function reserveMail({request,caller,ledger,capability,mandate_ref,viewer
         const result=ledger.settle({reservation_id:reservationId,
           expected_version:ledger.snapshot().version,usage,
           evidence:{schema:CONTRACT,capability,outcome:outcome||'failed',
-            actor_ref:caller.actor_ref,...(viewer_ref?{viewer_ref}:{}),recipient:request.to||null,
+            actor_ref:caller.actor_ref,...(request.agent?{mailbox_ref:request.agent}:{}),...(viewer_ref?{viewer_ref}:{}),recipient:request.to||null,
             correlation_id:request.correlation_id||null,
             subject_hash:request.subject?createHash('sha256').update(request.subject).digest('hex'):null,
             submission_id:typeof submission_id==='string'&&submission_id.length<256?submission_id:null}});

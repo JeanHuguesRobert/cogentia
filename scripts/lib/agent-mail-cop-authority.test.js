@@ -117,3 +117,62 @@ test('signed amendment verifies without granting mail or accepting stale or alte
       /capability_out_of_scope/);
   }finally{store.close();}
 });
+
+// John is the reader; the subordinate is the mailbox owner, not the caller.
+import {bindAgentMailCaller,isJohnOwnedMailbox} from './agent-mail-auth-binding.js';
+import {declareLogicalAgent,declareLogicalAgentMajority} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
+function declareWorker(store){
+ return declareLogicalAgent(store,{agent_ref:'agent:jhn.subagent:worker',twin_root_ref:'twin:jhn',
+  profile_ref:'profile:john-worker',member_of:[],reports_to:'agent:jhn',spawned_by:'agent:jhn',
+  issued_by_ref:'agent:jhn',declaration_id:'fixture-worker'});
+}
+test('John reads an owned sub-agent inbox under his own grant without impersonation',async()=>{
+ const {store,caller,verifyIssuer}=setup(['agent.mail.receive']);
+ try{
+  assert.equal(declareWorker(store).ok,true);
+  const owned=address=>isJohnOwnedMailbox(address,{store});
+  const admit=createCanonicalAgentMailAuthorizer({store,verifyIssuer,isOwnedMailbox:owned});
+  const bound=bindAgentMailCaller(caller.auth,'receive',{agent:receiver},owned);
+  assert.equal(bound.actor_ref,'agent:jhn');assert.equal(bound.mailbox,sender);
+  assert.equal(bound.target_mailbox,receiver);
+  assert.throws(()=>bindAgentMailCaller(caller.auth,'send',{from:receiver},owned),/sender_mismatch/);
+  assert.throws(()=>bindAgentMailCaller(caller.auth,'receive',{agent:'other@mail.fractavolta.com'},owned),/sender_mismatch/);
+  assert.equal(isJohnOwnedMailbox('john-other@mail.fractavolta.com',{store}),false);
+  assert.equal(isJohnOwnedMailbox('someone@example.test',{store,isEnrolled:()=>true}),false);
+  let accessed=0;
+  const mail=createAgentMail({
+   credentialBroker:async address=>{assert.equal(address,receiver);accessed++;return {password:'fixture'};},
+   authorize:request=>admit({request,caller:bound}),
+   getSession:async()=>({primaryAccounts:{'urn:ietf:params:jmap:mail':'account'},accounts:{account:{}}}),
+   post:async({methodCalls})=>{
+    const [method,,id]=methodCalls[0];
+    const result=method==='Mailbox/get'?{list:[{id:'inbox',role:'inbox'}]}:
+      method==='Email/query'?{ids:['message']}:
+      {list:[{id:'message',subject:'test',textBody:[{partId:'p1'}],bodyValues:{p1:{value:'hello'}}}]};
+    return {methodResponses:[[method,result,id]]};
+   }
+  });
+  const result=await mail.receive({agent:receiver});
+  assert.equal(result.messages[0].text,'hello');assert.ok(accessed>0);
+  const settlements=store.listTopic('execution-budget:budget:'+ref).filter(e=>e.event_type==='ExecutionBudgetSettlement');
+  assert.ok(settlements.some(e=>e.payload.evidence?.actor_ref==='agent:jhn'&&e.payload.evidence?.mailbox_ref===receiver));
+  await assert.rejects(admit({caller:bound,request:{capability:'agent.mail.receive',agent:'john-other@mail.fractavolta.com'}}),/scope_mismatch/);
+  const decision=declareLogicalAgentMajority(store,{agent_ref:'agent:jhn.subagent:worker',
+   expected_revision:1,operation_id:'fixture-majority',issued_by_ref:'principal:jhn',
+   source_ref:'consent:fixture-majority',verifyDecision:()=>true});
+  assert.equal(decision.ok,true);
+  assert.equal(owned(receiver),false);
+  assert.throws(()=>bindAgentMailCaller(caller.auth,'receive',{agent:receiver},owned),/sender_mismatch/);
+  await assert.rejects(admit({caller:bound,request:{capability:'agent.mail.receive',agent:receiver}}),/scope_mismatch/);
+ }finally{store.close();}
+});
+test('owned mailbox access still requires the root read capability',async()=>{
+ const {store,caller,verifyIssuer}=setup(['agent.mail.send']);
+ try{
+  assert.equal(declareWorker(store).ok,true);
+  const owned=address=>isJohnOwnedMailbox(address,{store});
+  const bound=bindAgentMailCaller(caller.auth,'receive',{agent:receiver},owned);
+  const admit=createCanonicalAgentMailAuthorizer({store,verifyIssuer,isOwnedMailbox:owned});
+  await assert.rejects(admit({caller:bound,request:{capability:'agent.mail.receive',agent:receiver}}),/capability_out_of_scope|mandate_/);
+ }finally{store.close();}
+});

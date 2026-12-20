@@ -11,6 +11,7 @@ import {createAgentMailIssuerLineageVerifier} from './agent-mail-issuer-lineage.
 import {createAgentMailProvisioner} from './agent-mail-provision.mjs';
 import {createLocalStalwartCredentialBroker} from './agent-mail-credential-broker.js';
 import {createPrincipalAgentMailViewer} from './principal-agent-mail-viewer.js';
+import {isJohnOwnedMailbox} from './agent-mail-auth-binding.js';
 
 const FINGERPRINT='SHA256:lG9BC3fIjurrBccYLO1w7VQpmc9ZMr8MvM1o3zJ6L3c';
 const fail=code=>{throw Object.assign(new Error(code),{error_class:code});};
@@ -30,18 +31,19 @@ export function createAgentMailRuntime(env=process.env) {
   try {
     const rootIssuer=createOfflineJohnIssuerVerifier({trustedSshPublicKey:trusted,expectedSshFingerprint:FINGERPRINT});
     const issuer=createAgentMailIssuerLineageVerifier({store,verifyRootIssuer:rootIssuer});
-    const authorize=createCanonicalAgentMailAuthorizer({store,verifyIssuer:issuer});
+    const provision=createAgentMailProvisioner({store,verifyIssuer:rootIssuer});
+    const isOwnedMailbox=address=>isJohnOwnedMailbox(address,{store,isEnrolled:provision.enrolled});
+    const authorize=createCanonicalAgentMailAuthorizer({store,verifyIssuer:issuer,isOwnedMailbox});
     const credentialBroker=createLocalStalwartCredentialBroker();
     const verifyChildIssuer=createJohnDelegatedIssuerVerifier({verifyIssuer:rootIssuer,
       trustedSshPublicKey:trusted,expectedSshFingerprint:FINGERPRINT});
     const joins=createMailJoinScheduler({store,runJoin:createMailJoinHandler({store,verifyChildIssuer})});
     const collection=createMailCollectionScheduler({store,collect:createMailCollectionRunner({store,verifyChildIssuer,credentialBroker}),
       publish:job=>publishCollectedMail({store,run:job.run,mandate_ref:job.mandate_ref,verifyChildIssuer})});
-    const provision=createAgentMailProvisioner({store,verifyIssuer:rootIssuer});
-    return {enabled:true,createViewer:({authenticate})=>createPrincipalAgentMailViewer({store,verifyIssuer:issuer,verifyChildIssuer,credentialBroker,authenticate,isEnrolled:provision.enrolled}),
+    return {enabled:true,createViewer:({authenticate})=>createPrincipalAgentMailViewer({store,verifyIssuer:issuer,credentialBroker,authenticate,isEnrolled:provision.enrolled,isOwnedMailbox}),
       extras:{agentMailCredentialBroker:credentialBroker,agentMailAuthorize:authorize,
       agentMailDispatch:createMailDispatchProducer({store,verifyChildIssuer}),
-      agentMailProvision:provision,agentMailIsEnrolled:provision.enrolled},
+      agentMailProvision:provision,agentMailIsEnrolled:provision.enrolled,agentMailIsOwnedMailbox:isOwnedMailbox},
       start(){joins.start();collection.start()},close(){collection.stop();joins.stop();store.close()}};
   }catch(error){store.close();throw error;}
 }

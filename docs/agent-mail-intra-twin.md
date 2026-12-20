@@ -70,7 +70,7 @@ The JMAP adapter has `send` and `receive` operations. A `send` result is **submi
 
 The first implementation has been extended with a nonroot, service-owned integration seam. `scripts/lib/agent-mail-credential-broker.js` reads the **existing, single** `/etc/stalwart/jhn-agent-mailboxes.json` file on each bounded request; it does not copy, mirror or publish secrets. In the current Fracta2 deployment, the MCP runs as `ubuntu` while that file remains root-only. A one-time owner operation in Operium, `scripts/ops/enable-agent-mail-cogentia-fracta2.sh --apply`, grants the service OS group read-only access to this file and turns on `COGENTIA_AGENT_MAIL_RUNTIME=1` in `mcp-cogentia.service`. The Stalwart listener remains `127.0.0.1:8080` HTTP, with no new SMTP listener. The Operium provisioner now preserves the file's existing group and mode when updating its contents; no extra credential copy is made.
 
-`agent-mail-auth-binding.js` maps the **verified and server-resolved** MCP actor `agent:jhn` → `john@mail.fractavolta.com` and `agent:jhn.subagent:worker` → `john-worker@mail.fractavolta.com`. No request `from` or `agent` string can bypass this bound identity. The canonical root mandate currently authorizes only `agent:jhn`; the subagent's independent/delegated mandate must be resolved before production subagent mailbox operations are enabled. A technical mailbox or attested MCP bearer never grants COP authority by itself.
+`agent-mail-auth-binding.js` binds the verified MCP caller to its identity. John may read the mailbox of a registered minor reporting to him under John's own effective read mandate. The agent's majority and reporting relationship come from the canonical LogicalAgent journal. A read is attributed to John and records the target mailbox. Sending as another agent remains a separate operation requiring that agent's authority. A declared major is excluded from parental reading.
 
 `agent-mail-runtime.js` composes the broker, the existing `COGENTIA_JHN_CANONICAL_STORE_PATH` (fixed, pre-existing `/var/lib/cogentia/cop/john-root-v1.sqlite`), the existing independently pinned JHN issuer SSH key, and `agent-mail-cop-authority.js`. This latter adapter calls the existing `assessJohnCopAuthority`, applies the canonical active version, checks actor/Principal/effect scope, reserves an optimistic **Inseme execution budget** and settles the reservation after JMAP returns. Settlement evidence contains the bounded JMAP submission identifier and a hash of the subject, **not the message body or credentials**. The JMAP sender result means *submitted*, not *recipient-delivered*; an independent receiver receipt remains necessary.
 
@@ -106,10 +106,10 @@ event-sourced budget. The API does not expose mailbox credentials.
 [John's mailbox view](https://cogentia.fractavolta.com/cop/agent/mail) uses
 the existing human identity and checks its binding to principal:jhn on the
 server. Provider tokens remain in the server session. The read-only view
-lists the John and John worker inboxes only when their current signed
-mandates and budget grants can be verified. Reads use the existing JMAP
-broker and COP accounting, with the viewing Principal recorded in the
-receipt. Agent operations remain available through authenticated CLI, HTTP
+lists John's inbox and the inboxes of his registered minor sub-agents
+when John's current signed mandate and budget grant can be verified. Reads
+use the existing JMAP broker and COP accounting, with the viewing Principal
+and target mailbox recorded in the receipt. Agent operations remain available through authenticated CLI, HTTP
 and MCP surfaces. The previous /agent/mail path redirects to the view.
 
 The MCP systemd unit has `NoNewPrivileges=yes`, so it cannot invoke sudo.
@@ -121,5 +121,6 @@ and settles the reservation. HTTP returns 202 while owner action is pending.
 The separately signed `agent.mail.provision` scope is required before the
 intent is created. This is an owner handoff, not automatic privileged
 provisioning. Newly verified members become eligible as recipients through
-the canonical enrollment projection. Sender/read operations still require a
-separately verified delegated agent mandate and an available caller binding.
+the canonical enrollment projection. Reading a minor's mailbox uses the
+parent's mandate. Sending as a sub-agent uses that agent's independently
+verified mandate. A major's correspondence is outside parental read access.

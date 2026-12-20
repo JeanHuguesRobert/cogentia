@@ -7,6 +7,8 @@ import {projectParentJoin} from '../../../inseme/packages/cop-core/src/packet-pa
 import {evaluateMandate,resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {createMailPacketBridge} from './agent-mail-packet.js';
+import {mailJoinBinding} from './agent-mail-references.js';
+export {mailJoinBinding} from './agent-mail-references.js';
 
 const topic='mail:joins:jhn',profile='cop.mail-join/v1',root='mandate:jhn:john-root';
 const principal='principal:jhn',john='agent:jhn',worker='agent:jhn.subagent:worker';
@@ -14,12 +16,6 @@ const capability='cogentia.continuation.result.submit';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const valid=x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,70}$/.test(x);
 function requireOk(ok,reason){if(!ok)throw Error(reason)}
-export function mailJoinBinding(run){
-  requireOk(valid(run),'invalid_run');
-  return {principal,project:'project:jhn',twin:'twin:jhn',sender_ref:john,recipient_ref:worker,
-    from:'john@mail.fractavolta.com',to:'john-worker@mail.fractavolta.com',
-    parent_ref:'packet:mail-parent-'+run,child_ref:'packet:mail-child-'+run,join_id:'inbox-'+run};
-}
 
 function record(store,run,phase,details={},parents=[]){
   const r=store.append({topic_id:topic,actor_id:john,subject_ref:mailJoinBinding(run).parent_ref,

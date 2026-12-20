@@ -6,6 +6,7 @@
  */
 import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
+import {mailPacketReferences} from './agent-mail-references.js';
 import {projectParentJoin, reportChildStateToParent, resumeParentJoin}
   from '../../../inseme/packages/cop-core/src/packet-parent-continuations.js';
 
@@ -24,8 +25,7 @@ export function createMailPacketBridge({binding, store, mail, authorize, execute
   const join = {parent_ref,join_id};
   // Addresses can change independently of the stable logical route.
   // One logical thread per join, independent of subject and JMAP account ids.
-  const thread = digest([profile,principal,project,twin,parent_ref,join_id]);
-  const route = digest([thread,child_ref,sender_ref,recipient_ref,from,to]);
+  const {thread,route} = mailPacketReferences(binding);
 
   async function check(action, receipt, requireSource=true) {
     requireThat(valid(receipt), 'invalid_receipt_reference');
@@ -59,7 +59,7 @@ export function createMailPacketBridge({binding, store, mail, authorize, execute
     thread,
     async prepareDispatch(receipt) {
       await check('dispatch',receipt,false);
-      return {from,to,subject:'COP / '+thread.slice(0,16),body:dispatch(receipt),
+      return {from,to,subject:'COP · Demande de travail · '+thread.slice(0,12),body:dispatch(receipt),
         correlation_id:digest(['dispatch',route,receipt])};
     },
 

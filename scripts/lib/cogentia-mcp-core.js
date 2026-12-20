@@ -1272,7 +1272,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_agent_mail_receive",
-    description: "Read this Twin agent's private mailbox through broker-backed JMAP, only after trusted COP read authorization. Never exposes credentials. Private-read.",
+    description: "Read John’s mailbox or a mailbox of a registered sub-agent of John through JMAP. Reads use John’s mandate and are recorded as John. Never exposes credentials. Private-read.",
     inputSchema: {type:"object",properties:{agent:{type:"string",minLength:1},limit:{type:"integer",minimum:1,maximum:50}},required:["agent"],additionalProperties:false},
   },
   {
@@ -1509,7 +1509,7 @@ export function createMcpCore(env = process.env, extras = {}) {
     authorize:typeof extras.agentMailAuthorize==='function'
       ? async()=>{throw new Error('agent_mail_status_only')} : undefined});
   function agentMailForCaller(auth,operation,args) {
-    const caller = bindAgentMailCaller(auth,operation,args);
+    const caller = bindAgentMailCaller(auth,operation,args,extras.agentMailIsOwnedMailbox);
     // An authority adapter must be independently configured as trusted server
     // startup code. It must resolve the canonical mandate, issuer and budget,
     // and account for one effect. An attested MCP token cannot substitute.
