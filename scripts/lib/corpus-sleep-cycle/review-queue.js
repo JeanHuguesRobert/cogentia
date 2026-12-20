@@ -9,6 +9,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import {createHash} from "node:crypto";
 
 export const REVIEW_DECISIONS = Object.freeze({
   PENDING: "pending_review",
@@ -16,6 +17,54 @@ export const REVIEW_DECISIONS = Object.freeze({
   REJECTED: "rejected",
   QUARANTINED: "quarantined",
 });
+
+// Historical test harness wrote this exact fixture into the operational queue.
+// Keep the original and decision; never count it as empirical learning.
+export function isHistoricalTestSignal(s){
+  return /^sig_test_dummy_\d+_[a-z0-9]{4,6}$/.test(s?.id||"")&&
+    s.method==="test_harness"&&s.provenance?.run_id==="test"&&
+    s.signal_kind==="possible_contradiction"&&s.finding==="Synthetic test contradiction"&&
+    s.doc_a?.id==="a"&&s.doc_a?.path==="a.md"&&s.doc_a?.excerpt==="excerpt A"&&
+    s.doc_b?.id==="b"&&s.doc_b?.path==="b.md"&&s.doc_b?.excerpt==="excerpt B";
+}
+
+// A case is a derived dossier of observations, NOT a merged judgment.
+// Unpinned historical evidence is grouped only within its original run.
+// Distinct pinned versions, methods and non-duplication findings stay separate.
+function reviewCaseKey(s){
+  if(s.signal_kind!=="duplication"||!s.method)return JSON.stringify(["signal",s.id]);
+  const refs=[s.doc_a,s.doc_b].map(d=>[d?.path||"",d?.revision||"",d?.blob||""]);
+  if(refs.some(r=>!r[0]))return JSON.stringify(["signal",s.id]);
+  refs.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  const pinned=refs.every(r=>r[1]&&r[2]);
+  const run=pinned?null:s.provenance?.run_id;
+  if(!pinned&&!run)return JSON.stringify(["signal",s.id]);
+  return JSON.stringify(["duplication",s.method,refs,pinned?"pinned":run]);
+}
+export function projectReviewCases(signals){
+  const cases=new Map();
+  let fixtureCount=0,acceptedReal=0;
+  for(const s of signals){
+    if(isHistoricalTestSignal(s)){fixtureCount++;continue;}
+    if(s.review_status==="accepted")acceptedReal++;
+    if(s.superseded_by||s.review_status&&s.review_status!==REVIEW_DECISIONS.PENDING)continue;
+    const key=reviewCaseKey(s);
+    let c=cases.get(key);
+    if(!c){
+      c={case_id:"review:"+createHash("sha256").update(key).digest("hex"),
+        signal_kind:s.signal_kind,method:s.method||null,
+        pair:[s.doc_a?.path||null,s.doc_b?.path||null],
+        evidence_basis:s.signal_kind==="duplication"&&s.doc_a?.revision&&s.doc_a?.blob&&s.doc_b?.revision&&s.doc_b?.blob?"pinned_documents":"historical_observations",
+        representative_id:s.id,observations:[],findings:new Set(),max_confidence:0};
+      cases.set(key,c);
+    }
+    c.observations.push(s);
+    c.findings.add(s.finding||"");
+    c.max_confidence=Math.max(c.max_confidence,Number(s.confidence)||0);
+  }
+  return {fixture_count:fixtureCount,accepted_nonfixture_count:acceptedReal,
+    cases:[...cases.values()].map(({findings,...c})=>({...c,observation_count:c.observations.length,distinct_findings:findings.size}))};
+}
 
 export class SleepCycleReviewQueue {
   constructor(options = {}) {
@@ -144,6 +193,10 @@ export class SleepCycleReviewQueue {
     }
 
     return pending;
+  }
+
+  projectReviewCases(){
+    return projectReviewCases(this.loadAllSignalsMap().values());
   }
 
   /**

@@ -371,6 +371,17 @@ Findings are recorded in `.cogentia/sleep_cycle_review_queue.jsonl`. Each record
 - `review_status`: `pending_review` (or `accepted` / `rejected` / `quarantined` after operator decision)
 - `provenance`: `{ timestamp, run_id, node, capacity_ref }`
 
+The default `sleep-cycle review` is a derived dossier view, not a second
+queue. Duplicate observations for the same document pair, method and pinned
+versions are grouped; unpinned observations are grouped only within their
+original run. Other kinds remain separate. `sleep-cycle review --case <id>
+--limit <n> --json` exposes the original pending observations, and
+`sleep-cycle list` / `review --raw` retain the raw signal interface. A case
+does not carry a decision; review decisions remain per original signal.
+The exact historical `test_harness` fixture signature is excluded from
+empirical learning counts but its original signal and decision are retained.
+Neither a group nor an accepted finding is a validated learning.
+
 ### 3.4 Evaluation Metrics (`metrics.js`)
 
 - **Pair Coverage Ratio**: $\frac{\text{unique\_pairs\_sampled}}{\text{total\_possible\_pairs}}$

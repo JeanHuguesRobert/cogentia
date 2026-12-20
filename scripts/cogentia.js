@@ -1047,6 +1047,7 @@ Core commands:
                            Flags: --json --instance jhn
 
 Sleep Cycle:
+  sleep-cycle review       Review grouped cases; --case <id> reads original observations; --raw restores signal view.
   sleep-cycle advise       Read-only factorization recommendations from existing evidence.
                            Flags: --limit <1..100>, --a <repo/file.md> --b <repo/file.md>,
                            --corpus-root <path>, --json. Does not run the audit.
@@ -2951,6 +2952,31 @@ async function cmdSleepCycle(subcommand = "run") {
   const root = loadContext().repos.find(repo => repo.name === "cogentia")?.path;
   if (!root) throw new Error("sleep-cycle requires the cogentia repository in the configured registry");
   const queue = new SleepCycleReviewQueue({ root });
+
+  if(subcommand==="review"&&!takeFlag("--raw")){
+    const limit=Number(valueFlag("--limit")||20),kind=valueFlag("--kind")||null;
+    const caseId=valueFlag("--case"),minConfidence=Number(valueFlag("--min-confidence")||0);
+    if(!Number.isSafeInteger(limit)||limit<1||limit>5000||!Number.isFinite(minConfidence))
+      throw Error("invalid review limit or confidence");
+    const projection=queue.projectReviewCases();
+    const cases=projection.cases.filter(c=>(!kind||c.signal_kind===kind)&&c.max_confidence>=minConfidence);
+    if(caseId){
+      const c=cases.find(x=>x.case_id===caseId);
+      if(!c)throw Error("review case not found");
+      const {observations,...summary}=c;
+      const result={ok:true,mode:"case_observations",case:summary,count:observations.length,items:observations.slice(0,limit)};
+      return output(result,JSON.stringify(result,null,2));
+    }
+    const items=cases.slice(0,limit).map(({observations,...summary})=>summary);
+    const result={ok:true,mode:"review_cases",count:cases.length,
+      pending_observations:cases.reduce((n,c)=>n+c.observation_count,0),
+      historical_test_artifacts:projection.fixture_count,
+      accepted_nonfixture_count:projection.accepted_nonfixture_count,items};
+    const lines=[`Review cases: ${result.count} | Pending observations: ${result.pending_observations} | Test artifacts: ${result.historical_test_artifacts}`];
+    for(const c of items)lines.push(`• ${c.case_id} — ${c.signal_kind} — ${c.observation_count} observations — ${c.pair.join(" / ")}`);
+    lines.push("Use sleep-cycle review --case <case_id> --json for original observations; sleep-cycle list for raw pending signals. Cases do not carry a decision.");
+    return output(result,lines.join("\n"));
+  }
 
   if (subcommand === "review" || subcommand === "list") {
     const limit = Number(valueFlag("--limit") || 20);
