@@ -269,19 +269,33 @@ export function checkSemanticDrift(docA, docB, contentA, contentB) {
 /**
  * Check for overgeneralizations (universal quantifiers contradicted by specific qualifiers).
  */
+// Lexical support for a candidate, not a proof of semantic contradiction.
+// A count or a common connective alone cannot identify the claim's subject.
+const NON_SUBJECT_TOKENS = new Set([
+  "always","never","every","guaranteed","must","become","remained",
+  "however","except","under","certain","conditions","that","this","these",
+  "those","which","where","when","with","from","have","their","there",
+  "only","then","into","does","would","could","should",
+  "zero","one","two","three","four","five","six","seven","eight","nine","ten"
+]);
+function claimAnchors(text) {
+  return new Set(tokenize(text).filter(t=>!NON_SUBJECT_TOKENS.has(t)&&!/^\d+$/.test(t)));
+}
 export function checkOvergeneralization(docA, docB, contentA, contentB) {
   const signals = [];
   const universalRegex = /\b(always|never|all|every|must\s+never|guaranteed\s+to)\b\s+([^.\n]{20,80})/gi;
-
-  let match;
+  const exceptionRegex = /\b(?:however|except|not\s+always|can\s+fail|under\s+certain\s+conditions)\b\s+([^.!?\n]{1,240})/gi;
+  let match, counters;
   while ((match = universalRegex.exec(contentA)) !== null) {
     const claim = match[0];
-    const subjectTokens = tokenize(match[2]);
-    if (subjectTokens.length < 3) continue;
-
-    // Check if docB expresses a nuance, exception, or conditional violation
-    const exceptionRegex = new RegExp(`(?:however|except|not\\s+always|can\\s+fail|under\\s+certain\\s+conditions)\\s+.*${subjectTokens[0]}`, "i");
-    if (exceptionRegex.test(contentB)) {
+    const anchors = claimAnchors(match[2]);
+    if (anchors.size < 2) continue;
+    // Whole-token overlap in the same bounded counter-condition is needed
+    // even to propose review. Counts and partial substrings are not anchors.
+    counters ??= Array.from(contentB.matchAll(exceptionRegex),
+      m=>({excerpt:m[0],terms:claimAnchors(m[1])}));
+    const counter = counters.find(c=>[...anchors].filter(t=>c.terms.has(t)).length>=2);
+    if (counter) {
       signals.push({
         kind: SIGNAL_KINDS.OVERGENERALIZATION,
         severity: "info",
@@ -289,12 +303,11 @@ export function checkOvergeneralization(docA, docB, contentA, contentB) {
         uncertainty: 0.4,
         method: "universal_quantifier_exception_pair",
         docA_excerpt: claim,
-        docB_excerpt: contentB.match(exceptionRegex)?.[0]?.slice(0, 150) || "",
+        docB_excerpt: counter.excerpt.slice(0, 150),
       });
-      break; // Limit to one signal per pair to prevent spam
+      break;
     }
   }
-
   return signals;
 }
 

@@ -382,6 +382,30 @@ The exact historical `test_harness` fixture signature is excluded from
 empirical learning counts but its original signal and decision are retained.
 Neither a group nor an accepted finding is a validated learning.
 
+### Demand-driven learning validation (2026-12-20)
+
+Observation, judgment, candidate delta, validation and assimilation are
+distinct stages. The existing queue retains observations and individual
+judgments; CPS tracks an actual proposed reusable change; Git and existing
+tests carry its assimilation and evidence. Regression is justified by a
+candidate delta; handler substitution is useful when the delta's
+transferability is not already established mechanically. A fresh process
+replaying a deterministic test is evidence of reproducibility, not a
+claim of cross-model cognitive transfer. No inference or autonomous source
+mutation is implied by a review case.
+
+First empirical case: `sig_874076d15f43` (see #124 and #242). The historical
+detector inferred an overgeneralization from an unrelated counter-condition
+matching the word "three". Replay of the original Git-pinned documents
+reproduced the signal. Require two distinct substantive whole-token anchors
+in a bounded counter-condition before emitting this heuristic candidate.
+This is a lexical precision filter, not a semantic adjudication; it can
+miss relevant paraphrases. Retain the historical signal, record its
+individual judgment, and preserve a regression test with a positive control.
+The exact known Inseme build outputs `dist-jhn` and
+`dist-fracta-preview` are excluded from local source discovery; fixture
+tests isolate their queue and continuation state from production.
+
 ### 3.4 Evaluation Metrics (`metrics.js`)
 
 - **Pair Coverage Ratio**: $\frac{\text{unique\_pairs\_sampled}}{\text{total\_possible\_pairs}}$
