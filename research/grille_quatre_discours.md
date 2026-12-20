@@ -27,8 +27,11 @@ provenance:
     - https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/2038/annexes/sources-et-programme.md
     - https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/capable/capable-test.md
 review:
-  status: unreviewed
-  reviewed_by: []
+  status: reviewed
+  reviewed_by:
+    - Jean Hugues Noël Robert
+  reviewed_at: "2026-12-20T16:16:00+01:00"
+  reviewed_ref: f450a6706038d81d40c0450f28146b7bda33bf47
 ---
 
 # Grille des Quatre Discours (G4D)
@@ -105,3 +108,9 @@ Les modèles logiques d'intervention et théories du changement offrent une conv
 D1 : la méthode est formalisée dans ce document ; les premiers retours de terrain sont consignés dans [CP1 #378](https://github.com/JeanHuguesRobert/cogentia/issues/378). D2 : la confusion entre registres est une hypothèse explicative de certaines impasses discursives, non un résultat statistique. La fréquence supposée des quatre registres reste à mesurer. D3 : rendre les lecteurs capables d'exercer leur jugement et d'améliorer leurs propres propositions. D4 : dériver un Skill portable ([CP2 #379](https://github.com/JeanHuguesRobert/cogentia/issues/379)), le tester sans contexte préalable puis conduire le Reality Test sur le Collectif Économique Corse ([CP3 #380](https://github.com/JeanHuguesRobert/cogentia/issues/380)). Comparer les classifications, justifications, objections et corrections produites ; consigner les divergences au lieu de les masquer. La présentation pédagogique dans le livre vivant [Capable](https://capable.acorsica.org/) dérivera de ce document, sans devenir une seconde source canonique.
 
 Statut : méthode formalisée, non encore qualifiée opérationnellement. Révision après les tests et les objections.
+
+## Trace de validation humaine
+
+Le 20 décembre 2026 à 16 h 16 (heure de Paris), le Principal a déclaré avoir lu et validé la formalisation v0.1 (commit [f450a670](https://github.com/JeanHuguesRobert/cogentia/commit/f450a670)), en qualifiant cette validation d'« énoncé performatif ». Cet acte de validation porte sur cette révision précise ; il ne constitue pas un résultat de qualification expérimentale.
+
+Conséquence méthodologique proposée à éprouver dans le Skill : distinguer le contenu propositionnel D1–D4 de l'acte de langage accompli (validation, décision, promesse, autorisation, etc.). Consigner l'auteur, le rôle, la portée et l'effet de l'acte lorsqu'ils sont établis. Ce n'est pas un cinquième registre. Cette précision postérieure à la validation n'est pas réputée validée par anticipation.
