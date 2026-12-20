@@ -1,0 +1,107 @@
+---
+title: "Grille des Quatre Discours (G4D)"
+subtitle: "Du constat à l'effectivité : une méthode d'hygiène intellectuelle"
+author: "Jean Hugues Noël Robert"
+affiliation: "Institut Mariani / C.O.R.S.I.C.A., Corte, Corsica"
+date: '2026-12-20'
+last_modified_at: '2026-12-20'
+version: '0.1'
+status: "working-paper — formalisation initiale (qualification expérimentale en attente)"
+license: CC BY-SA 4.0
+language: fr
+document_role: source
+document_kind: method
+visibility: public
+lifecycle_state: working
+update_policy: UP-DEFAULT-REVIEWED
+canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/grille_quatre_discours.md
+ai_assisted_by: [ChatGPT]
+provenance:
+  origin_type: repository
+  origin_repository: JeanHuguesRobert/cogentia
+  origin_ref: https://github.com/JeanHuguesRobert/cogentia/issues/378
+  origin_date: '2026-12-20'
+  derived_from:
+    - https://github.com/JeanHuguesRobert/cogentia/issues/378
+    - https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/second_method.md
+    - https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/2038/annexes/sources-et-programme.md
+    - https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/capable/capable-test.md
+review:
+  status: unreviewed
+  reviewed_by: []
+---
+
+# Grille des Quatre Discours (G4D)
+
+## Objet
+
+La G4D est une méthode d'hygiène intellectuelle applicable aux discours politiques, mais aussi aux projets, annonces, diagnostics et propositions de toute nature. Elle aide chacun à exercer son jugement. Elle s'applique symétriquement à nos propres discours et à ceux d'autrui.
+
+Quatre registres, quatre questions :
+
+| Registre | Question | Exigence |
+|---|---|---|
+| D1 — Constat | Qu'est-ce qui est ? | Exactitude, périmètre, sources et vérifiabilité |
+| D2 — Causes | Pourquoi en sommes-nous là ? | Validité explicative, mécanismes et hypothèses concurrentes |
+| D3 — Finalités | Quelle situation désirons-nous ? | Intelligibilité des valeurs, objectifs, arbitrages et bénéficiaires |
+| D4 — Solutions | Comment y parvenir ? | Faisabilité procédurale et effectivité démontrable |
+
+Les registres ne sont ni quatre notes ni quatre étapes chronologiques obligatoires. Ils constituent quatre questions à poser, éventuellement de manière itérative. Une même phrase peut contenir plusieurs propositions. L'ordre des discours n'est pas nécessairement celui de l'enquête.
+
+## Procédure minimale
+
+1. Identifier le document, son auteur ou locuteur, son contexte, ses dates, sa version et son périmètre. Conserver les passages sources et leurs localisateurs.
+2. Extraire les propositions distinctes. Attribuer un ou plusieurs registres justifiés ; signaler les ambiguïtés et les propositions implicites comme interprétations, sans inventer leur sens. Conserver la rhétorique utile à la compréhension.
+3. Distinguer, pour chaque registre, présence dans le document, précision des propositions, état des connaissances et vérifiabilité. Un registre absent n'est pas un registre réfuté. Une finalité normative n'est pas une hypothèse empirique à prouver ; ses présupposés factuels le sont.
+4. Examiner les relations D1–D2–D3–D4 : la cause proposée explique-t-elle le constat ? Le mécanisme agit-il sur cette cause ou sur un autre levier ? Pourquoi permettrait-il d'atteindre la finalité ? Quelles conditions, ressources, compétences, incitations, conséquences et dépendances ?
+5. Consigner les objections, réponses, lacunes, tests discriminants et révisions. Confronter les constats et résultats à l'actualité pertinente sans écraser les données historiques. Dater séparément événements, publications et observations.
+6. Rendre une carte argumentée des propositions et questions ouvertes, non une note globale ni un verdict politique automatique. Séparer l'analyse épistémique de l'arbitrage humain. La qualification juridique constitue une dimension distincte.
+
+L'extraction de citations et le contrôle de références peuvent être outillés ; le choix des catégories ambiguës, l'appréciation causale et les arbitrages exigent du Judgment. Toute attribution d'intention doit conserver sa source et son statut d'allégation ou d'hypothèse ; la crédibilité n'est pas la sincérité.
+
+## D4 — Discipline de la promesse et test du piétinement
+
+Une finalité sans solution démontrée est un résultat légitime. Ne pas déguiser un souhait en solution, une hypothèse en engagement, un engagement en garantie d'effet.
+
+Pour chaque mécanisme, préciser les étapes, le responsable, les compétences et moyens, les dépendances externes, les incitations, le résultat attendu, le critère observable de réussite et la preuve de réalisation. Distinguer livrables sous contrôle propre et effets dépendant d'autrui. Distinguer activité, production, résultat et impact attribuable : taper du pied pour appeler la pluie ne démontre aucun mécanisme causal.
+
+Les états expérimentaux repris de Corsica2038 décrivent la maturité de la proposition, dans un périmètre donné :
+
+| État | Critère |
+|---|---|
+| Hypothèse | Mécanisme explicite et réfutable |
+| Modélisé | Hypothèses, paramètres et calcul accessibles |
+| Expérimentable | Protocole, compétences, moyens et critères identifiés |
+| Expérimenté | Essai réalisé, résultats et écarts documentés, y compris négatifs |
+| Opérationnel | Capacité de réalisation démontrée et maintenable dans les conditions annoncées |
+
+Ces états ne sont ni une échelle obligatoire ni un score. Une expérience négative ne démontre pas l'efficacité ; une réussite locale ne démontre pas la généralisation. La preuve requise dépend de la proposition, du périmètre et des conditions.
+
+## Exemple et contre-exemples
+
+Exemple fictif, sans prétention descriptive sur un territoire réel :
+
+- D1 : « Le délai médian d'accès au logement social est de 24 mois. » Vérifier population, période, source et définition du délai.
+- D2 : « Ce délai résulte principalement d'une offre insuffisante relativement aux demandes éligibles. » Hypothèse à comparer notamment aux délais de traitement et à la rotation du parc.
+- D3 : « Nous voulons réduire le délai médian à 12 mois sans dégrader l'accès des ménages les plus vulnérables. » Finalité explicite ; les arbitrages appartiennent aux humains.
+- D4 : « Tester sur un secteur la remise en location de logements vacants, avec budget, opérateur, délai, critères d'éligibilité et mesure avant/après ; comparer à un secteur comparable. » Mécanisme expérimental, non promesse de résultat garanti.
+
+Contre-exemples : « Il faut résoudre la crise du logement » exprime D3, pas D4. « Nous avons créé un groupe de travail » peut être un constat D1 vérifiable, mais ne prouve pas l'amélioration du logement. « Ils ne veulent pas résoudre la crise » ne constitue pas un fait démontré sur les intentions. « Une solution a été votée » ne démontre pas sa mise en œuvre ni ses effets.
+
+Cas réel exploratoire : [inventaire des treize flux fiscaux de Corsica2038](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/2038/research/ochju/d02-flux.yaml). L'inventaire est livré ; la somme arithmétique ne constitue pas un solde territorial, faute de périmètre commun et de réconciliation. La reproduction IRCOM est expérimentée, pas revue indépendamment. Ce cas illustre la discipline sans constituer la qualification complète de la G4D.
+
+## Articulation avec le Corpus
+
+- [Seconde Méthode](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/second_method.md) : processus de connaissance traçable et contestable, distinction structurelle entre participation épistémique ouverte aux agents et délibération politique réservée aux humains vivants. La G4D est une procédure locale au service de cette méthode.
+- [Principe d'effectivité](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/principe_effectivite.md) : D4 confronte les moyens annoncés aux effets réels plutôt qu'à la seule existence formelle.
+- [Possibilisme appliqué](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/applied_possibilism.md) : explorer plusieurs chemins, rendre les hypothèses expérimentables, conserver les résultats négatifs et réviser les solutions. C'est l'articulation procédurale proposée ici.
+- [Traçabilité des Actes](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/traceabilite_des_actes.md) et [Effectivity Interaction Matrix](effectivity_interaction_matrix.md) : documenter actes, mandats, réponses, preuves et effets, sans confondre annonce et réalisation.
+- [Capable Test](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/capable/capable-test.md) : approfondir l'évaluation des capacités effectivement accessibles, des effets distribués, des tensions entre valeurs et de la corrigibilité. La G4D structure le discours ; le Capable Test examine plus finement les capacités.
+
+Les modèles logiques d'intervention et théories du changement offrent une convergence utile : expliciter le passage des ressources et activités aux résultats et impacts, ainsi que les hypothèses causales. La G4D ajoute une lecture du discours en amont et distingue la finalité normative de la preuve empirique. Cette comparaison conceptuelle reste à approfondir par examen de sources de référence ; elle ne constitue pas une revendication d'originalité.
+
+## Auto-application et continuation
+
+D1 : la méthode est formalisée dans ce document ; les premiers retours de terrain sont consignés dans [CP1 #378](https://github.com/JeanHuguesRobert/cogentia/issues/378). D2 : la confusion entre registres est une hypothèse explicative de certaines impasses discursives, non un résultat statistique. La fréquence supposée des quatre registres reste à mesurer. D3 : rendre les lecteurs capables d'exercer leur jugement et d'améliorer leurs propres propositions. D4 : dériver un Skill portable ([CP2 #379](https://github.com/JeanHuguesRobert/cogentia/issues/379)), le tester sans contexte préalable puis conduire le Reality Test sur le Collectif Économique Corse ([CP3 #380](https://github.com/JeanHuguesRobert/cogentia/issues/380)). Comparer les classifications, justifications, objections et corrections produites ; consigner les divergences au lieu de les masquer. La présentation pédagogique dans le livre vivant [Capable](https://capable.acorsica.org/) dérivera de ce document, sans devenir une seconde source canonique.
+
+Statut : méthode formalisée, non encore qualifiée opérationnellement. Révision après les tests et les objections.
