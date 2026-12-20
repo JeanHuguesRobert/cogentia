@@ -285,7 +285,10 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
     const title = source.part === 'Livre' ? baseTitle : source.part + ' — ' + baseTitle;
     const subtitle = frontmatter.subtitle || '';
     if (isolated && frontmatter.visibility !== 'public') throw new Error('Selected chapter requires explicit public visibility: ' + source.declaredPath);
-    const htmlBody = (isolated ? markdownToPublicXhtml : markdownToSimpleHtml)(body,
+    // Omit an identical opening heading only in the HTML reader, which adds its own header.
+    const readerBody = body.replace(/^# +([^\n]+)(?:\n|$)/, (heading, text) =>
+      text.trim() === baseTitle ? '' : heading);
+    const htmlBody = (isolated ? markdownToPublicXhtml : markdownToSimpleHtml)(readerBody,
       href => resolveSourceLink(href, fullPath, siteRoot, repoContext, linkWarnings));
     chapters.push({
       file: source.declaredPath,
@@ -456,8 +459,8 @@ ${sourceSiteHeader || `<header class="site">
 
   <div class="call" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
     <div>
-      <h3 style="margin-top:0;">Formats en préparation disponibles</h3>
-      <p style="margin-bottom:0;">Tirages de travail numériques générés par la Living Book Factory :</p>
+      <h3 style="margin-top:0;">Télécharger le livre</h3>
+      <p style="margin-bottom:0;">Version de travail</p>
     </div>
     <div>
       <a class="btn-download" href="book.pdf" download>Format PDF</a>

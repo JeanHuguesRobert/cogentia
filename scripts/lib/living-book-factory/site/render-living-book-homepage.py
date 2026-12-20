@@ -82,6 +82,13 @@ def layout(cfg, title, description, content, page="index.html"):
         footer_links.append({"label":community.get("label","Communauté"),"href":community["url"]})
     tagline = " · " + e(footer["text"]) if footer.get("text") else ""
     name = e(cfg["name"])
+    preview = ""
+    if page == "index.html" and cfg.get("share_image"):
+        image = cfg["share_image"]
+        if not image["url"].startswith("https://") or not image["alt"].strip():
+            raise ValueError("Expected HTTPS share image and alternative text")
+        preview = f'<meta property="og:image" content="{e(target(image["url"]))}">\n<meta property="og:image:alt" content="{e(image["alt"])}">\n'
+
     return f'''<!doctype html>
 <html lang="fr">
 <head>
@@ -94,7 +101,7 @@ def layout(cfg, title, description, content, page="index.html"):
 <meta property="og:title" content="{e(title)}">
 <meta property="og:description" content="{e(description)}">
 <meta property="og:url" content="{e(canonical)}">
-<link rel="stylesheet" href="{prefix}styles.css">
+{preview}<link rel="stylesheet" href="{prefix}styles.css">
 <link rel="stylesheet" href="{prefix}homepage.css">
 </head>
 <body class="living-book-landing">
