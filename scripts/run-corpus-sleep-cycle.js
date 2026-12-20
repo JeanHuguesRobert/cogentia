@@ -318,7 +318,7 @@ export async function runCorpusSleepCycle(options = {}) {
     };
 
     if (!options.noCopEvidence) {
-      await emitCopEvidence({
+      preemptedResult.cop_evidence = await emitCopEvidence({
         obligationId: "cogentia:sleep-cycle",
         ok: true,
         status: "active",
@@ -329,7 +329,7 @@ export async function runCorpusSleepCycle(options = {}) {
           preempted: true,
           continuation: preemptedResult.continuation
         }
-      }).catch(() => {});
+      }).catch(() => ({ok:false,published:false,code:"evidence_emission_failed"}));
     }
 
     return preemptedResult;

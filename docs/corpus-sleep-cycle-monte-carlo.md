@@ -167,6 +167,21 @@ phase receipt and independent vector counts, verify the existing OpenAI
 space is preserved, then observe continued progress on a later wake
 without an interactive ChatGPT dispatch.
 
+## Local COP evidence (2026-12-20)
+
+The systemd Sleep Cycle and ONA already run under the same node-owner
+Unix identity on Fracta2. Completed runs and the existing candidate-audit
+preemption receipt append to the existing ONA calendar event journal
+(`/var/lib/cogentia/.ops/node_memory.sqlite`) through Operium's
+`appendCopEvent` primitive. Verify the journal's node identity and the
+exact persisted envelope. Replaying a historical receipt preserves its
+original event ID and timestamp; an identity conflict fails without
+overwriting the event. This records evidence, not a calendar obligation,
+mandate, provider receipt or privileged effect grant. No remote HTTP
+ingress is opened. No new database or schedule is initialized. Missing
+or unavailable custody returns `logged_only`, `published:false`,
+`ok:false`, retaining the envelope in the ordinary run output.
+
 ## Optional interaction-evidence mission
 
 `run-corpus-sleep-cycle.js` runs the observational interaction mission when
