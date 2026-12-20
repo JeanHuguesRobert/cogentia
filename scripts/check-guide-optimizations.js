@@ -34,6 +34,17 @@ assert.match(synthResult, /Rappel de surface/);
 assert.match(synthResult, /commune corse peut démarrer un pilote/);
 assert.match(synthResult, /github\.com\/JeanHuguesRobert\/FractaVolta/);
 
+const passage = synthesizeSmartExtractiveAnswer({
+  passagesOnly: true, locale: "fr", question: "Combien de kilomètres pour cinq allers-retours ?",
+  sources: [{ source_id: "book:chapter2" }],
+  excerpts: [
+    {source_id:"other", text:"Cinq allers-retours de plusieurs kilomètres pour un autre sujet."},
+    {source_id:"book:chapter2", text:"Une semaine de quatre jours peut poser des problèmes de logement.\nCinq allers-retours représentent 500 km par semaine."},
+  ]
+});
+assert.match(passage, /500 km/);
+assert.doesNotMatch(passage, /autre sujet|problèmes de logement|Rappel de surface/);
+
 // 3. Test Canonical Semantic Cache (Optimisation 1)
 const cache = createSemanticAnswerCache();
 const hit1 = cache.matchCanonical("qui est Jean Hugues ?");

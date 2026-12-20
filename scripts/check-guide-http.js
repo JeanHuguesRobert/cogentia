@@ -577,6 +577,7 @@ try {
   });
   assert.equal(incompleteFree.ok, true);
   assert.equal(incompleteFree.mode, "extractive_fallback");
+  assert.match(incompleteFree.answer, /FractaVolta public context/);
   assert.ok(incompleteFree.warnings.includes("guide_chat_backend_unavailable"));
   assert.ok(seenEntries.filter(Boolean).every(entry => entry === "public"));
 

@@ -54,9 +54,28 @@ export function synthesizeSmartExtractiveAnswer({
   excerpts = [],
   sources = [],
   locale = "fr",
+  passagesOnly = false,
 }) {
   const isFr = String(locale || "fr").toLowerCase().startsWith("fr");
   const queryTokens = tokenize(question);
+
+  if (passagesOnly) {
+    const terms = new Set(tokenize(question).filter(t => !/^(?:les|des|une|dans|pour|avec|sur|est|que|qui|the|and|for|this|from)$/.test(t)));
+    const ids = new Set(sources.map(s => s.source_id).filter(Boolean));
+    const ranked = new Map();
+    for (const {text, source_id} of excerpts) {
+      if (!ids.has(source_id)) continue;
+      for (const line of String(text).split(/\r?\n/)) {
+        const part = line.trim();
+        if (part.length < 30 || part.length > 900 || /^(?:#|\||---|\x60|\w+:|https?:|[-*] )/.test(part)) continue;
+        const hits = new Set(tokenize(part).filter(t => terms.has(t)));
+        if (hits.size) ranked.set(part, hits.size);
+      }
+    }
+    const best = [...ranked].sort((a,b) => b[1] - a[1])[0];
+    if (!best) return isFr ? "Consultez les passages référencés ci-dessous pour vérifier ce point." : "Check the passages linked below.";
+    return (isFr ? "Extrait du livre\n\n" : "Book excerpt\n\n") + best[0];
+  }
 
   const fidelityPreamble = isFr
     ? "Rappel de surface (lecture seule publique) : je ne suis pas Jean Hugues Noël Robert ; je m'appuie sur le corpus public, sans secrets ni données privées (y compris registre-mariani privé) ; je ne prends pas d'engagements légaux ou commerciaux."

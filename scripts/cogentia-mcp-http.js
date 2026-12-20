@@ -1208,7 +1208,7 @@ async function produceGuideTurn(question, history, payload = {}, options = {}) {
         body: { error: { type: "ai_router_chat_unavailable", message: chatCap.reason } },
       },
       retrieval,
-      web,
+      web, profile,
     );
     if (fallback.body?.ok) {
       fallback.body.warnings = [
@@ -1276,7 +1276,7 @@ async function produceGuideTurn(question, history, payload = {}, options = {}) {
     return { ok: true, status: 200, body };
   }
 
-  const fallback = await guideFallback(question, activeLocale, routed, retrieval, web);
+  const fallback = await guideFallback(question, activeLocale, routed, retrieval, web, profile);
   if (fallback.body) attachCopAccountingToBody(fallback.body, rootPacket, cop);
   decorateGuideProfile(fallback.body, profile, requestedSurface);
   return { ok: Boolean(fallback.body?.ok), status: fallback.status, body: fallback.body };
@@ -1527,7 +1527,7 @@ async function handleGuideChatStream(res, question, locale, history = [], payloa
         locale,
         { ok: false, status: 503, error: "ai_router_chat_unavailable", body: { error: { type: "ai_router_chat_unavailable", message: chatCap.reason } } },
         retrieval,
-        web,
+        web, profile,
       );
       if (fallback.body?.ok) {
         fallback.body.warnings = [
@@ -1616,7 +1616,7 @@ async function handleGuideChatStream(res, question, locale, history = [], payloa
       emit("guide_answer", answer);
     } else {
       trace("synthesis.failed", { error: routed.error || "routing_failed" });
-      const fallback = await guideFallback(question, locale, routed, retrieval, web);
+      const fallback = await guideFallback(question, locale, routed, retrieval, web, profile);
       attachCopAccountingToBody(fallback.body, rootPacket, cop);
       decorateGuideProfile(fallback.body, profile, requestedSurface);
       emit(fallback.body?.ok === false ? "guide_error" : "guide_answer", fallback.body);
@@ -3146,7 +3146,17 @@ function normalizeGuideCitations(answer, sources) {
   return `${text}\n\nSources: ${sources.slice(0, 3).map(source => `[${source.source_id}]`).join(" ")}`;
 }
 
-async function guideFallback(question, locale, routed, retrieval = null, web = null) {
+async function guideFallback(question, locale, routed, retrieval = null, web = null, profile = null) {
+  // A scoped Guide must never broaden an empty selection to the entire corpus.
+  if (profile?.sourceScope) {
+    retrieval = filterRetrievalForProfile(retrieval || {}, profile);
+    if (!retrieval.sources?.length) {
+      return { status: 200, body: {ok: true, service: "fractavolta-guide", mode: "extractive_fallback",
+        mandate: profile.mandate, question, locale, sources: [], grounding: "no_profile_sources",
+        answer: locale === "fr" ? "Aucun passage du livre ne permet de répondre à cette question." : "No matching passage was found in the book.",
+        warnings: ["guide_chat_backend_unavailable", "profile_no_admissible_sources"]} };
+    }
+  }
   let pack = null;
   if (retrieval?.sources?.length) {
     pack = retrievalPack(question, retrieval);
@@ -3171,7 +3181,7 @@ async function guideFallback(question, locale, routed, retrieval = null, web = n
         mandate: guideMandate,
         question,
         locale,
-        answer: sanitizeSurfaceAnswer(extractiveAnswer(locale, pack, question)),
+        answer: sanitizeSurfaceAnswer(extractiveAnswer(locale, pack, question, profile)),
         sources: mergeGuideSources(pack.sources, web?.sources),
         context: summarizeGuideContext(pack, retrieval, web),
         s7: retrieval?.s7 || null,
@@ -3315,12 +3325,14 @@ function loadGuidePublicReadonlyAgents() {
   return "";
 }
 
-function extractiveAnswer(locale, pack, question = "") {
+function extractiveAnswer(locale, pack, question = "", profile = null) {
   const sources = safeSources(pack?.sources);
-  const excerpts = Array.isArray(pack?.context?.excerpts)
-    ? pack.context.excerpts.filter(e => e?.text)
-    : [];
-
+  const context = Array.isArray(pack?.context) ? pack.context : pack?.context?.excerpts;
+  const excerpts = Array.isArray(context) ? context.filter(e => e?.text) : [];
+  if (profile?.sourceScope) {
+    // The browser already renders links from the structured source cards.
+    return synthesizeSmartExtractiveAnswer({question, excerpts, sources, locale, passagesOnly: true});
+  }
   return synthesizeSmartExtractiveAnswer({
     question,
     excerpts,
