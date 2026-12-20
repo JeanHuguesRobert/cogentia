@@ -12,6 +12,8 @@ let retryTimer = null;
 let heartbeatTimer = null;
 let connectTimeout = null;
 let openedAt = 0;
+let registrationTimer = null;
+const REGISTRATION_ID = "browser-registration";
 let currentAttachedTabId = null;
 let desiredTabId = null;
 const ownedChatgptTabs = createOwnedChatgptTabs({tabs:chrome.tabs});
@@ -96,21 +98,41 @@ function connect() {
       }
     }
   }, OPEN_TIMEOUT_MS);
-  ws.onopen = () => {
-    if (socket !== ws) { ws.close(); return; }
-    clearTimeout(connectTimeout);
-    connectTimeout = null;
+  let registered = false;
+  const managed = new URL(ENDPOINT).pathname === '/extension';
+  function ready() {
+    registered = true;
     openedAt = Date.now();
-    if (BROWSER_INSTANCE_ID) emit({ jsonrpc: "2.0", method: "browser.register", params: { browser_instance_id: BROWSER_INSTANCE_ID } });
     emit({ type: "bridge.hello", extensionVersion: chrome.runtime.getManifest().version, protocolVersion: 2, reloadSupported: true });
     trace("info", "socket-open", { endpoint: ENDPOINT });
     announceActiveTab().catch((error) => trace("error", "active-tab-read-failed", { error: error.message }));
     clearInterval(heartbeatTimer);
     heartbeatTimer = setInterval(() => emit({ jsonrpc: "2.0", method: "bridge.ping", params: {} }), 20000);
+  }
+  ws.onopen = () => {
+    if (socket !== ws) { ws.close(); return; }
+    clearTimeout(connectTimeout);
+    connectTimeout = null;
+    if (!managed) {
+      if (BROWSER_INSTANCE_ID) emit({jsonrpc:'2.0',method:'browser.register',params:{browser_instance_id:BROWSER_INSTANCE_ID}});
+      ready(); return;
+    }
+    if (!BROWSER_INSTANCE_ID) { ws.close(); return; }
+    registrationTimer = setTimeout(() => { if (socket === ws && !registered) ws.close(); }, OPEN_TIMEOUT_MS);
+    emit({jsonrpc:'2.0',id:REGISTRATION_ID,method:'browser.register',params:{browser_instance_id:BROWSER_INSTANCE_ID}});
   };
   ws.onmessage = async (event) => {
     if (socket !== ws) return;
-    try { await handleCommand(JSON.parse(event.data)); }
+    try {
+      const message = JSON.parse(event.data);
+      if (!registered) {
+        if (message.id !== REGISTRATION_ID) return;
+        clearTimeout(registrationTimer); registrationTimer = null;
+        if (message.result?.registered !== true || message.result.browser_instance_id !== BROWSER_INSTANCE_ID) { ws.close(); return; }
+        ready(); return;
+      }
+      await handleCommand(message);
+    }
     catch (error) { emit({ type: "bridge.error", message: error.message }); }
   };
   ws.onclose = () => {
@@ -118,6 +140,8 @@ function connect() {
     ownedChatgptTabs.reset();
     clearTimeout(connectTimeout);
     connectTimeout = null;
+    clearTimeout(registrationTimer);
+    registrationTimer = null;
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
     socket = null;

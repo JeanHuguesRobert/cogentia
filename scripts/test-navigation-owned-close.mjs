@@ -241,3 +241,34 @@ test('owner-local Git distribution installs only runtime files and resumes a par
   await assert.rejects(run(),/extension_change_requires_version_increment/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('orphaned managed sockets and silent Chromium workers expire; live workers and BiDi survive', async()=>{
+ const gateway=createNavigationGateway({instance:'liveness-test',registrationMs:50,heartbeatMs:20,activityMs:100});
+ await gateway.listen(0,['127.0.0.1']);
+ const url='ws://127.0.0.1:'+gateway._bound[0].address().port;
+ const peers=[];let assistant,interval;
+ async function open(path='/extension'){
+  const ws=new WebSocket(url+path);peers.push(ws);await once(ws,'open');return ws;
+ }
+ async function register(ws,id,provider){
+  const ack=once(ws,'message');ws.send(JSON.stringify({jsonrpc:'2.0',id:1,method:'browser.register',params:{browser_instance_id:id,...(provider?{provider}:{})}}));
+  return JSON.parse((await ack)[0]);
+ }
+ const hello=ws=>ws.send(JSON.stringify({type:'bridge.hello',extensionVersion:'1.0.23',reloadSupported:true}));
+ try{
+  const orphan=await open(),silent=await open(),live=await open(),managed=await open();
+  const orphanClosed=once(orphan,'close'),silentClosed=once(silent,'close');
+  assert.equal((await register(silent,'silent')).result.registered,true);hello(silent);
+  assert.equal((await register(live,'live')).result.registered,true);hello(live);
+  assert.equal((await register(managed,'managed',{engine:'firefox',transport:'bidi',methods:['tabs.list']})).result.registered,true);
+  interval=setInterval(()=>live.send(JSON.stringify({jsonrpc:'2.0',method:'bridge.ping'})),15);
+  const duplicate=await open();const duplicateClosed=once(duplicate,'close');
+  assert.equal((await register(duplicate,'silent')).error.code,-32022);
+  await Promise.race([Promise.all([orphanClosed,silentClosed,duplicateClosed]),new Promise((_,reject)=>setTimeout(()=>reject(Error('orphan expiry failed')),1500))]);
+  assistant=await createGatewaySession(url+'/assistant',{timeoutMs:1000});
+  const inventory=await assistant.call('browser.instances');
+  assert.deepEqual(inventory.browsers.map(p=>p.browser_instance_id).sort(),['live','managed']);
+  assert.equal(gateway.snapshot().unregistered_instances,0);
+  const restored=await open();assert.equal((await register(restored,'silent')).result.registered,true);
+ }finally{clearInterval(interval);assistant?.close();for(const p of peers)p.terminate();await gateway.close();}
+});

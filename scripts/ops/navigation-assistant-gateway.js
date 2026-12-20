@@ -69,6 +69,24 @@ export function createNavigationGateway(options = {}) {
     }
     return true;
   }
+  // Transport liveness and application registration are independent. Chromium
+  // can leave an open TCP/WebSocket behind after losing its MV3 worker.
+  const registrationMs = options.registrationMs ?? 15000;
+  const heartbeatMs = options.heartbeatMs ?? 20000;
+  const activityMs = options.activityMs ?? 65000;
+  const heartbeat = setInterval(() => {
+    const now = Date.now();
+    for (const ws of sockets.extension) {
+      if (ws.readyState !== 1) continue;
+      if ((!ws.browserInstanceId && ws.managedEndpoint && now-ws.connectedAt >= registrationMs) ||
+          (ws.managedEndpoint && ws.browserInstanceId && !ws.provider && now-ws.lastActivity >= activityMs) || !ws.pongSeen) {
+        ws.terminate(); continue;
+      }
+      ws.pongSeen = false;
+      ws.ping();
+    }
+  }, heartbeatMs);
+  heartbeat.unref?.();
   let sequence = 0;
   function fail(ws, id, code, message) {
     sendJson(ws, { jsonrpc: "2.0", id, error: { code, message } });
@@ -92,6 +110,7 @@ export function createNavigationGateway(options = {}) {
       assistants: sockets.assistant.size,
       managed_provider_registration: 1,
       registered_instances: [...sockets.extension].filter(ws=>ws.readyState===1&&ws.browserInstanceId).length,
+      unregistered_instances: [...sockets.extension].filter(ws=>ws.readyState===1&&!ws.browserInstanceId).length,
       pending_requests: pending.size,
       active_leases: [...leases.keys()].filter(key=>currentLease(key)).length,
     };
@@ -130,6 +149,11 @@ export function createNavigationGateway(options = {}) {
     }
     wss.handleUpgrade(request, socket, head, (ws) => {
       ws.role = role;
+      ws.managedEndpoint = new URL(request.url, 'http://gateway.local').pathname === '/extension';
+      ws.connectedAt = ws.lastActivity = Date.now();
+      ws.pongSeen = true;
+      ws.on('pong', () => { ws.pongSeen = true; });
+      ws.on('error', () => ws.terminate());
       sockets[role].add(ws);
       if (role === "assistant") sendJson(ws, { type: "gateway.hello", instance, extensionConnected: sockets.extension.size > 0, protocolVersion: 2 });
       if (role === "extension") {
@@ -141,6 +165,7 @@ export function createNavigationGateway(options = {}) {
         let message;
         try { message = JSON.parse(data.toString()); } catch { return; }
         if (role === "extension") {
+          ws.lastActivity = Date.now();
           if (message.method === "browser.register" && typeof message.params?.browser_instance_id === "string") {
             const id = message.params.browser_instance_id.trim();
             if (!id || (ws.browserInstanceId && ws.browserInstanceId !== id) || [...sockets.extension].some((other) => other !== ws && other.browserInstanceId === id)) {
@@ -378,6 +403,7 @@ export function createNavigationGateway(options = {}) {
       return this;
     },
     async close() {
+      clearInterval(heartbeat);
       for (const set of Object.values(sockets)) {
         for (const ws of set) ws.terminate();
       }
