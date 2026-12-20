@@ -1513,7 +1513,9 @@ export function createMcpCore(env = process.env, extras = {}) {
     // An authority adapter must be independently configured as trusted server
     // startup code. It must resolve the canonical mandate, issuer and budget,
     // and account for one effect. An attested MCP token cannot substitute.
-    return createAgentMail({...agentMailOptions, authorize:
+    return createAgentMail({...agentMailOptions,
+      isEnrolled: operation==='receive' && caller.actor_ref==='agent:jhn'
+        ? extras.agentMailIsOwnedMailbox : agentMailOptions.isEnrolled, authorize:
       typeof extras.agentMailAuthorize === 'function'
       ? (request)=>extras.agentMailAuthorize({request,caller}) : undefined});
   }

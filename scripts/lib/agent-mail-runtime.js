@@ -32,7 +32,7 @@ export function createAgentMailRuntime(env=process.env) {
     const rootIssuer=createOfflineJohnIssuerVerifier({trustedSshPublicKey:trusted,expectedSshFingerprint:FINGERPRINT});
     const issuer=createAgentMailIssuerLineageVerifier({store,verifyRootIssuer:rootIssuer});
     const provision=createAgentMailProvisioner({store,verifyIssuer:rootIssuer});
-    const isOwnedMailbox=address=>isJohnOwnedMailbox(address,{store,isEnrolled:provision.enrolled});
+    const isOwnedMailbox=address=>isJohnOwnedMailbox(address,{store,isEnrolled:provision.readable});
     const authorize=createCanonicalAgentMailAuthorizer({store,verifyIssuer:issuer,isOwnedMailbox});
     const credentialBroker=createLocalStalwartCredentialBroker();
     const verifyChildIssuer=createJohnDelegatedIssuerVerifier({verifyIssuer:rootIssuer,
@@ -40,7 +40,7 @@ export function createAgentMailRuntime(env=process.env) {
     const joins=createMailJoinScheduler({store,runJoin:createMailJoinHandler({store,verifyChildIssuer})});
     const collection=createMailCollectionScheduler({store,collect:createMailCollectionRunner({store,verifyChildIssuer,credentialBroker}),
       publish:job=>publishCollectedMail({store,run:job.run,mandate_ref:job.mandate_ref,verifyChildIssuer})});
-    return {enabled:true,createViewer:({authenticate})=>createPrincipalAgentMailViewer({store,verifyIssuer:issuer,credentialBroker,authenticate,isEnrolled:provision.enrolled,isOwnedMailbox}),
+    return {enabled:true,createViewer:({authenticate})=>createPrincipalAgentMailViewer({store,verifyIssuer:issuer,credentialBroker,authenticate,isEnrolled:provision.readable,isOwnedMailbox}),
       extras:{agentMailCredentialBroker:credentialBroker,agentMailAuthorize:authorize,
       agentMailDispatch:createMailDispatchProducer({store,verifyChildIssuer}),
       agentMailProvision:provision,agentMailIsEnrolled:provision.enrolled,agentMailIsOwnedMailbox:isOwnedMailbox},

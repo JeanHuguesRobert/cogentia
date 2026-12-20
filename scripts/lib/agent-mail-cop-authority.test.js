@@ -1,3 +1,4 @@
+import {createAgentMailProvisioner} from './agent-mail-provision.mjs';
 import {fixtureDirectClaims} from '../../../inseme/apps/platform/scripts/lib/jhn-auth-test-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -120,7 +121,7 @@ test('signed amendment verifies without granting mail or accepting stale or alte
 
 // John is the reader; the subordinate is the mailbox owner, not the caller.
 import {bindAgentMailCaller,isJohnOwnedMailbox} from './agent-mail-auth-binding.js';
-import {declareLogicalAgent,declareLogicalAgentMajority} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
+import {declareLogicalAgent,declareLogicalAgentMajority,transitionLogicalAgent} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
 function declareWorker(store){
  return declareLogicalAgent(store,{agent_ref:'agent:jhn.subagent:worker',twin_root_ref:'twin:jhn',
   profile_ref:'profile:john-worker',member_of:[],reports_to:'agent:jhn',spawned_by:'agent:jhn',
@@ -174,5 +175,32 @@ test('owned mailbox access still requires the root read capability',async()=>{
   const bound=bindAgentMailCaller(caller.auth,'receive',{agent:receiver},owned);
   const admit=createCanonicalAgentMailAuthorizer({store,verifyIssuer,isOwnedMailbox:owned});
   await assert.rejects(admit({caller:bound,request:{capability:'agent.mail.receive',agent:receiver}}),/capability_out_of_scope|mandate_/);
+ }finally{store.close();}
+});
+
+test('suspending a minor preserves parental reading without enabling sending',()=>{
+ const store=createSqliteCopEventStore(':memory:');
+ try{
+  const agent_ref='agent:jhn:fixture',address='john-fixture@mail.fractavolta.com';
+  assert.equal(declareLogicalAgent(store,{agent_ref,twin_root_ref:'twin:jhn',profile_ref:'profile:fixture',
+   member_of:[],reports_to:'agent:jhn',issued_by_ref:'agent:jhn',declaration_id:'fixture'}).ok,true);
+  for(const [to_status,expected_revision] of [['available',1],['suspended',2]])
+   assert.equal(transitionLogicalAgent(store,{agent_ref,to_status,expected_revision,
+    operation_id:to_status,issued_by_ref:'agent:jhn'}).ok,true);
+  const completed='mail-provision:'+agent_ref+':completed';
+  const fixtureStore={
+   append:store.append.bind(store),
+   eventByIdempotency:key=>key===completed?{payload:{address,agent_ref}}:store.eventByIdempotency(key),
+   listTopic:topic=>topic.startsWith('execution-budget:')?
+     [{event_type:'ExecutionBudgetSettlement',payload:{evidence:{receipt_ref:completed}}}]:store.listTopic(topic)
+  };
+  const provision=createAgentMailProvisioner({store:fixtureStore});
+  assert.equal(provision.enrolled(address),false);
+  assert.equal(provision.readable(address),true);
+  const owned=a=>isJohnOwnedMailbox(a,{store:fixtureStore,isEnrolled:provision.readable});
+  assert.equal(owned(address),true);
+  assert.equal(declareLogicalAgentMajority(store,{agent_ref,expected_revision:3,operation_id:'major',
+   issued_by_ref:'principal:jhn',source_ref:'consent:fixture',verifyDecision:()=>true}).ok,true);
+  assert.equal(owned(address),false);
  }finally{store.close();}
 });

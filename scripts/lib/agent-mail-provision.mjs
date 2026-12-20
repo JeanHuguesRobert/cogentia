@@ -42,7 +42,7 @@ export function createAgentMailProvisioner({store,verifyIssuer,verifyMailbox=ver
   if(!pre.preflight_ok)throw Error(pre.error||'mail_provision_denied');
   return agentName(agent_ref);
  }
- function enrolled(address){
+ function mailboxBound(address,includeSuspended=false){
   if(typeof address!=='string'||!address.endsWith('@mail.fractavolta.com'))return false;
   const name=address.slice(0,-'@mail.fractavolta.com'.length);
   if(!/^john-[a-z][a-z0-9-]{0,56}$/.test(name))return false;
@@ -50,10 +50,12 @@ export function createAgentMailProvisioner({store,verifyIssuer,verifyMailbox=ver
    const key='mail-provision:'+agent_ref,agent=projectLogicalAgent(store,{agent_ref});
    const completed=store.eventByIdempotency(key+':completed');
    return agent.ok&&agent.exists&&agent.twin_root_ref==='twin:jhn'&&agent.reports_to==='agent:jhn'&&
-    ['declared','available','hibernated'].includes(agent.status)&&
+    (['declared','available','hibernated'].includes(agent.status)||(includeSuspended&&agent.status==='suspended'))&&
     completed?.payload?.address===address&&settled(key);
   });
  }
+ function enrolled(address){return mailboxBound(address);}
+ function readable(address){return mailboxBound(address,true);}
  async function provision({auth,agent_ref}){
   const name=preflight(auth,agent_ref),address=name+'@mail.fractavolta.com';
   const agent=projectLogicalAgent(store,{agent_ref});
@@ -94,5 +96,5 @@ export function createAgentMailProvisioner({store,verifyIssuer,verifyMailbox=ver
   if(!settlement.ok)throw Error('mail_provision_needs_reconciliation');
   return {ok:true,status:'provisioned',agent_ref,address};
  }
- return Object.assign(provision,{preflight,enrolled});
+ return Object.assign(provision,{preflight,enrolled,readable});
 }
