@@ -887,7 +887,7 @@ export const TOOLS = [
       properties: {
         prompt: { type: "string", minLength: 1, description: "Input prompt or instruction." },
         capability: { type: "string", description: "Target capability name (default: john.converse)." },
-        read_arguments: {type:"object",additionalProperties:false,description:"Only for browser.hosted.inspect or browser.navigation.instances; validated read selectors, never credentials or effects.",properties:{
+        read_arguments: {type:"object",additionalProperties:false,description:"For browser.hosted.inspect, supply an action and its required selectors. For browser.navigation.instances, omit this object or supply {} only. Never credentials or effects.",properties:{
           action:{type:"string",enum:["status","tabs","structure","frames","context","frame_tree","frame_structure","loaded_posts"]},
           tab_id:{type:"integer",minimum:1},max_chars:{type:"integer",minimum:1,maximum:12000},
           browser_instance_id:{type:"string",minLength:1,maxLength:200},include_element_identity:{type:"boolean"},
@@ -899,7 +899,7 @@ export const TOOLS = [
         budget_id: { type: "string", description: "Budget reservation id." },
         exposure: { type: "string", enum: ["none", "read_only", "bounded", "consequential"], description: "Exposure level." },
         max_steps: { type: "integer", minimum: 1, maximum: 1000, description: "Max reasoner steps." },
-        max_tool_calls: { type: "integer", minimum: 0, maximum: 100, description: "Max tool/capability calls." },
+        max_tool_calls: { type: "integer", minimum: 0, maximum: 100, description: "Max tool/capability calls. Defaults to 1 for browser.navigation.instances and browser.hosted.inspect; canonical reads require exactly 1. Otherwise defaults to 2." },
         max_elapsed_ms: { type: "integer", minimum: 100, maximum: 60000, description: "Max elapsed time in ms." },
         handler: {
           type: "object",
@@ -2569,7 +2569,7 @@ export function createMcpCore(env = process.env, extras = {}) {
             budget: { id: args.budget_id || "budget:mcp" },
             execution_budget: {
               max_steps: boundedOptional(args.max_steps, 1, 1000) || 4,
-              max_tool_calls: boundedOptional(args.max_tool_calls, 0, 100) || 2,
+              max_tool_calls: boundedOptional(args.max_tool_calls, 0, 100) ?? (["browser.navigation.instances", "browser.hosted.inspect"].includes(args.capability) ? 1 : 2),
               max_subagents: 0,
               max_elapsed_ms: boundedOptional(args.max_elapsed_ms, 100, 60000) || 15000,
               max_external_effects: 0,
