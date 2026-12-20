@@ -29,6 +29,11 @@ const unknown = resolvePublicGuideProfile("other-guide");
 assert.equal(unknown.ok, false);
 assert.equal(unknown.error, "unknown_profile");
 
+const corse = resolvePublicGuideProfile("2038", {corsica2038ManifestText: 'sources:\n  - "projects/2038/manuscript/02-habitat-et-temps.md"'}).profile;
+assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:"projects/2038/manuscript/02-habitat-et-temps.md"},corse),true);
+assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:"projects/2038/private.md"},corse),false);
+assert.equal(resolvePublicGuideProfile("2038",{corsica2038ManifestPath:"/nonexistent/2038.yml"}).profile.sourceScope.mode,"fail_closed");
+assert.equal(preparePublicGuideAct({profile:"2038",act:"report-correction",text:"Test"}).body.prepared_act.to,"institutmariani@gmail.com");
 const capableMissing = resolvePublicGuideProfile("capable", { capableManifestPath: "/nonexistent/capable-guide-profile.yml" });
 assert.equal(capableMissing.ok, true);
 assert.equal(capableMissing.profile.sourceScope.mode, "fail_closed");
@@ -342,7 +347,7 @@ assert.equal(fs.existsSync(path.join(siteRoot, "editions", "2026-09-17", "index.
 
 console.log(JSON.stringify({
   ok: true,
-  profiles: ["fractavolta", "suicide-corse", "privai", "capable"],
+  profiles: ["fractavolta", "suicide-corse", "privai", "capable", "2038"],
   capable_scope: capable.profile.sourceScopeSummary.mode,
   prepare_act: true,
   suicide_corse_scope: live.profile.sourceScopeSummary.mode,

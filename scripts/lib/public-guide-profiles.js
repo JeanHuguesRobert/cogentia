@@ -239,6 +239,7 @@ export function resolvePublicGuideProfile(raw, options = {}) {
   if (id === "fractavolta") return { ok: true, profile: fractavoltaProfile() };
   if (id === "suicide-corse") return { ok: true, profile: suicideCorseProfile(options) };
   if (id === "privai") return { ok: true, profile: privaiProfile(options) };
+  if (id === "2038") return { ok: true, profile: corsica2038Profile(options) };
   if (id === "capable") return { ok: true, profile: capableProfile(options) };
   return { ok: false, error: "unknown_profile" };
 }
@@ -360,6 +361,30 @@ function suicideCorseProfile(options) {
   };
 }
 
+function corsica2038Profile(options) {
+  const relative = "projects/2038/guide-profile.yml";
+  const sibling = path.resolve(moduleDir, "../../../barons-Mariani", relative);
+  const manifestPath = options.corsica2038ManifestPath ||
+    (fs.existsSync(sibling) ? sibling : path.join("/srv/cogentia/repos/barons-Mariani", relative));
+  const sourceScope = loadBookScope(manifestPath, options.corsica2038ManifestText, "projects/2038/", "2038");
+  sourceScope.exactOnly = true;
+  const surfaceId = "corsica2038-public-guide";
+  const draft = (id, fr, en) => act(id, "institutmariani@gmail.com",
+    {fr: "Corsica2038 — " + fr, en: "Corsica2038 — " + en},
+    {fr: "Ce brouillon reste à relire et à envoyer par vos soins.", en: "Review and send this draft yourself."});
+  return {
+    id: "2038", surfaceId, bindsSurface: true, usesCanonicalCache: false, webSearch: "explicit",
+    mandate: Object.freeze({...CAPABLE_MANDATE, profile: "2038", instance_id: surfaceId}),
+    act_templates: [draft("submit-contribution", "Contribution", "Contribution"),
+                    draft("report-correction", "Correction", "Correction")],
+    sourceScope,
+    sourceScopeSummary: {mode: sourceScope.mode, repos: ["barons-Mariani"],
+      manifest_path_count: sourceScope.exactPaths.size, issue_numbers: []},
+    prompt: "You are the public Corsica2038 Guide. Answer in the visitor’s language using only the supplied public passages. Cite sources. Separate observations, examples, hypotheses and decisions. State what is unknown. Never speak for the author or claim to send contributions.",
+    retrievalFallbackQueries: ["Corsica2038", "Habiter travailler transmettre résidence de travail"],
+  };
+}
+
 function capableProfile(options = {}) {
   const sourceScope = loadCapableScope(options);
   return {
@@ -386,20 +411,24 @@ function capableProfile(options = {}) {
 
 function loadCapableScope(options = {}) {
   const manifestPath = options.capableManifestPath || defaultCapableGuideProfilePath();
+  return loadBookScope(manifestPath, options.capableManifestText, CAPABLE_PREFIX, "capable");
+}
+
+function loadBookScope(manifestPath, text, prefix, id) {
   let contents;
   try {
-    contents = typeof options.capableManifestText === "string"
-      ? options.capableManifestText
+    contents = typeof text === "string"
+      ? text
       : fs.readFileSync(manifestPath, "utf8");
   } catch {
-    return failClosedScope(manifestPath, "__capable_fail_closed__/");
+    return failClosedScope(manifestPath, `__${id}_fail_closed__/`);
   }
   const sourcesBlock = String(contents).split(/^sources:\s*$/m)[1]?.split(/^\S/m)[0] || "";
   const exactPaths = [...sourcesBlock.matchAll(/^\s+-\s+["']?([^"'\s]+)["']?\s*$/gm)].map(match => match[1]);
-  if (!exactPaths.some(item => item.startsWith(CAPABLE_PREFIX))) {
-    return failClosedScope(manifestPath, "__capable_fail_closed__/");
+  if (!exactPaths.some(item => item.startsWith(prefix))) {
+    return failClosedScope(manifestPath, `__${id}_fail_closed__/`);
   }
-  return { mode: "manifest", manifestPath, pathPrefix: CAPABLE_PREFIX, exactPaths: new Set(exactPaths), issueNumbers: [] };
+  return { mode: "manifest", manifestPath, pathPrefix: prefix, exactPaths: new Set(exactPaths), issueNumbers: [] };
 }
 
 function privaiProfile(options) {
@@ -510,6 +539,7 @@ function sourceAllowed(source, scope) {
   const located = locateSource(source);
   if (isIssueProjection(source, located, scope)) return true;
   if (!CORPUS_REPOS.has(located.repo)) return false;
+  if (scope.exactOnly) return scope.exactPaths.has(located.filePath);
   const prefix = scope.pathPrefix || PROJECT_PREFIX;
   const prefixRoot = prefix.endsWith("/") ? prefix.slice(0, -1) : prefix;
   if (located.filePath === prefixRoot || located.filePath.startsWith(prefix)) return true;
