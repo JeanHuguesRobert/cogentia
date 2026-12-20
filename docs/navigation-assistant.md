@@ -1222,12 +1222,23 @@ receipt in LocalAppData/Cogentia. The first 1.0.19 worker still needs a manual
 reload; subsequent versions use the gateway. The cold-start test must verify
 the actual loaded worker after the browser is reopened, not just the files.
 
+### Ordinary read capability across registered personal browsers
+
+The canonical John mandate and budget for `browser.hosted.inspect` govern
+ordinary gateway reads (`tabs`, `structure`, `frames`, `context`) on an
+explicitly selected, uniquely registered, versioned personal browser
+extension, just as on the default hosted browser. There is no additional
+per-device read authorization for these operations. The existing bounded
+selectors and result projections apply unchanged. An unknown, ambiguous
+or unversioned non-default extension is not selected. This does not route
+a remote tab into the hosted CDP transport or extend mutation capabilities.
+
 ### Opt-in: already loaded Facebook posts from an exact, existing tab
 
 The read-only John selector `browser.hosted.inspect(action=loaded_posts)`
 requires an explicitly configured `COGENTIA_LOCAL_BROWSER_READ_INSTANCE`,
 the matching browser instance, and the exact HTTPS Facebook Page URL.
-This opt-in does not admit the instance for other inspect or mutation actions.
+This specialized selector is independent of ordinary registered-browser reads and does not authorize mutation.
 If no tab ID is supplied, the URL must match exactly one tab on that instance.
 The actual tab and URL are verified before and after the fixed observation,
 with a tab lease; no focus, scroll, expansion, navigation or request for

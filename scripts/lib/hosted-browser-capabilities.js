@@ -28,7 +28,7 @@ export function createHostedBrowserCapabilities(options = {}) {
     timeoutMs,
   });
 
-  async function selectedBrowser(input){
+  async function selectedBrowser(input,{registeredRead=false}={}){
     const selected=input.browser_instance_id??browserId;
     if(typeof selected!=='string'||!selected||selected.length>200)
       throw capabilityError('BROWSER_INSTANCE_INVALID');
@@ -37,7 +37,14 @@ export function createHostedBrowserCapabilities(options = {}) {
     // Chromium instance or accept an undeclared legacy connection.
     const inventory=await rpc(gateway,'browser.instances',{},timeoutMs);
     const entries=(inventory.browsers||[]).filter(b=>b.browser_instance_id===selected&&b.registered===true);
-    if(entries.length!==1||entries[0].provider?.transport!=='bidi'||entries[0].provider?.engine!=='firefox'||
+    if(entries.length!==1)throw capabilityError('BROWSER_INSTANCE_UNSUPPORTED');
+    // Ordinary gateway reads use the existing John inspect capability and
+    // its canonical mandate, not a second per-device read authorization.
+    // A versioned registered extension can serve these gateway operations.
+    // Never use this branch for mutations or for the hosted CDP transport.
+    if(registeredRead&&!entries[0].provider&&entries[0].extension_version)
+      return {id:selected,managed:false};
+    if(entries[0].provider?.transport!=='bidi'||entries[0].provider?.engine!=='firefox'||
       !entries[0].provider.methods?.includes('page.evaluate'))
       throw capabilityError('BROWSER_INSTANCE_UNSUPPORTED');
     return {id:selected,managed:true,methods:entries[0].provider.methods};
@@ -111,7 +118,7 @@ export function createHostedBrowserCapabilities(options = {}) {
       risk: "read_only",
       resultVisibility: "reasoner",
       costUnits: 1,
-      description: "Inspect the Fracta2 hosted browser connection, tabs, bounded page text, DOM field structure or redacted frame identities without reading field values.",
+      description: "Inspect the hosted connection or an explicitly selected registered browser using gateway reads: tabs, bounded page text, DOM field structure or redacted frame identities without reading field values. Transport-specific frame and image reads remain scoped.",
       inputSchema: {
         type: "object",
         properties: {
@@ -186,7 +193,9 @@ export function createHostedBrowserCapabilities(options = {}) {
             throw capabilityError('BROWSER_LOADED_POSTS_PAGE_READ_FAILED');
           } finally {session.close()}
         }
-        const selected=await selectedBrowser(input);
+        const selected=await selectedBrowser(input,{
+          registeredRead:['tabs','structure','frames','context'].includes(action),
+        });
         if(action==='image'){
           // The ordinary inspector has no binary sink. Only the dedicated
           // canonical one-shot invocation can enable this read.
