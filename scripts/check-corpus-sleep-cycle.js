@@ -15,6 +15,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -37,6 +38,13 @@ import { invokeCapability, registerModule } from "./lib/v3-modules.js";
 import { PUBLIC_VIEW, PRIVATE_VIEW } from "./lib/privacy-views.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Test the real corpus read-only, with all mutable review/continuation state
+// isolated from the operational queue and ledger.
+const queueRoot=fs.mkdtempSync(path.join(os.tmpdir(),"sleep-cycle-suite-"));
+const previousDb=process.env.COGENTIA_CONTINUATIONS_DB;
+process.env.COGENTIA_CONTINUATIONS_DB=path.join(queueRoot,"continuations.sqlite");
+const audit=options=>runMonteCarloAudit({...options,queueRoot});
+
 const tests = [];
 let passed = 0;
 let failed = 0;
@@ -50,7 +58,7 @@ function test(name, fn) {
 // -----------------------------------------------------------------------------
 test("Criterion 1: Capacity qualification and budget-based preemption", async () => {
   // Test A: Deferred when busy (simulated by active requests / high load threshold)
-  const busyResult = await runMonteCarloAudit({
+  const busyResult = await audit({
     root,
     force: false,
     thresholds: { max_active_requests: -1 }, // Force busy
@@ -61,7 +69,7 @@ test("Criterion 1: Capacity qualification and budget-based preemption", async ()
   assert.equal(busyResult.availability.is_idle, false);
 
   // Test B: Preemption on ultra-tight wall time budget
-  const preemptedResult = await runMonteCarloAudit({
+  const preemptedResult = await audit({
     root,
     force: true,
     budgetMs: 1, // 1ms budget triggers immediate preemption
@@ -111,7 +119,7 @@ test("Criterion 2A: Seeded deterministic PRNG generates reproducible pair sequen
 // -----------------------------------------------------------------------------
 test("Criterion 2B: Interrupted batch resumes via continuation without duplicate sampling", async () => {
   // Batch 1: Run with budget limited to 5 pairs
-  const run1 = await runMonteCarloAudit({
+  const run1 = await audit({
     root,
     force: true,
     maxPairs: 5,
@@ -124,7 +132,7 @@ test("Criterion 2B: Interrupted batch resumes via continuation without duplicate
   assert.equal(visited1.length, 5);
 
   // Batch 2: Resume with the continuation / checkpoint from Batch 1 for 5 more pairs
-  const run2 = await runMonteCarloAudit({
+  const run2 = await audit({
     root,
     force: true,
     maxPairs: 5,
@@ -195,7 +203,7 @@ test("Criterion 3: Candidate signals have complete provenance, citations, and un
 // Test 5: Invariants — Append-only Review Queue & Zero Source File Mutations
 // -----------------------------------------------------------------------------
 test("Criterion 4: Zero automatic source mutation & Append-only Review Queue", async () => {
-  const queue = new SleepCycleReviewQueue({ root });
+  const queue = new SleepCycleReviewQueue({ root:queueRoot });
   const initialStats = queue.getQueueStats();
 
   const dummySignal = {
@@ -235,7 +243,7 @@ test("Criterion 4: Zero automatic source mutation & Append-only Review Queue", a
   const sourceDoc = path.join(root, "research", "memory_and_corpus_sleep_cycle.md");
   const statBefore = fs.statSync(sourceDoc);
   // Re-run audit
-  await runMonteCarloAudit({ root, force: true, maxPairs: 5 });
+  await audit({ root, force: true, maxPairs: 5 });
   const statAfter = fs.statSync(sourceDoc);
   assert.equal(statBefore.mtimeMs, statAfter.mtimeMs, "Corpus Sleep Cycle must NEVER mutate source documents");
 });
@@ -320,7 +328,7 @@ test("V3 Seam: corpus.sleep-cycle capability registered and invoked through invo
     kind: "capability_provider",
     provides: { capabilities: ["corpus.sleep-cycle", "corpus.audit-monte-carlo"] },
     governance: { requires: [], trace_minimum: "none" },
-    run: (input) => runMonteCarloAudit(input),
+    run: (input) => audit(input),
   });
 
   const result = await invokeCapability(
@@ -367,9 +375,12 @@ async function runAll() {
   console.log(`Summary: ${passed} passed, ${failed} failed (${tests.length} total)`);
   console.log("--------------------------------------------------------------------------\n");
 
-  if (failed > 0) {
-    process.exit(1);
-  }
+  if (failed > 0) process.exitCode=1;
 }
 
-runAll();
+try{await runAll();}
+finally{
+  if(previousDb===undefined)delete process.env.COGENTIA_CONTINUATIONS_DB;
+  else process.env.COGENTIA_CONTINUATIONS_DB=previousDb;
+  fs.rmSync(queueRoot,{recursive:true,force:true});
+}

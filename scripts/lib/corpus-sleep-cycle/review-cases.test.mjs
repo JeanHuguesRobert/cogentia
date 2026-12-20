@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtempSync,rmSync,readFileSync} from "node:fs";
+import {mkdtempSync,rmSync,readFileSync,mkdirSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {SleepCycleReviewQueue,projectReviewCases,isHistoricalTestSignal} from "./review-queue.js";
@@ -32,4 +32,29 @@ test("exact historical test artifacts remain traceable but are not accepted lear
  assert.equal(isHistoricalTestSignal({...fixture,doc_a:a}),false);
  const p=projectReviewCases([fixture,signal("genuine",{review_status:"accepted"})]);
  assert.equal(p.fixture_count,1);assert.equal(p.accepted_nonfixture_count,1);assert.equal(p.cases.length,0);
+});
+
+test("Inseme generated outputs are not sampled as second sources in local mode",async()=>{
+ const {discoverCorpusDocuments}=await import("./pair-sampler.js");
+ const root=mkdtempSync(join(tmpdir(),"sleep-source-projection-"));
+ try{
+  const owner=join(root,"cogentia");mkdirSync(owner);
+  const add=relative=>{
+   const full=join(root,relative);
+   mkdirSync(join(full,".."),{recursive:true});
+   writeFileSync(full,"# Fixture\n\nA real source document for the local discovery test.\n");
+  };
+  add("inseme/apps/platform/public/docs/conseils/source.md");
+  add("inseme/apps/platform/dist-jhn/docs/conseils/source.md");
+  add("inseme/apps/platform/dist-fracta-preview/docs/conseils/source.md");
+  add("inseme/other/dist-jhn/legitimate.md");
+  add("cogentia/research/dist-jhn/legitimate.md");
+  const docs=discoverCorpusDocuments({root:owner,view:"public"});
+  const ids=docs.map(d=>d.id);
+  assert.ok(ids.includes("inseme/apps/platform/public/docs/conseils/source.md"));
+  assert.ok(!ids.includes("inseme/apps/platform/dist-jhn/docs/conseils/source.md"));
+  assert.ok(!ids.includes("inseme/apps/platform/dist-fracta-preview/docs/conseils/source.md"));
+  assert.ok(ids.includes("inseme/other/dist-jhn/legitimate.md"));
+  assert.ok(ids.includes("cogentia/research/dist-jhn/legitimate.md"));
+ }finally{rmSync(root,{recursive:true,force:true})}
 });

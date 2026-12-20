@@ -189,7 +189,14 @@ export function discoverCorpusDocuments(options = {}) {
         if (outOfBudget()) break;
         if (entry.name.startsWith(".") && entry.name !== ".well-known") continue;
         if (entry.isDirectory()) {
-          if (!SKIP_DIRS.has(entry.name)) {
+          // Inseme's build-jhn.js and build-pertitellu-preview.js write
+          // these ignored, reconstructible outputs.
+          // It is not a second source of documentary knowledge. Do not infer
+          // this rule for arbitrary directories with similar names.
+          const platformBuildOutput=repo.name==="inseme"&&
+            relDir.split(path.sep).join("/")==="apps/platform"&&
+            ["dist-jhn","dist-fracta-preview"].includes(entry.name);
+          if (!SKIP_DIRS.has(entry.name)&&!platformBuildOutput) {
             visit(path.join(dir, entry.name), path.join(relDir, entry.name));
           }
         } else if (entry.isFile() && entry.name.endsWith(".md")) {
