@@ -214,6 +214,8 @@ This correction does not invalidate the Factory tests. It narrows the claimed ef
    Summary: 18 passed, 0 warnings, 0 failed.
    ```
 
+> **Current-state correction (2026-12-20):** the Capable host in the historical audit below is obsolete. The sole canonical public entry point is [capable.acorsica.org](https://capable.acorsica.org/), verified HTTPS 200 on 2026-12-20 from Fracta2. The Principal confirms permanent retirement of the former host; do not restore or probe it as an active service. See the [publication contract](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/capable/site/README.md). Historical measurements below are retained as such.
+
 ### 4.4 Corpus-Wide Extension — Full Generation across 11 Living Books in Preparation
 
 Following validation of RT-LBF-001, RT-LBF-002, and RT-LBF-003, the Factory's projection renderer was applied across the entire family of 11 Living Books in preparation within `barons-Mariani/projects/`.
