@@ -14,7 +14,7 @@ export async function observePublicationFromBrowser({session,browserId,draftTabI
    unsubscribe=session.onEvent(event=>{
     if(event?.method!=='page.navigationCompleted'||event.params?.browser_instance_id!==browserId||
       event.params?.tab?.id!==draftTabId)return;
-    const candidate=candidateOf(event.params.tab.url);
+    const candidate=candidateOf(event.params.tab.url,{tabId:event.params.tab.id,source:"event"});
     if(candidate&&eventCandidates.size<maxCandidates)eventCandidates.add(candidate);
     wake?.();
    });
@@ -29,7 +29,7 @@ export async function observePublicationFromBrowser({session,browserId,draftTabI
    const ordered=[...inventory.tabs].sort((a,b)=>Number(b.id===draftTabId)-Number(a.id===draftTabId));
    // Reconcile a missed navigation or a replacement tab. CandidateOf
    // limits the origin/path, observe independently binds the actual post ID.
-   const candidates=[...new Set([...eventCandidates,...ordered.map(t=>candidateOf(t.url)).filter(Boolean)])];
+   const candidates=[...new Set([...eventCandidates,...ordered.map(t=>candidateOf(t.url,{tabId:t.id,source:"inventory"})).filter(Boolean)])];
    eventCandidates.clear();
    for(const url of candidates){
     if(seen.has(url)||checked>=maxCandidates)continue;

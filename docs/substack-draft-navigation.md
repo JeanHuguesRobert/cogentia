@@ -79,3 +79,35 @@ Une apparition publique confirmée par l'identifiant numérique du brouillon peu
 ```sh
 node --test scripts/lib/publication-navigation-observer.test.js
 ```
+
+## Relais Facebook et continuation COP (20 décembre 2026)
+
+Le paquet [Machine à Publier #45](https://github.com/JeanHuguesRobert/ubikia/issues/45) dispose aussi de `scripts/ops/observe-facebook-publication.mjs`, qui réutilise le même observateur de navigation. Un plan JSON porte les champs suivants :
+
+- `author_url` : profil Facebook attendu, par exemple `https://www.facebook.com/example`.
+- `prepared_text` : texte effectivement préparé dans le compositeur, sans Markdown décoratif.
+- `source` : repository, path, commit complet et source_sha256 de la source.
+- `preview_url`, `preview_title`, `linked_publication_id` : apparition Substack à relayer.
+- `known_permalink` : facultatif, uniquement pour une apparition dont le lien est déjà établi par l'auteur ou le registre. Sinon `draft_url` doit être `https://www.facebook.com/share_channel/#`, et le compositeur est identifié avant le geste humain.
+
+```sh
+node scripts/ops/observe-facebook-publication.mjs \
+  --plan /tmp/facebook-plan.json --browser fracta2-hosted \
+  --tab ID_ONGLET --wait-ms 30000
+```
+
+Inspection seule par défaut ; `--reconcile` utilise le writer Ubikia existant. Une observation nouvelle exige la transition du compositeur préalablement identifié (texte et aperçu confirmés) vers un post dans le même onglet et la destination exacte du lien. L'observateur relit le bloc du message, le profil auteur et l'audience publique dans son contexte propre, sans examiner les contenus d'autres publications. Les espaces de présentation et les hashtags finaux ajoutés par l'auteur sont acceptés ; le texte réellement observé est conservé. Si la destination reste opaque, le texte est tronqué, le compositeur est ambigu ou le texte a changé davantage, retour waiting avec motif, sans écriture. Un permalien historiquement établi peut être rejoué même si le lien de l'aperçu n'est pas directement observable ; cette différence de preuve est explicite.
+
+Le raccordement `scripts/lib/publication-observation-cop.js` réemploie `createObservedAppearance`, `registerObservedAppearanceInCop` et les primitives COP `TraceObservation`. Après observation vérifiée et rapprochement avec le registre, il produit un événement corrélé à l'intention et à la source, avec empreinte et référence externe, sans recopier le texte dans COP. Une observation rejouée retourne le même événement ; une divergence de contenu/filiation ou de contexte est refusée. Le journal, la corrélation et les références d'autorité sont fournis par l'appelant admis. Cette primitive ne constitue pas un nouveau service résident ni une autorisation implicite.
+
+### Reality Test Facebook
+
+Le post public L'Opacité Inexcusable, déjà enregistré dans Ubikia, a été ouvert dans l'onglet temporaire 94462277 du navigateur Fracta2. Le bloc de texte, l'auteur, les hashtags et l'audience Public ont été relus. La destination de l'aperçu était initialement un href interne opaque ; un clic ciblé sur cet aperçu n'a pas ouvert de nouvel onglet observable. Une lecture ultérieure a constaté l'URL Substack exacte. L'heure affichée par Facebook était 12:30 au lieu de 20:30 lors de l'observation précédente : le fuseau n'est pas établi, aucune correction de date n'a été appliquée.
+
+Empreinte du texte observé : `7df720b9b3947b46eda9f0b0d630112060b9aa34c37b7caa1c59f584c782c660`, identique à la preuve historique. Réconciliation sur copie des treize entrées : identique octet pour octet. Le reçu réel, injecté dans un journal SQLite COP isolé sous identités de test, a produit un événement TraceObservation et réveillé exactement une fois une continuation de test via l'ordonnanceur existant ; la seconde injection a été dédupliquée et l'audit est valide. Onglet temporaire fermé avec reçu, fichiers temporaires supprimés. Registre réel et COP de production inchangés.
+
+Le scénario d'une nouvelle publication (enrôlement du compositeur, transition, destination exacte) est testé par fixture ; l'épreuve sur une prochaine publication humaine et le raccordement résident COP/CPS restent à effectuer.
+
+```sh
+node --test scripts/lib/facebook-publication-observer.test.js scripts/lib/publication-observation-cop.test.js scripts/lib/publication-navigation-observer.test.js scripts/lib/continuation-event-wait.test.js
+```
