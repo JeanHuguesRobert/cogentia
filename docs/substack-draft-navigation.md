@@ -56,3 +56,26 @@ Tests automatisés : intégrité du paquet, origine et cible, refus des snapshot
 node --test scripts/lib/substack-draft-navigation.test.js
 COGENTIA_CHROMIUM_REALITY=1 node --test scripts/lib/substack-draft-navigation.test.js
 ```
+
+## Observation après le geste de publication
+
+Étape P1/P2 du [paquet Machine à Publier](https://github.com/JeanHuguesRobert/ubikia/issues/45). Depuis le checkout Cogentia, avec Ubikia voisin et le paquet produit par son CLI de rendu :
+
+```sh
+node scripts/ops/observe-substack-publication.mjs \
+  --artifact /tmp/substack-draft.json \
+  --draft https://PUBLICATION.substack.com/publish/post/ID \
+  --browser fracta2-hosted --tab ID_ONGLET
+```
+
+Le programme ne demande pas le permalien final. Une session dédiée interroge l'inventaire du navigateur choisi et vérifie au plus huit candidats publics de la même publication Substack via l'observateur Ubikia. Avec `--wait-ms 5000`, elle s'abonne en plus à `page.navigationCompleted` pour l'onglet déclaré, puis se désabonne ; une lecture d'inventaire bornée permet la reprise après événement perdu ou ouverture d'un nouvel onglet. Le délai règle la fenêtre d'attente, non le délai total des requêtes HTTP bornées. Aucun parcours des contenus d'onglets étrangers. Une navigation seule ne produit jamais un reçu de publication.
+
+Une apparition publique confirmée par l'identifiant numérique du brouillon peut être réconciliée avec `--reconcile`. Pour un essai isolé, ajouter `--ledger /chemin/registre-de-test.json`. Le résultat contient identité, permalien, empreinte, source, preuve de réconciliation et `submitted:false`. Aucun clic de publication, envoi d'email ou nouvelle autorité. Les corrections de contenu sont signalées comme conflits au lieu d'écraser une apparition antérieure. Le CLI est un composant local, pas un service résident ni une admission COP ; les futurs travaux doivent réutiliser les continuations événementielles et l'adaptateur de trace Ubikia existants.
+
+### Reality Test du 20 décembre 2026
+
+À partir du paquet reconstruit au commit Barons-Mariani `29e38d240c34a7bdec474b5d426d2c26991f0346`, le vrai navigateur Fracta2, sans onglet Substack initial, a accueilli un onglet inactif temporaire vers l'apparition déjà connue pour rejouer la perte de l'onglet d'édition. Le nouvel observateur a identifié la page dans l'inventaire et vérifié le post 230073045 via l'API publique, sans permalien passé à sa fonction d'observation. Réconciliation sur copie des treize entrées : identique octet pour octet. Première insertion sur registre vide : une entrée, 5493 octets de HTML, puis réexécution sans écriture. Onglet temporaire 94462239 fermé avec reçu ; fichiers temporaires supprimés. Le registre de production est inchangé. Le scénario de navigation événementielle lui-même est éprouvé par fixture, pas encore lors d'une nouvelle publication réelle.
+
+```sh
+node --test scripts/lib/publication-navigation-observer.test.js
+```
