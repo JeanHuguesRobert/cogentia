@@ -25,6 +25,7 @@ import { createLocalOnaCalendarTransport } from "./lib/calendar-schedule-pilot.j
 import { createMcpCopTasksRuntime } from "./lib/mcp-tasks-cop-runtime.mjs";
 import { createMultiMcpServiceRuntime } from "./lib/multimcp-service-runtime.mjs";
 import {createMcpCpsTaskRuntime} from "./lib/john-cps-task-runtime.mjs";
+import {createMcpEventsRuntime,createLocalMcpEventsProbeHandler,EVENTS_PROBE_PATH} from "./lib/mcp-events-runtime.mjs";
 import {createLocalMultiMcpRecoveryHandler,RECOVERY_PATH} from "./lib/multimcp-resident-recovery-http.mjs";
 import { composeMcpTasksAdapters } from "./lib/mcp-tasks-adapter-compose.mjs";
 import {createAgentMailRuntime} from "./lib/agent-mail-runtime.js";
@@ -128,9 +129,11 @@ const taskAdapters = [
   multiMcpRuntime.extras.mcpTasksAdapter,
 ].filter(Boolean);
 const scheduleOperiumCalendar=createLocalOnaCalendarTransport(process.env);
+const mcpEventsRuntime=createMcpEventsRuntime(process.env);
 core = createRegistryAwareMcpCore(process.env, {
   ...(scheduleOperiumCalendar?{scheduleOperiumCalendar}:{}),
   ...mcpTasksRuntime.extras,
+  ...mcpEventsRuntime.extras,
   ...multiMcpRuntime.extras,
   ...(taskAdapters.length > 1
     ? { mcpTasksAdapter: composeMcpTasksAdapters(taskAdapters) } : {}),
@@ -434,8 +437,13 @@ const jhnOpenAi = createJhnOpenAiSurface({
 });
 
 const reconcileLocalMultiMcp=createLocalMultiMcpRecoveryHandler({env:process.env,runtime:multiMcpRuntime,johnActions:johnCpsTaskRuntime});
+const localEventsProbe=createLocalMcpEventsProbeHandler({env:process.env,runtime:mcpEventsRuntime});
 const server = http.createServer(async (req, res) => {
   try {
+    if(String(req.url||"").split("?")[0]===EVENTS_PROBE_PATH){
+      res.setHeader("Cache-Control","no-store");
+      const result=await localEventsProbe(req);return sendJson(res,result.status,result.body);
+    }
     if(String(req.url||"").split("?")[0]===RECOVERY_PATH){
       res.setHeader("Cache-Control","no-store");
       const result=await reconcileLocalMultiMcp(req);
@@ -538,6 +546,7 @@ await multiMcpRuntime.start();
 await johnCpsTaskRuntime.start();
 agentMailRuntime.start?.();
 process.on("exit", () => {
+  mcpEventsRuntime.close();
   agentMailRuntime.close();
   johnCpsTaskRuntime.close();
   multiMcpRuntime.close();
@@ -868,6 +877,7 @@ async function handleMcpPost(req, res) {
   };
   const {issuer,audience,jwksUrl}=await resolveMcpHttpTransport(req,transport);
   const requests = Array.isArray(payload) ? payload : [payload];
+  if(requests.some(m=>String(m?.method||"").startsWith("events/")))res.setHeader("Cache-Control","no-store");
   if (requests.some(m => m?.method === "tools/call" && m?.params?.name === "cogentia_identity")) {
     res.setHeader("Cache-Control", "no-store");
     if (process.env.COGENTIA_MCP_OAUTH_PROFILE === "supabase" && issuer && audience && jwksUrl) {

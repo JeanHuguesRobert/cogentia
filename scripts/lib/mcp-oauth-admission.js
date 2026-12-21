@@ -35,11 +35,8 @@ function endpoint(env,token){
   }catch{return null;}
 }
 
-export async function admitSupabaseMcpSession(token,{env=process.env,fetchFn=fetch,now=()=>Date.now()}={}){
-  if(!isSupabaseWorkDeliveryToken(token)||!Number.isFinite(now())||token.claims.exp*1000<=now()||
-      !uuid(token.subject)||!uuid(token.claims.session_id))return deny('oauth_session_evidence_required');
-  const ep=endpoint(env,token);
-  if(!ep)return deny('oauth_admission_unavailable');
+// One canonical policy lookup for request admission and asynchronous delivery.
+async function readCurrentPolicy(subject,ep,fetchFn){
   const read=async(table,params)=>{
     const url=new URL('/rest/v1/'+table,ep.origin);
     url.search=new URLSearchParams(params);
@@ -53,12 +50,12 @@ export async function admitSupabaseMcpSession(token,{env=process.env,fetchFn=fet
   try{
     const instances=await read('instances',{
       select:'id,principal_id,subject_root_ref,subject_kind,deployment_kind,status',
-      principal_id:'eq.'+token.subject,subject_kind:'eq.living_person',deployment_kind:'eq.personal',
+      principal_id:'eq.'+subject,subject_kind:'eq.living_person',deployment_kind:'eq.personal',
       status:'in.(claimed,active,autonomous)',limit:'2'
     });
     if(instances.length!==1)return deny('oauth_personal_twin_not_unique');
     const i=instances[0];
-    if(!uuid(i.id)||i.principal_id!==token.subject||i.subject_kind!=='living_person'||
+    if(!uuid(i.id)||i.principal_id!==subject||i.subject_kind!=='living_person'||
        i.deployment_kind!=='personal'||!personalStatuses.has(i.status)||!ref(i.subject_root_ref,'twin:'))
       return deny('oauth_personal_twin_invalid');
     const rows=await read('instance_config',{
@@ -73,6 +70,19 @@ export async function admitSupabaseMcpSession(token,{env=process.env,fetchFn=fet
     let p;
     try{p=JSON.parse(row.value);}catch{return deny('oauth_admission_policy_invalid');}
     if(!validateMcpOAuthAdmissionPolicy(p)||p.twin_root_ref!==i.subject_root_ref)return deny('oauth_admission_policy_invalid');
+    return {ok:true,policy:p,version:row.version};
+  }catch{return deny('oauth_admission_unavailable');}
+}
+
+export async function admitSupabaseMcpSession(token,{env=process.env,fetchFn=fetch,now=()=>Date.now()}={}){
+  if(!isSupabaseWorkDeliveryToken(token)||!Number.isFinite(now())||token.claims.exp*1000<=now()||
+      !uuid(token.subject)||!uuid(token.claims.session_id))return deny('oauth_session_evidence_required');
+  const ep=endpoint(env,token);
+  if(!ep)return deny('oauth_admission_unavailable');
+  const lookup=await readCurrentPolicy(token.subject,ep,fetchFn);
+  if(!lookup.ok)return lookup;
+  const p=lookup.policy;
+  try{
     const binding={issuer:token.issuer,subject:token.subject,principal:p.principal,
       twin_root_ref:p.twin_root_ref,client_ids:p.client_ids,client_profiles:p.client_profiles};
     const context=resolveVerifiedOAuthContext(token,JSON.stringify([binding]),now());
@@ -80,9 +90,35 @@ export async function admitSupabaseMcpSession(token,{env=process.env,fetchFn=fet
     if(p.revoked_session_refs.includes(context.oauth_session_ref))return deny('oauth_session_revoked');
     const result=Object.freeze({ok:true});
     admitted.set(result,{token,context:Object.freeze({...context,oauth_admission:'instance_config',
-      oauth_admission_version:row.version})});
+      oauth_admission_version:lookup.version})});
     return result;
   }catch{return deny('oauth_admission_unavailable');}
+}
+
+// Private transport evidence only; never return it as an MCP tool result.
+// This is not a bearer token, a new identity, or proof of a current request.
+export function readMcpEventSubscriptionEvidence(admission,token,nowMs=Date.now()){
+  const context=readAdmittedMcpOAuthContext(admission,token,nowMs);
+  if(!context?.client_ref||!context?.oauth_session_ref)return null;
+  return Object.freeze({issuer:token.issuer,audience:token.audience,subject:token.subject,
+    principal_ref:context.principal_ref,twin_root_ref:context.twin_root_ref,
+    oauth_client_id:context.oauth_client_id,client_ref:context.client_ref,
+    logical_agent_ref:context.logical_agent_ref,oauth_session_ref:context.oauth_session_ref});
+}
+
+// Only the protected subscription store may supply this evidence. Re-read
+// the existing policy without retaining an access/refresh token. It authorizes
+// a benign notification only; all MCP calls still require live OAuth admission.
+export async function revalidateMcpEventSubscription(evidence,{env=process.env,fetchFn=fetch}={}){
+  if(env.COGENTIA_MCP_OAUTH_ADMISSION_SOURCE!=='instance_config'||!uuid(evidence?.subject)||
+    !uuid(evidence.oauth_client_id)||!sessionRef(evidence.oauth_session_ref))return false;
+  const ep=endpoint(env,evidence);if(!ep)return false;
+  const result=await readCurrentPolicy(evidence.subject,ep,fetchFn);if(!result.ok)return false;
+  const p=result.policy;
+  return p.principal===evidence.principal_ref&&p.twin_root_ref===evidence.twin_root_ref&&
+    p.client_ids.includes(evidence.oauth_client_id)&&!p.revoked_session_refs.includes(evidence.oauth_session_ref)&&
+    p.client_profiles.some(x=>x.client_id===evidence.oauth_client_id&&x.client_ref===evidence.client_ref&&
+      x.logical_agent_ref===evidence.logical_agent_ref);
 }
 
 // A copied or fabricated result is not request admission evidence.

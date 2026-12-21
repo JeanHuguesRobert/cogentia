@@ -16,7 +16,7 @@ import {
 } from "./mcp-tasks-2026-contract.mjs";
 import {bindJohnTransportClaims} from "./john-transport-binding.js";
 import { resolveOAuthIdentity } from "./mcp-oauth-identity.js";
-import { resolveMcpOAuthRequestContext, readAdmittedMcpOAuthContext } from "./mcp-oauth-admission.js";
+import { resolveMcpOAuthRequestContext, readAdmittedMcpOAuthContext, readMcpEventSubscriptionEvidence } from "./mcp-oauth-admission.js";
 import { isVerifiedMcpOAuthToken } from "./mcp-oauth-token.js";
 import { listAgentSkills, getAgentSkill, exportSkillAsMethodPackage, resolveRepoRoot } from "./cogentia-agent-skills.js";
 import {
@@ -1923,7 +1923,7 @@ export function createMcpCore(env = process.env, extras = {}) {
         if (!identity) return jsonRpcError(message.id,-32001,"Authenticated MCP event admission required");
         try {
           const response = await eventsAdapter.handle({method:message.method,params:message.params||{},identity,
-            protocolEra:resolved.era});
+            protocolEra:resolved.era,admissionEvidence:readMcpEventSubscriptionEvidence(transport.oauthIdentityAdmission,transport.oauthIdentityToken)});
           if (response?.error) return jsonRpcError(message.id,response.error.code,response.error.message,response.error.data);
           if (!response?.result || typeof response.result !== "object") throw Error("events_result_unconfirmed");
           return jsonRpcResult(message.id,resolved.era === "modern" ?

@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 export const PROBE_EVENT = 'cogentia.probe.ready';
 export const EVENTS_EXTENSION = 'io.modelcontextprotocol/events';
 const version = '2026-07-28';
-const ownerKey = identity => JSON.stringify([identity.principal_ref, identity.oauth_client_id, identity.client_ref]);
+export const ownerKey = identity => JSON.stringify([identity.principal_ref, identity.oauth_client_id, identity.client_ref]);
 const invalid = (code,message) => ({error:{code,message}});
 const header = (headers,name) => Object.entries(headers).find(([key])=>key.toLowerCase()===name.toLowerCase())?.[1];
 
@@ -20,14 +20,24 @@ export function createMcpEventsProbe({sdk,webhookStore,webhookSender,ownerActive
       !['get','put','delete','listByName'].every(k=>typeof webhookStore?.[k]==='function')) throw Error('events_probe_dependencies_required');
   const scope=new AsyncLocalStorage();
   const targets=new Map();
-  const extension=new EventsExtension({webhookTtlMs:3600000,webhookStore,webhookRetryDelaysMs:retryDelaysMs,
-    getPrincipal:()=>scope.getStore()||null,
+  const scopedStore={...webhookStore,put:async record=>{
+    const active=scope.getStore();
+    const existing=await webhookStore.get(record.id);
+    const evidence=active?.owner===record.principal&&active.evidence?active.evidence:existing?.admissionEvidence;
+    return webhookStore.put({...record,...(evidence?{admissionEvidence:evidence}:{})});
+  }};
+  const extension=new EventsExtension({webhookTtlMs:3600000,webhookStore:scopedStore,webhookRetryDelaysMs:retryDelaysMs,
+    getPrincipal:()=>scope.getStore()?.owner||null,
     webhookSender:async request=>{
       const body=JSON.parse(request.body);
-      if(body.type==='verification') return webhookSender(request);
+      if(body.type==='verification') {
+        const active=scope.getStore();
+        if(!active||await ownerActive(active.owner,active.evidence)!==true)return {status:410,body:''};
+        return webhookSender(request);
+      }
       const id=header(request.headers,'x-mcp-subscription-id');
       const record=await webhookStore.get(id);
-      if(!record || record.expiresAt<=Date.now() || await ownerActive(record.principal)!==true) return {status:410,body:''};
+      if(!record || record.expiresAt<=Date.now() || await ownerActive(record.principal,record.admissionEvidence)!==true) return {status:410,body:''};
       // Authenticated provider identity selects the dialect, not untrusted clientInfo.
       const [, , client]=JSON.parse(record.principal);
       if(client!=='client:chatgpt') return webhookSender(request);
@@ -42,14 +52,14 @@ export function createMcpEventsProbe({sdk,webhookStore,webhookSender,ownerActive
     }});
   const feed=extension.registerEvent(PROBE_EVENT,{description:'Benign Cogentia test notification; no work assignment or authority.',
     emitOnly:true,replay:false,inputSchema:z.object({}).strict(),payloadSchema:z.object({probe_id:z.string()}).strict(),
-    match:(ctx,event)=>ctx.principal===targets.get(event.eventId)});
+    match:(ctx,event)=>{const target=targets.get(event.eventId);return !!target&&ctx.principal===target.owner&&(!target.subscriptionId||ctx.subscriptionId===target.subscriptionId)}});
   const handler=createMcpHandler(()=>new McpServer({name:'cogentia-events-probe',version:'0.1.0'},{extensions:[extension]}));
   let closed=false;
-  async function handle({method,params,identity}){
+  async function handle({method,params,identity,admissionEvidence}){
     if(closed||!identity?.principal_ref||!identity?.oauth_client_id||!identity?.client_ref)
       return invalid(-32001,'Event owner not admitted');
     const owner=ownerKey(identity);
-    if(await ownerActive(owner)!==true)return invalid(-32001,'Event owner not admitted');
+    if(await ownerActive(owner,admissionEvidence)!==true)return invalid(-32001,'Event owner not admitted');
     if(!['events/list','events/subscribe','events/unsubscribe'].includes(method))return invalid(-32601,'Method not found');
     if(method!=='events/list' && (params.name!==PROBE_EVENT || Object.keys(params.arguments||{}).length))return invalid(-32602,'Unknown probe or filter');
     if(method==='events/subscribe' && params.delivery?.mode!=='webhook') return invalid(-32602,'Webhook delivery required');
@@ -60,7 +70,7 @@ export function createMcpEventsProbe({sdk,webhookStore,webhookSender,ownerActive
       ...(method==='events/subscribe'?{cursor:cursor??null,...(ttlMs===undefined?{}:{ttlMs})}:{}),
       _meta:{'io.modelcontextprotocol/protocolVersion':version,'io.modelcontextprotocol/clientInfo':{name:'cogentia-probe-adapter',version:'0.1.0'},
         'io.modelcontextprotocol/clientCapabilities':{extensions:{[EVENTS_EXTENSION]:{}}}}}};
-    const response=await scope.run(owner,()=>handler.fetch(new Request('http://probe.invalid/mcp',{method:'POST',
+    const response=await scope.run({owner,evidence:admissionEvidence},()=>handler.fetch(new Request('http://probe.invalid/mcp',{method:'POST',
       headers:{accept:'application/json, text/event-stream','content-type':'application/json','mcp-method':method,'mcp-protocol-version':version,...(name?{'mcp-name':name}:{})},body:JSON.stringify(rpc)})));
     const wire=await response.json();
     if(wire.error)return invalid(wire.error.code,wire.error.message);
@@ -70,9 +80,10 @@ export function createMcpEventsProbe({sdk,webhookStore,webhookSender,ownerActive
   }
   return {ready:true,openAiDraft:true,handle,
     // Trusted harness only; there is deliberately no public trigger tool.
-    async emit({identity,probeId=randomUUID()}){
-      if(closed||!identity?.principal_ref||!identity?.oauth_client_id||!identity?.client_ref||await ownerActive(ownerKey(identity))!==true)throw Error('events_probe_owner_not_admitted');
-      const eventId='evt_'+randomUUID(); targets.set(eventId,ownerKey(identity));
+    async emit({identity,probeId=randomUUID(),eventId='evt_'+randomUUID(),subscriptionId,admissionEvidence}){
+      if(closed||!identity?.principal_ref||!identity?.oauth_client_id||!identity?.client_ref||await ownerActive(ownerKey(identity),admissionEvidence)!==true)throw Error('events_probe_owner_not_admitted');
+      if(targets.has(eventId))throw Error('events_probe_already_inflight');
+      targets.set(eventId,{owner:ownerKey(identity),subscriptionId});
       try{await feed.emit({eventId,data:{probe_id:probeId}});await extension.settled({signal:AbortSignal.timeout(10000)});return {eventId,probeId};}
       finally{targets.delete(eventId);}
     },

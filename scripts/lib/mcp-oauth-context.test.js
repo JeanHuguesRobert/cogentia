@@ -141,7 +141,7 @@ test('signed session evidence correlates refresh without equating a session with
 });
 
 test('current per-instance admission revokes exactly one signed session without restart',async()=>{
- const {admitSupabaseMcpSession,readAdmittedMcpOAuthContext,ADMISSION_SCHEMA,ADMISSION_KEY}=await import('./mcp-oauth-admission.js');
+ const {admitSupabaseMcpSession,readAdmittedMcpOAuthContext,readMcpEventSubscriptionEvidence,revalidateMcpEventSubscription,ADMISSION_SCHEMA,ADMISSION_KEY}=await import('./mcp-oauth-admission.js');
  const instanceId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  const sessionA='88888888-8888-4888-8888-888888888888';
  const sessionB='99999999-9999-4999-8999-999999999999';
@@ -177,6 +177,12 @@ test('current per-instance admission revokes exactly one signed session without 
    params:{name:'cogentia_identity',arguments:{}}},{headers:{},oauthIdentityToken:t,oauthIdentityAdmission:e})).result.structuredContent.data;
  const aa=await admit(a),bb=await admit(b);
  const ca=await identify(a,aa),cb=await identify(b,bb);
+ const ea=readMcpEventSubscriptionEvidence(aa,a),eb=readMcpEventSubscriptionEvidence(bb,b);
+ assert.ok(ea&&eb);
+ const revalidate=e=>revalidateMcpEventSubscription(e,{env:config,fetchFn});
+ assert.equal(await revalidate(ea),true);
+ assert.equal(await revalidate({...ea,principal_ref:"principal:other"}),false);
+ assert.equal(readMcpEventSubscriptionEvidence({...aa},a),null);
  assert.equal(ca.authenticated,true);
  assert.equal(ca.oauth_admission,'instance_config');
  assert.equal(ca.oauth_admission_version,1);
@@ -188,6 +194,8 @@ test('current per-instance admission revokes exactly one signed session without 
  // Persisted operator policy v2; no process restart or new bearer required.
  policy.revoked_session_refs.push(ca.oauth_session_ref);
  row={...row,value:JSON.stringify(policy),version:2};
+ assert.equal(await revalidate(ea),false);
+ assert.equal(await revalidate(eb),true);
  for(const t of [a,refreshed]){
    const denied=await admit(t);
    assert.equal(denied.reason,'oauth_session_revoked');
@@ -205,6 +213,7 @@ test('current per-instance admission revokes exactly one signed session without 
    row=invalid;assert.equal((await admit(b)).ok,false);
  }
  row=validRow;unavailable=true;
+ assert.equal(await revalidate(eb),false);
  assert.equal((await admit(b)).reason,'oauth_admission_unavailable');
  unavailable=false;instances=[...instances,...instances];
  assert.equal((await admit(b)).reason,'oauth_personal_twin_not_unique');
