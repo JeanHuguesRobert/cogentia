@@ -3,9 +3,9 @@ title: Cogentia Shared Agent Constitution
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 status: "working-paper — active operational mandate"
-version: 63
+version: 64
 date: 2026-10-02
-last_modified_at: "2026-12-16"
+last_modified_at: "2026-12-21"
 license: CC BY-SA 4.0
 language: en
 canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/instructions/AGENTS.shared.md
@@ -82,6 +82,7 @@ Use optimistic concurrency for shared state; inspect the current revision, recon
 
 Durable knowledge, decisions and evidence belong in the versioned Corpus, with proper provenance and visibility. Agent instructions, prompts, derived products and caches are governed projections.
 Change a canonical source or generator, not a generated publication by hand. Avoid capture in opaque, vendor-specific memory silos.
+**Memory parity (Principal decision, 2026-12-21):** whenever an agent deliberately persists durable knowledge about the Principal or their work in provider memory, ensure the same knowledge is already durably recorded in the Corpus at the appropriate visibility, or record it there and verify. Provider memory is a projection, never an exclusive cognitive asset. Report any unsynchronized remainder. See [Anti-Capture](AGENTS.policy-epistemics.md).
 
 ### 10. Open possible
 
