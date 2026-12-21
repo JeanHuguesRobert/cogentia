@@ -136,3 +136,29 @@ test('contextual help is explicit, bounded and rendered as inert authored text',
     assert.doesNotMatch(html,/cdn\.datatables\.net/);
   }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+
+test('final candidate is explicit, isolated, dated and does not freeze the registry', async()=>{
+  const {renderLivingBookProjections}=await import('./render-projections.js');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'lbf-final-'));
+  try {
+    const project=path.join(root,'book');fs.mkdirSync(path.join(project,'projections'),{recursive:true});
+    const write=(name,body)=>fs.writeFileSync(path.join(project,name),typeof body==='string'?body:JSON.stringify(body));
+    write('manifest.yml',{book:{id:'fixture',title:'Fixture',canonical_host:'fixture.example'},projection:{selection:'projections/working.yml'}});
+    write('chapter.md','---\ntitle: Fixture\nvisibility: public\n---\n\nText.');
+    const selection={status:'working',frozen:false,chapters:['chapter.md']};
+    write('projections/working.yml',selection);
+    const out=path.join(root,'final'),opts={out,date:'2026-12-21','final-candidate':true};
+    assert.throws(()=>renderLivingBookProjections(project,{'final-candidate':true}),/isolated/);
+    assert.throws(()=>renderLivingBookProjections(project,opts),/registered edition identity/);
+    const identity={schema:'living-book.edition-identity/v1',book_id:'fixture',edition:'n1',edition_id:'92561acb-114c-4afa-9b43-f62247d58e01',code:'3D9-8AJ-AYZ',state:'preparing',registry_revision:1,canonical_url:'https://fixture.example'};
+    write('projections/identity.json',identity);write('projections/working.yml',{...selection,edition_identity:'projections/identity.json'});
+    renderLivingBookProjections(project,opts);
+    const receipt=JSON.parse(fs.readFileSync(path.join(out,'receipt.json')));
+    assert.equal(receipt.status,'final-candidate-non-frozen');assert.equal(receipt.frozen,false);assert.deepEqual(receipt.edition_identity,identity);
+    const html=fs.readFileSync(path.join(out,'site/book.html'),'utf8');assert.match(html,/Édition n°1 · 2026-12-21/);assert.doesNotMatch(html,/Projection de travail · En préparation/);
+    const pdf=fs.readFileSync(path.join(out,'site/book.pdf'),'latin1');assert.match(pdf,/EDITION N1/);assert.doesNotMatch(pdf,/EN PREPARATION/);
+    const work=path.join(root,'working');renderLivingBookProjections(project,{out:work,date:'2026-12-21'});assert.match(fs.readFileSync(path.join(work,'site/book.html'),'utf8'),/Projection de travail · En préparation/);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(project,'projections/identity.json'))),identity);
+  } finally {fs.rmSync(root,{recursive:true,force:true});}
+});

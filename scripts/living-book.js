@@ -50,6 +50,7 @@ Commands:
 Options:
   --out <dir>                       Output directory for scaffolding or isolated working render.
   --date YYYY-MM-DD                 Required explicit projection date for isolated public render.
+  --final-candidate                 Render dated edition for review; requires --out, --date and registered identity.
   --force                           Overwrite existing generated files during scaffolding.
   --json                            Emit output as JSON.
   --target <manifest_or_dir>        Target Living Book for syndication.
@@ -274,7 +275,7 @@ async function main() {
       execFileSync('python3', [siteRenderer, path.resolve(project), ...(flags.check ? ['--check'] : [])], { stdio: 'inherit' });
     } else if (command === 'render') {
       const target = positional[1] || '.';
-      if (!flags.json) console.log(`Rendering projections in preparation (HTML, PDF, EPUB) for ${target}...`);
+      if (!flags.json) console.log(`Rendering ${flags['final-candidate'] ? 'final candidate' : 'projections in preparation'} (HTML, PDF, EPUB) for ${target}...`);
       const res = renderLivingBookProjections(target, flags);
 
       if (flags.json) {

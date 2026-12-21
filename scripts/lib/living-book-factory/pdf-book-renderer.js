@@ -46,7 +46,7 @@ export function renderLivingBookPdf(bookMeta, chapters) {
 
   // Top Badge
   doc.drawRect(p1, 50, H - 85, W - 100, 30, true, true, 0.3, 0.95);
-  doc.addText(p1, 'LIVRE VIVANT — PROJECTION DE TRAVAIL (EN PREPARATION)', 65, H - 67, 10, 'F2', 0.2);
+  doc.addText(p1, bookMeta.finalCandidate ? 'LIVRE VIVANT — EDITION '+bookMeta.editionIdentity.edition.toUpperCase() : 'LIVRE VIVANT — PROJECTION DE TRAVAIL (EN PREPARATION)', 65, H - 67, 10, 'F2', 0.2);
 
   // Title & Subtitle
   doc.addText(p1, title, 50, H - 150, 22, 'F2', 0);
@@ -65,19 +65,19 @@ export function renderLivingBookPdf(bookMeta, chapters) {
   doc.addText(p1, 'CADRE EDITORIAL & PROVENANCE', 65, H - 275, 10, 'F2', 0.2);
   doc.addText(p1, `Direction editoriale : ${author}`, 65, H - 295, 10, 'F1', 0.1);
   doc.addText(p1, `Editeur responsable : ${publisher}`, 65, H - 310, 10, 'F1', 0.1);
-  doc.addText(p1, `Date de projection : ${date} | Langue : ${language}`, 65, H - 325, 9, 'F1', 0.3);
+  doc.addText(p1, `${bookMeta.finalCandidate ? 'Date d edition' : 'Date de projection'} : ${date} | Langue : ${language}`, 65, H - 325, 9, 'F1', 0.3);
   doc.addText(p1, 'Licence : Creative Commons CC BY-SA 4.0 (Open Commons Default)', 65, H - 340, 9, 'F1', 0.3);
 
   // State Notice
   doc.drawRect(p1, 50, H - 470, W - 100, 80, true, true, 0.8, 0.96);
-  doc.addText(p1, 'STATUT : PROJECTION EN PREPARATION — NON GELEE', 65, H - 410, 10, 'F2', 0.1);
-  doc.addText(p1, 'Ce document constitue le tirage d\'epreuve du manuscrit courant.', 65, H - 430, 9, 'F1', 0.3);
-  doc.addText(p1, 'Il ne vaut pas edition gelee ni certification.', 65, H - 445, 9, 'F1', 0.3);
+  doc.addText(p1, bookMeta.finalCandidate ? 'EDITION DATEE — DESIGN IN THE OPEN' : 'STATUT : PROJECTION EN PREPARATION — NON GELEE', 65, H - 410, 10, 'F2', 0.1);
+  doc.addText(p1, bookMeta.finalCandidate ? 'Etat intermediaire assume, ouvert a la critique.' : 'Ce document constitue le tirage d\'epreuve du manuscrit courant.', 65, H - 430, 9, 'F1', 0.3);
+  doc.addText(p1, bookMeta.finalCandidate ? 'Les editions suivantes poursuivent la recherche.' : 'Il ne vaut pas edition gelee ni certification.', 65, H - 445, 9, 'F1', 0.3);
 
   if (bookMeta.editionIdentity) doc.addText(p1, "3Code de cette edition : " + bookMeta.editionIdentity.code, 65, H - 485, 10, "F2", 0.1);
 
   // Footer on cover
-  doc.addText(p1, 'Living Book Factory • Projection de travail', W / 2 - 80, 50, 8, 'F1', 0.5);
+  doc.addText(p1, bookMeta.finalCandidate ? 'Living Book Factory' : 'Living Book Factory • Projection de travail', W / 2 - 80, 50, 8, 'F1', 0.5);
 
   // Page 2: Table of Contents (Sommaire)
   let tocPage, tocY, tocNumber = 1;

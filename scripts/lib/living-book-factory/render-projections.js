@@ -203,6 +203,9 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
 
   const { manifest } = loadManifest(manifestPath);
   const isolated = options.out !== undefined;
+  const finalCandidate = options['final-candidate'] === true;
+  if (options['final-candidate'] !== undefined && !finalCandidate) throw new Error('--final-candidate is a boolean flag');
+  if (finalCandidate && !isolated) throw new Error('Final candidate requires isolated --out and --date');
   let out;
   if (isolated) {
     if (typeof options.out !== 'string' || typeof options.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(options.date) || !Number.isFinite(Date.parse(options.date)) || new Date(options.date).toISOString().slice(0, 10) !== options.date) throw new Error('Isolated render requires --out <new_dir> and --date YYYY-MM-DD');
@@ -228,6 +231,9 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
   const selection = loadWorkingSelection(projectDir, manifest);
   if (isolated && !selection) throw new Error('Isolated public render requires an explicit working selection');
   if (selection?.editionIdentity) bookMeta.editionIdentity = selection.editionIdentity;
+  if (finalCandidate && !/^n[1-9][0-9]*$/.test(bookMeta.editionIdentity?.edition || '')) throw new Error('Final candidate requires a registered edition identity');
+  bookMeta.finalCandidate = finalCandidate;
+  const editionLabel = finalCandidate ? 'Édition ' + bookMeta.editionIdentity.edition.replace(/^n/, 'n°') + ' · ' + bookMeta.date : 'Projection de travail · En préparation';
   const tractConfig = manifest.book?.canonical_host ? loadLivingTract(projectDir, manifest, bookMeta.editionIdentity) : null;
   if (tractConfig) bookMeta.tract = tractConfig.tract;
   const linkWarnings = [];
@@ -302,7 +308,7 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
 
   // Resolve the editable source map before writing any projection.
   let editSources=null;
-  if (selection?.editorialEdit) {
+  if (selection?.editorialEdit && !finalCandidate) {
     if (chapters.some(ch=>ch.frontmatter.visibility!=='public'))
       throw Error('EDIT requires an explicitly public working reader');
     editSources=Object.fromEntries(chapters.map((ch,i)=>['chapitre-'+(i+1),editorialSource(ch.absolute,ch.sourceSha256)]));
@@ -356,7 +362,7 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${bookMeta.title} — Projection de travail en préparation</title>
+<title>${bookMeta.title} — ${editionLabel}</title>
 <link rel="stylesheet" href="../site/styles.css">
 <style>
   body { max-width: 900px; margin: 0 auto; padding: 2rem 1.5rem; background: #faf9f6; }
@@ -381,16 +387,16 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
 </head>
 <body>
   <div class="book-cover">
-    <p class="pill">Projection de travail · En préparation · Non gelée</p>
+    <p class="pill">${finalCandidate ? editionLabel : editionLabel + " · Non gelée"}</p>
     <h1>${bookMeta.title}</h1>
     ${bookMeta.subtitle ? `<p class="sub">${bookMeta.subtitle}</p>` : ''}
     <p class="byline"><strong>${bookMeta.author}</strong> · ${bookMeta.publisher}</p>
     ${bookMeta.editionIdentity ? `<p>3Code de cette édition : <strong>${bookMeta.editionIdentity.code}</strong></p>` : ''}
-    <p style="font-size:0.85rem;color:#777;">Date de projection : ${bookMeta.date} · Licence CC BY-SA 4.0</p>
+    <p style="font-size:0.85rem;color:#777;">${finalCandidate ? 'Date d’édition' : 'Date de projection'} : ${bookMeta.date} · Licence CC BY-SA 4.0</p>
   </div>
 
   <div class="downloads">
-    <p style="margin-top:0;"><strong>Formats téléchargeables en préparation :</strong></p>
+    <p style="margin-top:0;"><strong>${finalCandidate ? 'Formats de cette édition :' : 'Formats téléchargeables en préparation :'}</strong></p>
     <a class="btn-download" href="preview.pdf" download>Télécharger PDF</a>
     <a class="btn-download" href="preview.epub" download>Télécharger EPUB</a>
     <a class="btn-download" href="../site/index.html" style="background:#555;">Retour au site</a>
@@ -409,7 +415,7 @@ ${chaptersHtml}
 
   ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
   <footer style="margin-top:4rem;text-align:center;font-size:0.85rem;color:#666;border-top:1px solid #ddd;padding-top:1.5rem;">
-    <p>${bookMeta.title} · ${bookMeta.publisher} · Projection de travail en préparation (HTML, PDF, EPUB générés)</p>
+    <p>${bookMeta.title} · ${bookMeta.publisher} · ${editionLabel} (HTML, PDF, EPUB générés)</p>
   </footer>
 </body>
 </html>`;
@@ -451,7 +457,7 @@ ${sourceSiteHeader || `<header class="site">
   </nav>
 </header>`}
 <main id="contenu">
-  <p class="pill">Projection de travail · En préparation</p>
+  <p class="pill">${editionLabel}</p>
   <h1>Le Livre — Synthèse durable</h1>
   ${bookMeta.subtitle ? `<p class="lede"><strong>${bookMeta.subtitle}</strong></p>` : ''}
   <p class="byline">Direction éditoriale : ${bookMeta.author} · ${bookMeta.publisher}</p>
@@ -460,7 +466,7 @@ ${sourceSiteHeader || `<header class="site">
   <div class="call" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
     <div>
       <h3 style="margin-top:0;">Télécharger le livre</h3>
-      <p style="margin-bottom:0;">Version de travail</p>
+      <p style="margin-bottom:0;">${finalCandidate ? editionLabel : "Version de travail"}</p>
     </div>
     <div>
       <a class="btn-download" href="book.pdf" download>Format PDF</a>
@@ -496,9 +502,9 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
   // 6. Write projection contract in projections/preview.yml
   const projectionContract = {
     schema: 'living-book.projection/v1',
-    id: 'preview-working',
+    id: finalCandidate ? 'final-candidate' : 'preview-working',
     book_id: bookMeta.id,
-    status: 'working',
+    status: finalCandidate ? 'final-candidate' : 'working',
     frozen: false,
     ...(isolated ? { projection_date: bookMeta.date } : { generated_at: new Date().toISOString() }),
     formats: {
@@ -522,7 +528,7 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
     sources: chapters.map(ch => ({ path: ch.file, part: ch.part, sha256: ch.sourceSha256 })),
     ...(selection?.editorialNotes.length ? { editorial_inputs: selection.editorialNotes.map(n => ({path:n.declaredPath,sha256:n.sha256})) } : {}),
     ...(detached ? { tract_model: detached.manifest } : {}),
-    rule: 'This projection is a working preview in preparation. It does not constitute a frozen edition.'
+    rule: finalCandidate ? 'Final candidate; freeze requires separately verified release and registry transition.' : 'This projection is a working preview in preparation. It does not constitute a frozen edition.'
   };
 
   const previewYmlPath = path.join(projDir, 'preview.yml');
@@ -554,9 +560,10 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
       return [name, {sha256: sha(bytes), size: bytes.length}];
     }));
     fs.writeFileSync(path.join(out, 'receipt.json'), JSON.stringify({
-      schema: 'living-book.working-projection/v1', book_id: bookMeta.id,
-      canonical_host: manifest.book.canonical_host, status: 'working-non-frozen',
+      schema: finalCandidate ? 'living-book.final-candidate/v1' : 'living-book.working-projection/v1', book_id: bookMeta.id,
+      canonical_host: manifest.book.canonical_host, status: finalCandidate ? 'final-candidate-non-frozen' : 'working-non-frozen',
       projection_date: bookMeta.date, inputs: inputsByPath, files,
+      ...(finalCandidate ? { frozen: false, edition_date: bookMeta.date } : {}),
       ...(selection.editorialNotes.length ? { editorial_inputs: selection.editorialNotes.map(n=>({path:relative(n.absolute),sha256:n.sha256})) } : {}),
       ...(detached ? { tract_model: detached.manifest } : {}),
       ...(bookMeta.editionIdentity ? {

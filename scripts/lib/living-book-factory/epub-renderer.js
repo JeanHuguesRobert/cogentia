@@ -82,14 +82,14 @@ blockquote {
 </head>
 <body>
   <div style="text-align:center;margin-top:4rem;">
-    <p style="font-size:0.85rem;text-transform:uppercase;letter-spacing:0.1em;color:#777;">Livre Vivant · Projection en préparation</p>
+    <p style="font-size:0.85rem;text-transform:uppercase;letter-spacing:0.1em;color:#777;">${bookMeta.finalCandidate ? 'Livre Vivant · Édition ' + escapeXml(bookMeta.editionIdentity.edition) : 'Livre Vivant · Projection en préparation'}</p>
     <h1 style="font-size:2.4rem;margin:1.5rem 0 0.5rem;border:none;">${escapeXml(title)}</h1>
     ${subtitle ? `<p style="font-size:1.2rem;font-style:italic;color:#444;margin-bottom:2rem;">${escapeXml(subtitle)}</p>` : ''}
     <hr style="width:40%;border:none;border-top:2px solid #9e2a2b;margin:2rem auto;"/>
     <p style="font-size:1rem;margin-top:2rem;"><strong>${escapeXml(author)}</strong></p>
     <p style="font-size:0.9rem;color:#555;">${escapeXml(publisher)}</p>
     ${bookMeta.editionIdentity ? `<p>3Code de cette édition : ${escapeXml(bookMeta.editionIdentity.code)}</p>` : ''}
-    <p style="font-size:0.8rem;color:#888;margin-top:4rem;">Édition de travail · ${date} · Licence CC BY-SA 4.0</p>
+    <p style="font-size:0.8rem;color:#888;margin-top:4rem;">${bookMeta.finalCandidate ? 'Date d’édition' : 'Édition de travail'} · ${date} · Licence CC BY-SA 4.0</p>
   </div>
 </body>
 </html>`;
