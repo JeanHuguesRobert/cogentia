@@ -4,9 +4,9 @@ subtitle: KISS, Small is beautiful, Worse is better — éthique de l'action con
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-06-01'
-status: working-paper — note méthodologique v0.4 (Occam Procédural et compression sémantique)
+status: working-paper — note méthodologique v0.5 (Occam Procédural et sobriété sémantique)
 language: fr
-version: '0.4'
+version: '0.5'
 last_modified_at: '2026-12-21'
 license: CC BY-SA 4.0
 ai_assisted_by:
@@ -152,6 +152,16 @@ Le Principal précise que cette formule est **descriptive, et non prescriptive**
 **Articulation proposée.** À ressources comparables, une représentation sémantiquement plus compacte permet de concentrer la puissance de traitement sur les informations pertinentes et de manipuler des ensembles de significations par des opérations moins nombreuses. Cette compression ne se confond ni avec la suppression de connaissances ni avec la simple réduction du nombre de caractères ou de tokens : elle repose notamment sur des abstractions et des références dont le sens peut être réactualisé au besoin. Elle peut aussi déplacer un coût vers la construction ou l'interprétation de la représentation ; son intérêt se juge au gain effectif de capacité.
 
 Le [Mode Lean](../instructions/AGENTS.policy-execution.md#lean-mode--constrained-resource-allocation-principal-decision-2026-12-12) constitue une application possible de cette observation : distinguer la richesse de la mémoire conservée de la quantité d'informations simultanément mobilisées, réduire les traitements redondants et concentrer les moyens sur le travail utile. Occam Procédural agit sur la nécessité des opérations ; la compression sémantique agit sur la représentation de ce qu'elles manipulent. Ce rapprochement ne crée aucune nouvelle règle opérationnelle.
+
+### 7.1 Sobriété sémantique — abstraire le général à partir du particulier
+
+**Orientation du Principal, 21 décembre 2026.** Plus un système est capable d'abstraction, plus il devient possible d'exprimer de grands principes de façon concise, sans devoir entrer dans les détails. La recherche de **sobriété sémantique** consiste notamment à partir de cas particuliers pour en abstraire un cas général.
+
+**Articulation proposée.** La compression est ici obtenue par l'abstraction : identifier les invariants communs à plusieurs situations, formuler un principe général et permettre au système qui le comprend de retrouver ses conséquences dans une situation particulière. La démarche combine induction (des cas au principe) et déduction située (du principe et des faits du nouveau cas vers ses conséquences). Les détails qui ne se déduisent pas du principe restent des connaissances situées, des conditions d'application ou des exceptions ; ils ne sont pas effacés de la mémoire. L'abstraction doit rester corrigible au contact de nouveaux cas et de contre-exemples.
+
+La sobriété sémantique n'est donc pas la brièveté du texte pour elle-même : elle vise une forte densité de sens et de capacité générative, relativement aux capacités d'abstraction et d'interprétation du destinataire. Appliquée récursivement à notre Corpus, elle invite à rechercher les principes communs derrière les cas, instructions et procédures, plutôt qu'à accumuler des règles particulières qui en sont déjà des conséquences. Conserver les cas sources et les frontières du principe permet de vérifier et corriger la généralisation. Ce travail relève de la FractaCognition et soutient le Mode Lean sans modifier ses règles ni les mandats existants.
+
+> Abstraire à partir des cas ; retrouver les conséquences du principe dans les cas nouveaux.
 
 ---
 
