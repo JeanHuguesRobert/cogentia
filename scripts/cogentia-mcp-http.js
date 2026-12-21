@@ -21,6 +21,7 @@ import {
   transportFromHttpRequest,
 } from "./lib/cogentia-mcp-core.js";
 import { createRegistryAwareMcpCore } from "./lib/cogentia-mcp-registries.js";
+import { createLocalOnaCalendarTransport } from "./lib/calendar-schedule-pilot.js";
 import { createMcpCopTasksRuntime } from "./lib/mcp-tasks-cop-runtime.mjs";
 import { createMultiMcpServiceRuntime } from "./lib/multimcp-service-runtime.mjs";
 import {createMcpCpsTaskRuntime} from "./lib/john-cps-task-runtime.mjs";
@@ -126,7 +127,9 @@ const taskAdapters = [
   mcpTasksRuntime.extras.mcpTasksAdapter,
   multiMcpRuntime.extras.mcpTasksAdapter,
 ].filter(Boolean);
+const scheduleOperiumCalendar=createLocalOnaCalendarTransport(process.env);
 core = createRegistryAwareMcpCore(process.env, {
+  ...(scheduleOperiumCalendar?{scheduleOperiumCalendar}:{}),
   ...mcpTasksRuntime.extras,
   ...multiMcpRuntime.extras,
   ...(taskAdapters.length > 1

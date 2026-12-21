@@ -7,7 +7,10 @@ import {createMcpCore, MUTATE_TOOLS} from './cogentia-mcp-core.js';
 import {resolveCallerAuth} from './cogentia-mcp-auth.js';
 import {grantSideEffectAuthorization,resetAuthorizationStore,isEffectfulCapability} from './side-effect-authorization.js';
 import {openNodeMemoryDb} from '../../../operium/lib/node-agent/db.js';
-import {scheduleCalendar,tickCalendar} from '../../../operium/lib/calendar-capabilities.js';
+import {tickCalendar} from '../../../operium/lib/calendar-capabilities.js';
+import {createOnaHttpServer} from '../../../operium/lib/node-agent/http-server.js';
+import {loadOnaConfig} from '../../../operium/lib/node-agent/config.js';
+import {createLocalOnaCalendarTransport} from './calendar-schedule-pilot.js';
 import {getCalendarObligation} from '../../../operium/lib/node-agent/calendar-store.js';
 import {COP_CALENDAR_KINDS,listCopEvents} from '../../../operium/lib/node-agent/cop-events.js';
 
@@ -23,12 +26,18 @@ test('MCP prepares and registers an exact authorized one-shot wake in Operium',a
   const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'test-only'};
   const headers={authorization:'Bearer test-only','x-cogentia-actor':'agent:jhn'};
   const caller=resolveCallerAuth(env,{headers,view:'public'});
+  const config=loadOnaConfig({ONA_COP_DELIVERY:'0',ONA_NODE_ID:node_id,ONA_HOSTNAME:hostname,
+    ONA_READ_TOKEN:'fixture-read',ONA_PEER_TOKEN:'fixture-peer'});
+  const server=createOnaHttpServer({config,db});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const transportEnv={ONA_NODE_ID:node_id,ONA_URL:`http://127.0.0.1:${server.address().port}`,
+    ONA_READ_TOKEN:'fixture-read',ONA_PEER_TOKEN:'fixture-peer'};
+  assert.equal(createLocalOnaCalendarTransport({}),undefined);
+  assert.equal(createLocalOnaCalendarTransport({...transportEnv,ONA_PEER_TOKEN:'',ONA_ADMIN_TOKEN:'not-a-peer'}),undefined);
+  assert.equal(createLocalOnaCalendarTransport({...transportEnv,ONA_URL:'http://example.test:8794'}),undefined);
+  const transport=createLocalOnaCalendarTransport(transportEnv);
   let dispatches=0;
-  const host=async({node_id:target,wake})=>{
-    assert.equal(target,node_id);
-    dispatches++;
-    return scheduleCalendar({db,nodeId:node_id,hostname},wake);
-  };
+  const host=async args=>{dispatches++;return transport(args)};
   const core=createMcpCore(env,{scheduleOperiumCalendar:host});
   const disabled=createMcpCore(env);
   const name='operium_calendar_schedule';
@@ -65,6 +74,11 @@ test('MCP prepares and registers an exact authorized one-shot wake in Operium',a
     await assert.rejects(()=>invoke(auth,altered),{error_class:'authorization_payload_mismatch'});
     await assert.rejects(()=>invoke(auth,args,{...caller}),{error_class:'calendar_schedule_caller_not_verified'});
     assert.equal(dispatches,0);
+    await assert.rejects(()=>transport({node_id:'resource://other',wake}),{error_class:'calendar_ona_target_mismatch'});
+    const wrongIdentity=createLocalOnaCalendarTransport({...transportEnv,ONA_NODE_ID:'resource://other'});
+    const wrongWake=structuredClone(wake);wrongWake.payload.packet.payload.target_node='resource://other';
+    await assert.rejects(()=>wrongIdentity({node_id:'resource://other',wake:wrongWake}),{error_class:'calendar_ona_target_mismatch'});
+    assert.equal(getCalendarObligation(db,id),null);
     const receipt=await invoke(auth);
     assert.equal(receipt.effect_verified,true);
     assert.equal(receipt.result.obligation.id,id);
@@ -72,6 +86,8 @@ test('MCP prepares and registers an exact authorized one-shot wake in Operium',a
     assert.equal(dispatches,1);
     await assert.rejects(()=>invoke(auth),{error_class:'authorization_replay'});
     assert.equal(dispatches,1);
+    await assert.rejects(()=>transport(args),{error_class:'calendar_ona_receipt_unverified'});
+    assert.equal(listCopEvents(db,{obligation_id:id,kind:COP_CALENDAR_KINDS.WAKE}).length,1);
     const other=openNodeMemoryDb({dbPath,nodeId:node_id,hostname}).db;
     try {
       let observations=0;
@@ -87,6 +103,7 @@ test('MCP prepares and registers an exact authorized one-shot wake in Operium',a
       assert.equal(listCopEvents(other,{obligation_id:id,kind:COP_CALENDAR_KINDS.EVIDENCE}).length,1);
     }finally{other.close();}
   }finally{
+    await new Promise(resolve=>server.close(resolve));
     db.close();fs.rmSync(temp,{recursive:true,force:true});resetAuthorizationStore();
     if(previousAccounting===undefined)delete process.env.COGENTIA_COP_SURFACE_ACCOUNTING;
     else process.env.COGENTIA_COP_SURFACE_ACCOUNTING=previousAccounting;

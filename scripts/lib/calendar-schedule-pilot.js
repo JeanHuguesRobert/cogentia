@@ -49,6 +49,51 @@ export function prepareCalendarSchedule({node_id,wake} = {}, {now=Date.now()}={}
   });
 }
 
+/** Explicit local ONA peer transport. Reuses COP wake delivery; never forwards
+ * an admin token or accepts a caller-selected endpoint. A configured peer
+ * credential is transport only; executeCalendarSchedule remains the admission gate.
+ */
+export function createLocalOnaCalendarTransport(env=process.env,{fetchImpl=globalThis.fetch,timeoutMs=10000}={}) {
+  const node=String(env.ONA_NODE_ID||'').trim();
+  const peer=String(env.ONA_PEER_TOKEN||'').trim();
+  const read=String(env.ONA_READ_TOKEN||'').trim();
+  const endpoint=String(env.ONA_URL||'').trim();
+  if(!node||!peer||!read||!endpoint)return undefined;
+  let url;
+  try{url=new URL(endpoint)}catch{return undefined}
+  if(!/^resource:\/\/[a-z0-9][a-z0-9-]{0,62}$/i.test(node)||url.protocol!=='http:'||
+    !['127.0.0.1','[::1]'].includes(url.hostname)||url.username||url.password||
+    url.pathname!=='/'||url.search||url.hash)return undefined;
+  async function request(path,token,body){
+    const response=await fetchImpl(new URL(path,url.origin),{
+      method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(timeoutMs),
+      headers:{Accept:'application/json',Authorization:`Bearer ${token}`,
+        ...(body?{'Content-Type':'application/json'}:{})},
+      ...(body?{body:JSON.stringify(body)}:{})
+    });
+    if(!response.ok)throw fail('calendar_ona_http_'+response.status);
+    return response.json();
+  }
+  return async({node_id,wake})=>{
+    if(node_id!==node)throw fail('calendar_ona_target_mismatch');
+    const prepared=prepareCalendarSchedule({node_id,wake});
+    // Verify the actual local ONA identity before dispatch. Never infer it
+    // from the requested target or from an attractor advertisement.
+    const current=await request('/node/calendar',read);
+    if(current?.schema!=='operium.calendar.projection.v1'||current.node_id!==node)
+      throw fail('calendar_ona_target_mismatch');
+    const result=await request('/node/cop',peer,prepared.payload.wake);
+    const receipt=result?.response_envelope;
+    if(result?.ok!==true||result.duplicate||receipt?.packet_type!==wake.packet_type||
+      receipt.sender?.node_id!==node||receipt.trace?.in_reply_to!==wake.id||
+      receipt.payload?.schema!=='operium.calendar.schedule.v1'||receipt.payload?.ok!==true||
+      receipt.payload.authorized!==false||receipt.payload.obligation?.id!==wake.payload.packet.payload.id||
+      receipt.payload.obligation?.target_node!==node)
+      throw fail('calendar_ona_receipt_unverified');
+    return receipt.payload;
+  };
+}
+
 export async function executeCalendarSchedule({node_id,wake,authorization,caller,schedule}={}) {
   if(typeof schedule!=='function')throw fail('calendar_schedule_runtime_not_enabled');
   if(!isResolvedCallerAuth(caller)||caller.auth!=='jhn'||caller.allowMutate!==true)
