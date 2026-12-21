@@ -24,7 +24,7 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
   throw Error('form_script_semantic_role_invalid');
  const roleCheck=site?`if(siteEditorRole(el)!==${JSON.stringify(semanticRole)})
  return {ok:false,reason:'element_role_changed'};`:'';
- const siteParagraphs=site?.id==='facebook'&&fieldKind==='contenteditable';
+ const siteParagraphs=Boolean(site?.writeParagraphs)&&fieldKind==='contenteditable';
  const encoded=JSON.stringify(text);
  const urlLiteral=JSON.stringify(expectedUrl);
  const documentLocation=originOnly?"location.origin":"location.href";
@@ -98,7 +98,7 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  const actual=kind==='contenteditable'
    ? String(el.innerText||el.textContent||'').replace(/\\r\\n/g,'\\n')
    : el.value;
- const matches=${siteParagraphs?"actual.replace(/\\r\\n/g,'\\n').replace(/\\n{2,}/g,'\\n\\n').replace(/\\n+$/,'')===value.replace(/\\r\\n/g,'\\n').replace(/\\n{2,}/g,'\\n\\n').replace(/\\n+$/,'')":"actual===value || (kind==='contenteditable'&&actual===value+'\\n')"};
+ const matches=${siteParagraphs&&site.id==='facebook'?"actual.replace(/\\r\\n/g,'\\n').replace(/\\n{2,}/g,'\\n\\n').replace(/\\n+$/,'')===value.replace(/\\r\\n/g,'\\n').replace(/\\n{2,}/g,'\\n\\n').replace(/\\n+$/,'')":"actual===value || (kind==='contenteditable'&&actual===value+'\\n')"};
  return {ok:inserted===true&&matches,
    insertedLength:inserted===true&&matches?value.length:0,
    ${scoped?`iframeIndex:${iframeIndex},`:''}

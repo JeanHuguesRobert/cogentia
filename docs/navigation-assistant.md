@@ -1321,3 +1321,15 @@ strictement réservé à son instance ; les interactions arbitraires et les
 frames non supportées ne bénéficient pas de ce chemin. Aucun changement de
 mandat, de budget d'effets ni d'extension. Tests avec instance locale,
 instance leurre, absence de version et refus des frames.
+
+Après correction du routage, la recette Instagram v2 a atteint le champ
+de légende : 1 031 caractères sur les 1 055 attendus, exactement les 24 LF
+manquants. L'éditeur contrôlé a supprimé les sauts de ligne transmis dans
+un insertText unique. L'adaptateur instagram reconnaît le rôle
+instagram.caption-composer (textbox visible, dialogue, aria-label et
+aria-placeholder concordants). Il réutilise la recette de remplacement
+UID et sa vérification de suppression préalable, puis réalise les LF
+par insertLineBreak distincts. Aucune touche Entrée, aucun clic de
+partage. La recette vérifie le texte intégral, sauts de ligne compris ;
+un reçu incomplet ne devient pas un succès. Le test négatif reproduit
+précisément la perte des LF.

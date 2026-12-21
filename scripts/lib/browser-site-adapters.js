@@ -5,9 +5,12 @@
 import {readFileSync} from 'node:fs';
 import {editorRole as facebookEditorRole,editorContext as facebookEditorContext,writeCommentParagraphs as facebookWriteParagraphs} from '../../browser-stdlib/adapters/facebook-editor.js';
 
+import {editorRole as instagramEditorRole,editorContext as instagramEditorContext,writeCaptionLines} from '../../browser-stdlib/adapters/instagram-editor.js';
+
 const sites=Object.freeze([
  Object.freeze({id:'facebook',domain:'facebook.com',
   nativeRichEdit:true,roles:Object.freeze(['facebook.comment-composer','facebook.post-composer']),editorRole:facebookEditorRole,editorContext:facebookEditorContext,writeParagraphs:facebookWriteParagraphs}),
+ Object.freeze({id:'instagram',domain:'instagram.com',nativeRichEdit:false,roles:Object.freeze(['instagram.caption-composer']),editorRole:instagramEditorRole,editorContext:instagramEditorContext,writeParagraphs:writeCaptionLines}),
 ]);
 function siteFor(url){
  try{

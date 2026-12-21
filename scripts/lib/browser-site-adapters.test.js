@@ -165,3 +165,51 @@ test('standalone Facebook post composer is distinct from chat and comment editor
  post.ownerDocument.location=new URL('https://www.facebook.com/');
  assert.equal(runInNewContext(code,env).reason,'element_role_changed');
 });
+
+test('Instagram caption recognition is restricted to the visible composer dialog; exact line breaks are preserved',()=>{
+ const igUrl='https://www.instagram.com/',igRole='instagram.caption-composer';
+ const caption=node('Ajoutez une légende...'),other=node('Message'),hidden=node('Ajoutez une légende...');
+ for(const n of [caption,other,hidden]){
+  n.getClientRects=()=>[{}];n.closest=()=>({});
+  const original=n.getAttribute;
+  n.getAttribute=k=>k==='aria-placeholder'?(n===other?'Message':'Ajoutez une légende...'):original(k);
+ }
+ hidden.getClientRects=()=>[];
+ const env=environment([caption,other,hidden],igUrl);
+ const raw=runInNewContext(compileUidStructure(igUrl),env);
+ assert.deepEqual(Array.from(raw.fields,f=>f.semantic_role),[igRole,null,null]);
+ assert.deepEqual(projectSiteEditorRole(igUrl,igRole),{semantic_role:igRole});
+ assert.deepEqual(projectSiteEditorRole(url,igRole),{});
+ const calls=[];
+ env.document.execCommand=(name,ui,text)=>{
+  calls.push(name);
+  if(name==='delete')caption.innerText='';
+  else if(name==='insertLineBreak')caption.innerText+='\n';
+  else if(name==='insertText')caption.innerText+=String(text).replace(/\n/g,'');
+  return true;
+ };
+ const text='First\n\nSecond\nThird';
+ const code=compileNonSecretFormFill({elementTarget:target,expectedUrl:igUrl,text,fieldKind:'contenteditable',semanticRole:igRole});
+ assert.equal(runInNewContext(code,env).ok,true);
+ assert.equal(caption.innerText,text);
+ assert.equal(other.innerText,'old draft');
+ assert.deepEqual(calls,['delete','insertText','insertLineBreak','insertLineBreak','insertText','insertLineBreak','insertText']);
+ caption.closest=()=>null;
+ assert.equal(runInNewContext(code,env).reason,'element_role_changed');
+});
+
+test('Instagram controlled editor refuses a successful-looking insertion with lost newlines',()=>{
+ const igUrl='https://www.instagram.com/',igRole='instagram.caption-composer';
+ const el=node('Ajoutez une légende...');
+ const get=el.getAttribute;
+ el.getAttribute=k=>k==='aria-placeholder'?'Ajoutez une légende...':get(k);
+ el.getClientRects=()=>[{}];el.closest=()=>({});
+ const env=environment([el],igUrl);
+ env.document.execCommand=(name,ui,text)=>{
+  if(name==='delete')el.innerText='';
+  if(name==='insertText')el.innerText+=text;
+  return true;
+ };
+ const receipt=runInNewContext(compileNonSecretFormFill({elementTarget:target,expectedUrl:igUrl,text:'one\n\ntwo',fieldKind:'contenteditable',semanticRole:igRole}),env);
+ assert.equal(receipt.ok,false);assert.equal(receipt.insertedLength,0);assert.equal(el.innerText,'onetwo');
+});
