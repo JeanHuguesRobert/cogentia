@@ -1405,3 +1405,38 @@ surface Facebook s'appuie sur le rôle facebook.comment-composer, la recette
 Inox UID et le moteur partagé Lexical ; les autres surfaces devront
 qualifier leurs rôles sans dupliquer la méthode cognitive. Aucun nouvel
 exécuteur de Skill ni mandat de publication.
+
+### Observation de notre propre commentaire (Ubikia #45)
+
+Le CLI opérateur suivant est disponible depuis les checkouts canoniques,
+en lecture seule. Il ne demande ni ne crée une autorisation supplémentaire.
+
+```bash
+node scripts/ops/observe-facebook-comment.mjs --plan /chemin/plan.json \
+  --browser INSTANCE --tab ID [--prior /chemin/segment.jsonl]
+```
+
+Le plan JSON contient platform=facebook, parent_url (permalien /posts/),
+publisher_url (notre compte), publisher (nom affiché), final_text (texte
+final confirmé, retouches humaines comprises), observed_by, et facultativement
+known_comment_url. Le sélecteur vérifie la boîte de discussion visible,
+l'article de commentaire, le lien du compte, le texte non éditable et le
+permalien du commentaire associé au même parent. Les paramètres de suivi
+sont retirés. Il ne retourne pas les commentaires d'autres personnes.
+Si aucun résultat unique n'est démontré, il retourne waiting. L'absence de
+preuve d'audience publique est conservée comme visibilité restricted.
+
+Le noyau générique Ubikia own-comment-observer réutilise observed-appearance
+et son intégrité ; avec --prior il prépare une réconciliation sur le segment
+fourni seulement (aucune prétention d'exhaustivité du registre). Déduplication
+des observations historiques suivies d'un locator observation, refus des
+conflits et conservation du snapshot effectif. Aucun fichier source ni
+journal COP n'est écrit par cette commande. La publication sociale, la
+qualification d'audience, la réconciliation persistante et le raccordement
+à l'annuaire sont des opérations distinctes.
+
+Validation : tests Ubikia et tests du sélecteur sur fixture, dont Chromium
+réel isolé. Replay en mémoire des deux traces historiques de septembre
+du journal d'apparitions JHN, sans modification. Les deux onglets du
+premier essai n'étant plus ouverts, la nouvelle extraction DOM n'a pas
+encore été qualifiée sur Facebook réel.

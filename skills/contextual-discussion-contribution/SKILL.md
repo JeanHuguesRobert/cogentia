@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 2
+version: 3
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -182,6 +182,28 @@ Pour une composition demandée et admise :
 - Laisser le brouillon disponible pour le jugement humain. Aucun clic
   Envoyer/Publier/Partager, aucune touche de soumission. Une éventuelle
   observation après le geste humain est une opération distincte.
+
+## Observation après le geste humain
+
+Sur demande de vérification de notre propre commentaire publié, distinguer
+la constatation de sa présence de la corrélation à une apparition stable.
+Le programme opérateur `scripts/ops/observe-facebook-comment.mjs`, depuis
+les checkouts canoniques Cogentia et Ubikia et sous le mandat de lecture
+applicable, accepte le parent, notre identité de publication et le texte
+final attendu, l'instance et l'onglet. Il recherche uniquement ce commentaire
+dans la boîte de discussion visible, observe son permalien et prépare une
+apparition avec le noyau générique Ubikia. Une audience non établie reste
+restreinte. Si le Principal a retouché le texte, utiliser son texte final
+confirmé ; ne pas assimiler un brouillon antérieur à la publication réelle.
+Avec le journal antérieur autorisé en entrée, le programme prépare la
+réconciliation, sans écrire ni émettre. Un conflit nécessite une observation
+distincte, pas un écrasement. Les cas sans permalien, les autres surfaces
+et la recette réelle de cet adaptateur restent à qualifier. Cette route
+opérateur n'est pas une nouvelle capacité MCP.
+
+Voir la [documentation du navigateur](../../docs/navigation-assistant.md)
+et le paquet Ubikia #45 ; la continuité d'identité et d'interactions reste
+dans Inseme #204.
 
 ## Critères d'acceptation
 
