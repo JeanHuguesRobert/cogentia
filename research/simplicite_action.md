@@ -4,7 +4,7 @@ subtitle: KISS, Small is beautiful, Worse is better — éthique de l'action con
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-06-01'
-status: working-paper — note méthodologique v0.3 (Occam Procédural)
+status: working-paper — note méthodologique v0.4 (Occam Procédural et compression sémantique)
 language: fr
 version: '0.4'
 last_modified_at: '2026-12-21'
