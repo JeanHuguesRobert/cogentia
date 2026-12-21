@@ -725,6 +725,7 @@ Archives allow re-distillation.
 ### Backlinks
 
 *These documents link to this file:*
+- [Grammaires génératives — Corsica2038 comme banc d'essai](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/2038/annexes/grammaires-generatives.md)
 - [Rendre capable — noyau doctrinal provisoire](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/noyau_doctrinal_rendre_capable.md)
 - [Research Index — Cogentia](index.md)
 <!-- END_AUTO: backlinks -->

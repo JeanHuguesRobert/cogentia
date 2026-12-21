@@ -205,6 +205,10 @@ Open continuations:
 ### Backlinks
 
 *These documents link to this file:*
+- [La pathologie du secret](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/pathologie_du_secret.md)
+- [Agents, travaux, Turns et observation — continuité cognitive gouvernée](agent_work_turn_metacognition.md)
+- [Cogentia Commons — Public by Default, Private by Exception](cogentia_commons_visibility_and_private_modes.md)
+- [Mandate — Reasonable Agency, Judgment, and Accountable Delegation](mandate_reasonable_agency.md)
 - [Principal Instrumental Freedom](principal_instrumental_freedom.md)
 - [Research Index — Cogentia](index.md)
 - COP/Accounting — Resource, Budget, Mandate, and Ledger Semantics

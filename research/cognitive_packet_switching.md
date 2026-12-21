@@ -1316,6 +1316,7 @@ The event substrate gives causality.
 - [FractaXXXX — A Generative Grammar of Possibilities](fractaxxxx.md)
 - [Informational Gravity — Contextual Attraction for Cognitive-Packet Routing](informational_gravity.md)
 - [Operational Stance](operational_stance.md)
+- [Packet/Continuation Machine — distributed branching computation model](packet_continuation_machine.md)
 - [Research Index — Cogentia](index.md)
 - [The Cogentia Commons Living Corpus](cogentia_commons_living_corpus.md)
 - For researchers

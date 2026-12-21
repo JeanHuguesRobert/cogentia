@@ -179,6 +179,9 @@ continuation:
 ### Backlinks
 
 *These documents link to this file:*
+- [Autonomous execution and capabilities](../instructions/AGENTS.policy-execution.md)
+- [Calculette of the Mind — A Fractal Instrument for Cognitive Economy](calculette_of_the_mind.md)
+- [Cogentia Context Gateway](../docs/cogentia-context-gateway.md)
 - [Conceptual Gravity — Governed Conceptual Routing for a Self-Orienting Reactive Corpus](conceptual_gravity.md)
 - [FractaCognition — Prudence, Humility, Occam, Hanlon, Talleyrand, Bounded Assertion, Friends Before Competitors, and Locality](fractacognition_principles.md)
 - [Packet/Continuation Machine — distributed branching computation model](packet_continuation_machine.md)

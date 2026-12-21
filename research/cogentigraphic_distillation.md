@@ -855,4 +855,5 @@ This v0.1 draft opens several continuations:
 - [Individual and Collective Digital Twins](individual_and_collective_digital_twins.md)
 - [Latent Human Space and the Cogentigraphic Booster](latent_human_space_and_cogentigraphic_booster.md)
 - [Research Index — Cogentia](index.md)
+- [The Cogentia Commons Living Corpus](cogentia_commons_living_corpus.md)
 <!-- END_AUTO: backlinks -->

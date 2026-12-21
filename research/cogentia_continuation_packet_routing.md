@@ -1264,6 +1264,7 @@ This v0.3 publication candidate opens the following continuations:
 
 *These documents link to this file:*
 - [Rendre capable — noyau doctrinal provisoire](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/noyau_doctrinal_rendre_capable.md)
+- [Corpus Sleep Cycle : Preemptible Monte Carlo Audit on Residual Capacity](../docs/corpus-sleep-cycle-monte-carlo.md)
 - [Research Index — Cogentia](index.md)
 - [Fractanet — Generalized Control Planes for Heterogeneous Packet Networks](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/research/fractanet.md)
 - [COOP — Tutorial and Near-Specification](https://github.com/JeanHuguesRobert/inseme/blob/main/research/coop_tutorial.md)
