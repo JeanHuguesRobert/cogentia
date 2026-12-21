@@ -1167,6 +1167,7 @@ Semantic search (continuation-based):
                            --dimensions <n> --source <label>
 
 Navigation (v3 module seam, #80/#108 / #122):
+  work inspect <owner/repo#N | issue URL> --principal REF
   work list --principal REF --identity REF --notebook orders|work|results|judgment
   work respond --principal REF --identity REF --continuation ID --revision N --decision TEXT --reason TEXT
                              Read existing COP stores (--work-store PATH --root-store PATH).
@@ -6902,6 +6903,18 @@ async function cmdWorkObserve(sub) {
     return output(result,JSON.stringify(result,null,2));
   }
 
+  if(sub==='inspect'){
+    const source_ref=parseIssueRef(argv.shift()).url;
+    const principal_ref=valueFlag('--principal');
+    const workPath=valueFlag('--work-store')||process.env.COGENTIA_JHN_WORK_COMMISSION_STORE;
+    const rootPath=valueFlag('--root-store')||process.env.COGENTIA_JHN_CANONICAL_STORE_PATH||process.env.COGENTIA_JHN_COP_STORE;
+    const limit=Number(valueFlag('--limit')||30);
+    if(argv.length||!principal_ref||!workPath||!rootPath||!Number.isSafeInteger(limit)||limit<1||limit>100)
+      throw Error('Explicit principal, existing store paths and valid limit required');
+    const result=await observeWork({workPath,rootPath,principal_ref,source_ref,limit},CLI_TRUSTED_AUTH);
+    if(result.sources.work!=='available'||result.sources.root!=='available')process.exitCode=1;
+    return output(result,JSON.stringify(result,null,2));
+  }
   if(sub!=='list')throw Error('Usage: work list --principal REF --identity REF --notebook orders|work|results|judgment --work-store PATH --root-store PATH');
   const principal_ref=valueFlag('--principal'),identity_ref=valueFlag('--identity')||principal_ref;
   const notebook=valueFlag('--notebook')||'orders';

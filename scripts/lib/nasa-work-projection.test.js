@@ -90,3 +90,31 @@ test('the verified timed wake carries its evidence and remains visible after res
  assert.equal(make([creation,assignment,wake,...b]).recent_timed_wakes.length,0);
  assert.equal(make(rows,parent,{principal_ref:'principal:other'}).recent_timed_wakes.length,0);
 });
+
+test('exact issue lookup before limit, multiple commissions, scope and unknown coverage',()=>{
+ const source_ref=creation.payload.args.request.work_ref;
+ const opts={principal_ref:'principal:jhn',source_ref,limit:1};
+ const duplicate=structuredClone(creation);
+ duplicate.topic.id=packet.replace(/1$/,'2');
+ duplicate.payload.createdAt='2026-12-01T00:00:00Z';
+ const unrelated=structuredClone(creation);
+ unrelated.topic.id=packet.replace(/1$/,'3');
+ unrelated.payload.createdAt='2026-12-02T00:00:00Z';
+ unrelated.payload.args.request.work_ref=source_ref+'1';
+ const sealed=structuredClone(duplicate);
+ sealed.topic.id=packet.replace(/1$/,'4');
+ sealed.payload.access_context.delivery.visibility='sealed';
+ const v=make([creation,assignment,completion,duplicate,unrelated,sealed,...b],parent,opts);
+ assert.equal(v.lookup_status,'multiple_matches');
+ assert.equal(v.matched_total,2);
+ assert.equal(v.verified_match_count,2);
+ assert.equal(v.items.length,1);
+ assert.equal(v.items[0].packet_ref,duplicate.topic.id);
+ assert.equal(v.coverage.all_cps_packets,false);
+ assert.equal(make(undefined,parent,opts).lookup_status,'unique_match');
+ assert.equal(make(undefined,parent,{...opts,source_ref:source_ref+'2'}).lookup_status,'not_observed');
+ assert.equal(projectNasaWork({workStore:null,...opts}).lookup_status,'source_unavailable');
+ assert.equal(projectNasaWork({workStore:store([creation],{bad:packet}),...opts}).lookup_status,'unverified_matches');
+ assert.throws(()=>make(undefined,parent,{source_ref}),/invalid_work_source_scope/);
+ assert.throws(()=>make(undefined,parent,{...opts,notebook:'orders'}),/invalid_work_source_scope/);
+});

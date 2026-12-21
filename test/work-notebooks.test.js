@@ -27,7 +27,7 @@ test('same canonical notebooks through CLI, core, authenticated HTTP and MCP; no
     assert.equal(a.ok,true,JSON.stringify(a));
    };
    event('created',{createdAt:'2026-12-18T10:00:'+String(n).padStart(2,'0')+'Z',
-     args:{request:{purpose:'Fixture '+n,secret:'NEVER'}},
+     args:{request:{purpose:'Fixture '+n,work_ref:'https://github.com/a/b/issues/'+(n===2?1:n),secret:'NEVER'}},
      access_context:{schema:'cogentia.work-commissioning/v1',principal_ref:principal,delivery:{visibility}}});
    if(assigned)assert.equal(assignPacketWork(w,{packet_ref:packet,assignment_id:'fixture',responsible_agent_ref:responsible,
      ...(commissioner.startsWith('agent:')?{commissioned_by_agent_ref:commissioner}:{commissioned_by_principal_ref:commissioner})}).ok,true);
@@ -72,6 +72,18 @@ test('same canonical notebooks through CLI, core, authenticated HTTP and MCP; no
   const answer=await mcp.handleJsonRpc(message,transport);
   assert.equal(answer.result.isError??false,false,JSON.stringify(answer));
   assert.deepEqual(clean(answer.result.structuredContent.data),clean(expected));
+  const source_ref='https://github.com/a/b/issues/1';
+  const inspect=await observeWork({workPath,rootPath,principal_ref,source_ref,limit:12},auth);
+  assert.equal(inspect.lookup_status,'multiple_matches');
+  assert.deepEqual(inspect.items.map(x=>x.packet_ref),[delegated,direct]);
+  const cliInspect=JSON.parse(execFileSync(process.execPath,['scripts/cogentia.js','work','inspect','a/b#1','--principal',principal_ref,'--limit','12','--work-store',workPath,'--root-store',rootPath,'--json'],{cwd:root,encoding:'utf8'}));
+  assert.deepEqual(clean(cliInspect),clean(inspect));
+  const mcpInspect=await mcp.handleJsonRpc({...message,params:{...message.params,arguments:{source_ref,limit:12}}},transport);
+  assert.equal(mcpInspect.result.isError??false,false,JSON.stringify(mcpInspect));
+  assert.deepEqual(clean(mcpInspect.result.structuredContent.data),clean(inspect));
+  await assert.rejects(()=>observeWork({...base,source_ref,notebook:'judgment'},auth),/invalid_work_source_scope/);
+  const mixed=await mcp.handleJsonRpc({...message,params:{...message.params,arguments:{source_ref,notebook:'orders'}}},transport);
+  assert.equal(mixed.result.isError,true);
   const denied=await mcp.handleJsonRpc(message,transportFromHttpRequest({headers:{}}));
   assert.equal(denied.result.isError,true);
   const foreign=await mcp.handleJsonRpc({...message,params:{...message.params,arguments:{...message.params.arguments,identity_ref:child}}},transport);

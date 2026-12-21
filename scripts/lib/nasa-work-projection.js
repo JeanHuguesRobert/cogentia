@@ -150,9 +150,16 @@ function inNotebook(item,notebook,identity){
   return notebook==='orders'?direct&&unfinished:notebook==='work'?responsible&&unfinished:
     (direct||responsible)&&item.work_status==='completed';
 }
-export function projectNasaWork({workStore,rootStore,packet_ref=null,principal_ref=null,notebook=null,identity_ref=null,limit=30,now=()=>new Date()}={}){
+export function projectNasaWork({workStore,rootStore,packet_ref=null,source_ref=null,principal_ref=null,notebook=null,identity_ref=null,limit=30,now=()=>new Date()}={}){
   const result={schema,generated_at:now().toISOString(),scope:'commissioned-work-locality',
     sources:{work:'unavailable',root:'unavailable'},total:null,items:[]};
+  if(source_ref!==null){
+    if(typeof source_ref!=='string'||!issuePattern.test(source_ref)||packet_ref!==null||notebook!==null||
+       !/^principal:[A-Za-z0-9_.:-]+$/.test(principal_ref||''))
+      throw Object.assign(Error('invalid_work_source_scope'),{error_class:'invalid_input'});
+    Object.assign(result,{source_ref,coverage:{source:'commissioned-work-locality',all_cps_packets:false},
+      lookup_status:'source_unavailable',matched_total:null});
+  }
   if(notebook!==null){
     if(!WORK_NOTEBOOKS.includes(notebook)||!/^principal:[A-Za-z0-9_.:-]+$/.test(principal_ref||'')||
        !/^(?:principal|agent|logical-agent):[A-Za-z0-9_.:-]+$/.test(identity_ref||'')||
@@ -174,11 +181,18 @@ export function projectNasaWork({workStore,rootStore,packet_ref=null,principal_r
     result.items=matches.slice(0,Math.min(100,Math.max(1,Number.isSafeInteger(limit)?limit:30))).map(notebookItem);
     return result;
   }
-  result.total=all.length;
-  const chosen=packet_ref?all.filter(e=>e.topic.id===packet_ref):all;
+  const chosen=source_ref!==null?all.filter(e=>e.payload.args?.request?.work_ref===source_ref):
+    packet_ref?all.filter(e=>e.topic.id===packet_ref):all;
+  result.total=source_ref!==null?chosen.length:all.length;
+  if(source_ref!==null){
+    const verified=chosen.filter(e=>local.audit(e.topic.id).status==='verified').length;
+    Object.assign(result,{matched_total:chosen.length,verified_match_count:verified,
+      lookup_status:chosen.length===0?'not_observed':verified!==chosen.length?'unverified_matches':
+        chosen.length===1?'unique_match':'multiple_matches'});
+  }
   // Keep the normal sample in its existing order and include the newest wakes
   // separately so an old packet woken today can still appear in the wake view.
-  if(!packet_ref){
+  if(!packet_ref&&source_ref===null){
     result.recent_timed_wakes=all.filter(e=>e.payload.args?.request?.temporal_window)
       .map(e=>{try{return projectOne(local,root,e,false)}catch{return null}})
       .filter(x=>x?.timed_wake)

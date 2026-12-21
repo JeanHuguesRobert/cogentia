@@ -179,8 +179,9 @@ export const TOOLS = [
   },
   {
     name: "cogentia_work_observe",
-    description: "Read a situated notebook of directly commissioned unfinished work, assigned unfinished work, completed results, or explicitly addressed unresolved local CPS judgments. Uses existing COP/CPS stores only. Private read; JHN root context required. Coverage excludes unmaterialized or legacy CPS work.",
-    inputSchema:{type:"object",additionalProperties:false,required:["notebook"],properties:{
+    description: "Read an exact GitHub Issue reference across observed commissioned COP work, or a situated notebook of directly commissioned unfinished work, assigned unfinished work, completed results, or explicitly addressed unresolved local CPS judgments. Uses existing COP/CPS stores only. Private read; JHN root context required. Coverage excludes unmaterialized or legacy CPS work.",
+    inputSchema:{type:"object",additionalProperties:false,oneOf:[{required:["notebook"],not:{required:["source_ref"]}},{required:["source_ref"],not:{required:["notebook"]}}],properties:{
+      source_ref:{type:"string",description:"Exact canonical GitHub Issue URL; counts all observed commissioned COP matches and returns a bounded sample."},
       notebook:{type:"string",enum:["orders","work","results","judgment"]},
       identity_ref:{type:"string",enum:["principal:jhn","agent:jhn"]},
       limit:{type:"integer",minimum:1,maximum:100}
@@ -2189,14 +2190,16 @@ export function createMcpCore(env = process.env, extras = {}) {
       case "cogentia_memory_capture":
         return captureMemoryForSurface(args, auth);
       case "cogentia_work_observe": {
-        const {notebook,identity_ref="agent:jhn",limit=30}=args;
-        if(Object.keys(args).some(k=>!["notebook","identity_ref","limit"].includes(k))||
-           !["orders","work","results","judgment"].includes(notebook)||!["principal:jhn","agent:jhn"].includes(identity_ref)||
+        const {notebook,source_ref,identity_ref="agent:jhn",limit=30}=args;
+        const sourceMode=source_ref!==undefined;
+        if(Object.keys(args).some(k=>!["notebook","source_ref","identity_ref","limit"].includes(k))||
+           (sourceMode?(notebook!==undefined||typeof source_ref!=="string"||!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/[1-9][0-9]*$/.test(source_ref)):
+             !["orders","work","results","judgment"].includes(notebook))||!["principal:jhn","agent:jhn"].includes(identity_ref)||
            !Number.isSafeInteger(limit)||limit<1||limit>100)
           throw Object.assign(Error("invalid_work_notebook_scope"),{error_class:"invalid_input"});
         return observeWork({workPath:env.COGENTIA_JHN_WORK_COMMISSION_STORE,
           rootPath:env.COGENTIA_JHN_CANONICAL_STORE_PATH,continuationsPath:judgmentStorePath(env),principal_ref:auth.principal_ref,
-          identity_ref,notebook,limit},auth);
+          identity_ref,notebook,source_ref,limit},auth);
       }
       case "cogentia_mcp_apps_demo":
         return { ok: true, kind: "cogentia.mcp_apps_demo.v1", label: "FractaTest MCP Apps", mode: "read_only", message: "Démonstrateur interactif sans effet externe." };
