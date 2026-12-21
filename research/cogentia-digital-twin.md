@@ -6,7 +6,7 @@ canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/c
 last_stamped_at: 2026-06-01T00:00:00.000Z
 title: 'The Sovereign Digital Twin: Cogentia, Cogentigram, Cogentiscope'
 date: '2026-04-19'
-last_modified_at: '2026-12-04'
+last_modified_at: '2026-12-21'
 status: draft — auto-filled (frontmatter cleanup)
 document_role: source
 document_kind: research-paper
@@ -147,6 +147,14 @@ A representation may become extraordinarily faithful. It may predict choices, fo
 A confidence value, however close to one, is a statement about a model under stated observations and conditions. It is never a proof that the map has become the territory.
 
 This non-identity boundary becomes more important, not less, as fidelity improves: persuasive simulation can make category errors easier precisely because the representation becomes useful.
+
+### Situated Documentary Twins — the plurality of maps (2026-12-21)
+
+The Principal adopts **Situated Documentary Twin** (*jumeau documentaire situé*, SDT) for a source-backed representation of a Subject from an explicitly identified observing standpoint. The [canonical taxonomy in Inseme](https://github.com/JeanHuguesRobert/inseme/blob/main/docs/provisional-twins-multi-instance.md#21-situated-documentary-twin-jumeau-documentaire-situé--principal-decision-2026-12-21) develops this as the documentary form of the existing Provisional Twin pattern. It may remain a minimal, non-agentic representation indefinitely, rather than a future sovereign twin waiting to be claimed.
+
+A sovereign twin is a self-governed map; a documentary situated twin is a map constituted from an observer's traces. The person is the territory, not either map. This distinction also applies to collectives and historical subjects. Multiple observers can maintain distinct, corrigible maps of one referent; visibility, fidelity, maturity, coupling, and authority are independent of standpoint. The vocabulary is complementary to the [model/shadow/twin coupling taxonomy](personal_digital_twin_convergence.md), not a replacement for it. No inference of personal authority follows from documentary knowledge.
+
+The broader epistemic invariant is developed in [COP Memory — Map and Territory](https://github.com/JeanHuguesRobert/inseme/blob/main/research/cop_memory_map_territory.md): useful maps are selective, situated, and revisable; their purpose, provenance and relation to the Real matter more than the illusion of exhaustive knowledge.
 
 ### Current maturity: baby twins
 
