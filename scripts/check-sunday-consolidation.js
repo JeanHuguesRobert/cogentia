@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { runWeeklyConsolidation } from "./lib/cogentia-core.js";
 import { validateFrontmatterText } from "./lib/frontmatter-validator.js";
+import { DISCOVERY_FIELDS, DISCOVERY_SCHEMA } from "./lib/corpus-discovery-observer.js";
 
 async function runSundayConsolidationTest() {
   console.log("🚀 Testing Sunday Corpus Consolidation Pipeline (Issue #70)...\n");
@@ -39,6 +40,7 @@ async function runSundayConsolidationTest() {
   }
   const fixtureRegistry = path.join(fixtureRoot, ".cogentia.json");
   fs.writeFileSync(fixtureRegistry, JSON.stringify({
+    public_corpus_portal: "https://corpus.example.org",
     repos: [
       { name: "cogentia", path: ".", branch: "main" },
       ...["FractaVolta", "marenostrum", "barons-Mariani", "inseme", "Inox", "registre-mariani", "ubikia", "JeanHuguesRobert", "StructEnv", "extra-public", "private-fixture"].map(name => ({
@@ -48,6 +50,17 @@ async function runSundayConsolidationTest() {
     ],
     repo_policies: { "registre-mariani": { visibility: "private" }, "private-fixture": { visibility: "private" } }
   }));
+  const discoveryFile=path.join(fixtureBase,"discovery.json");
+  const discoveryWebFile=path.join(fixtureBase,"public-web.json");
+  const count=n=>({requests:n,...Object.fromEntries(Object.entries(DISCOVERY_FIELDS).map(([field,keys])=>[field,Object.fromEntries(keys.map((k,i)=>[k,i===0?n:0]))]))});
+  fs.writeFileSync(discoveryFile,JSON.stringify({schema:DISCOVERY_SCHEMA,updated_at:"2026-09-20T16:00:00Z",days:{
+    "2026-09-07":count(7),"2026-09-13":count(4),"2026-09-20":count(999)
+  },private_note:"DISCOVERY_SECRET_SENTINEL"}));
+  fs.writeFileSync(discoveryWebFile,JSON.stringify({observed_at:"2026-09-20T16:00:00Z",checks:[
+    {url:"https://corpus.example.org/",ok:true},{url:"https://private.invalid/DISCOVERY_SECRET_SENTINEL",ok:false}
+  ]}));
+  const previousDiscovery=process.env.CORPUS_DISCOVERY_STATE;
+  process.env.CORPUS_DISCOVERY_STATE=discoveryFile;
   const previousRegistry = process.env.COGENTIA_REGISTRY;
   process.env.COGENTIA_REGISTRY = fixtureRegistry;
   let result;
@@ -55,7 +68,7 @@ async function runSundayConsolidationTest() {
     result = await runWeeklyConsolidation({
       root: fixtureRoot,
       now: "2026-09-20T17:42:14.761Z",
-      fanOut: false,
+      fanOut: false, discoveryWebFile,
     });
   console.log("Consolidation Result Summary:", JSON.stringify({
     ok: result.ok,
@@ -90,8 +103,18 @@ async function runSundayConsolidationTest() {
 
   const publicText = fs.readFileSync(publicDigest, "utf8");
   const privateText = fs.readFileSync(privateDigest, "utf8");
+  for(const text of [publicText,privateText]){
+    if(!text.includes("2026-09-07 through 2026-09-13")||!text.includes("Observed days: 2/7")||
+       !text.includes("Completed requests on observed days: 11")||text.includes("DISCOVERY_SECRET_SENTINEL")||
+       !text.includes("Scheduled public HTTP report: observed"))throw Error("Weekly discovery aggregate or privacy regression");
+  }
+  if(result.discovery?.totals?.requests!==11)throw Error("Missing structured discovery result");
+
   const publicLlmsText = fs.readFileSync(publicLlms, "utf8");
   const privateLlmsText = fs.readFileSync(privateLlms, "utf8");
+  if(!publicLlmsText.includes("https://corpus.example.org/llms.txt")||privateLlmsText.includes("https://corpus.example.org/llms.txt"))
+    throw Error("Weekly projection must forward public portal declaration without private fan-out");
+
 
   if (!fs.existsSync(path.join(fixtureRoot, "docs", "registry.json"))) {
     throw new Error("Registry must be written under the supplied root, independently of process.cwd()");
@@ -245,6 +268,8 @@ async function runSundayConsolidationTest() {
   } finally {
     if (previousRegistry === undefined) delete process.env.COGENTIA_REGISTRY;
     else process.env.COGENTIA_REGISTRY = previousRegistry;
+    if(previousDiscovery===undefined)delete process.env.CORPUS_DISCOVERY_STATE;
+    else process.env.CORPUS_DISCOVERY_STATE=previousDiscovery;
     continuationStore.close();
     fs.rmSync(fixtureBase, { recursive: true, force: true });
   }

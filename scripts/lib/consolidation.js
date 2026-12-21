@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { loadWeeklyRegistry } from "./registry-context.js";
 import { isoWeekTag } from "./continuation-maintenance-review.js";
+import { localWeeklyDiscovery, renderWeeklyDiscovery } from "./corpus-discovery-weekly.js";
 import {
   indexStatusCore,
   syncInteractionTracesCore,
@@ -130,12 +131,12 @@ export async function runWeeklyConsolidation(options = {}) {
 
   // --- Phase 3: Dual Static Projection Emission (public + private) ---
   console.log("\n[Phase 3] Emitting Dual Static Projections (PUBLIC + PRIVATE)...");
-  const ctx = { registryRoot: root, repos: monorepo };
+  const ctx = { registryRoot: root, repos: monorepo, config: { public_corpus_portal: registry.config?.public_corpus_portal } };
   const publicProjection = emitStaticProjection(ctx, [], { view: PUBLIC_VIEW, fanOut: options.fanOut !== false });
   const privateProjection = emitStaticProjection(ctx, [], { view: PRIVATE_VIEW, fanOut: false });
   // Publish only navigation metadata, never local policy/configuration.
   const registryResult = publishRegistry({
-    ...ctx,
+    registryRoot: root,
     repos: filterReposForView(ctx.repos, PUBLIC_VIEW).map(r => ({
       name: r.name,
       path: path.relative(root, r.path) || ".",
@@ -166,6 +167,9 @@ export async function runWeeklyConsolidation(options = {}) {
   const downloadsPath = path.join(process.env.USERPROFILE || "C:\\Users\\admin", "Downloads");
   const highSignalDownloads = harvestHighSignalDownloads(downloadsPath);
 
+  const discovery = localWeeklyDiscovery({now,portal:registry.config?.public_corpus_portal,file:options.discoveryFile,webFile:options.discoveryWebFile,
+    registryRevision:currentGitRef(path.dirname(registry.configPath))});
+
   // 1. PUBLIC Digest (no private repos, no local downloads)
   const sprintDir = path.join(root, "research", "sprints");
   if (!fs.existsSync(sprintDir)) fs.mkdirSync(sprintDir, { recursive: true });
@@ -181,6 +185,7 @@ export async function runWeeklyConsolidation(options = {}) {
     view: PUBLIC_VIEW,
     monorepo,
     originRef,
+    discovery,
   });
   fs.writeFileSync(publicDigestPath, publicDigestContent, "utf8");
 
@@ -199,6 +204,7 @@ export async function runWeeklyConsolidation(options = {}) {
     view: PRIVATE_VIEW,
     monorepo,
     originRef,
+    discovery,
   });
   fs.writeFileSync(privateDigestPath, privateDigestContent, "utf8");
 
@@ -287,6 +293,7 @@ export async function runWeeklyConsolidation(options = {}) {
     sprint_tag: sprintTag,
     next_sprint_tag: nextSprintTag,
     timestamp,
+    discovery,
     privacy: {
       public: {
         digest_path: publicDigestPath,
@@ -370,6 +377,7 @@ function generateWeeklyDigestMarkdown({
   view = PUBLIC_VIEW,
   monorepo = [],
   originRef = "unknown",
+  discovery,
 }) {
   const isPrivate = view === PRIVATE_VIEW;
   const visibleNames = new Set(filterReposForView(monorepo, view).map(r => r.name));
@@ -474,6 +482,7 @@ This report records the local consolidation run, without inferring delivery mile
 - Scanned **${traceSync.total_packets} local interaction and continuation records**; scanning does not resolve or index their judgments.
 - Working-tree cleanliness, remote synchronization, live index health, deployment and functional test results are **not verified by this pipeline**.
 
+${renderWeeklyDiscovery(discovery)}
 ${downloadsSection}
 ---
 

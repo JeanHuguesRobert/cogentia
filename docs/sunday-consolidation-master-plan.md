@@ -57,6 +57,8 @@ local SQLite index must be regenerated. Temporary folders (`.tmp`, `.local`,
 `_tmp`, `_temp`, `_scratch`, `tmp`, `temp`) are excluded from corpus traversal;
 copies stored there are recovery material, not source documents.
 
+The weekly projection receives the canonical public_corpus_portal declaration without passing the private registry configuration to the public registry exporter. Normal publication convergence remains separate.
+
 The versioned systemd fragment now invokes that weekly command, rather than
 the nonexistent `corpus consolidate` subcommand. Editing the fragment does not
 install or activate a timer. The COP wake descriptor remains `authorized: false`.
@@ -84,17 +86,17 @@ live scheduler availability.
 
 ## Discoverability review — planned integration
 
-The [public Corpus discovery observer](corpus-portal.md#discoverability-observatory-cps-391) is implemented and deployed. Its weekly consolidation consumer is a target, not yet part of the runner or scheduler. Reuse the read-only discovery-report CLI; do not introduce a parallel tracker or a new autonomous publication mandate.
+The [public Corpus discovery observer](corpus-portal.md#discoverability-observatory-cps-391) is implemented and deployed. Its weekly consolidation consumer is implemented in scripts/lib/corpus-discovery-weekly.js and called by the existing runner in Phase 4. Both digests receive the same allowlisted public aggregate; the structured result also exposes discovery. It reuses the discovery-report reader, validates category totals and reads the latest persisted public-web snapshot for known portal routes. No parallel tracker, new timer, provider request or publication mandate. The normal Sleep Cycle calls the weekly runner; completed weeks are not forcibly regenerated just for this increment. The first production digest containing the section remains to be verified.
 
-A review covers the previous complete Monday–Sunday UTC week, with an explicit interval, report generation timestamp, source node, schema, available days and gaps. If a day is missing, a source is stale, or observation starts during the week, mark partial coverage. Do not invent zero activity. Aggregate counts within observed days by the existing fixed dimensions; compare with the previous complete, comparable window only. Keep synthetic probes and claimed crawler families separately labelled; do not infer unique visits, authenticated crawler identity, readership or causal referrals. Separate technical HTTP evidence from provider indexation evidence and independently observed cooperation.
+A review covers the previous complete Monday–Sunday UTC week, with an explicit interval, report generation timestamp, source node, schema, available days and gaps. If a day is missing, a source is stale, or observation starts during the week, mark partial coverage. Do not invent zero activity. Aggregate counts within observed days by the existing fixed dimensions; compare with the previous complete, comparable window only. The current v1 observer does not attest continuous coverage, even if all seven dates contain requests; automatic week-on-week comparisons remain disabled. A missing day is not an observed zero. Keep synthetic probes and claimed crawler families separately labelled; do not infer unique visits, authenticated crawler identity, readership or causal referrals. Separate technical HTTP evidence from provider indexation evidence and independently observed cooperation.
 
-The review should include:
+The review contract includes the following; the current automated consumer implements the aggregate and the bounded public HTTP snapshot. All other evidence is explicitly unknown or not verified until supplied by its responsible source:
 - public entry points and publication convergence (sources versus reachable releases), sitemap health and selected link-resolution failures;
 - completed request counts, status families, representations, discovery route and coarse referral classes; no raw requests or per-person histories;
 - Search Console or equivalent evidence when actually available, otherwise unknown; no assumption that sitemap submission means indexing;
 - independent human/agent discovery and source-retrieval outcomes, contribution evidence when appropriately public, and the proposed next small corrections.
 
-Produce a local, read-only synthesis through the existing weekly pipeline; any public digest must receive only appropriate aggregates and public evidence, never private interaction details. Identify the source report and registry revision when available; review observations before making editorial changes. No automatic judgment, outreach or deployment. CPS [#391](https://github.com/JeanHuguesRobert/cogentia/issues/391) tracks implementation and first verified consumption; ONA deployment belongs to Operium.
+Produce a local, read-only synthesis through the existing weekly pipeline; any public digest must receive only appropriate aggregates and public evidence, never private interaction details. Identify the source report and registry revision when available; review observations before making editorial changes. No automatic judgment, outreach or deployment. CPS [#391](https://github.com/JeanHuguesRobert/cogentia/issues/391) tracks first production consumption and remaining evidence integration; ONA deployment belongs to Operium.
 
 ## 🏛️ Architecture Overview
 

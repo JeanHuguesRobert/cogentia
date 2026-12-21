@@ -100,7 +100,7 @@ Read-only local report:
 
     node scripts/corpus-file-browser.js --discovery-report
 
-Optional explicit file path as the next argument. The report requires an existing aggregate file; it does not invent a zero-traffic baseline. A future Operium synthesis can consume this state without another tracking subsystem. Search Console remains the independent source of indexation evidence; the Principal reports having completed the declaration on 2026-12-21 (account and sitemap status not independently inspected).
+Optional explicit file path as the next argument. The report requires an existing aggregate file; it does not invent a zero-traffic baseline. The weekly consolidator now consumes this state through the same bounded reader in scripts/lib/corpus-discovery-weekly.js. Its previous complete UTC-week aggregate and latest known public-web snapshot are added to both digests. The v1 counters establish observed dates, not uninterrupted coverage; missing days and unverified external evidence remain unknown. No forced regeneration of an already completed week or new timer. First production consumption is still to be verified. See the [weekly review contract](sunday-consolidation-master-plan.md#discoverability-review--planned-integration). Search Console remains the independent source of indexation evidence; the Principal reports having completed the declaration on 2026-12-21 (account and sitemap status not independently inspected).
 
 ## Observed deployment state — 2026-12-21
 

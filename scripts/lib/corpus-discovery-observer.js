@@ -3,15 +3,17 @@
 import fs from 'node:fs';
 import {dirname} from 'node:path';
 
-const SCHEMA='cogentia.corpus-discovery/v1';
-const fields={
+export const DISCOVERY_SCHEMA='cogentia.corpus-discovery/v1';
+const SCHEMA=DISCOVERY_SCHEMA;
+export const DISCOVERY_FIELDS=Object.freeze({
   methods:['GET','HEAD','other'],
   responses:['success','not_modified','redirect','client_error','server_error','other'],
   representations:['html','markdown','json','raw','llm','xml','text','binary','other'],
   routes:['home','concepts','books','contribution','search','llms','llms_full','robots','sitemap','corpus_resource','other'],
   agents:['claimed_googlebot','claimed_bingbot','claimed_oai_searchbot','claimed_chatgpt_user','claimed_gptbot','claimed_other_crawler','synthetic_probe','unclassified'],
   referrals:['none','same_origin','github','search_engine','other']
-};
+});
+const fields=DISCOVERY_FIELDS;
 const utcDay=now=>new Date(now).toISOString().slice(0,10);
 const blank=()=>({requests:0,...Object.fromEntries(Object.entries(fields).map(([field,keys])=>[field,Object.fromEntries(keys.map(k=>[k,0]))]))});
 const safeCount=x=>Number.isSafeInteger(x)&&x>=0?x:0;
@@ -32,23 +34,30 @@ function referral(value,base){
   }catch{}
   return 'other';
 }
-function cleanDays(data,now,retentionDays){
+function cleanDays(data,now,retentionDays,strict=false){
   const days={};
   if(data?.schema!==SCHEMA||!data.days||typeof data.days!=='object')throw Error('invalid_discovery_state');
   const start=utcDay(now-(retentionDays-1)*86400000),end=utcDay(now);
   for(const [day,value] of Object.entries(data.days)){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day<start||day>end||!value||typeof value!=='object')continue;
+    if(strict){
+      if(!Number.isSafeInteger(value.requests)||value.requests<0)throw Error('invalid_discovery_counts');
+      for(const [field,keys] of Object.entries(fields)){
+        const counts=keys.map(key=>value[field]?.[key]);
+        if(counts.some(x=>!Number.isSafeInteger(x)||x<0)||counts.reduce((a,b)=>a+b,0)!==value.requests)throw Error('invalid_discovery_counts');
+      }
+    }
     const record=blank();record.requests=safeCount(value.requests);
     for(const [field,keys] of Object.entries(fields))for(const key of keys)record[field][key]=safeCount(value[field]?.[key]);
     days[day]=record;
   }
   return days;
 }
-export function readDiscoveryReport(file,{now=Date.now(),retentionDays=30}={}){
+export function readDiscoveryReport(file,{now=Date.now(),retentionDays=30,strict=false}={}){
   const stat=fs.statSync(file);
   if(!stat.isFile()||stat.size>1024*1024)throw Error('invalid_discovery_state');
   const data=JSON.parse(fs.readFileSync(file,'utf8'));
-  return {schema:SCHEMA,updated_at:typeof data.updated_at==='string'&&/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(data.updated_at)?data.updated_at:null,retention_days:retentionDays,days:cleanDays(data,now,retentionDays)};
+  return {schema:SCHEMA,updated_at:typeof data.updated_at==='string'&&/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(data.updated_at)?data.updated_at:null,retention_days:retentionDays,days:cleanDays(data,now,retentionDays,strict)};
 }
 export function createDiscoveryObserver({file,base,clock=Date.now,retentionDays=30,onError=()=>{}}){
   if(!Number.isInteger(retentionDays)||retentionDays<1||retentionDays>90)throw Error('invalid_retention');
