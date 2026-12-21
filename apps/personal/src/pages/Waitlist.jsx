@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { supabase } from '../supabaseClient'
+import { waitlistSupabase as supabase } from '../supabaseClient'
 
 const CONSENT_VERSION = '2026-10-28-v2'
 const STORAGE_KEY = 'cogentia.waitlist.recovery.v1'
