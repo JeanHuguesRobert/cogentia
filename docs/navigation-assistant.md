@@ -1416,7 +1416,7 @@ node scripts/ops/observe-facebook-comment.mjs --plan /chemin/plan.json \
   --browser INSTANCE --tab ID [--prior /chemin/segment.jsonl]
 ```
 
-Le plan JSON contient platform=facebook, parent_url (permalien /posts/),
+Le plan JSON contient platform=facebook, parent_url (permalien /posts/ ou permalink.php avec story_fbid et id),
 publisher_url (notre compte), publisher (nom affiché), final_text (texte
 final confirmé, retouches humaines comprises), observed_by, et facultativement
 known_comment_url. Le sélecteur vérifie la boîte de discussion visible,
@@ -1450,4 +1450,8 @@ sans modification. Reality Test du 21 décembre 2026 : observation
 vérifiée du commentaire effectivement publié, retouche humaine comprise,
 avec permalien et identifiant ; réconciliation Ubikia
 `prepared_not_written`. Audience publique non démontrée : restricted.
+Second Reality Test du 21 décembre : permalink.php, texte final retouché,
+identifiant et lien vérifiés ; les deux sélecteurs du parent sont comparés
+sans ambiguïté. Réconciliation préparée, non écrite : audience publique
+non démontrée et journal public inadapté à cette observation.
 L'écriture persistante et le rattachement Inseme #204 restent distincts.

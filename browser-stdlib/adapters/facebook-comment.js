@@ -12,9 +12,20 @@ export function readOwnFacebookComment(input){
  }catch{return null}};
  const locator=value=>{try{
   const u=new URL(value),id=u.searchParams.get('comment_id');
-  if(u.origin+u.pathname!==input.parent||u.username||u.password||!/^[0-9]{1,40}$/.test(id||'')||
+  const parent=new URL(input.parent);
+  if(u.origin!==parent.origin||u.pathname!==parent.pathname||u.username||u.password||!/^[0-9]{1,40}$/.test(id||'')||
      u.searchParams.has('reply_comment_id')||u.searchParams.getAll('comment_id').length!==1)return null;
-  return {id,url:input.parent+'?comment_id='+id};
+  // A permalink.php path alone identifies no post. Match both stable
+  // parent selectors exactly, rejecting duplicate or unexpected selectors.
+  for(const [key,value] of parent.searchParams){
+   if(u.searchParams.getAll(key).length!==1||u.searchParams.get(key)!==value)return null;
+  }
+  for(const key of u.searchParams.keys()){
+   if(key==='comment_id'||parent.searchParams.has(key)||/^__cft__\[\d+\]$/.test(key)||key==='__tn__'||key==='fbclid'||key==='tracking'||/^utm_/.test(key))continue;
+   return null;
+  }
+  if(u.hash)return null;
+  return {id,url:input.parent+(parent.search?'&':'?')+'comment_id='+id};
  }catch{return null}};
  const articleSelector='[role="article"]';
  const observed=[];

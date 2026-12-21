@@ -6,7 +6,8 @@ import {classifyOwnCommentObservation} from '../../../ubikia/src/publication/own
 // other authors or evaluation of a supplied program.
 export function compileFacebookCommentObservation(plan){
  if(plan?.platform!=='facebook'||
-    !/^https:\/\/www\.facebook\.com\/[A-Za-z0-9.]+\/posts\/(?:pfbid[A-Za-z0-9]+|[0-9]+)$/.test(plan.parent_url||'')||
+    !(/^https:\/\/www\.facebook\.com\/[A-Za-z0-9.]+\/posts\/(?:pfbid[A-Za-z0-9]+|[0-9]+)$/.test(plan.parent_url||'')||
+      /^https:\/\/www\.facebook\.com\/permalink\.php\?story_fbid=(?:pfbid[A-Za-z0-9]+|[0-9]+)&id=[0-9]+$/.test(plan.parent_url||''))||
     !/^https:\/\/www\.facebook\.com\/[A-Za-z0-9.]+$/.test(plan.publisher_url||'')||
     typeof plan.publisher!=='string'||!plan.publisher.trim()||plan.publisher.length>200||
     typeof plan.final_text!=='string'||!plan.final_text.trim()||plan.final_text.length>20000)

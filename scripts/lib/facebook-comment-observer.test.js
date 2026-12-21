@@ -5,7 +5,7 @@ import {compileFacebookCommentObservation,inspectOwnFacebookComment} from './fac
 const parent='https://www.facebook.com/library/posts/123',publisher='https://www.facebook.com/fixture';
 const plan={platform:'facebook',parent_url:parent,publisher_url:publisher,publisher:'Fixture author',
  final_text:'Reading room.\n\nOpen on Saturday.',observed_by:'fixture observer'};
-function fixture({wrongAuthor=false,wrongLocator=false,draft=false,duplicate=false,wrongDialog=false,multipleDialogs=false,nestedDialogs=false}={}){
+function fixture({wrongAuthor=false,wrongLocator=false,draft=false,duplicate=false,wrongDialog=false,multipleDialogs=false,nestedDialogs=false,parentUrl=parent,locatorUrl=null}={}){
  const dialog={isConnected:true,getClientRects:()=>[{}]};
  function makeArticle(){
  const article={isConnected:true,getClientRects:()=>[{}],parentElement:{closest:()=>null},
@@ -15,13 +15,13 @@ function fixture({wrongAuthor=false,wrongLocator=false,draft=false,duplicate=fal
   contains:()=>false});
  const body=node(plan.final_text);
  const owner=node(plan.publisher,wrongAuthor?'https://www.facebook.com/other':publisher+'?tracking=removed');
- const permalink=node('2 min',(wrongLocator?parent+'4':parent)+'?comment_id=456&tracking=removed');
+ const permalink=node('2 min',locatorUrl??((wrongLocator?parentUrl+'4':parentUrl)+(parentUrl.includes('?')?'&':'?')+'comment_id=456&tracking=removed'));
  article.querySelectorAll=s=>s==='[dir="auto"]'?[body]:s==='a[href]'?[owner,permalink]:[];
  return article;
  }
  const article=makeArticle(),second=duplicate?makeArticle():null;
  dialog.querySelectorAll=()=>duplicate?[article,second]:[article];
- return {location:{href:parent},document:{querySelectorAll:()=>wrongDialog?[]:nestedDialogs?[{isConnected:true,getClientRects:()=>[{}],querySelectorAll:()=>[article]},dialog]:multipleDialogs?[{isConnected:true,getClientRects:()=>[{}],querySelectorAll:()=>[]},dialog]:[dialog]},URL};
+ return {location:{href:parentUrl},document:{querySelectorAll:()=>wrongDialog?[]:nestedDialogs?[{isConnected:true,getClientRects:()=>[{}],querySelectorAll:()=>[article]},dialog]:multipleDialogs?[{isConnected:true,getClientRects:()=>[{}],querySelectorAll:()=>[]},dialog]:[dialog]},URL};
 }
 test('visible own comment, matching parent and author, exact stable locator stripped of tracking',()=>{
  const r=vm.runInNewContext(compileFacebookCommentObservation(plan),fixture());
@@ -42,6 +42,26 @@ test('refuses editor, ambiguity, different account or post, and wrong scope',()=
  }
  assert.throws(()=>compileFacebookCommentObservation({...plan,parent_url:'https://example.org/posts/123'}),/scope_invalid/);
  assert.equal(vm.runInNewContext(compileFacebookCommentObservation(plan),{...fixture(),location:{href:parent+'4'}}).reason,'facebook_comment_document_changed');
+});
+test('permalink.php requires both exact unique parent selectors and the comment id',()=>{
+ const parentUrl='https://www.facebook.com/permalink.php?story_fbid=pfbidExample123&id=987';
+ const p={...plan,parent_url:parentUrl};
+ const run=locatorUrl=>vm.runInNewContext(compileFacebookCommentObservation(p),fixture({parentUrl,locatorUrl}));
+ assert.equal(run(parentUrl+'&comment_id=456&__cft__[0]=fixture&__tn__=R').canonical_url,parentUrl+'&comment_id=456');
+ assert.equal(run('https://www.facebook.com/permalink.php?id=987&comment_id=456&story_fbid=pfbidExample123').status,'observed');
+ for(const url of [
+  parentUrl.replace('987','988')+'&comment_id=456',
+  parentUrl.replace('Example123','Different')+'&comment_id=456',
+  parentUrl+'&id=987&comment_id=456',
+  parentUrl+'&story_fbid=pfbidExample123&comment_id=456',
+  parentUrl+'&comment_id=456&reply_comment_id=789',
+  parentUrl+'&comment_id=456&comment_id=456',
+  parentUrl+'&comment_id=456&other_selector=1',
+  'https://www.facebook.com/permalink.php?comment_id=456'
+ ])assert.equal(run(url).status,'waiting',url);
+ for(const parent_url of [parentUrl+'&comment_id=456',parentUrl+'&id=987',parentUrl.replace('&id=987',''),parentUrl.replace('https:','http:')]){
+  assert.throws(()=>compileFacebookCommentObservation({...p,parent_url}),/scope_invalid/);
+ }
 });
 test('leased read checks exact tab and returns a prepared observation, not an external effect',async()=>{
  let calls=0;
