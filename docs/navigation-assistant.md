@@ -1390,3 +1390,18 @@ La composition des posts Facebook par le moteur partagé est couverte
 par fixture ; la recette réelle de cette nouvelle voie concerne les
 commentaires. L'expérience Instagram précédente valide le moteur
 avant extraction ; nouvelle version couverte par tests de non-régression.
+
+### Contribution contextualisée à une discussion — 21 décembre 2026
+
+Le Skill [contextual-discussion-contribution](../skills/contextual-discussion-contribution/SKILL.md)
+est le point d'entrée sémantique pour une assistance à la rédaction de
+commentaire. Le Skill navigateur le référence explicitement. Il distingue
+lecture de la publication, reconstruction des références implicites,
+vérification des faits, lecture de la discussion, mobilisation du Corpus,
+choix d'une contribution utile et composition facultative. Il réutilise
+corpus-evidence-retrieval et four-discourses. Ne pas confondre qualité du
+raisonnement et réussite du transport. La qualification de la première
+surface Facebook s'appuie sur le rôle facebook.comment-composer, la recette
+Inox UID et le moteur partagé Lexical ; les autres surfaces devront
+qualifier leurs rôles sans dupliquer la méthode cognitive. Aucun nouvel
+exécuteur de Skill ni mandat de publication.

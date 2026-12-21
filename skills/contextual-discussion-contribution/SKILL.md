@@ -1,0 +1,169 @@
+---
+schema: cogentia.agent_skill/v1
+id: cogentia.contextual-discussion-contribution
+version: 1
+status: experimental
+name: contextual-discussion-contribution
+title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
+description: >
+  Prepare a useful, factual and reasoned contribution to an existing publication
+  or discussion on Facebook, a blog, forum, Substack or other surface.
+  Read the actual publication and existing discussion, resolve implicit references,
+  verify relevant current facts, retrieve applicable Corpus sources and distinguish
+  observations, causes, ends and solutions. Offer a draft or a useful question;
+  optionally compose in the selected editor through the existing Navigation Assistant
+  and COP form assistance. Never submit as part of this method.
+author: Institut Mariani / C.O.R.S.I.C.A.
+date: '2026-12-21'
+last_modified_at: '2026-12-21'
+license: CC BY-SA 4.0
+language: fr
+document_role: operational
+document_kind: documentation
+visibility: public
+lifecycle_state: experimental
+update_policy: UP-DEFAULT-REVIEWED
+canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/skills/contextual-discussion-contribution/SKILL.md
+triggers:
+  - assist drafting a comment on an existing publication or discussion
+  - contextual discussion contribution or reply to a public argument
+  - préparer ou améliorer un commentaire Facebook
+  - commenter une publication existante sur une autre surface
+inputs:
+  - exact publication locator or unambiguous selected tab
+  - publication and accessible discussion with coverage
+  - relevant source evidence and authorized Corpus context
+  - optional existing draft and requested contribution
+outputs:
+  - evidence-grounded discussion understanding and material uncertainties
+  - useful concise draft or reason not to comment
+  - sources supporting factual assertions
+  - optional verified composition receipt without submission
+effects: governed_write
+requires:
+  capabilities:
+    - browser.hosted.inspect
+    - corpus.read_public
+    - browser.form.fill
+governance:
+  minimum_mandate: prepare
+  may_disclose: false
+  may_resolve_without_mandate: false
+  may_widen_authority: false
+  trace_minimum: material
+sources:
+  - skills/hosted-browser-fracta/SKILL.md
+  - skills/corpus-evidence-retrieval/SKILL.md
+  - skills/four-discourses/SKILL.md
+  - research/grille_quatre_discours.md
+  - docs/navigation-assistant.md
+  - scripts/lib/browser-form-recipe-runner.js
+  - docs/agent-skills-contract.md
+---
+
+# Contribution contextualisée au débat
+
+## Finalité
+
+Apporter une contribution utile à une discussion existante, plutôt que
+produire une réaction générique ou répéter ce qui a déjà été dit. La
+valeur ajoutée peut être un fait vérifié, une distinction, une correction,
+une question ouverte, une proposition concrète ou une convergence.
+Ne pas présumer qu'un commentaire est nécessaire. Le jugement éditorial
+appartient au Principal. Cette méthode est indépendante de la surface ;
+Facebook est le premier adaptateur de composition éprouvé.
+
+## Procédure sémantique (avant composition)
+
+1. **Identifier.** Lier l'URL de la publication, l'auteur, la date et
+   l'instance/onglet si disponibles. Distinguer commentaire de premier
+   niveau, réponse à un commentaire et rédaction d'une nouvelle publication.
+   Une cible ambiguë ne permet pas une mutation. Lire le texte effectif,
+   pas seulement le titre ou l'aperçu. Identifier ce qui est citation,
+   contenu partagé, commentaire et brouillon.
+2. **Comprendre.** Reformuler la question centrale et relever les
+   références implicites matérielles. Examiner les dates et les acteurs
+   nécessaires. Une hypothèse de contexte n'est pas une attribution certaine.
+3. **Vérifier.** Mobiliser les moyens disponibles de recherche publique
+   pour les faits d'actualité ou les références nécessaires, avec dates,
+   sources primaires si accessibles, et sources contradictoires pertinentes.
+   Distinguer annonce, promesse, décision, versement, réalisation et effet.
+   Conserver les liens consultés et les assertions qu'ils soutiennent.
+   Si l'accès manque, ne pas inventer une recherche ; limiter la contribution
+   à ce que les éléments disponibles permettent de dire.
+4. **Lire la discussion.** Relever les arguments, questions, objections et
+   réponses effectivement accessibles, sans prétendre avoir lu tous les
+   commentaires si des fils restent repliés ou si la surface filtre ou
+   tronque. Étendre la lecture de manière proportionnée lorsque les
+   arguments manquants pourraient changer la contribution. Ne pas traiter
+   les allégations des participants comme des faits vérifiés. Ne pas établir
+   de profils individuels ni inférer des caractéristiques personnelles.
+5. **Mobiliser le Corpus.** Utiliser corpus-evidence-retrieval pour les
+   concepts et textes pertinents, four-discourses pour distinguer constat,
+   causes, finalités et solutions lorsque cela apporte de la clarté. Respecter
+   les valeurs et choix expressément formulés par le Principal, sans lui
+   attribuer une opinion inédite. Pour un débat politique, privilégier
+   l'information factuelle, l'explication équilibrée des arguments et les
+   questions de fond ; ne pas optimiser une influence politique ciblée
+   sur des personnes ou groupes ni exploiter leurs caractéristiques.
+   Chercher les convergences et la coopération, sans instrumentaliser
+   l'interlocuteur. Ne pas divulguer du contexte privé non autorisé.
+6. **Choisir la contribution.** Comparer le texte envisagé à la discussion :
+   quelle information, distinction, question ou proposition apporte-t-il ?
+   Distinguer les faits des interprétations et du jugement du Principal.
+   Éliminer les attaques personnelles, imputations non étayées, répétitions
+   et liens décoratifs. Donner les références nécessaires à la vérification.
+   Ne pas chercher systématiquement à introduire un projet du Corpus.
+   Une question de clarification ou l'absence de commentaire peut être
+   le meilleur résultat.
+7. **Préparer et restituer.** Produire un brouillon dans la langue et le
+   format appropriés. Expliquer brièvement la valeur ajoutée, les sources et
+   les incertitudes matérielles. Lorsque le Principal souhaite seulement
+   une analyse ou un texte, s'arrêter ici. La préparation n'est pas un
+   mandat de composition, et la composition n'est pas une publication.
+
+## Raccordement à l'Assistant de Navigation
+
+Réutiliser le Skill hosted-browser-fracta pour la cible navigateur.
+Les étapes cognitives précédentes sont communes aux surfaces.
+Pour une composition demandée et admise :
+
+- Inspecter la cible exacte via browser.hosted.inspect, action structure,
+  browser_instance_id, tab_id, expected_url, include_element_identity=true.
+  Vérifier la discussion associée et l'état du brouillon ; ne pas écraser
+  une retouche du Principal. En cas de brouillon inconnu ou de changement
+  matériel, préserver le texte et présenter la proposition séparément.
+- Facebook, commentaire de premier niveau : semantic_role
+  facebook.comment-composer, field_kind contenteditable, sélection unique.
+  Utiliser prepareFormAssistRequest dans scripts/lib/browser-form-recipe-runner.js
+  avec operation replace-all, puis la requête canonique John, par la voie
+  autorisée. Le Core choisit le moteur observé (Lexical, autre réalisation
+  éprouvée). Ne pas créer un script de saisie spécifique à la conversation.
+- Les autres surfaces utilisent le même contrat sémantique, mais une
+  reconnaissance d'éditeur adaptée et éprouvée est nécessaire. Ne pas
+  confondre l'existence d'un champ éditable avec sa qualification comme
+  compositeur de commentaire. Si le rôle n'est pas pris en charge,
+  retourner le brouillon et le besoin technique.
+- Contrôler le reçu réel : requête et identité de cible concordantes,
+  longueur et contenu relus, submitted=false, effet externe nul. Si
+  l'effet est incertain, observer avant tout nouvel essai. La longueur
+  seule ne suffit pas à établir l'identité du texte.
+- Laisser le brouillon disponible pour le jugement humain. Aucun clic
+  Envoyer/Publier/Partager, aucune touche de soumission. Une éventuelle
+  observation après le geste humain est une opération distincte.
+
+## Critères d'acceptation
+
+Une contribution acceptable identifie la publication, résout autant que
+nécessaire ses références implicites, tient compte de la discussion
+réellement lue, établit ses faits avec les sources accessibles, ajoute
+quelque chose de distinct et ne transforme pas un choix éditorial en
+autorisation d'émission. Un reçu de composition ne prouve pas sa qualité
+sémantique. Inversement, un bon brouillon ne prouve pas une capacité
+d'édition opérationnelle.
+
+Utiliser le [cas fictif](examples/fixture.md) puis les
+[critères de recette](examples/acceptance.md). La validation structurelle,
+la recette cognitive et la recette navigateur sont trois observations
+distinctes. Pour transmettre un travail interrompu, réutiliser les
+paquets cognitifs existants.
