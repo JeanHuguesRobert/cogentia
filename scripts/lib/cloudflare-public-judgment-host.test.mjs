@@ -15,6 +15,8 @@ test('registered public Judgment recipes share admission and accounting, validat
  const verifyIssuer=()=>({verified:true,principal_ref:'principal:jhn',mandate_ref:STANDING_MANDATE_REF});
  const vault={withSecret:async(ref,fn)=>fn(ref.endsWith('account_id')?'a'.repeat(32):'fixture-secret')};
  let posts=0,ordinary=0,leases=0;
+ let currentSignal;
+ const signals=new Set();
  let router;
  try{
  recordMandateDeclaration(store,{mandate_id:STANDING_MANDATE_REF,version:'v10',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
@@ -28,6 +30,10 @@ test('registered public Judgment recipes share admission and accounting, validat
  const root=()=>createEventSourcedExecutionBudgetLedger({store,budget_id:STANDING_BUDGET_ID,require_authority_grant:true});
  const native=()=>createEventSourcedExecutionBudgetLedger({store,budget_id:funded.budget_id,require_authority_grant:true});
  const resolver=createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault:async()=>{leases++;return vault;},fetchImpl:async(url,opts)=>{
+   assert.ok(opts.signal instanceof AbortSignal);
+   assert.equal(opts.signal.aborted,false);
+   if(opts.method==='GET'&&url.endsWith('/tokens/verify')){currentSignal=opts.signal;signals.add(currentSignal);}
+   assert.equal(opts.signal,currentSignal);
    if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
    posts++;
    const body=JSON.parse(opts.body);
@@ -103,6 +109,7 @@ test('registered public Judgment recipes share admission and accounting, validat
  assert.equal(JSON.parse(v3.stdout).correct,true);assert.equal(posts,6);
  assert.equal(native().snapshot().settled[funded.dimension],950000);
  assert.equal(native().snapshot().reserved[funded.dimension],500000);
+ assert.ok(signals.size>=posts);
  assert.equal(store.auditCommitments().ok,true);
  }finally{await router?.stop();store.close();}
 });

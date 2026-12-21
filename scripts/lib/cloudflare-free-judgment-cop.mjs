@@ -24,10 +24,10 @@ const assessment=(name,unit,value)=>{
 };
 
 export function createCloudflareFreeCopOperation({
- store,authorityStore,ledger,identity,packet_id,attempt_ref,verifyAdmission,vault,nativePool,fetchImpl=fetch,
+ store,authorityStore,ledger,identity,packet_id,attempt_ref,verifyAdmission,vault,nativePool,fetchImpl=fetch,signal,
 }={}){
  if(store?.kind!=='sqlite'||typeof authorityStore?.listTopic!=='function'||typeof ledger?.snapshot!=='function'||
-    typeof verifyAdmission!=='function'||nativePool?.store?.kind!=='sqlite'||!text(packet_id)||!text(attempt_ref)||
+    typeof verifyAdmission!=='function'||(signal!==undefined&&!(signal instanceof AbortSignal))||nativePool?.store?.kind!=='sqlite'||!text(packet_id)||!text(attempt_ref)||
     !text(identity?.principal_ref)||!text(identity?.logical_agent_ref)||
     !text(identity?.mandate_ref)||!text(identity?.version_pin))
    throw TypeError('canonical_cloudflare_admission_context_required');
@@ -47,6 +47,7 @@ export function createCloudflareFreeCopOperation({
    }catch{return null}
  };
  return async request=>{
+   if(signal?.aborted)return fail('refused','work_deadline_expired');
    let request_hash,approval;
    try{
      request_hash=hashPayload(request);
@@ -78,8 +79,8 @@ export function createCloudflareFreeCopOperation({
        handler:{id:'handler:cloudflare-workers-free',async invoke(){
          const gate=createCloudflareNativePoolGate({...nativePool,packet_ref:packet_id,attempt_ref,
            consumer:'judgment',fetchImpl,verifyAdmission:async input=>
-             await nativePool.verifyAdmission(input)===true&&authority()!==null});
-         result=gate.result(await runCloudflareFreeChat({vault,request,fetchImpl:gate.fetch}));
+             !signal?.aborted&&await nativePool.verifyAdmission(input)===true&&!signal?.aborted&&authority()!==null});
+         result=gate.result(await runCloudflareFreeChat({vault,request,fetchImpl:gate.fetch,signal}));
          const resources=[
            assessment('compute/cloudflare_neurons','neurons',result.usage?.neurons),
            assessment('compute/llm_tokens','tokens',result.usage?.total_tokens),

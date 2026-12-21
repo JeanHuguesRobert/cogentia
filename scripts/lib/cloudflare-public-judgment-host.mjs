@@ -54,7 +54,11 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
        typeof missionAuthority.authority_id!=='string'||!/^v[1-9][0-9]*$/.test(missionAuthority.mandate_version||'')||
        !Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000)
        return fail('public_recipe_not_admitted');
-     const live=async()=>await missionAuthority.beforeDispatch()===true;
+     // One admitted duration, starting at entry to the recipe, including
+     // preflight and inference. No transport-specific restart of the clock.
+     const clock=performance.now();
+     const deadline=AbortSignal.timeout(timeoutMs);
+     const live=async()=>!deadline.aborted&&await missionAuthority.beforeDispatch()===true&&!deadline.aborted;
      if(!await live())return fail('standing_authority_changed');
      const request=recipe.request();
      // Legacy fixed, short recipes retain their original admission envelope.
@@ -68,8 +72,6 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
      const attempt_ref=recipe.attempt_ref;
      const identity={principal_ref:callerAuth.principal_ref,logical_agent_ref:callerAuth.actor,
        mandate_ref:STANDING_MANDATE_REF,version_pin:missionAuthority.mandate_version};
-     const clock=performance.now();
-     const deadline=AbortSignal.timeout(timeoutMs);
      let vault;
      try{vault=await getVault();}catch{return fail('vault_unavailable');}
      const pool=await resolveJohnDailyNativePool({store,verifyIssuer,vault,verifyAdmission:async input=>
@@ -83,10 +85,10 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
          hashPayload(input.identity)===hashPayload(identity)&&input.request_hash===requestHash&&
          input.capability==='host.process.run'&&input.target==='node:fracta2'&&input.execution_mode==='normal'&&
          input.provider==='cloudflare_workers_free'&&input.model===CF_FREE_CHAT_MODEL&&input.max_billable_usd==='0'&&await live(),
-       vault,nativePool:{...pool.context,reserveQuantity:reserve},
+       vault,nativePool:{...pool.context,reserveQuantity:reserve},signal:deadline,
        fetchImpl:async(url,opts)=>{
          try{
-           const response=await fetchImpl(url,{...opts,signal:AbortSignal.any([deadline,opts.signal].filter(Boolean))});
+           const response=await fetchImpl(url,opts);
            if(opts.method==='POST')providerDiagnostic=await observeProviderReply(response);
            return response;
          }catch(error){

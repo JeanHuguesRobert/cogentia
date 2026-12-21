@@ -31,15 +31,17 @@ test('Magistral native response requires a durable COP resource assessment and S
    const nativePool=()=>({store:poolStore,ledger:poolLedger(),dimension,reserveQuantity:cloudflareQuantity(10),verifyAdmission:async()=>true});
 
    let mode='success';
+   const controller=new AbortController();
    const vault={async withSecret(ref,fn){return fn(ref.endsWith('api_key')?'fixture-secret':'a'.repeat(32))}};
    const fetchImpl=async(url,opts)=>{
+     assert.equal(opts.signal,controller.signal);
      if(opts.method==='GET')return new Response(JSON.stringify({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}}));
      posts++;
-     if(mode==='uncertain')throw Error('fixture lost receipt');
+     if(mode==='uncertain'){controller.abort();opts.signal.throwIfAborted();}
      if(mode==='quota')return new Response(JSON.stringify({errors:[{code:3036}]}),{status:429,headers:{'Retry-After':'60'}});
      return new Response(JSON.stringify(answer));
    };
-   const operation=(attempt_ref,allowed=true)=>createCloudflareFreeCopOperation({store,authorityStore:poolStore,ledger:ledger(),identity,packet_id:'fixture-packet',attempt_ref,verifyAdmission:async input=>{assert.equal(input.capability,'host.process.run');return allowed},vault,nativePool:nativePool(),fetchImpl});
+   const operation=(attempt_ref,allowed=true)=>createCloudflareFreeCopOperation({store,authorityStore:poolStore,ledger:ledger(),identity,packet_id:'fixture-packet',attempt_ref,verifyAdmission:async input=>{assert.equal(input.capability,'host.process.run');return allowed},vault,nativePool:nativePool(),fetchImpl,signal:controller.signal});
    const port=op=>createCloudflareFreeJudgmentPort(createRouter({map:[{...CF_FREE_CHAT_NODE},{id:'paid',tier:'fallback',model:'paid',url:'https://paid.invalid'}],log:()=>{},invokeNode:createCloudflareFreeChatInvoker({invokeAdmitted:op,otherwise:async()=>{paid++;throw Error('must not fall back')}})}));
    assert.equal((await port(operation('denied',false))(request)).ok,false);
    assert.equal(posts,0);
@@ -59,6 +61,7 @@ test('Magistral native response requires a durable COP resource assessment and S
    assert.equal(ledger().snapshot().settled.max_steps,3);assert.equal(ledger().snapshot().reserved.max_steps,0);
    assert.equal(poolLedger().snapshot().reserved[dimension],200000);
    assert.equal(poolLedger().snapshot().settled[dimension],48078);
+   assert.equal((await operation('expired')(request)).code,'work_deadline_expired');
    assert.equal((await port(operation('over-budget'))(request)).ok,false);assert.equal(posts,3);assert.equal(paid,0);
    assert.equal(store.replay().filter(e=>e.payload?.kind==='Trace').length,3);
    assert.equal(store.replay().filter(e=>e.payload?.kind==='Trace'&&e.payload.resource_assessments[0].status==='not_estimated').length,2);
