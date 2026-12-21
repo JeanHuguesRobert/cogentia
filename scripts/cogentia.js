@@ -498,6 +498,11 @@ async function main() {
       return cmdConcepts(argv.shift() || "check");
     case "resume":
       return cmdResumeExternalIssue();
+    case "plugin": {
+      const { runAgentPluginCli } = await import("./ops/agent-plugin-cli.js");
+      const result = await runAgentPluginCli(argv);
+      return output(result, JSON.stringify(result, null, 2));
+    }
     case "packet":
       return cmdPacketRelateOrCapsule();
     case "continuation":
@@ -951,6 +956,10 @@ Tutorial:
   research/cogentia_js_tutorial.md   Generated automatically from the current v2 CLI and corpus docs.
 
 Core commands:
+  plugin inspect <name> [--profile openai|portable]  Inspect canonical plugin projection.
+  plugin build <name> --out <zip>                   Build a deterministic archive, without overwrite.
+  plugin validate <name> [--archive <zip>]          Validate source and optional exact archive.
+  plugin diff <name> --against <snapshot.json>      Compare with a Plugin Creator contents snapshot.
   agent start              Read-only session start summary for human and AI agents.
                            Add --task <request> to attach a bounded corpus-orientation packet.
   agent health             Check context index, embedding target and AI router.
@@ -2595,7 +2604,8 @@ async function cmdCorpusCommitGenerated() {
   if (hasFlag("--published-structure")) {
     const {plan,candidates}=planPublishedStructure(ctx,valueFlag("--repo"));
     if(!apply)return output(plan,JSON.stringify(plan,null,2));
-    if(!valueFlag("--plan-sha256")||valueFlag("--plan-sha256")!==plan.plan_sha256)throw Error("published_structure_plan_changed");
+    const expected=valueFlag("--plan-sha256");
+    if(!expected||expected!==plan.plan_sha256)throw Error("published_structure_plan_changed");
     const result=await applyPublishedBacklinkCommits(ctx,plan,candidates,message);
     return output(result,JSON.stringify(result,null,2));
   }
