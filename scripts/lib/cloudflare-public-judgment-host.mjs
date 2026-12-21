@@ -1,5 +1,5 @@
-/** #350/#373: fixed public Reality Test through the existing authenticated
- * host.process.run standing mission. Not a general secret or inference API.
+/** #350/#373: source-reviewed public Judgment recipes through the existing authenticated
+ * host.process.run standing mission. Not a general secret or arbitrary inference API.
  * The outer host Act and each inner Judgment are separately accounted.
  */
 import {createHash} from 'node:crypto';
@@ -13,17 +13,12 @@ import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 import {CF_FREE_CHAT_MODEL,CF_FREE_CHAT_NODE,createCloudflareFreeChatInvoker,createCloudflareFreeJudgmentPort} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
 import {createRouter} from '../../../inseme/packages/magistral/src/router.js';
-import {CASES,baselineCarpoolBenchmark} from './agent-jhn-whatsapp/carpool-judgment-benchmark.js';
-import {createCarpoolJudgmentRequest,validateCarpoolJudgment,describeCarpoolJudgmentArguments} from './agent-jhn-whatsapp/carpool-judgment.js';
+import {recognizesPublicJudgmentCommand,resolvePublicJudgmentRecipe} from './public-judgment-recipes.mjs';
+export {publicCarpoolRecipeCommand,publicJudgmentRecipeCommand} from './public-judgment-recipes.mjs';
 
-const RECIPE='cogentia-internal public-carpool-judgment-';
-const PREFIX=RECIPE+'v2 ';
-const SOURCE='https://github.com/JeanHuguesRobert/cogentia/issues/373';
-const CONTEXT=Object.freeze({civilDate:'2026-12-12',places:Object.freeze(['Corte','Bastia','Ajaccio','Calvi','Île-Rousse'])});
 const reserve=cloudflareQuantity(50);
 const fail=(code)=>({ok:false,outcome:'refused',code});
 const bodyHash=body=>createHash('sha256').update(JSON.stringify(body)).digest('hex');
-export const publicCarpoolRecipeCommand=id=>PREFIX+id;
 
 // Only finite usage measurements and protocol diagnostics, never the model's
 // text, account identifier, raw response, credentials or provider error body.
@@ -47,12 +42,12 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
  if(store?.kind!=='sqlite'||typeof verifyIssuer!=='function'||typeof getVault!=='function')
    throw TypeError('trusted_public_judgment_host_required');
  return async function resolveRecipe({command,capability,target,provider,executionMode,missionAuthority,callerAuth,packetRef,timeoutMs}={}){
-   if(typeof command!=='string'||!command.startsWith(RECIPE))return null;
+   if(!recognizesPublicJudgmentCommand(command))return null;
    // Recognition does not confer authority. A failed gate does not fall
    // through to shell or an alternative inference provider.
-   const c=CASES.find(x=>command===PREFIX+x.id);
+   const recipe=resolvePublicJudgmentRecipe(command);
    async function run(){
-     if(!c||capability!=='host.process.run'||target!=='node:fracta2'||provider!=='unix-process'||executionMode!=='normal'||
+     if(!recipe||capability!=='host.process.run'||target!=='node:fracta2'||provider!=='unix-process'||executionMode!=='normal'||
        packetRef!=null||!isResolvedCallerAuth(callerAuth)||callerAuth.auth!=='jhn'||callerAuth.actor!=='agent:jhn'||
        callerAuth.principal_ref!=='principal:jhn'||callerAuth.allowMutate!==true||
        missionAuthority?.canonical_cop!==true||typeof missionAuthority.beforeDispatch!=='function'||
@@ -61,13 +56,13 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
        return fail('public_recipe_not_admitted');
      const live=async()=>await missionAuthority.beforeDispatch()===true;
      if(!await live())return fail('standing_authority_changed');
-     const request=createCarpoolJudgmentRequest({...CONTEXT,text:c.text});
+     const request=recipe.request();
      const requestHash=hashPayload(request);
      const wireHash=bodyHash(JSON.stringify({...request,model:CF_FREE_CHAT_MODEL,temperature:0,stream:false}));
      // This is a fixed public Issue correlation, not an asserted new COP
      // commissioned work allocation. The signed root Step budget is used.
-     const packet_id=SOURCE;
-     const attempt_ref='public-carpool-judgment-v2:'+c.id;
+     const packet_id=recipe.source_ref;
+     const attempt_ref=recipe.attempt_ref;
      const identity={principal_ref:callerAuth.principal_ref,logical_agent_ref:callerAuth.actor,
        mandate_ref:STANDING_MANDATE_REF,version_pin:missionAuthority.mandate_version};
      const clock=performance.now();
@@ -104,11 +99,9 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
        }})}));
      const result=await port(request);
      const latency_ms=Math.round(performance.now()-clock);
-     if(!result.ok)return {...result,case_id:c.id,latency_ms,provider_diagnostic:providerDiagnostic,operation_diagnostic:operationDiagnostic};
-     const candidate=validateCarpoolJudgment(result,CONTEXT);
-     return {ok:true,case_id:c.id,source_ref:SOURCE,model:CF_FREE_CHAT_MODEL,
-       baseline:baselineCarpoolBenchmark().find(x=>x.id===c.id),
-       expected:c.expected,candidate,argument_shape:describeCarpoolJudgmentArguments(result),correct:!!candidate.receipt_ref&&Object.entries(c.expected).every(([k,v])=>candidate[k]===v),
+     if(!result.ok)return {...result,case_id:recipe.case_id,latency_ms,provider_diagnostic:providerDiagnostic,operation_diagnostic:operationDiagnostic};
+     return {ok:true,case_id:recipe.case_id,source_ref:recipe.source_ref,model:CF_FREE_CHAT_MODEL,
+       ...recipe.project(result),
        usage:result.usage,receipt_ref:result.receipt_ref,latency_ms};
    }
    return {async invoke(){

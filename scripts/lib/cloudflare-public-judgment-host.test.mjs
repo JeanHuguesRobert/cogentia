@@ -8,9 +8,9 @@ import {createCanonicalStandingMissionResolver,STANDING_MANDATE_REF,STANDING_BUD
 import {createJohnDailyNativePoolIssuer} from './john-native-resource-policy.mjs';
 import {JOHN_NATIVE_RESOURCE_POLICY} from './john-native-resource-scope.mjs';
 import {createHostCapabilityRouter} from './host-capability-router.js';
-import {createCloudflarePublicJudgmentHost,publicCarpoolRecipeCommand} from './cloudflare-public-judgment-host.mjs';
+import {createCloudflarePublicJudgmentHost,publicCarpoolRecipeCommand,publicJudgmentRecipeCommand} from './cloudflare-public-judgment-host.mjs';
 
-test('public carpool recipe requires actual host admission, shares native pool and never repeats an uncertain or settled case',async()=>{
+test('registered public Judgment recipes share admission and accounting, validate candidates and prevent replay',async()=>{
  const store=createSqliteCopEventStore(':memory:');
  const verifyIssuer=()=>({verified:true,principal_ref:'principal:jhn',mandate_ref:STANDING_MANDATE_REF});
  const vault={withSecret:async(ref,fn)=>fn(ref.endsWith('account_id')?'a'.repeat(32):'fixture-secret')};
@@ -32,6 +32,13 @@ test('public carpool recipe requires actual host admission, shares native pool a
    posts++;
    const body=JSON.parse(opts.body);
    assert.equal(body.model,'@cf/zai-org/glm-4.7-flash');assert.equal(body.max_tokens,512);
+   if(body.tools[0].function.name==='propose_correction'){
+     const input=JSON.parse(body.messages[1].content);
+     assert.ok(['ChatGPT via manual human handoff','generic reader via manual human handoff'].includes(input.destination));
+     assert.ok(input.code.includes('function assign(task)'));
+     const args=input.destination.startsWith('ChatGPT')?{code:'fixture candidate, never executed',assertions:'fixture assertions'}:{code:'incomplete candidate'};
+     return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'fixture-code',type:'function',function:{name:'propose_correction',arguments:JSON.stringify(args)}}]}}],usage:{prompt_tokens:200,completion_tokens:100,total_tokens:300,neurons:5}});
+   }
    if(posts===2)return Response.json({success:false,errors:[{code:3040,message:'fixture-private-body'}]},{status:429});
    assert.equal(JSON.parse(body.messages[1].content).message,'Je propose Corte → Bastia demain à 8h, 2 places.');
    return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'fixture',type:'function',function:{name:'extract_carpool',arguments:JSON.stringify({kind:'offer',from:'corte',to:'bastia',date:'2026-12-13',start_time:'08:00',end_time:'08:00',seats:2})}}]}}],usage:{prompt_tokens:200,completion_tokens:100,total_tokens:300,neurons:5}});
@@ -62,6 +69,41 @@ test('public carpool recipe requires actual host admission, shares native pool a
  assert.equal(native().snapshot().reserved[funded.dimension],500000);
  assert.equal((await call(publicCarpoolRecipeCommand('colloquial'))).ok,false);assert.equal(posts,2);
  assert.equal((await call('printf ordinary')).stdout,'ordinary');assert.equal(ordinary,1);
+ // The new domain uses the identical live admission/accounting route.
+ const invalid=await call(publicJudgmentRecipeCommand('unknown'));
+ assert.equal(invalid.ok,false);assert.equal(posts,2);assert.equal(ordinary,1);
+ const coding=await call(publicJudgmentRecipeCommand('delivery-mode-chatgpt'));
+ const proposal=JSON.parse(coding.stdout);
+ assert.equal(proposal.ok,true,JSON.stringify(proposal));
+ assert.equal(proposal.validation_status,'candidate_only');
+ assert.equal(proposal.candidate.epistemic_status,'candidate');
+ assert.equal(proposal.candidate.receipt_ref,proposal.receipt_ref);
+ assert.equal(posts,3);assert.equal(coding.trace.verification.accounting_complete,true);
+ assert.equal((await call(publicJudgmentRecipeCommand('delivery-mode-chatgpt'))).ok,false);assert.equal(posts,3);
+ const other=await call(publicJudgmentRecipeCommand('delivery-mode-generic'));
+ const rejected=JSON.parse(other.stdout);
+ assert.equal(rejected.ok,true); // inference occurred; candidate failed schema validation
+ assert.equal(rejected.validation_status,'invalid_candidate');assert.equal(rejected.candidate,null);
+ assert.equal(posts,4);assert.equal(native().snapshot().settled[funded.dimension],150000);
+ assert.equal(native().snapshot().reserved[funded.dimension],500000);
  assert.equal(store.auditCommitments().ok,true);
  }finally{await router?.stop();store.close();}
+});
+
+
+test('coding comparison varies only the destination label; unknown or injected command is not a recipe',async()=>{
+ const {resolvePublicJudgmentRecipe,recognizesPublicJudgmentCommand}=await import('./public-judgment-recipes.mjs');
+ const a=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('delivery-mode-chatgpt'));
+ const b=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('delivery-mode-generic'));
+ assert.notEqual(a.attempt_ref,b.attempt_ref);
+ const x=a.request(),y=b.request();
+ const xi=JSON.parse(x.messages[1].content),yi=JSON.parse(y.messages[1].content);
+ assert.notEqual(xi.destination,yi.destination);
+ delete xi.destination;delete yi.destination;
+ x.messages[1].content=JSON.stringify(xi);y.messages[1].content=JSON.stringify(yi);
+ assert.deepEqual(x,y);
+ const unknown=publicJudgmentRecipeCommand('delivery-mode-chatgpt extra payload');
+ assert.equal(recognizesPublicJudgmentCommand(unknown),true);
+ assert.equal(resolvePublicJudgmentRecipe(unknown),null);
+ assert.equal(recognizesPublicJudgmentCommand('printf ordinary'),false);
 });
