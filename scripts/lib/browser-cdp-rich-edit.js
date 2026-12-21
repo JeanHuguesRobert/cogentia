@@ -1,6 +1,7 @@
 import {validFormText} from './browser-text-edit-contract.js';
 import {validElementTarget} from './browser-element-target.js';
 import {siteEditorProjection,projectSiteEditorRole} from './browser-site-adapters.js';
+import {compileNonSecretFormFill} from './browser-form-script.js';
 
 /** Native realization of a UID-bound rich-text replacement. The caller owns
  * the admitted form effect and CDP tab lease. Fixed editing gestures only:
@@ -16,6 +17,16 @@ export async function replaceCdpRichText({send,elementTarget,expectedUrl,semanti
  const value=text.replace(/\r\n/g,'\n');
  if(value.includes('\r'))throw Error('native_rich_edit_invalid');
  const fail=reason=>({ok:false,reason,submitted:false});
+ // Prefer the observed editor engine on the same CDP-bound target. Only
+ // explicit absence (before focus or mutation) permits the gesture backend.
+ if(site.lexicalPolicy){
+  const expression=compileNonSecretFormFill({elementTarget,expectedUrl,text,semanticRole,
+   fieldKind:'contenteditable',lexicalOnly:true});
+  const reply=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+  const result=reply?.exceptionDetails?fail('lexical_probe_unconfirmed'):reply?.result?.value;
+  if(result?.reason!=='lexical_engine_absent')return result??fail('lexical_probe_unconfirmed');
+ }
+
  async function observe(action='check'){
   const expression=`(() => {
    if(location.href!==${JSON.stringify(expectedUrl)})return {ok:false,reason:'document_url_changed'};

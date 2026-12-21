@@ -5,12 +5,15 @@
 import {readFileSync} from 'node:fs';
 import {editorRole as facebookEditorRole,editorContext as facebookEditorContext,writeCommentParagraphs as facebookWriteParagraphs} from '../../browser-stdlib/adapters/facebook-editor.js';
 
-import {editorRole as instagramEditorRole,editorContext as instagramEditorContext,replaceCaptionState} from '../../browser-stdlib/adapters/instagram-editor.js';
+import {editorRole as instagramEditorRole,editorContext as instagramEditorContext} from '../../browser-stdlib/adapters/instagram-editor.js';
+
+import {isLexicalCandidate,replaceLexicalText} from '../../browser-stdlib/lexical-editor.js';
+import {DOCUMENT_TEXT_UNITS} from './browser-text-edit-contract.js';
 
 const sites=Object.freeze([
  Object.freeze({id:'facebook',domain:'facebook.com',
-  nativeRichEdit:true,roles:Object.freeze(['facebook.comment-composer','facebook.post-composer']),editorRole:facebookEditorRole,editorContext:facebookEditorContext,writeParagraphs:facebookWriteParagraphs}),
- Object.freeze({id:'instagram',domain:'instagram.com',nativeRichEdit:false,roles:Object.freeze(['instagram.caption-composer']),editorRole:instagramEditorRole,editorContext:instagramEditorContext,replaceState:replaceCaptionState}),
+  nativeRichEdit:true,roles:Object.freeze(['facebook.comment-composer','facebook.post-composer']),editorRole:facebookEditorRole,editorContext:facebookEditorContext,writeParagraphs:facebookWriteParagraphs,lexicalPolicy:Object.freeze({required:false,maxUnits:DOCUMENT_TEXT_UNITS,hashtags:true})}),
+ Object.freeze({id:'instagram',domain:'instagram.com',nativeRichEdit:false,roles:Object.freeze(['instagram.caption-composer']),editorRole:instagramEditorRole,editorContext:instagramEditorContext,lexicalPolicy:Object.freeze({required:true,maxUnits:2200,hashtags:true})}),
 ]);
 function siteFor(url){
  try{
@@ -21,7 +24,7 @@ function siteFor(url){
 }
 export function siteEditorProjection(url){
  const site=siteFor(url);
- return site?{id:site.id,matcher:'('+site.editorRole.toString()+')',context:'('+site.editorContext.toString()+')',writeParagraphs:site.writeParagraphs?'('+site.writeParagraphs.toString()+')':null,replaceState:site.replaceState?'('+site.replaceState.toString()+')':null}:null;
+ return site?{id:site.id,matcher:'('+site.editorRole.toString()+')',context:'('+site.editorContext.toString()+')',writeParagraphs:site.writeParagraphs?'('+site.writeParagraphs.toString()+')':null,lexicalPolicy:site.lexicalPolicy??null}:null;
 }
 export function usesNativeRichEdit(url,role){
  const site=siteFor(url);return site?.nativeRichEdit===true&&site.roles.includes(role);
@@ -35,7 +38,7 @@ export function projectSiteEditorRole(url,role){
 // A short observation or edit needs only the matcher, not the whole adapter.
 export function facebookAdapterSource(){
  const source=readFileSync(new URL('../../browser-stdlib/adapters/facebook.js',import.meta.url),'utf8');
- return '(() => {const editorRole='+facebookEditorRole.toString()+';const writeCommentParagraphs='+facebookWriteParagraphs.toString()+';\n'+source+'\n})()';
+ return '(() => {const editorRole='+facebookEditorRole.toString()+';const writeCommentParagraphs='+facebookWriteParagraphs.toString()+';const isLexicalCandidate='+isLexicalCandidate.toString()+';const replaceLexicalText='+replaceLexicalText.toString()+';const lexicalPolicy='+JSON.stringify(sites[0].lexicalPolicy)+';\n'+source+'\n})()';
 }
 
 

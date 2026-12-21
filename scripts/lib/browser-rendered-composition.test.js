@@ -75,3 +75,25 @@ test('one render-to-plan handoff; canonical receipt or explicit observation befo
  assert.equal(classifyFacebookCompositionReceipt(plan,{ok:false,failure:{code:'form_result_not_confirmed'}}).next,'observe_before_retry');
  assert.equal(classifyFacebookCompositionReceipt(plan,{...result,text:JSON.stringify({...receipt,inserted_length:1})}).status,'unconfirmed');
 });
+
+test('CDP checks the same Lexical engine before native gesture editing; no retry on uncertain effect',async()=>{
+ const args={elementTarget:target,expectedUrl:expected_url,semanticRole:'facebook.post-composer',text:'one\n\ntwo'};
+ for(const value of [
+  {ok:true,submitted:false,insertedLength:8,uid:target.uid,document_epoch:epoch},
+  {ok:false,reason:'lexical_state_rejected',submitted:false},
+  {ok:false,insertedLength:0,submitted:false}
+ ]){
+  const methods=[];
+  const result=await replaceCdpRichText({...args,send:async(method,params)=>{
+   methods.push(method);assert.ok(params.expression.includes('replaceLexicalText'));
+   return {result:{value}};
+  }});
+  assert.deepEqual(result,value);assert.deepEqual(methods,['Runtime.evaluate']);
+ }
+ let count=0;
+ const result=await replaceCdpRichText({...args,send:async(method)=>{
+  assert.equal(method,'Runtime.evaluate');count++;
+  return {result:{value:count===1?{ok:false,reason:'lexical_engine_absent'}:{ok:false,reason:'fixture-stop'}}};
+ }});
+ assert.equal(result.reason,'fixture-stop');assert.equal(count,2);
+});

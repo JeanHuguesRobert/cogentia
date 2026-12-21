@@ -1358,3 +1358,22 @@ textContent DOM qui exclut les 24 retours ; son implémentation n'est pas
 établie. La légende visible et l'état de l'éditeur sont identiques à la
 source. Aucun partage ni changement de média. L'observation après le
 geste de publication du Principal reste une opération distincte.
+
+### Moteur Lexical partagé — généralisation du 21 décembre 2026
+
+Le Reality Test de commentaire Facebook sur ThinkPad a reconnu le
+compositeur par UID et Inox, mais les commandes DOM n'ont pas rempli
+le champ inactif. Inspection du même UID : Lexical, racine identique,
+schéma root/paragraph/text/linebreak/hashtag compatible avec celui
+constaté sur Instagram. La réalisation textuelle native est désormais
+dans `browser-stdlib/lexical-editor.js`, indépendante du site. Les
+adaptateurs reconnaissent les rôles et déclarent la politique du champ
+(limite Instagram 2 200 unités, vocabulaire de nœuds). La recette
+Core sélectionne Lexical lorsqu'il est effectivement présent sur le
+champ autorisé ; le remplacement de commentaire dans le TUI réutilise
+aussi ce moteur. L'insertion à la sélection du TUI reste une opération
+distincte. Le chemin CDP hébergé utilise le même moteur si présent, et
+ne réalise les gestes natifs qu'après constat explicite de son absence,
+avant toute mutation. Aucun repli après un résultat Lexical incertain.
+Conservation du bail, du contrôle URL/epoch/UID/rôle, des mandats et
+de la relecture. Tests de parité Instagram/Facebook et de non-rejeu.

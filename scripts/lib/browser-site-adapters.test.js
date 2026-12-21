@@ -222,3 +222,59 @@ test('Instagram refuses missing state API, rejected restore and lost visible new
  const receipt=runInNewContext(code,env);
  assert.equal(receipt.ok,false);assert.equal(receipt.insertedLength,0);assert.equal(el.innerText,'onetwo');
 });
+
+test('Facebook comment and post use the same Lexical engine as Instagram when observed on the bound target',()=>{
+ for(const [href,semanticRole,label] of [[url,role,'Comment as fixture'],
+  ['https://www.facebook.com/post/create','facebook.post-composer','Quoi de neuf, fixture ?']]){
+  const el=node(label),other=node('Comment as other');
+  el.ownerDocument={location:new URL(href)};el.getClientRects=()=>[{}];
+  const env=environment([el,other],href);
+  lexicalFixture(el);
+  env.document.execCommand=()=>assert.fail('native Lexical, not DOM commands');
+  const text='First\n\nSecond\n#Corse\n# literal heading';
+  const code=compileNonSecretFormFill({elementTarget:target,expectedUrl:href,text,fieldKind:'contenteditable',semanticRole});
+  const result=runInNewContext(code,env);
+  assert.equal(result.ok,true);assert.equal(result.insertedLength,text.length);
+  assert.equal(el.innerText,text);assert.equal(other.innerText,'old draft');
+  const nodes=el.__lexicalEditor.getEditorState().toJSON().root.children[0].children;
+  assert.equal(nodes.filter(n=>n.type==='hashtag').length,1);
+ }
+});
+
+test('Lexical engine refusal never falls back to DOM insertion; absence probe has no effect',()=>{
+ const el=node('Comment as fixture'),env=environment([el]);
+ env.document.execCommand=()=>assert.fail('no alternate write');
+ const args={elementTarget:target,expectedUrl:url,text:'one\n\ntwo',fieldKind:'contenteditable',semanticRole:role};
+ let result=runInNewContext(compileNonSecretFormFill({...args,lexicalOnly:true}),env);
+ assert.equal(result.reason,'lexical_engine_absent');assert.equal(el.innerText,'old draft');
+ assert.equal(env.document.activeElement,undefined);
+ lexicalFixture(el,{reject:true});
+ result=runInNewContext(compileNonSecretFormFill(args),env);
+ assert.equal(result.ok,false);assert.equal(el.innerText,'old draft');
+ lexicalFixture(el,{discardBreaks:true});
+ result=runInNewContext(compileNonSecretFormFill(args),env);
+ assert.equal(result.ok,false);assert.equal(el.innerText,'onetwo');
+});
+
+test('shared Lexical engine respects exact destination policy, including caption length',()=>{
+ const el=node('Ajoutez une légende...'),env=environment([el],'https://www.instagram.com/');
+ const get=el.getAttribute;
+ el.getAttribute=k=>k==='aria-placeholder'?'Ajoutez une légende...':get(k);
+ el.getClientRects=()=>[{}];el.closest=()=>({});
+ lexicalFixture(el);env.document.execCommand=()=>assert.fail('no alternative write');
+ const result=runInNewContext(compileNonSecretFormFill({elementTarget:target,expectedUrl:'https://www.instagram.com/',text:'x'.repeat(2201),fieldKind:'contenteditable',semanticRole:'instagram.caption-composer'}),env);
+ assert.equal(result.ok,false);assert.equal(el.innerText,'old draft');
+});
+
+test('TUI replacement shares Lexical engine and checks expected existing text',()=>{
+ const el=node('Comment as fixture'),env=environment([el]);
+ lexicalFixture(el);env.document.activeElement=el;
+ env.document.execCommand=()=>assert.fail('no DOM commands for Lexical');
+ runInNewContext(facebookAdapterSource(),env);
+ const adapter=env.window.__cogentiaNavigationAssistant.adapters.facebook;
+ assert.equal(adapter.replaceComment('new draft',{expectedStart:'wrong'}).ok,false);
+ assert.equal(el.innerText,'old draft');
+ const text='First\n\nSecond';
+ assert.equal(adapter.replaceComment(text,{expectedStart:'old'}).ok,true);
+ assert.equal(el.innerText,text);
+});

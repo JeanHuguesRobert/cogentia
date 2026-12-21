@@ -1,11 +1,12 @@
 import {siteEditorProjection,projectSiteEditorRole} from './browser-site-adapters.js';
 import {validFormText,textEditProfile} from './browser-text-edit-contract.js';
 import {validElementTarget} from './browser-element-target.js';
+import {isLexicalCandidate,replaceLexicalText} from '../../browser-stdlib/lexical-editor.js';
 /** Trusted client-side recipe compiled into one existing page.evaluate call.
  * No caller-provided JavaScript; non-secret ordinary text inputs only.
  * The input text is embedded in the CDP RPC: NEVER use this for secrets.
  */
-export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeIndex,expectedFrameOrigin,fieldKind="plain",elementTarget,allowLoopbackFixture=false,originOnly=false,semanticRole}={}){
+export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeIndex,expectedFrameOrigin,fieldKind="plain",elementTarget,allowLoopbackFixture=false,originOnly=false,semanticRole,lexicalOnly=false}={}){
  const uidMode=elementTarget!==undefined;
  const fixtureUrl=allowLoopbackFixture&&typeof expectedUrl==='string'&&/^http:\/\/127\.0\.0\.1:\d+\//.test(expectedUrl);
  if((uidMode?(fieldIndex!==undefined||!validElementTarget(elementTarget,{allowFrame:true})):(!Number.isInteger(fieldIndex)||fieldIndex<0||fieldIndex>79))||
@@ -25,7 +26,8 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  const roleCheck=site?`if(siteEditorRole(el)!==${JSON.stringify(semanticRole)})
  return {ok:false,reason:'element_role_changed'};`:'';
  const siteParagraphs=Boolean(site?.writeParagraphs)&&fieldKind==='contenteditable';
- const siteState=Boolean(site?.replaceState)&&fieldKind==='contenteditable';
+ const lexicalPolicy=fieldKind==='contenteditable'?site?.lexicalPolicy:null;
+ if(lexicalOnly&&!lexicalPolicy)throw Error('lexical_probe_requires_semantic_role');
  const encoded=JSON.stringify(text);
  const urlLiteral=JSON.stringify(expectedUrl);
  const documentLocation=originOnly?"location.origin":"location.href";
@@ -58,17 +60,20 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  ${site?`const siteEditorRole=${site.matcher};`:''}
  ${roleCheck}
  const value=${encoded};
+ const useLexical=${lexicalPolicy?'('+isLexicalCandidate.toString()+')(el)':'false'};
+ ${lexicalPolicy?`if(!useLexical&&${Boolean(lexicalPolicy.required||lexicalOnly)})
+  return {ok:false,reason:${JSON.stringify(lexicalPolicy.required?'lexical_editor_unavailable':'lexical_engine_absent')},submitted:false};`:''}
  if(${documentLocation}!==${urlLiteral})return {ok:false,reason:'document_url_changed'};
  el.focus({preventScroll:true});
  if(targetDocument.activeElement!==el)return {ok:false,reason:'focus_denied'};
- if(!${siteState}&&kind==='contenteditable'){
+ if(!useLexical&&kind==='contenteditable'){
    const selection=targetDocument.getSelection();
    if(!selection)return {ok:false,reason:'selection_unavailable'};
    const range=targetDocument.createRange();
    range.selectNodeContents(el);
    selection.removeAllRanges();
    selection.addRange(range);
- }else if(!${siteState}){
+ }else if(!useLexical){
    try{el.setSelectionRange(0,el.value.length);}catch{return {ok:false,reason:'selection_denied'};}
  }
  if(${documentLocation}!==${urlLiteral}||!el.isConnected||targetDocument.activeElement!==el)
@@ -77,13 +82,17 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  registry.resolveElementUid(${JSON.stringify(elementTarget.uid)})!==el)
  return {ok:false,reason:'element_uid_stale'};`:''}
  ${roleCheck}
- ${siteState?`
- const guard=()=>${documentLocation}===${urlLiteral}&&el.isConnected&&targetDocument.activeElement===el&&
-  window.__cogentiaNavigationAssistant?.elementIdentity===registry&&
-  registry.resolveElementUid(${JSON.stringify(elementTarget.uid)})===el&&siteEditorRole(el)===${JSON.stringify(semanticRole)};
- const stateResult=${site.replaceState}(value,el,guard);
- const inserted=stateResult.ok===true;
- `:siteParagraphs?`
+ let inserted;
+ ${lexicalPolicy?`
+ if(useLexical){
+  const guard=()=>${documentLocation}===${urlLiteral}&&el.isConnected&&targetDocument.activeElement===el&&
+   window.__cogentiaNavigationAssistant?.elementIdentity===registry&&
+   registry.resolveElementUid(${JSON.stringify(elementTarget.uid)})===el&&siteEditorRole(el)===${JSON.stringify(semanticRole)};
+  const stateResult=(${replaceLexicalText.toString()})(value,el,guard,${JSON.stringify(lexicalPolicy)});
+  inserted=stateResult.ok===true;
+ }else
+ `:''}{
+ ${siteParagraphs?`
  // A controlled editor can ignore a Range during insertText. Require the
  // old draft to be absent before attempting the new draft.
  const guard=()=>${documentLocation}===${urlLiteral}&&el.isConnected&&targetDocument.activeElement===el&&
@@ -94,8 +103,9 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
     !guard()||String(el.innerText||el.textContent||'').trim())
    return {ok:false,reason:'editor_clear_unconfirmed',submitted:false};
  }
- const inserted=${site.writeParagraphs}(value,targetDocument,guard).ok;
- `:`const inserted=targetDocument.execCommand('insertText',false,value);`}
+ inserted=${site.writeParagraphs}(value,targetDocument,guard).ok;
+ `:`inserted=targetDocument.execCommand('insertText',false,value);`}
+ }
  if(${documentLocation}!==${urlLiteral}||!el.isConnected)
    return {ok:false,reason:'document_or_element_changed_after_edit'};
  ${uidMode?`if(window.__cogentiaNavigationAssistant?.elementIdentity!==registry||
@@ -105,7 +115,7 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  const actual=kind==='contenteditable'
    ? String(el.innerText||el.textContent||'').replace(/\\r\\n/g,'\\n')
    : el.value;
- const matches=${siteParagraphs&&site.id==='facebook'?"actual.replace(/\\r\\n/g,'\\n').replace(/\\n{2,}/g,'\\n\\n').replace(/\\n+$/,'')===value.replace(/\\r\\n/g,'\\n').replace(/\\n{2,}/g,'\\n\\n').replace(/\\n+$/,'')":"actual===value || (kind==='contenteditable'&&actual===value+'\\n')"};
+ const matches=useLexical?(actual===value || actual===value+'\\n'):${siteParagraphs&&site.id==='facebook'?"actual.replace(/\\r\\n/g,'\\n').replace(/\\n{2,}/g,'\\n\\n').replace(/\\n+$/,'')===value.replace(/\\r\\n/g,'\\n').replace(/\\n{2,}/g,'\\n\\n').replace(/\\n+$/,'')":"actual===value || (kind==='contenteditable'&&actual===value+'\\n')"};
  return {ok:inserted===true&&matches,
    insertedLength:inserted===true&&matches?value.length:0,
    ${scoped?`iframeIndex:${iframeIndex},`:''}

@@ -103,6 +103,15 @@
     const before = (active.innerText || "").trim();
     if (expectedStart && !before.startsWith(expectedStart)) return { ok: false, error: "the comment content no longer has the expected start", composer };
     if (expectedEnd && !before.endsWith(expectedEnd)) return { ok: false, error: "the comment content no longer has the expected end", composer };
+    if (isLexicalCandidate(active)) {
+      const result = replaceLexicalText(text, active,
+        () => active.isConnected && document.activeElement === active &&
+          editorRole(active) === "facebook.comment-composer", lexicalPolicy);
+      const observed = String(active.innerText || "").replace(/\r\n/g, "\n");
+      const expected = String(text).replace(/\r\n/g, "\n");
+      return { ...result, ok: result.ok && (observed === expected || observed === expected + "\n"),
+        beforeLength: before.length, composer };
+    }
     const selection = window.getSelection();
     const range = document.createRange();
     range.selectNodeContents(active);
