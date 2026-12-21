@@ -6,7 +6,7 @@ import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-c
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
-import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,writeFileSync,readFileSync,rmSync,chmodSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -19,6 +19,7 @@ import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js
 import {verifyJohnAmendmentProof} from './john-mandate-amendment-proof.js';
 import {sshFingerprint,SSHSIG_NAMESPACE} from './john-sshsig-approval.js';
 import {CHILD_PROOF,CHILD_SSH_NAMESPACE,prepareJohnChildMandate,issueVerifiedJohnChild,createJohnDelegatedIssuerVerifier,prepareJohnIssuerBinding,createJohnChildIssuer,ISSUER_BINDING_PROOF,ISSUER_BINDING_NAMESPACE,DELEGATED_CHILD_PROOF} from './john-child-mandate.js';
+import {createLocalJohnChildIssuer} from './john-local-delegation-signer.js';
 const ROOT='mandate:jhn:john-root',CHILD='mandate:jhn:reviewer-test',AGENT='agent:jhn:claude',RETURN='cogentia.continuation.result.submit';
 const now=new Date('2026-12-09T12:00:00.000Z');
 function fixture({depth=1,mail=false,provision=false}={}){
@@ -450,4 +451,31 @@ test('revoked parent never carries forward an existing child',()=>{
   assert.equal(recordMandateControl(f.store,{principal_ref:'principal:jhn',mandate_ref:ROOT,action:'revoke'}).ok,true);
   assert.equal(f.verifyChild().verified,false);
  }finally{f.close()}
+});
+
+
+test('local host signer requires an independently approved binding and exact protected John key',async()=>{
+ const f=fixture(),dir=mkdtempSync(join(tmpdir(),'john-local-signer-'));
+ try{
+  const d=delegatedFixture(f),keyFile=join(dir,'john.pem');
+  writeFileSync(keyFile,d.signer.privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600});
+  const options={...d.options,keyFile};
+  const proposal=f.plan().proposal,baseline=f.store.replay();
+  assert.throws(()=>createLocalJohnChildIssuer({...options,bindingProof:{...d.bindingProof,signature_base64:'invalid'},keyFile:join(dir,'missing')}),/issuer_binding_unverified/);
+  chmodSync(keyFile,0o644);
+  assert.equal((await createLocalJohnChildIssuer(options)(proposal)).ok,false);
+  chmodSync(keyFile,0o600);
+  const link=join(dir,'link');symlinkSync(keyFile,link);
+  assert.equal((await createLocalJohnChildIssuer({...options,keyFile:link})(proposal)).ok,false);
+  const wrong=join(dir,'wrong.pem');writeFileSync(wrong,generateKeyPairSync('ed25519').privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600});
+  assert.equal((await createLocalJohnChildIssuer({...options,keyFile:wrong})(proposal)).ok,false);
+  assert.deepEqual(f.store.replay(),baseline);
+  const issue=createLocalJohnChildIssuer(options);
+  const r=await issue(proposal);assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.budget_funded,false);
+  assert.equal(f.verifyChild().signing_agent_ref,'agent:jhn');
+  assert.equal((await issue(proposal)).duplicate,true);
+  const second=f.plan({mandate_id:'mandate:jhn:second-reviewer',logical_agent_ref:'agent:jhn:second-reviewer'}).proposal;
+  assert.equal((await issue(second)).ok,true);
+  assert.equal(f.verifier({store:f.store,mandate:resolveMandate(f.store,second.mandate_id),mandate_ref:second.mandate_id}).verified,true);
+ }finally{f.close();rmSync(dir,{recursive:true,force:true})}
 });

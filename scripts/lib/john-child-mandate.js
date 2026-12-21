@@ -200,6 +200,16 @@ function verifyBinding(store,b,proof,keys,verifyIssuer,now){
  return !!parent&&validBinding(b,parent.root,parent.declaration,now)&&
    verifyPrincipalSignature(b,proof,keys,ISSUER_BINDING_PROOF,ISSUER_BINDING_NAMESPACE);
 }
+/** Read-only qualification of the exact independently signed binding. */
+export function inspectJohnIssuerBinding({store,binding,bindingProof,verifyIssuer,now=new Date(),...keys}={}){
+ try{
+  if(!verifyBinding(store,binding,bindingProof,keys,verifyIssuer,now))return deny('issuer_binding_unverified');
+  return {ok:true,issuer_agent_ref:binding.issuer_agent_ref,parent_mandate_version:binding.parent_mandate_version,
+   binding_hash:proposalHash(binding),issuer_fingerprint:publicKeyFingerprint(binding.public_key_pem),
+   valid_until:binding.valid_until,grants_authority:false};
+ }catch{return deny('issuer_binding_unverified')}
+}
+
 function verifyProof(p,a,keys,store,verifyIssuer,now){
  if(a?.kind===CHILD_PROOF)return verifyPrincipalSignature(p,a,keys,CHILD_PROOF,CHILD_SSH_NAMESPACE);
  if(!exactKeys(a,['kind','proposal_hash','issuer_fingerprint','signature_scheme','signature_base64',
