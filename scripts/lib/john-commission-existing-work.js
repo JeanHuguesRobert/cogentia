@@ -663,7 +663,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
    resolvePacketContext,manualPrompt,manualSubmit,
    // A calendar projection contains no executable command or credential.
    describeWake(){
-     if(!r.wake_act||!r.temporal_window||!context()||
+     if(!r.wake_act||!r.temporal_window||!context()||cancelled(packetStore)||wakeReceipt(packetStore)||
         temporal()==='temporal_review_required')return null;
      return {packet_ref,not_before:r.temporal_window.not_before,review_at:r.temporal_window.review_at};
    },
@@ -895,6 +895,12 @@ export function createCommissionedWorkDispatcher({packetStore,...options}={}){
      return runner?runner.manualSubmit(input):deny('commissioned_work_missing_or_ambiguous');
    },
    describeWake(packet_ref){return forPacket(packet_ref)?.describeWake()??null},
+   // The existing work journal is the source; no new schedule or authority registry.
+   listTemporalWakes(){
+     return packetStore.replay().filter(e=>e.payload?.phase==='created'&&
+       e.payload?.args?.request?.temporal_window&&e.payload?.args?.request?.wake_act)
+       .map(e=>forPacket(e.payload.packetRef)?.describeWake()).filter(Boolean);
+   },
    listEventWakes({limit=3}={}){
      if(!Number.isSafeInteger(limit)||limit<1||limit>20)throw Error('invalid_event_wake_limit');
      return packetStore.replay().filter(e=>e.payload?.phase==='created'&&e.payload?.args?.request?.event_condition)

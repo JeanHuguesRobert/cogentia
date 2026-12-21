@@ -6,7 +6,7 @@ import {createMcpStandingMissionRuntime} from './cogentia-mcp-standing-mission-r
 import {createHostCapabilityRouter} from './host-capability-router.js';
 import {resolveCallerAuth,isResolvedCallerAuth} from './cogentia-mcp-auth.js';
 import {STANDING_TRANSPORT_LABEL} from './john-standing-mission-authority.js';
-import {createCommissionedWakeHandler} from './commissioned-work-calendar.js';
+import {createCommissionedWakeHandler,projectCommissionedWake} from './commissioned-work-calendar.js';
 
 export function createCommissionedWorkCalendarRuntime({env=process.env,node_id}={}){
  if(env.ONA_COMMISSIONED_WORK_WAKE!=='1'&&env.COGENTIA_COMMISSIONED_EVENT_WAKE_ENABLED!=='1')
@@ -46,6 +46,9 @@ export function createCommissionedWorkCalendarRuntime({env=process.env,node_id}=
      }
      return {ok:results.every(r=>r.ok),executed:results.filter(r=>r.ok).length,results};
    }
-   return {enabled:true,handler,drainEventWakes,async close(){try{await router.stop()}finally{standing.close()}}};
+   const listWakes=()=>env.ONA_COMMISSIONED_WORK_WAKE==='1'
+     ?standing.work.listTemporalWakes().map(spec=>projectCommissionedWake(standing.work,spec.packet_ref,node_id))
+     :[];
+   return {enabled:true,handler,listWakes,drainEventWakes,async close(){try{await router.stop()}finally{standing.close()}}};
  }catch(e){standing.close();throw e}
 }

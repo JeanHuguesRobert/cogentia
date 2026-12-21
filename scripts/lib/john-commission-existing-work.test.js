@@ -751,7 +751,7 @@ test('Operium wake projects one funded COP packet, dispatches exact reviewed act
 test('actual ONA scheduler uses host-owned wake binding at real due time',async()=>{
  const {projectCommissionedWake,createCommissionedWakeHandler}=await import('./commissioned-work-calendar.js');
  const {openNodeMemoryDb}=await import('../../../operium/lib/node-agent/db.js');
- const {scheduleCalendar,tickCalendar}=await import('../../../operium/lib/calendar-capabilities.js');
+ const {reconcileCommissionedCalendarWakes,tickCalendar}=await import('../../../operium/lib/calendar-capabilities.js');
  const {createJobScheduler}=await import('../../../operium/lib/node-agent/job-scheduler.js');
  const {getCalendarObligation}=await import('../../../operium/lib/node-agent/calendar-store.js');
  const {mkdtempSync,rmSync}=await import('node:fs');
@@ -764,8 +764,8 @@ test('actual ONA scheduler uses host-owned wake binding at real due time',async(
  const temporal_window={not_before:new Date(Date.now()+1500).toISOString(),review_at:new Date(Date.now()+30000).toISOString()};
  try{await withTurns(f,async({a,runner,router,run,finish,local})=>{
    const spec=projectCommissionedWake(runner,a.packet_ref,node_id);
-   const scheduled=scheduleCalendar({db,nodeId:node_id,hostname:'fracta2'},spec);
-   const id=scheduled.obligation.id;
+   assert.deepEqual(runner.listTemporalWakes(),[{packet_ref:a.packet_ref,...temporal_window}]);
+   const id=spec.payload.packet.payload.id;
    db.close();db=openNodeMemoryDb({dbPath,nodeId:node_id,hostname:'fracta2'}).db;
    let calls=0,executedAt=0;
    const handler=createCommissionedWakeHandler({dispatcher:runner,node_id,
@@ -778,8 +778,19 @@ test('actual ONA scheduler uses host-owned wake binding at real due time',async(
      }});
    const config={nodeId:node_id,hostname:'fracta2',env:{}};
    const unbound=createJobScheduler({db,config});
-   const bound=createJobScheduler({db,config,runCommissionedWake:handler});
-   assert.equal((await bound.tick({refresh:false})).calendar.ran,0);
+   const listCommissionedWakes=()=>runner.listTemporalWakes().map(w=>projectCommissionedWake(runner,w.packet_ref,node_id));
+   const bound=createJobScheduler({db,config,runCommissionedWake:handler,listCommissionedWakes});
+   assert.equal((await unbound.tick({refresh:false,listCommissionedWakes})).calendar.ran,0);
+   assert.equal(getCalendarObligation(db,id),null);
+   const projected=await bound.tick({refresh:false});
+   assert.equal(projected.calendar.ran,0);
+   assert.deepEqual(projected.commissioned_wakes,{ok:true,created:1,existing:0,conflicts:[]});
+   const existing=await bound.tick({refresh:false});
+   assert.deepEqual(existing.commissioned_wakes,{ok:true,created:0,existing:1,conflicts:[]});
+   const changed=structuredClone(spec);changed.payload.deadline=new Date(Date.parse(spec.payload.deadline)+1000).toISOString();
+   const conflict=reconcileCommissionedCalendarWakes({db,config,nodeId:node_id},[changed]);
+   assert.equal(conflict.ok,false);assert.equal(conflict.conflicts[0].error,'commissioned_wake_projection_conflict');
+   assert.equal(getCalendarObligation(db,id).deadline,spec.payload.deadline);
    await new Promise(resolve=>setTimeout(resolve,Math.max(0,Date.parse(temporal_window.not_before)-Date.now()+30)));
    assert.equal((await tickCalendar({db,config})).ran,0);
    assert.equal((await unbound.tick({refresh:false,runCommissionedWake:handler})).calendar.ran,0);
@@ -792,6 +803,10 @@ test('actual ONA scheduler uses host-owned wake binding at real due time',async(
    const receipt=result.calendar.results[0].evidence.receipt_ref;
    assert.ok(f.packetStore.listTopic('packet:'+a.packet_ref).some(e=>e.event_id===receipt));
    assert.equal((await bound.tick({refresh:false})).calendar.ran,0);
+   assert.deepEqual(runner.listTemporalWakes(),[]);
+   assert.equal(getCalendarObligation(db,id).status,'closed');
+   assert.deepEqual(reconcileCommissionedCalendarWakes({db,config,nodeId:node_id},[spec]),{ok:true,created:0,existing:1,conflicts:[]});
+   assert.equal(getCalendarObligation(db,id).status,'closed');
    // The original MCP surface retrieves the stored turn, not another act.
    const replay=await run('scheduled-first-act');
    assert.equal(replay.duplicate,true);
