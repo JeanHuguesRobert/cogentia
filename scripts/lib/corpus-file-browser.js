@@ -170,10 +170,10 @@ export function createPublicResourceReader({ root, registryPath, admittedOrigins
     }
     return { ...found, entries: cached.entries };
   }
-  function list(name, directory = '') {
+  function list(name, directory = '', revision) {
     if (directory && !pathOK(directory)) return null;
     const found = resolve(name);
-    if (!found) return null;
+    if (!found || (revision && revision!==found.revision)) return null;
     const prefix = directory ? directory + '/' : '';
     const entries = new Map();
     for (const [file, entry] of found.entries) {
@@ -188,15 +188,42 @@ export function createPublicResourceReader({ root, registryPath, admittedOrigins
     return { name, directory, branch: found.repo.branch, revision: found.revision, origin: found.origin,
       entries: [...entries.values()].sort((a,b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'directory' ? -1 : 1)) };
   }
-  function read(name, file) {
+  function referenceInventory(name) {
+    const found=resolve(name);
+    if(!found)return null;
+    const directories=new Set();
+    for(const file of found.entries.keys()){
+      const parts=file.split('/');
+      for(let i=1;i<parts.length;i++)directories.add(parts.slice(0,i).join('/'));
+    }
+    return {branch:found.repo.branch,revision:found.revision,origin:found.origin,
+      files:found.entries,directories,maxResource:MAX_RESOURCE};
+  }
+  function samePublishedBlobAtRevision(name,file,revision) {
+    if(!pathOK(file)||!sha.test(revision))return false;
+    const found=resolve(name), current=found?.entries.get(file);
+    if(!current)return false;
+    if(revision===found.revision)return true;
+    try {
+      // The exact historic bytes must still be admitted at the current ref.
+      // No exposure of deleted or modified historical content.
+      if(git(found.repo,['cat-file','-t',revision]).toString().trim()!=='commit')return false;
+      git(found.repo,['merge-base','--is-ancestor',revision,found.revision]);
+      const row=git(found.repo,['--literal-pathspecs','ls-tree','-z',revision,'--',file]).toString('utf8');
+      return row===current.mode+' blob '+current.blob+'\t'+file+'\0';
+    } catch {return false;}
+  }
+  function read(name, file, revision) {
     if (!pathOK(file)) return null;
     const found = resolve(name);
     const entry = found?.entries.get(file);
     if (!entry) return null;
     if (entry.size > MAX_RESOURCE) return { tooLarge: true, size: entry.size };
-    const source = readPublishedFileAtRevision(found.repo, found.revision, file, { maxBytes: MAX_RESOURCE });
+    if (revision && revision!==found.revision && !samePublishedBlobAtRevision(name,file,revision))return null;
+    const source = readPublishedFileAtRevision(found.repo, revision || found.revision, file, { maxBytes: MAX_RESOURCE });
+    if(source.blob!==entry.blob)return null;
     return { name, file, branch: found.repo.branch, origin: found.origin, ...source,
       size: source.bytes.length, sha256: createHash('sha256').update(source.bytes).digest('hex') };
   }
-  return { listRepos, list, read };
+  return { listRepos, list, read, referenceInventory, samePublishedBlobAtRevision };
 }
