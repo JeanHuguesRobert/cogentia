@@ -33,3 +33,19 @@ test('502 and transport failures distinguish states',async()=>{
 test('invalid JSON never passes',async()=>{
   assert.equal((await probePeer(base,async()=>new Response('<html>'))).state,'probe_invalid');
 });
+
+test('all route/access errors are probe_invalid',async()=>{
+  for (const status of [401,403,404,405,410])
+    assert.equal((await probe(status,{})).state,'probe_invalid');
+});
+test('wrong identities and non-boolean flags are probe_invalid',async()=>{
+  for (const body of [
+    {...healthy,service:'wrong'},
+    {...healthy,ok:'true'},
+    {...healthy,context:{daemon:{ok:true,service:'wrong'}}},
+    {...healthy,context:{daemon:{ok:1,service:'cogentia-context-gateway'}}},
+  ]) assert.equal((await probe(200,body)).state,'probe_invalid');
+});
+test('unexpected successful HTTP status does not verify the contract',async()=>{
+  assert.equal((await probe(201,healthy)).state,'unhealthy');
+});

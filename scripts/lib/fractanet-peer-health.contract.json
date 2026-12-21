@@ -1,0 +1,29 @@
+{
+  "provenance": {
+    "repository": "JeanHuguesRobert/operium",
+    "path": "profiles/peer-health.json",
+    "revision": "c6a5244a3411b0fb0977ae54353743eb6b84bcc0",
+    "sha256": "6bc769eaef0956bcab6caeda463f72a75c40f493ef6617d32e05d9d878f443c5"
+  },
+  "contract": {
+    "schema": "operium.peer-health/v1",
+    "path": "/guide/health",
+    "status": 200,
+    "timeout_ms": 8000,
+    "probe_invalid_statuses": [
+      401,
+      403,
+      404,
+      405,
+      410
+    ],
+    "json_equals": {
+      "service": "fractavolta-guide",
+      "context.daemon.service": "cogentia-context-gateway"
+    },
+    "health_fields": {
+      "guideHealthy": "ok",
+      "daemonHealthy": "context.daemon.ok"
+    }
+  }
+}
