@@ -1574,12 +1574,18 @@ export function createMcpCore(env = process.env, extras = {}) {
     return { name: SERVER_NAME, version: SERVER_VERSION };
   }
 
+  const eventsAdapter = extras.mcpEventsAdapter;
+  const eventsReady = eventsAdapter?.ready === true && typeof eventsAdapter.handle === "function";
   function serverCapabilities() {
     const capabilities=serverCapabilityBlock();
     // Never claim support because this server knows the 2026-07-28 version.
     // Only a wired, durable, scoped Task adapter can satisfy the extension.
     if(isMcpTasksAdapterReady(extras.mcpTasksAdapter))
       capabilities.extensions={...capabilities.extensions,[MCP_TASKS_EXTENSION_ID]:{}};
+    if (eventsReady) {
+      capabilities.extensions={...capabilities.extensions,"io.modelcontextprotocol/events":{}};
+      if (eventsAdapter.openAiDraft === true) capabilities.events={};
+    }
     return capabilities;
   }
 
@@ -1880,7 +1886,7 @@ export function createMcpCore(env = process.env, extras = {}) {
       return jsonRpcError(message.id, resolved.era === "modern" ? -32020 : -32600,
         "Mcp-Method header does not match request method");
     if (transport.mcpName) {
-      const name = ["tools/call", "prompts/get"].includes(message.method) ? message.params?.name
+      const name = ["tools/call", "prompts/get", "events/subscribe", "events/unsubscribe"].includes(message.method) ? message.params?.name
         : message.method === "resources/read" ? message.params?.uri
         : ["tasks/get", "tasks/update", "tasks/cancel"].includes(message.method) ? message.params?.taskId : null;
       if (name != null && String(transport.mcpName).trim() !== String(name))
@@ -1907,6 +1913,22 @@ export function createMcpCore(env = process.env, extras = {}) {
       if (message.method === "server/discover") {
         const result = attachModernMeta(discover(), resolved.protocolVersion || PROTOCOL_VERSION_MODERN);
         return jsonRpcResult(message.id, result);
+      }
+      // Events is a transport capability, not a grant to read or execute CPS.
+      // Do not advertise a half-wired adapter; only use verified HTTP admission.
+      if (["events/list", "events/subscribe", "events/unsubscribe"].includes(message.method)) {
+        if (!eventsReady || (resolved.era === "legacy" && eventsAdapter.openAiDraft !== true))
+          return jsonRpcError(message.id,-32601,"Method not found");
+        const identity = readAdmittedMcpOAuthContext(transport.oauthIdentityAdmission,transport.oauthIdentityToken);
+        if (!identity) return jsonRpcError(message.id,-32001,"Authenticated MCP event admission required");
+        try {
+          const response = await eventsAdapter.handle({method:message.method,params:message.params||{},identity,
+            protocolEra:resolved.era});
+          if (response?.error) return jsonRpcError(message.id,response.error.code,response.error.message,response.error.data);
+          if (!response?.result || typeof response.result !== "object") throw Error("events_result_unconfirmed");
+          return jsonRpcResult(message.id,resolved.era === "modern" ?
+            attachModernMeta(response.result,resolved.protocolVersion) : response.result);
+        } catch { return jsonRpcError(message.id,-32603,"Event request not confirmed"); }
       }
       // MCP Tasks is an optional extension, not a consequence of the modern
       // protocol version or a legacy initialize handshake. Each request MUST

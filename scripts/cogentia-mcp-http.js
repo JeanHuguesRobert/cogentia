@@ -857,7 +857,7 @@ async function handleMcpPost(req, res) {
     if (declared !== "2026-07-28" && transport.protocolVersionHeader !== "2026-07-28")
       return null;
     const method = String(message?.method || "");
-    const name = ["tools/call", "prompts/get"].includes(method) ? message?.params?.name
+    const name = ["tools/call", "prompts/get", "events/subscribe", "events/unsubscribe"].includes(method) ? message?.params?.name
       : method === "resources/read" ? message?.params?.uri
       : ["tasks/get", "tasks/update", "tasks/cancel"].includes(method) ? message?.params?.taskId : null;
     if (transport.protocolVersionHeader !== "2026-07-28" ||

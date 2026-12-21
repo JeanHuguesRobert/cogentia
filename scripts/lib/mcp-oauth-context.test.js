@@ -502,3 +502,90 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  assert.equal(history(sub.continuation_id).length,2);
  }finally{store.close();rmSync(folder,{recursive:true,force:true});}
 });
+
+test('MCP Events Core is opt-in and requires real current OAuth admission',async()=>{
+ const {admitSupabaseMcpSession,ADMISSION_SCHEMA,ADMISSION_KEY}=await import('./mcp-oauth-admission.js');
+ const config={...env,SUPABASE_URL:'https://project.fixture.test',SUPABASE_SERVICE_ROLE_KEY:'fixture-server-only',COGENTIA_MCP_OAUTH_ADMISSION_SOURCE:'instance_config'};
+ const token=await proof({client_id:clientB,session_id:'88888888-8888-4888-8888-888888888888'});
+ const instanceId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ const policy={schema:ADMISSION_SCHEMA,principal:'principal:jhn',twin_root_ref:'twin:jhn',client_ids:[clientA,clientB,clientC],client_profiles:profiles,revoked_session_refs:[]};
+ const fetchFn=async url=>({ok:true,json:async()=>url.pathname.endsWith('/instances')?
+  [{id:instanceId,principal_id:subject,subject_root_ref:'twin:jhn',subject_kind:'living_person',deployment_kind:'personal',status:'autonomous'}]:
+  [{instance_id:instanceId,key:ADMISSION_KEY,value:JSON.stringify(policy),version:1,is_secret:true,is_public:false}]});
+ const admitted=await admitSupabaseMcpSession(token,{env:config,fetchFn});assert.equal(admitted.ok,true);
+ const request=(c,method,params={},transport={})=>c.handleJsonRpc({jsonrpc:'2.0',id:1,method,params},transport);
+ const disabled=createMcpCore(config);assert.equal((await request(disabled,'initialize')).result.capabilities.events,undefined);
+ assert.equal((await request(disabled,'events/list')).error.code,-32601);
+ let calls=0;
+ const adapter={ready:true,openAiDraft:true,handle:async({identity})=>{calls++;assert.equal(identity.client_ref,'client:chatgpt');return {result:{events:[]}}}};
+ const c=createMcpCore(config,{mcpEventsAdapter:adapter});
+ assert.deepEqual((await request(c,'initialize')).result.capabilities.events,{});
+ assert.deepEqual((await request(c,'server/discover')).result.capabilities.extensions['io.modelcontextprotocol/events'],{});
+ assert.equal((await request(c,'events/list',{_meta:{principal_ref:'principal:jhn'}})).error.code,-32001);
+ assert.equal((await request(c,'events/list',{}, {oauthIdentityToken:token,oauthIdentityAdmission:{...admitted}})).error.code,-32001);
+ const t={oauthIdentityToken:token,oauthIdentityAdmission:admitted};
+ assert.deepEqual((await request(c,'events/list',{},t)).result.events,[]);
+ const modern={_meta:{'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{extensions:{'io.modelcontextprotocol/events':{}}}}};
+ assert.equal((await request(c,'events/list',modern,t)).result.resultType,'complete');
+ assert.equal(calls,2);
+});
+
+test('P0 SDK webhook probe through existing Core: signed OAuth, both dialects, retry, durable subscription and revocation',
+ {skip:!process.env.COGENTIA_MCP_EVENTS_SDK_ROOT},async()=>{
+ const {createRequire}=await import('node:module');
+ const {join}=await import('node:path');
+ const require=createRequire(join(process.env.COGENTIA_MCP_EVENTS_SDK_ROOT,'package.json'));
+ const {McpServer,createMcpHandler}=require('@modelcontextprotocol/server');
+ const {EventsExtension}=require('@modelcontextprotocol/server/ext/events');
+ const {generateWebhookSecret,verifyWebhookRequest}=require('@modelcontextprotocol/client/ext/events');
+ const {Webhook}=require('standardwebhooks');const z=require('zod/v4');
+ const {createMcpEventsProbe,PROBE_EVENT}=await import('./mcp-events-probe.mjs');
+ const {admitSupabaseMcpSession,readAdmittedMcpOAuthContext,ADMISSION_SCHEMA,ADMISSION_KEY}=await import('./mcp-oauth-admission.js');
+ const {DatabaseSync}=await import('node:sqlite');const {mkdtempSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');
+ const dir=mkdtempSync(join(tmpdir(),'mcp-events-probe-store-'));let db=new DatabaseSync(join(dir,'subscriptions.sqlite'));
+ db.exec('CREATE TABLE subscriptions(id TEXT PRIMARY KEY, name TEXT NOT NULL, record TEXT NOT NULL)');
+ const store={get:async id=>{const row=db.prepare('SELECT record FROM subscriptions WHERE id=?').get(id);return row?JSON.parse(row.record):undefined},
+ put:async r=>{db.prepare('INSERT OR REPLACE INTO subscriptions VALUES(?,?,?)').run(r.id,r.name,JSON.stringify(r))},
+ delete:async id=>db.prepare('DELETE FROM subscriptions WHERE id=?').run(id).changes>0,
+ async *listByName(name){for(const row of db.prepare('SELECT record FROM subscriptions WHERE name=?').all(name))yield JSON.parse(row.record)}};
+ const config={...env,SUPABASE_URL:'https://project.fixture.test',SUPABASE_SERVICE_ROLE_KEY:'fixture-server-only',COGENTIA_MCP_OAUTH_ADMISSION_SOURCE:'instance_config'};
+ const instanceId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';const policy={schema:ADMISSION_SCHEMA,principal:'principal:jhn',twin_root_ref:'twin:jhn',client_ids:[clientA,clientB,clientC],client_profiles:profiles,revoked_session_refs:[]};
+ const fetchFn=async url=>({ok:true,json:async()=>url.pathname.endsWith('/instances')?
+  [{id:instanceId,principal_id:subject,subject_root_ref:'twin:jhn',subject_kind:'living_person',deployment_kind:'personal',status:'autonomous'}]:
+  [{instance_id:instanceId,key:ADMISSION_KEY,value:JSON.stringify(policy),version:1,is_secret:true,is_public:false}]});
+ const tokenB=await proof({client_id:clientB,session_id:'88888888-8888-4888-8888-888888888888'});
+ const tokenA=await proof({client_id:clientA,session_id:'99999999-9999-4999-8999-999999999999'});
+ const admissionB=await admitSupabaseMcpSession(tokenB,{env:config,fetchFn}),admissionA=await admitSupabaseMcpSession(tokenA,{env:config,fetchFn});
+ const identityB=readAdmittedMcpOAuthContext(admissionB,tokenB),identityA=readAdmittedMcpOAuthContext(admissionA,tokenA);
+ const tB={oauthIdentityToken:tokenB,oauthIdentityAdmission:admissionB},tA={oauthIdentityToken:tokenA,oauthIdentityAdmission:admissionA};
+ const secrets=new Map(),received=[];let verification=0,transient=true,revoked=false;
+ const secretB=generateWebhookSecret(),secretA=generateWebhookSecret();
+ const params=(suffix,secret)=>({name:PROBE_EVENT,arguments:{},delivery:{mode:'webhook',url:'https://receiver.example.com/'+suffix,secret}});
+ const pB=params('chatgpt',secretB),pA=params('claude',secretA);
+ const send=async r=>{const secret=r.url===pB.delivery.url?secretB:secretA;const v=await verifyWebhookRequest(new Request(r.url,{method:'POST',headers:r.headers,body:r.body}),{pending:()=>[secret],forSubscription:id=>secrets.get(id)});
+  if(v.kind==='verification'){verification++;return {status:v.response.status,body:await v.response.text()};}
+  if(v.kind==='rejected')return {status:v.response.status,body:await v.response.text()};
+  received.push({url:r.url,webhookId:v.webhookId,body:JSON.parse(r.body)});
+  if(r.url===pB.delivery.url&&transient){transient=false;return {status:503,body:''};}return {status:200,body:''};};
+ const create=()=>createMcpEventsProbe({sdk:{McpServer,createMcpHandler,EventsExtension,Webhook,z},webhookStore:store,webhookSender:send,ownerActive:async owner=>!revoked||!owner.includes(clientB)});
+ let adapter=create(),c=createMcpCore(config,{mcpEventsAdapter:adapter});
+ const modern={_meta:{'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{extensions:{'io.modelcontextprotocol/events':{}}}}};
+ const req=(method,params={},transport=tB)=>c.handleJsonRpc({jsonrpc:'2.0',id:1,method,params},transport);
+ try{
+  const list=await req('events/list');assert.deepEqual(list.result.events[0].delivery,['webhook']);
+  const subB=await req('events/subscribe',pB);assert.ok(subB.result?.id,JSON.stringify(subB.error));secrets.set(subB.result.id,[secretB]);
+  const subA=await req('events/subscribe',{...pA,...modern},tA);assert.ok(subA.result?.id,JSON.stringify(subA.error));secrets.set(subA.result.id,[secretA]);assert.notEqual(subA.result.id,subB.result.id);assert.equal(verification,2);
+  const refresh=await req('events/subscribe',pB);assert.equal(refresh.result.id,subB.result.id);
+  assert.equal((await store.get(subB.result.id)).secret,secretB);
+  await adapter.close();db.close();db=new DatabaseSync(join(dir,'subscriptions.sqlite'));adapter=create();c=createMcpCore(config,{mcpEventsAdapter:adapter});
+  const e=await adapter.emit({identity:identityB,probeId:'probe-chatgpt'});
+  assert.equal(received.length,2);assert.ok(received.every(x=>x.url===pB.delivery.url&&x.body.probe_id===undefined&&x.body.data.probe_id==='probe-chatgpt'&&x.webhookId===e.eventId&&x.body.eventId===e.eventId));
+  const standard=await adapter.emit({identity:identityA,probeId:'probe-standard'});
+  assert.equal(received.length,3);assert.equal(received[2].body.eventId,standard.eventId);assert.notEqual(received[2].webhookId,standard.eventId);
+  // Another client cannot unsubscribe B's subscription.
+  await req('events/unsubscribe',{name:PROBE_EVENT,arguments:{},delivery:{url:pB.delivery.url},...modern},tA);assert.ok(await store.get(subB.result.id));
+  const stop=await req('events/unsubscribe',{name:PROBE_EVENT,arguments:{},delivery:{mode:'webhook',url:pB.delivery.url}});assert.ok(stop.result,JSON.stringify(stop.error));assert.equal(await store.get(subB.result.id),undefined);
+  await adapter.emit({identity:identityB});assert.equal(received.length,3);
+  await req('events/subscribe',pB);revoked=true;assert.equal((await req('events/list')).error.code,-32001);await assert.rejects(adapter.emit({identity:identityB}),/not_admitted/);
+ }finally{await adapter.close();db.close();rmSync(dir,{recursive:true,force:true});}
+});
