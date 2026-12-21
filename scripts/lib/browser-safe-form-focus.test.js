@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
+import {DOCUMENT_TEXT_UNITS} from './browser-text-edit-contract.js';
 import {safeFormFocusCode} from './browser-safe-form-focus.js';
 import {createHostedBrowserCapabilities} from './hosted-browser-capabilities.js';
 test('generic field targeting is bounded, never submits or reads values',()=>{
@@ -11,8 +12,8 @@ test('generic field targeting is bounded, never submits or reads values',()=>{
 test('generic form fill is a distinct gated recoverable capability',()=>{
  const cap=createHostedBrowserCapabilities().find(x=>x.name==='browser.form.fill');
  assert.equal(cap.risk,'internal_recoverable');
- assert.deepEqual(cap.inputSchema.required,['tab_id','field_index','expected_url','text']);
- assert.equal(cap.inputSchema.properties.text.maxLength,2048);
+ assert.deepEqual(cap.inputSchema.required,['tab_id','expected_url','text']);
+ assert.equal(cap.inputSchema.properties.text.maxLength,DOCUMENT_TEXT_UNITS);
  assert.ok(!cap.inputSchema.properties.code);
 });
 import {runInNewContext} from 'node:vm';

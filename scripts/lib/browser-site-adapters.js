@@ -7,7 +7,7 @@ import {editorRole as facebookEditorRole,editorContext as facebookEditorContext,
 
 const sites=Object.freeze([
  Object.freeze({id:'facebook',domain:'facebook.com',
-  nativeRichEdit:true,roles:Object.freeze(['facebook.comment-composer']),editorRole:facebookEditorRole,editorContext:facebookEditorContext,writeParagraphs:facebookWriteParagraphs}),
+  nativeRichEdit:true,roles:Object.freeze(['facebook.comment-composer','facebook.post-composer']),editorRole:facebookEditorRole,editorContext:facebookEditorContext,writeParagraphs:facebookWriteParagraphs}),
 ]);
 function siteFor(url){
  try{

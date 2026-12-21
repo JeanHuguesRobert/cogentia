@@ -77,7 +77,7 @@
 
   function commentComposer() {
     const candidates = [...document.querySelectorAll('[role="textbox"][contenteditable="true"]')]
-      .filter(node => editorRole(node) !== null);
+      .filter(node => editorRole(node) === "facebook.comment-composer");
     const active = document.activeElement;
     const activeCandidate = candidates.find((node) => node === active);
     return {
@@ -93,7 +93,7 @@
     const composer = commentComposer();
     if (!composer.active) return { ok: false, error: "the active field is not a Facebook top-level comment composer", composer };
     const active = document.activeElement;
-    return { ...writeCommentParagraphs(text, document, () => document.activeElement === active && editorRole(active) !== null), composer };
+    return { ...writeCommentParagraphs(text, document, () => document.activeElement === active && editorRole(active) === "facebook.comment-composer"), composer };
   }
 
   function replaceComment(text, { expectedStart = null, expectedEnd = null } = {}) {
@@ -110,7 +110,7 @@
     selection.addRange(range);
     if (before && (!document.execCommand("delete", false, null) || (active.innerText || "").trim()))
       return { ok: false, error: "editor_clear_unconfirmed", composer };
-    const result = writeCommentParagraphs(text, document, () => document.activeElement === active && editorRole(active) !== null);
+    const result = writeCommentParagraphs(text, document, () => document.activeElement === active && editorRole(active) === "facebook.comment-composer");
     return { ...result, beforeLength: before.length, composer };
   }
 

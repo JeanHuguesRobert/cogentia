@@ -2,6 +2,7 @@
  * No session discovery, lease acquisition, authorization or automatic retry.
  * The caller owns the tab lease and maps its tab to an actual root context.
  */
+import {COMPILED_FORM_SCRIPT_UNITS} from './browser-text-edit-contract.js';
 const ID=/^[A-Za-z0-9_-]{1,160}$/;
 const SANDBOX='cogentia-governed-evaluate';
 function origin(url){try{return new URL(url).origin}catch{return null}}
@@ -37,7 +38,7 @@ export async function executeBidiFrameEvaluate({send,rootContext,expectedUrl,fra
  const fresh=await target();
  if(fresh.url!==before.url)throw Error('bidi_frame_document_changed');
  const script=scriptForUrl(fresh.url);
- if(typeof script!=='string'||!script||script.length>16000)throw Error('bidi_frame_script_invalid');
+ if(typeof script!=='string'||!script||script.length>COMPILED_FORM_SCRIPT_UNITS)throw Error('bidi_frame_script_invalid');
  // JSON projection matches the Core CDP recipe contract. A realm destroyed
  // between observation and execution is not replaced by another realm.
  const result=await send('script.evaluate',{

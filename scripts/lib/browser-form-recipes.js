@@ -1,6 +1,6 @@
 import {projectSiteEditorRole} from './browser-site-adapters.js';
 import {validElementTarget} from './browser-element-target.js';
-import {supportsTextInput} from './browser-text-edit-contract.js';
+import {validFormText,supportsTextInput} from './browser-text-edit-contract.js';
 /** FBF #291: daemon-owned data recipes over stable browser primitive. */
 const TYPES=new Set(['text','email','search','tel','url','number']);
 const SECRET=/username|password|one-time-code|cc-number|cc-csc/i;
@@ -16,7 +16,7 @@ export function createFormPlanner({fieldSelector}={}){
     throw Error('form_recipe_selection_invalid');
    if(!Number.isInteger(tab_id)||tab_id<1||
      typeof expected_url!=='string'||!expected_url.startsWith('https://')||
-     typeof text!=='string'||!text||text.length>2048)throw Error('recipe_envelope_invalid');
+     !validFormText(text,{identified:replace,rich:replace&&field_type===undefined}))throw Error('recipe_envelope_invalid');
    if(!structure||typeof structure!=='object'||
      new URL(expected_url).origin!==structure.origin||!Array.isArray(structure.fields)||
      structure.truncated!==false||structure.fields.length>80)throw Error('form_structure_unreliable');
@@ -49,6 +49,7 @@ export function createFormPlanner({fieldSelector}={}){
    if(field_index===-2)throw Error('form_recipe_field_ambiguous');
    if(field_index<0)throw Error('form_recipe_field_not_found');
    const target=structure.fields[field_index].element_target;
+   if(!validFormText(text,{identified:replace,rich:kinds[field_index]==='contenteditable'}))throw Error('recipe_envelope_invalid');
    if(replace&&!validElementTarget(target,{tabId:tab_id,browserId:browser_instance_id}))
     throw Error('form_recipe_target_required');
    return Object.freeze({capability:'browser.form.fill',arguments:Object.freeze({

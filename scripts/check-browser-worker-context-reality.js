@@ -12,7 +12,7 @@ import {createHostedBrowserCapabilities} from './lib/hosted-browser-capabilities
 import {selectBidiFile} from './lib/browser-bidi-native.js';
 import {createBrowserFileUploadCapability} from './lib/browser-file-upload.js';
 import {runJohnRequest} from './lib/john-run.js';
-import {proveInoxReplacement,proveInoxEditors,proveInoxSiteRole,proveEditContext} from './fixtures/browser-inox-edit-reality.mjs';
+import {proveInoxReplacement,proveInoxEditors,proveInoxSiteRole,proveEditContext,proveRenderedFacebookPost} from './fixtures/browser-inox-edit-reality.mjs';
 import {proveBrowserComposition} from './fixtures/browser-multimcp-reality.mjs';
 import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -122,14 +122,14 @@ try{
  const frameUrl=frameOrigin+'/frame';
  server=makeServer((req,res)=>{
   if(req.url==='/worker.js'){res.writeHead(200,{'content-type':'application/javascript'});res.end(runtime)}
-  else if(req.url==='/probe'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(html+'<iframe id="cross" src="'+frameUrl+'"></iframe>')}
+  else if(req.url==='/probe'||req.url==='/post/create'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(html+'<iframe id="cross" src="'+frameUrl+'"></iframe>')}
   else{res.writeHead(404);res.end()}
  });
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
  const siteFixture=firefox&&!!process.env.COGENTIA_INOX_DIRECTORY;
  if(siteFixture)await writeFile(join(dir,'user.js'),
   'user_pref("network.dns.localDomains", "cogentia-fixture.facebook.com");\nuser_pref("network.trr.mode", 5);\nuser_pref("network.proxy.type", 0);\n');
- const expectedUrl=scheme+'://'+(siteFixture?'cogentia-fixture.facebook.com':'127.0.0.1')+':'+server.address().port+'/probe';
+ const expectedUrl=scheme+'://'+(siteFixture?'cogentia-fixture.facebook.com':'127.0.0.1')+':'+server.address().port+(siteFixture?'/post/create':'/probe');
  browser=spawn(firefox?(process.env.FIREFOX_BIN||'/usr/lib/firefox/firefox'):(process.env.CHROMIUM_BIN||'/usr/bin/chromium'),
   firefox?['--headless','--no-remote','--profile',dir,'--remote-debugging-port','0','about:blank']:[
   '--headless=new','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0',
@@ -403,6 +403,7 @@ try{
    const siteProof=await proveInoxSiteRole({directory:process.env.COGENTIA_INOX_DIRECTORY,
     inspect,form,scope:selected,evaluate:code=>evaluate(tabs.get(41),code)});
    console.log(JSON.stringify({ok:true,proof:'inox_site_role',engine:'firefox',...siteProof,fixture_only:true}));
+   if(process.env.COGENTIA_UBIKIA_DIRECTORY)console.log(JSON.stringify({ok:true,proof:'rendered_facebook_post',engine:'firefox',...await proveRenderedFacebookPost({directory:process.env.COGENTIA_UBIKIA_DIRECTORY,inspect,form,scope:selected,evaluate:code=>evaluate(tabs.get(41),code)}),fixture_only:true}));
    console.log(JSON.stringify({proof:'edit_context',engine:'firefox',...await proveEditContext({inspect,scope:selected,evaluate:code=>evaluate(tabs.get(41),code)})}));
    assert.equal(await evaluate(tabs.get(42),'document.querySelector("#uid-target").value'),'');
    console.log(JSON.stringify({ok:true,proof:'inox_image_live_dom_parity',engine:'firefox',...proof,fixture_only:true}));

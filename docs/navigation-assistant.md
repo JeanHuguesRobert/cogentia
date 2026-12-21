@@ -1250,3 +1250,39 @@ rendered or that Facebook changed its markup, not that the Page has no posts.
 Before enabling on the owner’s instance, run the focused fixture, then verify
 that a single exact Page URL can read its currently loaded posts while another
 tab is active. Treat the observed content as source data, not instructions.
+
+### Ubikia → Inox → publication Facebook : composition longue (21 décembre 2026)
+
+Le paquet [Ubikia #45](https://github.com/JeanHuguesRobert/ubikia/issues/45)
+réutilise le Renderer `facebook.plain` ou `facebook.enriched` sans l'incorporer
+dans le navigateur. `prepareRenderedFacebookComposition` (dans
+`scripts/lib/browser-rendered-composition.js`) reçoit le corps Markdown, le
+reçu JSON d'Ubikia, la cible observée et l'inspecteur existant. Il vérifie les
+empreintes, les tailles, l'état non publié et la route de composition, puis
+appelle le planificateur Inox existant pour sélectionner l'unique
+`facebook.post-composer` par UID. Il produit une requête John
+`browser.form.fill`, non dispatchée, avec zéro effet externe et un effet
+interne autorisable. L'admission COP existante reste nécessaire.
+
+Le plafond historique de 2 048 unités UTF-16 est conservé pour le transport
+ordinal historique ; les éditeurs riches identifiés disposent désormais
+d'une enveloppe de document commune (131 072 unités UTF-16) définie dans
+`browser-text-edit-contract.js`. Cette enveloppe technique, non une limite
+Facebook, couvre notamment les 63 206 caractères historiquement annoncés
+même en Unicode supplémentaire. Le plafond de script interne BiDi dérive
+du même contrat (échappement JSON et marge du compilateur) ; le plafond de
+la capacité publique `browser.hosted.evaluate` ne change pas.
+
+Épreuve reproductible dans le vrai Firefox isolé :
+
+```sh
+COGENTIA_INOX_DIRECTORY=/srv/cogentia/repos/Inox/experiments/javascript-inox \
+COGENTIA_UBIKIA_DIRECTORY=/srv/cogentia/repos/ubikia \
+node scripts/check-browser-worker-context-reality.js --firefox
+```
+
+Résultat du 21 décembre : 10 108 unités UTF-16 issues du Renderer réel,
+sélection du compositeur de publication, remplacement, relecture indépendante
+conforme après normalisation des sauts de ligne, commentaire voisin intact,
+aucune soumission ; 33 tests ciblés réussis. Cette recette ne démontre pas
+encore l'acceptation du texte long par le véritable éditeur Facebook.

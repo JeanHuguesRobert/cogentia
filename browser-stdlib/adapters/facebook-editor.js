@@ -1,16 +1,24 @@
 // Canonical site-specific recognition, with no dependency on the browser engine.
 // Expose a vocabulary item, never the personalized aria-label.
 export function editorRole(node) {
-  return node?.matches?.('[role="textbox"][contenteditable="true"]') &&
-    /^(Commenter en tant que|Comment as )/i.test(node.getAttribute("aria-label") || "")
-    ? "facebook.comment-composer" : null;
+  if (!node?.matches?.('[role="textbox"][contenteditable="true"]')) return null;
+  const label = node.getAttribute('aria-label') || '';
+  if (/^(Commenter en tant que|Comment as )/i.test(label)) return 'facebook.comment-composer';
+  // The standalone post creation route was observed with the French prompt
+  // "Quoi de neuf, … ?". Never identify an arbitrary textbox or chat editor.
+  const loc = node.ownerDocument?.location;
+  if (loc?.pathname !== '/post/create' || !node.getClientRects?.().length) return null;
+  const prompts = [label, node.getAttribute('aria-placeholder'), node.getAttribute('data-placeholder')];
+  if (prompts.some(value => /^(Quoi de neuf|What's on your mind)(?:[\s,?]|$)/i.test(value || '')))
+    return 'facebook.post-composer';
+  return null;
 }
 
 // Observation only: a local cancellation affordance is evidence of a
 // temporary edit context, not a binding to the original comment.
 export function editorContext(node, registry) {
   // Called only for a previously recognized comment editor.
-  if (!node) return null;
+  if (!node || !/^(Commenter en tant que|Comment as )/i.test(node.getAttribute('aria-label') || '')) return null;
   const editorSelector='[contenteditable="true"]';
   const controls='button,[role="button"],a,[tabindex],span';
   for (let scope=node.parentElement,depth=1;scope&&depth<=12;scope=scope.parentElement,depth++) {

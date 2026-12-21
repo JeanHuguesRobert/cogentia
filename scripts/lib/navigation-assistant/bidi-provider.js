@@ -1,6 +1,7 @@
 /** Adapter to the existing Navigation Assistant gateway. Authority remains
  * upstream (COP, gateway tab leases); this module adds no MCP capability.
  */
+import {COMPILED_FORM_SCRIPT_UNITS} from '../browser-text-edit-contract.js';
 import {randomUUID} from 'node:crypto';
 import {WebSocket} from 'ws';
 import {executeBidiFrameEvaluate} from '../browser-frame-bidi-evaluate.js';
@@ -64,7 +65,7 @@ export function createBidiNavigationProvider({session,instancePrefix='firefox'}=
   }
   if(!['page.evaluate','page.frameTree','tabs.activate','tabs.close','page.insertText'].includes(method))throw Error('bidi_method_unsupported');
   if(!Number.isSafeInteger(params.tabId)||params.tabId<1||
-   (method==='page.evaluate'&&(typeof params.code!=='string'||!params.code||params.code.length>16000))||
+   (method==='page.evaluate'&&(typeof params.code!=='string'||!params.code||params.code.length>COMPILED_FORM_SCRIPT_UNITS))||
    (params.expectedUrl!==undefined&&!webUrl(params.expectedUrl)))throw Error('bidi_evaluation_invalid');
   const before=(await inventory()).find(t=>t.id===params.tabId);
   if(!before||!webUrl(before.url)||(params.expectedUrl!==undefined&&params.expectedUrl!==before.url))

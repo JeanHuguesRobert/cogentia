@@ -142,3 +142,26 @@ test('Facebook replacement uses explicit paragraph operations and independent no
  assert.deepEqual(calls,['delete','insertText','insertParagraph','insertParagraph','insertParagraph','insertText']);
  assert.equal(el.innerText,'first\n\n\nsecond');
 });
+
+test('standalone Facebook post composer is distinct from chat and comment editors',()=>{
+ const postUrl='https://www.facebook.com/post/create',postRole='facebook.post-composer';
+ const post=node('Quoi de neuf, fixture ?'),chat=node('Aa'),comment=node('Comment as fixture'),hidden=node('What\'s on your mind?');
+ for(const n of [post,chat,comment,hidden]){
+  n.ownerDocument={location:new URL(postUrl)};n.getClientRects=()=>[{}];
+ }
+ hidden.getClientRects=()=>[];
+ const env=environment([post,chat,comment,hidden],postUrl);
+ const raw=runInNewContext(compileUidStructure(postUrl),env);
+ assert.deepEqual(Array.from(raw.fields,f=>f.semantic_role),[postRole,null,role,null]);
+ assert.equal(raw.fields[0].edit_context,null);
+ assert.deepEqual(projectSiteEditorRole(postUrl,postRole),{semantic_role:postRole});
+ runInNewContext(facebookAdapterSource(),env);
+ env.document.activeElement=post;
+ assert.equal(env.window.__cogentiaNavigationAssistant.adapters.facebook.commentComposer().count,1);
+ assert.equal(env.window.__cogentiaNavigationAssistant.adapters.facebook.insertComment('do not insert').ok,false);
+ const code=compileNonSecretFormFill({elementTarget:target,expectedUrl:postUrl,text:'Neutral draft',fieldKind:'contenteditable',semanticRole:postRole});
+ assert.equal(runInNewContext(code,env).ok,true);assert.equal(post.innerText,'Neutral draft');
+ assert.equal(chat.innerText,'old draft');assert.equal(comment.innerText,'old draft');
+ post.ownerDocument.location=new URL('https://www.facebook.com/');
+ assert.equal(runInNewContext(code,env).reason,'element_role_changed');
+});

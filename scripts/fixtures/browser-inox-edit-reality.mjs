@@ -151,3 +151,32 @@ export async function proveEditContext({inspect,scope,evaluate}){
   return {exclusive_scope:true,stable_uid:true,cancel_removed_observed:true,read_only:true};
  }finally{await evaluate('document.querySelector("#edit-context-fixture")?.remove()')}
 }
+
+// Real renderer + semantic post editor in the isolated browser. No social submission.
+export async function proveRenderedFacebookPost({directory,inspect,form,scope,evaluate}){
+ const {execFileSync}=await import('node:child_process');
+ const {join}=await import('node:path');
+ const {createHash}=await import('node:crypto');
+ const {prepareRenderedFacebookComposition}=await import('../lib/browser-rendered-composition.js');
+ const markdown='# L’Ère des Robots — essai technique\n\n'+('Une phrase neutre pour éprouver le transport de texte et préserver les accents.\n\n').repeat(124);
+ const artifact=JSON.parse(execFileSync(process.execPath,[join(directory,'cli/facebook-render.js'),'--profile','facebook.enriched','--json','-'],{input:markdown,encoding:'utf8'}));
+ assert.ok(artifact.text.length>9000);
+ try{
+  await evaluate(`(() => {
+    const parent=document.createElement('section');parent.id='facebook-render-fixture';
+    parent.innerHTML='<div id="fixture-post" role="textbox" contenteditable="true" aria-label="Quoi de neuf, fixture ?">old post</div><div id="fixture-comment" role="textbox" contenteditable="true" aria-label="Comment as fixture">untouched comment</div>';
+    document.body.append(parent);
+  })()`);
+  const plan=await prepareRenderedFacebookComposition({...scope,artifact,markdown,inspect:args=>inspect.execute(args),request_id:'fixture-rendered-post'});
+  const receipt=await form.execute(plan.request.input.arguments);
+  assert.equal(receipt.ok,true);assert.equal(receipt.submitted,false);
+  assert.equal(receipt.inserted_length,artifact.text.length);
+  const observed=await evaluate('document.querySelector("#fixture-post").innerText');
+  const norm=s=>s.replace(/\r\n/g,'\n').replace(/\n{2,}/g,'\n\n').replace(/\n+$/,'');
+  assert.equal(norm(observed),norm(artifact.text));
+  assert.equal(await evaluate('document.querySelector("#fixture-comment").innerText'),'untouched comment');
+  return {renderer:artifact.profile,source_sha256:artifact.source_sha256,text_sha256:artifact.text_sha256,
+    readback_sha256:createHash('sha256').update(norm(observed)).digest('hex'),
+    utf16_units:artifact.text.length,verified_normalized_readback:true,unrelated_editor_unchanged:true,submitted:false};
+ }finally{await evaluate('document.querySelector("#facebook-render-fixture")?.remove()')}
+}

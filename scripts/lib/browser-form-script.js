@@ -1,5 +1,5 @@
 import {siteEditorProjection,projectSiteEditorRole} from './browser-site-adapters.js';
-import {textEditProfile} from './browser-text-edit-contract.js';
+import {validFormText,textEditProfile} from './browser-text-edit-contract.js';
 import {validElementTarget} from './browser-element-target.js';
 /** Trusted client-side recipe compiled into one existing page.evaluate call.
  * No caller-provided JavaScript; non-secret ordinary text inputs only.
@@ -9,7 +9,7 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  const uidMode=elementTarget!==undefined;
  const fixtureUrl=allowLoopbackFixture&&typeof expectedUrl==='string'&&/^http:\/\/127\.0\.0\.1:\d+\//.test(expectedUrl);
  if((uidMode?(fieldIndex!==undefined||!validElementTarget(elementTarget,{allowFrame:true})):(!Number.isInteger(fieldIndex)||fieldIndex<0||fieldIndex>79))||
-   typeof text!=='string'||text.length<1||text.length>2048||
+   !validFormText(text,{identified:uidMode,rich:fieldKind==='contenteditable'})||
    typeof expectedUrl!=='string'||(!expectedUrl.startsWith('https://')&&!fixtureUrl)||expectedUrl.length>4096)throw Error('form_script_invalid_input');
  if(!['plain','contenteditable'].includes(fieldKind))throw Error('form_script_field_kind_invalid');
  const scoped=iframeIndex!==undefined||expectedFrameOrigin!==undefined;
