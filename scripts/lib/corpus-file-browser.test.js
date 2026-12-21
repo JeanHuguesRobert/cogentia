@@ -73,6 +73,17 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const url='http://127.0.0.1:'+server.address().port;
   const get=(p,options)=>fetch(url+p,options);
+  const searchHome=await get('/search');
+  assert.equal(searchHome.status,200);
+  assert.match(searchHome.headers.get('content-security-policy'),/sandbox allow-forms/);
+  assert.match(await searchHome.text(),/form action="\/search" method="get"/);
+  assert.equal((await get('/search?q=Potentics')).status,503);
+  assert.equal((await get('/search?q='+encodeURIComponent('x'.repeat(161)))).status,400);
+  assert.equal((await get('/search?q=%00')).status,400);
+  const concepts=await get('/concepts?format=json');
+  assert.equal(concepts.status,200);
+  assert.deepEqual((await concepts.json()).concepts,[]);
+  assert.equal((await get('/livres-vivants?format=markdown')).status,200);
   const root=await (await get('/?format=json')).json();
   assert.equal(root.node,'fixture-node');assert.deepEqual(root.repositories.map(r=>r.name),['cogentia']);
   assert.equal(root.repositories[0].revision,first);
