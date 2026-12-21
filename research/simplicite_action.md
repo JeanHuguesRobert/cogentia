@@ -4,9 +4,9 @@ subtitle: KISS, Small is beautiful, Worse is better — éthique de l'action con
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-06-01'
-status: working-paper — note méthodologique v0.6 (Occam Procédural et sobriété sémantique)
+status: working-paper — note méthodologique v0.7 (Occam Procédural et sobriété sémantique)
 language: fr
-version: '0.6'
+version: '0.7'
 last_modified_at: '2026-12-21'
 license: CC BY-SA 4.0
 ai_assisted_by:
@@ -174,6 +174,16 @@ La réduction recherchée porte sur le nombre de règles explicitement formulée
 > Réduire par absorption, non par suppression : moins de règles explicites, au moins autant de sens utile.
 
 Ce travail de FractaCognition approfondit la règle de minimalité des instructions de la [constitution commune](../instructions/AGENTS.shared.md#instruction-minimality), sans ajouter de nouvelle obligation opérationnelle ni modifier les règles actuellement applicables.
+
+### 7.3 Maturation cognitive — corollaire de `style.h`
+
+**Corollaire proposé par l'agent et reconnu comme logique par le Principal, 21 décembre 2026 :**
+
+> Un système mûrit cognitivement lorsque l'accroissement de ses connaissances s'accompagne d'une diminution de la complexité nécessaire à leur mobilisation.
+
+La différenciation enrichit les connaissances et révèle de nouveaux cas ; l'intégration abstrait les invariants et accroît le pouvoir génératif des principes. Leur alternance permet au système de croître en connaissance sans croître proportionnellement en complexité de mobilisation. Cette proposition descriptive constitue un critère qualitatif de réussite de la FractaCognition, et non une exigence de réduction permanente ni une mesure exhaustive de la maturité. L'histoire Git du Corpus peut fournir des cas observables de cette maturation, à apprécier par la couverture des exigences et les capacités effectivement préservées ou acquises, plutôt que par le seul nombre de mots ou de règles.
+
+**Application :** [mandat de sobriété sémantique](../instructions/AGENTS.policy-epistemics.md#metacognitive-initiative--reason-about-the-reasoning), adopté le même jour.
 
 ---
 
