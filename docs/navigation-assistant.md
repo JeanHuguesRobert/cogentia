@@ -1345,3 +1345,16 @@ avant et après setEditorState et relecture DOM. Aucun fallback de saisie,
 aucun clic, aucune modification du média. Référence :
 https://lexical.dev/docs/serialization. Les tests simulent l'API constatée ;
 le Reality Test réel reste nécessaire.
+
+**Reality Test réussi — v4.** Requête COP
+`robots-instagram-1784526995-caption-v4`, ThinkPad onglet 1784526995 :
+1 effet interne, 0 externe, 2 steps, submitted=false, reçu positif.
+L'éditeur natif Lexical et la relecture DOM indépendante correspondent
+exactement aux 1 055 caractères de la légende Ubikia 16dba06
+(SHA-256 aa7011c52fe72673aeb1cc0f55aeaa165cf6a5ce6923a63800305eb6266e97b8).
+24 nœuds linebreak, 5 nœuds hashtag, getTextContent natif = 1 055.
+Le compteur Instagram affiche 1 031/2 200, exactement la longueur du
+textContent DOM qui exclut les 24 retours ; son implémentation n'est pas
+établie. La légende visible et l'état de l'éditeur sont identiques à la
+source. Aucun partage ni changement de média. L'observation après le
+geste de publication du Principal reste une opération distincte.
