@@ -117,14 +117,11 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
         input.packet_ref===SOURCE&&input.attempt_ref===attempt_ref&&input.consumer==='embedding'&&
         input.request_hash===wireHash&&input.max_billable_usd==='0'&&await live()});
       if(!pool.ok)return {ok:false,outcome:pool.outcome??'refused',code:pool.code??pool.error};
-      const snapshot=pool.context.ledger.snapshot(),d=pool.dimension;
-      // Preserve interactive capacity in Lean Mode. The shared ledger still
-      // enforces all reservations atomically against the actual daily grant.
-      if(!foreground && snapshot.limits[d]-(snapshot.settled[d]??0)-(snapshot.reserved[d]??0)<(RESERVED_FOREGROUND_NEURONS+50)*10000)
-        return fail('foreground_headroom');
+      // Check foreground headroom only after acquiring the shared provider
+      // slot; an active Judgment may temporarily reserve the entire balance.
       const gate=createCloudflareNativePoolGate({...pool.context,packet_ref:SOURCE,attempt_ref,consumer:'embedding',
-        reserveQuantity:cloudflareQuantity(50),minRemaining:foreground?0:RESERVED_FOREGROUND_NEURONS*10000,fetchImpl:async(url,opts)=>fetchImpl(url,{...opts,
-          signal:AbortSignal.any([deadline,opts.signal].filter(Boolean))})});
+        reserveQuantity:cloudflareQuantity(50),minRemaining:foreground?0:RESERVED_FOREGROUND_NEURONS*10000,
+        signal:deadline,fetchImpl});
       const result=gate.result(await work(gate));
       const accounting=gate.accounting();
       return {...result,...profile,attempt_ref,accounting:accounting?.ok===true?

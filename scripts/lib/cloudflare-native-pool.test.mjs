@@ -282,3 +282,44 @@ test('uncapped Free Judgment admits the actual available balance and preserves p
   assert.equal(store.auditCommitments().ok,true);
  }finally{store.close()}
 });
+
+test('shared Cloudflare FIFO waits before reservation across Judgment and embedding, cancels expired work, then reconciles',async()=>{
+ const store=createSqliteCopEventStore(':memory:');
+ let releaseFirst;
+ const firstHeld=new Promise(resolve=>{releaseFirst=resolve;});
+ try{
+  const start=Math.floor(Date.now()/86400000)*86400000;
+  const dimension=nativeBudgetDimension({scope:cloudflarePoolScope(account),resource:'neurons',unit:'neurons',scale:4,start,end:start+86400000});
+  const budget_id='fixture-fifo';
+  recordExecutionBudgetGrant(store,{budget_id,mandate_ref:'mandate:fixture',principal_ref:'principal:fixture',limits:{[dimension]:100000000}});
+  const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id,require_authority_grant:true});
+  const posts=[],admissions=[];
+  let entered;
+  const firstEntered=new Promise(resolve=>{entered=resolve;});
+  const c=new AbortController();
+  const make=(id,consumer,signal)=>createCloudflareNativePoolGate({store,ledger,dimension,packet_ref:'fifo-fixture',attempt_ref:id,consumer,signal,
+   ...(consumer==='judgment'?{reserveAvailable:true}:{demand:500000}),
+   verifyAdmission:async a=>{admissions.push(id);return true;},fetchImpl:async(url,opts)=>{
+    posts.push(id);
+    if(id==='first'){entered();await firstHeld;}
+    return Response.json({usage:{neurons:10}});
+   }});
+  const run=(gate,consumer)=>gate.fetch('https://api.cloudflare.com/client/v4/accounts/'+account+(consumer==='judgment'?'/ai/v1/chat/completions':'/ai/run/@cf/google/embeddinggemma-2'),{method:'POST',redirect:'error',body:'{}'});
+  const a=run(make('first','judgment'),'judgment');await firstEntered;
+  const b=run(make('cancelled','judgment',c.signal),'judgment');
+  const cancelled=assert.rejects(b,{message:'work_deadline_expired'});
+  const d=run(make('embedding','embedding'),'embedding');
+  const e=run(make('next','judgment'),'judgment');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(posts,['first']);assert.deepEqual(admissions,['first']);
+  assert.equal(ledger.snapshot().reserved[dimension],100000000);
+  c.abort();await cancelled;
+  assert.deepEqual(admissions,['first']);
+  releaseFirst();await Promise.all([a,d,e]);
+  assert.deepEqual(posts,['first','embedding','next']);
+  assert.deepEqual(admissions,posts);
+  assert.equal(ledger.snapshot().settled[dimension],300000);
+  assert.equal(ledger.snapshot().reserved[dimension],0);
+  assert.equal(store.auditCommitments().ok,true);
+ }finally{releaseFirst();store.close()}
+});
