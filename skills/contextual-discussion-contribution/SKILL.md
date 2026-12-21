@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 1
+version: 2
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -121,6 +121,37 @@ Facebook est le premier adaptateur de composition éprouvé.
    les incertitudes matérielles. Lorsque le Principal souhaite seulement
    une analyse ou un texte, s'arrêter ici. La préparation n'est pas un
    mandat de composition, et la composition n'est pas une publication.
+
+## Continuité documentaire et préférences éditoriales
+
+Pour le Principal Jean Hugues Noël Robert (préférence explicitée le
+21 décembre 2026), préférer la vue « Tous les commentaires » au classement
+« Plus pertinent ». Observer le filtre effectif, distinguer commentaires
+chargés, réponses repliées et limite de lecture ; ne pas assimiler le
+libellé « Tous les commentaires » à une lecture exhaustive. Utiliser le
+contrôle de lecture admis ou demander le geste nécessaire si indisponible.
+Relire après toute modification significative de la discussion.
+
+Pour une contribution pertinente aux travaux publics du Principal,
+proposer un ou deux liens vers les textes directement utiles à son
+approfondissement et les hashtags explicitement choisis #Capable #Suvranu
+lorsqu'ils correspondent au sujet. Les liens doivent être vérifiés ; les
+hashtags relèvent du choix éditorial, pas du profil de l'interlocuteur.
+Ne pas transformer un commentaire en publicité sans rapport avec le sujet.
+
+Pour des échanges récurrents, réutiliser l'identité située du référent
+dans l'annuaire des Subjects d'Inseme, lorsqu'une correspondance certaine
+et un accès autorisé existent. Voir
+https://github.com/JeanHuguesRobert/inseme/blob/main/docs/provisional-twins-multi-instance.md
+et la convergence DIASPORA décrite dans
+https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/diaspora/README.md.
+Conserver séparément le lien de la publication, la référence du Subject
+et, si admis, la trace de notre propre interaction. Ne pas créer un second
+annuaire, des profils politiques individuels, des inférences sur les
+convictions, ni un dispositif de ciblage. Une correspondance incertaine
+reste un candidat, non une identité fusionnée. L'absence de référence
+n'empêche pas de préparer une contribution publique. La création ou la
+modification d'une fiche reste une opération distincte, sous son mandat.
 
 ## Raccordement à l'Assistant de Navigation
 
