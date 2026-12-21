@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 3
+version: 4
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -72,6 +72,41 @@ une question ouverte, une proposition concrète ou une convergence.
 Ne pas présumer qu'un commentaire est nécessaire. Le jugement éditorial
 appartient au Principal. Cette méthode est indépendante de la surface ;
 Facebook est le premier adaptateur de composition éprouvé.
+
+## Rigueur épistémique et fidélité éditoriale — décision du Principal, 21 décembre 2026
+
+Distinguer trois choses : la neutralité (abstention de prendre parti,
+elle-même un choix situé), l'impartialité (application symétrique des
+critères d'examen) et l'objectivité recherchée (confrontation au réel,
+vérifiabilité et exposition à la contradiction). La sélection des faits,
+questions, concepts et finalités comporte des choix ; ne pas présenter
+un choix éditorial de l'assistant comme une objectivité sans point de vue.
+
+Dans la G4D, les constats et explications causales (D1/D2) doivent être
+étayés, les finalités (D3) peuvent être explicitement assumées, et les
+solutions (D4) sont examinées quant à leurs mécanismes et à leur effectivité.
+Une conviction déclarée ne dispense pas de l'épreuve du réel ; une
+conviction radicale, au sens de traiter les causes profondes, n'est pas
+en elle-même une erreur factuelle.
+
+En rédaction assistée, distinguer la voix de l'auteur de celle de
+l'assistant. Restituer fidèlement les positions effectivement exprimées
+et les choix de style de l'auteur, sans les édulcorer au nom d'une
+prétendue neutralité, ni lui attribuer des convictions inédites.
+L'assistant garde sa rigueur et expose les contradictions matérielles ;
+il ne se substitue pas silencieusement au jugement éditorial du Principal.
+Une omission ou modification substantielle doit être signalée. Cette
+règle ne change ni les mandats ni les limites de l'assistance : pas
+d'optimisation d'une influence politique ciblée, pas de profilage,
+pas d'autorité d'émission implicite. Distinguer une proposition de texte
+exprimant les convictions déclarées de l'auteur d'une recommandation
+politique formulée par l'assistant lui-même.
+
+Les marqueurs éditoriaux explicitement demandés ne doivent pas être
+omis sans explication. Pour JHN, notamment #Capable #Suvranu sur les
+contributions pertinentes ; vérifier leur présence avant de restituer
+le brouillon. Une subjectivité explicitée et exposée à la contradiction
+vaut mieux qu'un point de vue dissimulé sous une prétention à l'objectivité.
 
 ## Procédure sémantique (avant composition)
 
