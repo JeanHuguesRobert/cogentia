@@ -89,6 +89,7 @@ import { captureMemoryForSurface, readMemoryCaptureStdin } from "./lib/memory-ca
 import { resolveCallerAuth, deriveLockers } from "./lib/cogentia-mcp-auth.js";
 import { checkSemanticMutation, MUTATION_STATUS } from "./lib/semantic-mutation-checker.js";
 import { runConvergenceLoop } from "./lib/convergence-loop.js";
+import { beginConvergenceReceipt } from "./lib/convergence-receipt.js";
 import { snapshotChunkEmbeddings, restoreChunkEmbeddings } from "./lib/index-embedding-preservation.js";
 import { storeEmbeddingsSafely, ensureEmbeddingPolicyColumn } from "./lib/embedding-store-safety.js";
 import { QUERY_EMBEDDINGS_TABLE_SCHEMA, storeQueryEmbedding } from "./lib/query-embedding-cache.js";
@@ -1577,12 +1578,8 @@ async function runCorpusLocate(ctx, { subject, intent, view } = {}) {
   // The full-text search source below already covers similar ground with
   // real repo/path fields; revisit only if that proves insufficient.
 
-  // loadConcepts reads research/concepts.md from every registered repo with
-  // no visibility filtering of its own (unlike guideResolve/indexSearch,
-  // which both take a view) -- so filter repos here before it ever touches
-  // disk, or a private repo's concept names/definitions would leak through.
-  const visibleRepos = ctx.repos.filter(repo => canSeeRepo(repo, effectiveView));
-  const concepts = loadConcepts({ ...ctx, repos: visibleRepos });
+  // Repository existence and concept-content admission are separate.
+  const concepts = loadVisibleConcepts(ctx, effectiveView);
   const conceptHit = resolveConceptRef(q, concepts);
   if (conceptHit.ok) {
     addTarget(conceptHit.repo, "research/concepts.md", "concept_registry_definition", `concept_registry:${conceptHit.slug}`);
@@ -1904,8 +1901,8 @@ function cmdOrientBenchmark() {
  * because they are reachable by callers who are not necessarily trusted.
  */
 function loadVisibleConcepts(ctx, view) {
-  const visibleRepos = ctx.repos.filter(repo => canSeeRepo(repo, view || PUBLIC_VIEW));
-  return loadConcepts({ ...ctx, repos: visibleRepos });
+  const effective = normalizeView(view || PUBLIC_VIEW);
+  return loadConcepts(ctx, effective);
 }
 
 function selectConcepts(concepts, repoArg) {
@@ -2401,13 +2398,17 @@ async function cmdCorpusConverge(opts = {}) {
   const dryRun = Boolean(opts.dryRun ?? hasFlag("--dry-run"));
   const maxIterations = Number(valueFlag("--max-iterations") || 5) || 5;
 
-  const { iterations, reachedFixedPoint, terminationReason, allApplied } = runConvergenceLoop({
+  const receipt = dryRun ? null : beginConvergenceReceipt(cogentiaDataRoot(), {scope:options.scope,view:options.view,maxIterations});
+  try {
+  const { iterations, reachedFixedPoint, terminationReason, allApplied, blockedCount } = runConvergenceLoop({
     maxIterations,
     dryRun,
     computePlan: () => mergePlanWrites(buildPlan(ctx, options).changes),
-    writeFile: (write) => {
+    writeFile: (write, iteration) => {
+      if (readFileIfExists(write.full_path) !== write.before) throw new Error("Convergence target changed since planning: "+write.repo+"/"+write.path);
       ensureDir(path.dirname(write.full_path));
       fs.writeFileSync(write.full_path, write.after, "utf8");
+      receipt.applied(write, iteration);
     },
   });
 
@@ -2417,7 +2418,9 @@ async function cmdCorpusConverge(opts = {}) {
     : await indexRebuild(ctx, { mode: "update" });
 
   const summary = {
-    ok: true,
+    ok: dryRun || indexResult.ok !== false,
+    ...(receipt ? {receipt_path:receipt.file} : {}),
+    blocked_count: blockedCount,
     dry_run: dryRun,
     fixed_point_reached: dryRun ? allApplied.length === 0 : reachedFixedPoint,
     termination_reason: dryRun ? (allApplied.length === 0 ? "fixed_point" : "max_iterations") : terminationReason,
@@ -2427,6 +2430,7 @@ async function cmdCorpusConverge(opts = {}) {
     applied: dryRun ? [] : allApplied,
     would_apply: dryRun ? allApplied : undefined,
     index: {
+      ok: dryRun ? null : indexResult.ok !== false,
       documents: indexResult.documents,
       chunks: indexResult.chunks,
       edges: indexResult.edges,
@@ -2440,6 +2444,8 @@ async function cmdCorpusConverge(opts = {}) {
       ? `Would apply: ${allApplied.length} file(s) on pass 1${allApplied.length ? "; re-run without --dry-run and iterate to confirm the real fixed point" : " (fixed point on first pass)"}`
       : `Fixed Point: ${reachedFixedPoint ? "✓ Reached" : "⚠ Max iterations reached"} (${iterations} iteration${iterations > 1 ? "s" : ""})`,
     dryRun ? null : `Files updated: ${allApplied.length}`,
+    blockedCount ? `Blocked candidates on final pass: ${blockedCount}` : null,
+    receipt ? `Receipt: ${receipt.file}` : null,
     dryRun ? null : `Index: ${indexResult.documents} docs, ${indexResult.chunks} chunks, ${indexResult.edges} edges`,
   ].filter(Boolean);
   if (allApplied.length > 0) {
@@ -2452,8 +2458,13 @@ async function cmdCorpusConverge(opts = {}) {
   // Callers that reuse this as a subroutine (e.g. the scheduler's converge
   // hook) already print their own consolidated result; printing here too
   // interleaves two independent JSON objects into one stdout stream.
+  if (receipt) receipt.finish(summary);
   if (!opts.silent) output(summary, textOutput.join("\n"));
   return summary;
+  } catch (error) {
+    if (receipt) receipt.fail();
+    throw error;
+  }
 }
 
 function cmdCorpusPlan() {
@@ -10076,7 +10087,7 @@ function buildPlan(ctx, options) {
     if (registryRepo && repoSelected(registryRepo, options)) {
       const full = path.join(registryRepo.path, "research", DOCUMENTS_FILE);
       const before = readFileIfExists(full);
-      const after = renderDocuments(inventory, ctx, outputView(options));
+      const after = renderDocuments(inventory, ctx, viewForRepo(registryRepo, options));
       addChange(changes, registryRepo, full, "documents", before, after, true, "refresh consolidated document catalog");
     }
   }
@@ -10344,7 +10355,9 @@ function repoPublicPresence(repo) {
 function documentVisibility(repo, relPath, fm = {}) {
   const repoLevel = repoVisibility(repo);
   const explicitLevel = fm.visibility || fm.privacy_level || fm.confidentiality || "";
-  const level = normalizeVisibility(explicitLevel, repoLevel);
+  // A document cannot widen the containing repository admission boundary.
+  const levels = [...VISIBILITY_LEVELS];
+  const level = levels[Math.max(levels.indexOf(repoLevel), levels.indexOf(normalizeVisibility(explicitLevel, repoLevel)))];
   const publicPresence = normalizePublicPresence(
     fm.public_presence || fm.publicPresence || repo.policy.public_presence,
     level === "public" ? "full" : "hidden",
@@ -10385,8 +10398,10 @@ function isNonPublicDoc(doc) {
 }
 
 function viewForRepo(repo, options = {}) {
+  // A private read view is not authority to write private material into a public target.
+  if (repoVisibility(repo) === "public") return PUBLIC_VIEW;
   if (options.view && options.view !== "auto") return normalizeView(options.view);
-  return repoVisibility(repo) === "public" ? PUBLIC_VIEW : PRIVATE_VIEW;
+  return PRIVATE_VIEW;
 }
 
 function outputView(options = {}) {
@@ -10512,8 +10527,9 @@ function renderCorpusStatus(repo, ctx, inventory, before, view = PUBLIC_VIEW) {
   let content = normalizeAutoMarkers(original);
   content = replaceSection(content, "registered_repos", renderRegisteredRepos(ctx, view));
   content = replaceSection(content, "graph", renderRepoGraph(inventory, ctx, view));
-  content = replaceSection(content, "concepts", renderConceptSummary(repo, loadConcepts(ctx)));
-  content = replaceSection(content, "concept_graph", renderConceptGraph(loadConcepts(ctx), ctx));
+  const concepts = loadVisibleConcepts(ctx, view);
+  content = replaceSection(content, "concepts", renderConceptSummary(repo, concepts));
+  content = replaceSection(content, "concept_graph", renderConceptGraph(concepts, ctx));
   content = replaceSection(content, "published", renderPublishedBlock(repo, ctx, inventory, view));
   content = replaceSection(content, "possibilities", renderPossibilitiesBlock(repo));
   const rendered = ensureFinalNewline(content);
@@ -10531,6 +10547,10 @@ function renderRegisteredRepos(ctx, view = PUBLIC_VIEW) {
   ];
   for (const repo of ctx.repos) {
     if (!canSeeRepo(repo, view)) continue;
+    if (isPublicView(view) && repoVisibility(repo) !== "public") {
+      lines.push("| " + repo.name + " | — | — | — | " + repoVisibility(repo) + " | stub |");
+      continue;
+    }
     const hasIndex = fileExists(repo.path, "research", INDEX_FILE) ? "yes" : "no";
     lines.push(`| ${repo.name} | ${hasIndex} | ${repo.branch} | ${repo.policy.default_scope || "all"} | ${repoVisibility(repo)} | ${repoPublicPresence(repo)} |`);
   }
@@ -10590,7 +10610,7 @@ function renderDocuments(inventory, ctx, view = PUBLIC_VIEW) {
   lines.push("");
   lines.push("| Metric | Value |");
   lines.push("|---|---:|");
-  lines.push(`| Repositories | ${ctx.repos.length} |`);
+  lines.push(`| Repositories | ${ctx.repos.filter(r => canSeeRepo(r, view)).length} |`);
   lines.push(`| Documents | ${docs.length} |`);
   lines.push(`| Source documents | ${sources.length} |`);
   lines.push(`| Trail documents | ${trails.length} |`);
@@ -10601,6 +10621,11 @@ function renderDocuments(inventory, ctx, view = PUBLIC_VIEW) {
   lines.push("| Repository | Documents | Source | Trail | Derived | Operational | Gaps |");
   lines.push("|---|---:|---:|---:|---:|---:|---:|");
   for (const repo of ctx.repos) {
+    if (!canSeeRepo(repo, view)) continue;
+    if (isPublicView(view) && repoVisibility(repo) !== "public") {
+      lines.push("| " + repo.name + " | — | — | — | — | — | — |");
+      continue;
+    }
     const list = byRepo.get(repo.name) || [];
     lines.push(`| ${repo.name} | ${list.length} | ${list.filter(d => d.role === "source").length} | ${list.filter(d => d.role === "trail").length} | ${list.filter(d => d.role === "derived").length} | ${list.filter(d => d.role === "operational").length} | ${list.filter(isIndexGap).length} |`);
   }
@@ -10916,11 +10941,12 @@ function planReadmeIndex(ctx, inventory, options) {
   return changes;
 }
 
-function loadConcepts(ctx) {
-  return ctx.repos.map(repo => {
+function loadConcepts(ctx, view = null) {
+  return ctx.repos.filter(repo => view === null || (canSeeRepo(repo, view) && (!isPublicView(view) || repoVisibility(repo) === "public"))).map(repo => {
     const full = path.join(repo.path, "research", CONCEPTS_FILE);
     if (!fs.existsSync(full)) return { repo: repo.name, path: full, ok: false, concepts: [], reason: "missing" };
     const raw = fs.readFileSync(full, "utf8");
+    if (view !== null && !canSeeDoc({visibility:documentVisibility(repo, "research/" + CONCEPTS_FILE, parseFrontmatter(raw).data)}, view)) return {repo:repo.name,ok:false,concepts:[],reason:"not_visible"};
     return { repo: repo.name, path: full, ok: true, concepts: parseConcepts(raw, repo) };
   });
 }

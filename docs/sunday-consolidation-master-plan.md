@@ -57,6 +57,17 @@ local SQLite index must be regenerated. Temporary folders (`.tmp`, `.local`,
 `_tmp`, `_temp`, `_scratch`, `tmp`, `temp`) are excluded from corpus traversal;
 copies stored there are recovery material, not source documents.
 
+For an explicit semantic convergence on Fracta2, use the same production registry and data root as the active daemon:
+
+    cd /srv/cogentia/repos/cogentia
+    export COGENTIA_REGISTRY=/srv/cogentia/repos/JeanHuguesRobert/.cogentia.json
+    export COGENTIA_DATA_DIR=/var/lib/cogentia
+    node scripts/cogentia.js corpus converge --dry-run --json
+    node scripts/cogentia.js corpus converge --json
+
+A real convergence writes an owner-local receipt in $COGENTIA_DATA_DIR/.cogentia/convergence/ (one JSON file per attempt, mode 0600, no source bodies), starting before writes and recording each applied file, completion/failure, index result, iterations, termination and blocked_count. The fixed point denotes exhaustion of admissible writes; blocked candidates remain a separate unresolved boundary. Dry runs neither write receipts nor update the index. Compare the target bytes with the plan immediately before each write; an unexpected change stops that run. Receipt and local Git changes are not publication evidence.
+
+
 The weekly projection receives the canonical public_corpus_portal declaration without passing the private registry configuration to the public registry exporter. Normal publication convergence remains separate.
 
 The versioned systemd fragment now invokes that weekly command, rather than

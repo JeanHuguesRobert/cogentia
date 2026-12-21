@@ -19,6 +19,7 @@ export function runConvergenceLoop({ computePlan, maxIterations, dryRun, writeFi
   let iterations = 0;
   const allApplied = [];
   let reachedFixedPoint = false;
+  let blockedCount = 0;
   // Dry run cannot iterate on its own writes (there are none), so it only
   // ever evaluates a single pass: the plan that would be applied first.
   const effectiveMax = dryRun ? 1 : maxIterations;
@@ -37,12 +38,13 @@ export function runConvergenceLoop({ computePlan, maxIterations, dryRun, writeFi
       }
     }
     const allowed = writes.filter(w => w.allowed);
+    blockedCount = writes.length - allowed.length;
     if (allowed.length === 0) {
       reachedFixedPoint = true;
       break;
     }
     for (const write of allowed) {
-      if (!dryRun) writeFile(write);
+      if (!dryRun) writeFile(write, iterations);
       allApplied.push({
         iteration: iterations,
         repo: write.repo,
@@ -57,5 +59,6 @@ export function runConvergenceLoop({ computePlan, maxIterations, dryRun, writeFi
     reachedFixedPoint,
     terminationReason: reachedFixedPoint ? "fixed_point" : "max_iterations",
     allApplied,
+    blockedCount,
   };
 }

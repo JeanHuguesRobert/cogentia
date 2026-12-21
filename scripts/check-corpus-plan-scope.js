@@ -84,11 +84,15 @@ try {
       "# Disposable backup\n\nSee [A](https://github.com/JeanHuguesRobert/repo-a/blob/main/research/a.md).\n");
   }
 
+  const hidden=path.join(scratch,"private-stub");
+  write(path.join(hidden,"research","concepts.md"),"---\nvisibility: public\npublic_presence: full\n---\n# Concepts\n\n## PRIVATE_CONCEPT_SENTINEL\n");
+  write(path.join(hidden,"research","private.md"),"---\nvisibility: public\npublic_presence: full\n---\n# PRIVATE_DOCUMENT_SENTINEL\n\nSee [A](https://github.com/JeanHuguesRobert/repo-a/blob/main/research/a.md).\n");
   const registry = path.join(scratch, ".cogentia.json");
   write(registry, JSON.stringify({
     repos: [
       { name: "repo-a", path: "./repo-a", branch: "main", github: "JeanHuguesRobert/repo-a" },
-      { name: "repo-b", path: "./repo-b", branch: "main", github: "JeanHuguesRobert/repo-b" }
+      { name: "repo-b", path: "./repo-b", branch: "main", github: "JeanHuguesRobert/repo-b" },
+      { name:"private-stub",path:"./private-stub",branch:"main",visibility:"private",public_presence:"stub" }
     ]
   }, null, 2));
 
@@ -127,6 +131,13 @@ try {
     "repo scope must constrain writes to repo-a"
   );
 
+  assert.match(status.after,/private-stub/,"public stub existence remains visible");
+  assert.doesNotMatch(status.after,/PRIVATE_CONCEPT_SENTINEL|PRIVATE_DOCUMENT_SENTINEL|private-stub.blob/);
+  const all=spawnSync(process.execPath,[cli,"corpus","plan","--view","private","--include-content","--json"],{encoding:"utf8",env:{...process.env,COGENTIA_REGISTRY:registry}});
+  assert.equal(all.status,0,all.stderr);
+  for(const change of JSON.parse(all.stdout).changes.filter(c=>c.repo!=="private-stub")){
+    assert.doesNotMatch(change.after,/PRIVATE_CONCEPT_SENTINEL|PRIVATE_DOCUMENT_SENTINEL|private-stub.blob/);
+  }
   console.log("ok - repo-scoped plan keeps full-corpus evidence while constraining writes");
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });
