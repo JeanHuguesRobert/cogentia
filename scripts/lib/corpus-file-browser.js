@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import * as yaml from 'js-yaml';
 import { loadWeeklyRegistry } from './registry-context.js';
 import { repoVisibility } from './privacy-views.js';
+import { publicDocumentMetadata } from './corpus-portal.js';
 import { readPublishedFileAtRevision } from './corpus-sleep-cycle/published-corpus.js';
 
 const MAX_METADATA = 4 * 1024 * 1024;
@@ -43,19 +44,17 @@ function metadataPublic(data) {
   return ![false, 'false'].includes(data.public) && ![false, 'false'].includes(data.published);
 }
 function metadataFile(file) { return /\.(md|markdown|ya?ml|json)$/i.test(file); }
-function filePublic(file, bytes) {
+function inspectMetadata(file, bytes) {
   try {
     const raw = decoder.decode(bytes);
-    if (/\.json$/i.test(file)) return metadataPublic(JSON.parse(raw));
-    if (/\.ya?ml$/i.test(file)) {
-      // A top-level visibility declaration is policy, not nested examples.
-      return metadataPublic(yaml.load(raw));
-    }
-    if (!/^---[ \t]*\r?\n/.test(raw)) return true;
+    if (/\.json$/i.test(file)) return { public:metadataPublic(JSON.parse(raw)) };
+    if (/\.ya?ml$/i.test(file)) return { public:metadataPublic(yaml.load(raw)) };
+    if (!/^---[ \t]*\r?\n/.test(raw)) return {public:true};
     const match = raw.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
-    if (!match) return false;
-    return metadataPublic(yaml.load(match[1]));
-  } catch { return false; }
+    if (!match) return {public:false};
+    const data=yaml.load(match[1]);
+    return {public:metadataPublic(data),metadata:publicDocumentMetadata(data)};
+  } catch { return {public:false}; }
 }
 function tree(repo, revision) {
   const raw = git(repo, ['ls-tree', '-rlz', revision]).toString('utf8');
@@ -80,7 +79,8 @@ function inspectBatch(repo, batch) {
     const bytes = out.subarray(offset, offset + entry.size);
     offset += entry.size + 1;
     if (bytes.length !== entry.size || out[offset - 1] !== 10) throw Error('metadata_blob_truncated');
-    if (filePublic(entry.file, bytes)) accepted.push(entry);
+    const inspected=inspectMetadata(entry.file,bytes);
+    if(inspected.public)accepted.push({...entry,metadata:inspected.metadata});
   }
   return accepted;
 }
@@ -223,7 +223,7 @@ export function createPublicResourceReader({ root, registryPath, admittedOrigins
     const source = readPublishedFileAtRevision(found.repo, revision || found.revision, file, { maxBytes: MAX_RESOURCE });
     if(source.blob!==entry.blob)return null;
     return { name, file, branch: found.repo.branch, origin: found.origin, ...source,
-      size: source.bytes.length, sha256: createHash('sha256').update(source.bytes).digest('hex') };
+      metadata:entry.metadata || {}, size: source.bytes.length, sha256: createHash('sha256').update(source.bytes).digest('hex') };
   }
   return { listRepos, list, read, referenceInventory, samePublishedBlobAtRevision };
 }

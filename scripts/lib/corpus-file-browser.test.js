@@ -36,6 +36,9 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
     'llms.txt':projection,
     'llms-full.txt':full,
     'docs/a b.md':'# A page\n',
+    'docs/article.md':'---\ntitle: Public article\ndescription: A useful public research document.\nlanguage: fr\nvisibility: public\ndocument_role: source\nlifecycle_state: active\nlast_modified_at: 2026-12-20\n---\n# Research\n',
+    'docs/draft.md':'---\ntitle: Public draft\ndescription: Not yet active.\nvisibility: public\ndocument_role: source\nlifecycle_state: working\n---\n# Draft\n',
+    'docs/duplicate.md':'---\ntitle: Another publication\ndescription: Published elsewhere.\nvisibility: public\ndocument_role: source\nlifecycle_state: active\ncanonical_url: https://example.org/article\n---\n# Duplicate\n',
     'docs/code.js':'console.log("hello");\n',
     'docs/x.html':'<script>bad()</script>',
     'docs/file.bin':binary,
@@ -65,7 +68,7 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
   const admittedOrigins={'cogentia':'fixture/cogentia','private-fixture':'fixture/private-fixture'};
   const reader=createPublicResourceReader({root:base,registryPath:registry,admittedOrigins});
   const errors=[];
-  const server=createCorpusFileBrowser(reader,{nodeId:'fixture-node',onError:e=>errors.push(e.message)});
+  const server=createCorpusFileBrowser(reader,{nodeId:'fixture-node',publicBaseUrl:'https://corpus.example.org',onError:e=>errors.push(e.message)});
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const url='http://127.0.0.1:'+server.address().port;
@@ -73,13 +76,37 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
   const root=await (await get('/?format=json')).json();
   assert.equal(root.node,'fixture-node');assert.deepEqual(root.repositories.map(r=>r.name),['cogentia']);
   assert.equal(root.repositories[0].revision,first);
+  assert.equal(root.language,'fr');assert.ok(root.agents.some(x=>x.url==='/llms.txt'));
+  const portal=await get('/');assert.equal(portal.headers.get('x-robots-tag'),'index, follow');
+  assert.match(await portal.text(),/rel="canonical" href="https:\/\/corpus.example.org\/"/);
+  const mdPortal=await get('/?format=markdown');assert.match(mdPortal.headers.get('content-type'),/text\/markdown/);
+  assert.match(await mdPortal.text(),/\[cogentia\]\(\/cogentia\/\)/);
+  const sitemap=await get('/sitemap.xml');assert.equal(sitemap.status,200);assert.match(sitemap.headers.get('content-type'),/application\/xml/);
+  const xml=await sitemap.text();assert.match(xml,/<loc>https:\/\/corpus.example.org\/cogentia\/docs\/article.md<\/loc>/);assert.match(xml,/<lastmod>2026-12-20<\/lastmod>/);
+  assert.doesNotMatch(xml,/draft.md|duplicate.md|private-fixture|hidden.md|format=|README.md/);
+  assert.match(await (await get('/robots.txt')).text(),/Sitemap: https:\/\/corpus.example.org\/sitemap.xml/);
+  const article=await get('/cogentia/docs/article.md');
+  assert.equal(article.headers.get('x-robots-tag'),'index, follow');assert.match(article.headers.get('link'),/rel="via"/);
+  const articleHtml=await article.text();
+  assert.match(articleHtml,/<html lang="fr">/);assert.match(articleHtml,/<title>Public article<\/title>/);
+  assert.match(articleHtml,/<meta name="description" content="A useful public research document.">/);
+  assert.match(articleHtml,/<script type="application\/ld\+json">/);
+  assert.doesNotMatch(articleHtml,/<article>[^]*document_role: source/);
+  const articleJson=await (await get('/cogentia/docs/article.md?format=json')).json();
+  assert.equal(articleJson.metadata.title,'Public article');assert.equal(articleJson.indexable,true);
+  assert.equal(articleJson.seoCanonical,'https://corpus.example.org/cogentia/docs/article.md');
+  for(const p of ['docs/article.md?format=raw','docs/article.md?format=json','docs/article.md?format=markdown','docs/draft.md','docs/duplicate.md','docs/','docs/code.js']){
+    const r=await get('/cogentia/'+p);assert.equal(r.status,200,p);assert.equal(r.headers.get('x-robots-tag'),'noindex, follow',p);
+  }
+  assert.equal((await get('/cogentia/docs/article.md?rev='+first)).headers.get('x-robots-tag'),'noindex, follow');
+
   assert.match(await (await get('/')).text(),/href="\/cogentia\/"/);
   assert.match(await (await get('/llms.txt')).text(),/\/cogentia\//);
   assert.match(await (await get('/robots.txt')).text(),/Allow: \//);
   const list=await (await get('/cogentia/?format=json')).json();
   assert.deepEqual(list.entries.map(e=>e.name),['docs','llms-full.txt','llms.txt','README.md']);
   const docs=await (await get('/cogentia/docs/?format=json')).json();
-  assert.deepEqual(docs.entries.map(e=>e.name).sort(),['a b.md','code.js','file.bin','ok.yaml','x.html']);
+  assert.deepEqual(docs.entries.map(e=>e.name).sort(),['a b.md','article.md','code.js','draft.md','duplicate.md','file.bin','ok.yaml','x.html']);
   const html=await get('/cogentia/README.md',{headers:{'User-Agent':'ExampleBot/1.0'}});
   assert.equal(html.status,200);assert.match(html.headers.get('content-type'),/text\/html/);
   const body=await html.text();assert.match(body,/<h1 id="hello">Hello<\/h1>/);

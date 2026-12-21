@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { Marked } from 'marked';
 import { createCorpusReferenceResolver, adaptCorpusText } from './corpus-reference-resolver.js';
+import { buildPortalModel, portalMarkdown, sitemapEntries, seoIndexable, normalizePublicBase } from './corpus-portal.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const encodePath = parts => '/' + parts.map(encodeURIComponent).join('/');
@@ -15,7 +16,7 @@ function safeLink(href) {
     return href;
   } catch { return null; }
 }
-function markdown(text,resolver) {
+function markdown(text,resolver,{demoteHeadings=false}={}) {
   const anchors = new Map();
   const parser = new Marked({ renderer: {
     html({text}) { return escape(text); },
@@ -44,13 +45,39 @@ function markdown(text,resolver) {
       const base = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu,'').trim().replace(/\s+/g,'-') || 'section';
       const n = anchors.get(base) || 0; anchors.set(base,n+1);
       const id = n ? base+'-'+n : base;
+      if(demoteHeadings)depth=Math.min(depth+1,6);
       return '<h'+depth+' id="'+escape(id)+'">'+this.parser.parseInline(tokens)+'</h'+depth+'>\n';
     }
   }});
   return parser.parse(text);
 }
-function html(title, body) {
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+escape(title)+'</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:76rem;margin:2rem auto;padding:0 1rem;color:#222}a{color:#16549e}nav,small{color:#555}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;text-align:left;padding:.4rem}pre{overflow:auto;background:#f5f5f5;padding:1rem}code{overflow-wrap:anywhere}img{max-width:100%}article{max-width:72rem}</style></head><body><header><a href="/">Corpus File Browser</a></header>'+body+'</body></html>';
+function html(title, body, options={}) {
+  const {metadata={},canonical,alternates=[],schema,lang=/^[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(metadata.language||'')?metadata.language:'en',indexable=false}=options;
+  const meta=(name,content,property=false)=>content?'<meta '+(property?'property':'name')+'="'+escape(name)+'" content="'+escape(content)+'">':'';
+  const jsonLd=schema?'<script type="application/ld+json">'+JSON.stringify(schema).replace(/</g,'\\u003c')+'</script>':'';
+  const links=(canonical?'<link rel="canonical" href="'+escape(canonical)+'">':'')+alternates.map(a=>'<link rel="alternate" type="'+escape(a.type)+'" href="'+escape(a.url)+'">').join('');
+  return '<!doctype html><html lang="'+escape(lang)+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+escape(title)+'</title>'+meta('description',metadata.description)+meta('robots',indexable?'index,follow':'noindex,follow')+meta('og:title',title,true)+meta('og:description',metadata.description,true)+meta('og:url',canonical,true)+meta('og:type',schema?.['@type']==='Article'?'article':'website',true)+links+jsonLd+'<style>body{font:16px/1.6 system-ui,sans-serif;max-width:76rem;margin:2rem auto;padding:0 1.25rem;color:#25312f;background:#fafbf9}a{color:#18554d}header{border-bottom:1px solid #d5ded8;padding-bottom:.9rem;margin-bottom:1.75rem}header a{font-weight:650}nav,small{color:#53615b}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;text-align:left;padding:.4rem}pre{overflow:auto;background:#edf1ee;padding:1rem}code{overflow-wrap:anywhere}img{max-width:100%}article{max-width:72rem}.hero{max-width:58rem;padding:1.2rem 0}.hero h1{font-size:clamp(2rem,4vw,3rem);line-height:1.15;margin:.3rem 0}.hero p{font-size:1.15rem}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem;margin:1.3rem 0 2rem}.panel{background:white;border:1px solid #d5ded8;border-radius:.65rem;padding:1.1rem}.panel h2{margin:0;font-size:1.15rem}.panel p{margin:.5rem 0}.panel ul{padding-left:1.2rem;margin:.5rem 0}footer{margin-top:2rem;border-top:1px solid #d5ded8;padding-top:1rem;color:#53615b}h1,h2,h3{line-height:1.3}a:focus-visible{outline:2px solid #18554d;outline-offset:3px}</style></head><body><header><a href="/">Living Corpus</a> · <a href="/#depots">Dépôts / Repositories</a> · <a href="/llms.txt">LLM</a> <small>Corpus File Browser</small></header><main>'+body+'</main></body></html>';
+}
+function portalHTML(model,base) {
+  const list=links=>'<ul>'+links.map(l=>'<li><a href="'+escape(l.url)+'">'+escape(l.title)+'</a></li>').join('')+'</ul>';
+  const content='<section class="hero"><p>Cogentia Commons · Fractanet</p><h1>'+escape(model.title)+'</h1><p>'+escape(model.description)+'</p><p><a href="#comprendre">Commencer la lecture</a> · <a href="#agents">Accès agents</a> · <a href="#depots">Sources</a></p></section>'+
+    '<div class="grid">'+model.sections.map(s=>'<section class="panel" id="'+escape(s.id)+'"><h2>'+escape(s.title)+'</h2><p>'+escape(s.description)+'</p>'+list(s.links)+'</section>').join('')+'</div>'+
+    '<section class="panel" id="agents"><h2>Accès direct pour les agents artificiels</h2><p>Mêmes connaissances, plusieurs représentations. Navigation sans JavaScript ni authentification.</p>'+list(model.agents)+'</section>'+
+    '<section id="depots"><h2>Dépôts publics ('+model.repositories.length+')</h2>'+list(model.repositories.map(r=>({title:r.name,url:r.url})))+'</section>'+
+    '<footer>Institut Mariani · Cogentia Commons · Nœud : '+escape(model.node)+' · <a href="/?format=markdown">Markdown</a> · <a href="/?format=json">JSON</a></footer>';
+  const canonical=base?base+'/':undefined;
+  return html(model.title,content,{metadata:model,canonical,indexable:true,lang:model.language,
+    alternates:[{type:'text/markdown',url:'/?format=markdown'},{type:'application/json',url:'/?format=json'}],
+    schema:{'@context':'https://schema.org','@type':'WebSite',name:model.title,description:model.description,inLanguage:model.language,...(canonical?{url:canonical}:{})}});
+}
+function stripFrontmatter(text) {
+  return text.replace(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/,'');
+}
+function docSchema(metadata,canonical,source) {
+  const result={'@context':'https://schema.org','@type':'Article',headline:metadata.title,description:metadata.description,inLanguage:metadata.language,url:canonical,isBasedOn:source};
+  if(metadata.creator||metadata.author)result.author={'@type':'Person',name:metadata.creator||metadata.author};
+  if(/^\d{4}-\d{2}-\d{2}$/.test(metadata.last_modified_at||''))result.dateModified=metadata.last_modified_at;
+  return result;
 }
 function crumbs(parts) {
   return '<nav><a href="/">Corpus</a>'+parts.map((p,i) => ' / <a href="'+escape(encodePath(parts.slice(0,i+1))+(i===parts.length-1?'':'/'))+'">'+escape(p)+'</a>').join('')+'</nav>';
@@ -88,7 +115,7 @@ function textOf(bytes) {
 const security = {'X-Content-Type-Options':'nosniff','Content-Security-Policy':"sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'",'Referrer-Policy':'no-referrer','Cache-Control':'no-cache'};
 function send(req,res,status,body,type='text/plain; charset=utf-8',extra={}) {
   const bytes = Buffer.isBuffer(body) ? body : Buffer.from(body);
-  const headers = {...security,'Content-Type':type,...extra};
+  const headers = {...security,'Content-Type':type,'X-Robots-Tag':'noindex, follow',...extra};
   if (status===200) {
     const etag = '"'+createHash('sha256').update(type).update('\0').update(bytes).digest('hex')+'"';
     headers.ETag=etag;
@@ -100,16 +127,23 @@ function send(req,res,status,body,type='text/plain; charset=utf-8',extra={}) {
   res.end(req.method==='HEAD' ? undefined : bytes);
 }
 const json = (req,res,value) => send(req,res,200,JSON.stringify(value,null,2)+'\n','application/json; charset=utf-8');
-const page = (req,res,value) => send(req,res,200,value,'text/html; charset=utf-8');
-export function createCorpusFileBrowser(reader,{nodeId='unspecified',onError=()=>{}}={}) {
+const page = (req,res,value,headers={}) => send(req,res,200,value,'text/html; charset=utf-8',headers);
+export function createCorpusFileBrowser(reader,{nodeId='unspecified',onError=()=>{},publicBaseUrl}={}) {
+  const base=normalizePublicBase(publicBaseUrl);
   return http.createServer((req,res)=>{
     if (!['GET','HEAD'].includes(req.method)) {send(req,res,405,'Method not allowed\n',undefined,{Allow:'GET, HEAD'});return;}
     let target;
     try {target=parseTarget(req.url);} catch {send(req,res,404,'Not found\n');return;}
     const {parts,format,explicitFormat,revision,slash}=target;
-    if (!['html','json','raw','llm'].includes(format)) {send(req,res,400,'Unsupported format\n');return;}
+    if (!['html','json','raw','llm','markdown'].includes(format)) {send(req,res,400,'Unsupported format\n');return;}
     try {
-      if (parts.length===1 && parts[0]==='robots.txt') {send(req,res,200,'User-agent: *\nAllow: /\n');return;}
+      if (parts.length===1 && parts[0]==='robots.txt') {send(req,res,200,'User-agent: *\nAllow: /\n'+(base?'Sitemap: '+base+'/sitemap.xml\n':''));return;}
+      if (parts.length===1 && parts[0]==='sitemap.xml') {
+        if(!base){send(req,res,503,'Public base URL not configured\n');return;}
+        const entries=sitemapEntries(reader,base);
+        const xml='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+entries.map(e=>'<url><loc>'+escape(e.loc)+'</loc>'+(e.lastmod?'<lastmod>'+escape(e.lastmod)+'</lastmod>':'')+'</url>').join('\n')+'\n</urlset>\n';
+        send(req,res,200,xml,'application/xml; charset=utf-8');return;
+      }
       if (parts.length===1 && parts[0]==='health') {const count=reader.listRepos().length;send(req,res,count?200:503,JSON.stringify({ok:count>0,service:'corpus-file-browser',node:nodeId,repositories:count})+'\n','application/json; charset=utf-8');return;}
       if (parts.length===1 && ['llms.txt','llms-full.txt'].includes(parts[0])) {
         const file=parts[0], repos=reader.listRepos();
@@ -126,18 +160,20 @@ export function createCorpusFileBrowser(reader,{nodeId='unspecified',onError=()=
         }
         const {bytes,...meta}=source;
         const canonical='https://github.com/'+source.origin+'/blob/'+source.revision+'/'+file;
-        const headers={'Link':'<'+canonical+'>; rel="canonical"','X-Corpus-Revision':source.revision};
+        const headers={'Link':'<'+canonical+'>; rel="via"','X-Corpus-Revision':source.revision};
         if(format==='raw'){send(req,res,200,bytes,'text/plain; charset=utf-8',headers);return;}
         if(format==='json'){json(req,res,{...meta,canonical,raw:'/'+file+'?format=raw',adapted:'/'+file});return;}
         const resolver=createCorpusReferenceResolver(reader);
         const adapted=adaptCorpusText(bytes.toString('utf8'),resolver);
         const guide=file==='llms.txt'?'# Public Corpus — local-first navigation\n\nUse the local links below; no GitHub request is required for admitted local documents. [Directory inventory](/) · [Full text](/llms-full.txt) · [Original projection](/llms.txt?format=raw)\n\n'+repos.map(r=>'- ['+r.name+']('+encodePath([r.name])+'/)').join('\n')+'\n\n':'';
-        send(req,res,200,guide+adapted.text,'text/plain; charset=utf-8',{...headers,'X-Corpus-Links-Rewritten':String(adapted.rewritten)});return;
+        send(req,res,200,guide+adapted.text,format==='markdown'?'text/markdown; charset=utf-8':'text/plain; charset=utf-8',{...headers,'X-Corpus-Links-Rewritten':String(adapted.rewritten)});return;
       }
       if (!parts.length) {
-        const repositories=reader.listRepos();
-        if (format==='json') {json(req,res,{node:nodeId,repositories});return;}
-        page(req,res,html('Public Corpus','<h1>Public Corpus</h1><p>Read-only · Node: '+escape(nodeId)+'</p><p><a href="?format=json">JSON inventory</a> · <a href="/llms.txt">Agent guide</a> · <a href="/llms-full.txt">Full text</a></p><ul>'+repositories.map(r=>'<li><a href="'+escape(encodePath([r.name])+'/')+'">'+escape(r.name)+'</a> <small>'+escape(r.branch)+'</small></li>').join('')+'</ul>'));return;
+        const model=buildPortalModel(reader,nodeId);
+        if (format==='json') {json(req,res,model);return;}
+        if (format==='markdown'||format==='llm'){send(req,res,200,portalMarkdown(model),format==='markdown'?'text/markdown; charset=utf-8':'text/plain; charset=utf-8');return;}
+        if(format==='raw'){send(req,res,400,'No RAW representation for a derived portal\n');return;}
+        page(req,res,portalHTML(model,base),{'X-Robots-Tag':'index, follow'});return;
       }
       const [name,...segments]=parts, file=segments.join('/');
       if (!slash && file) {
@@ -148,20 +184,29 @@ export function createCorpusFileBrowser(reader,{nodeId='unspecified',onError=()=
           const text=textOf(bytes), imageType=contentType(file);
           const canonical='https://github.com/'+resource.origin+'/blob/'+resource.revision+encodePath(segments);
           const query=revision?'&rev='+revision:'';
-          const headers={'Link':'<'+canonical+'>; rel="canonical"','X-Corpus-Revision':resource.revision,'X-Corpus-Blob':resource.blob};
-          if(format==='json') {json(req,res,{...meta,canonical,raw:encodePath(parts)+'?format=raw'+query,adapted:encodePath(parts)+'?format=llm'+query});return;}
+          const metadata=resource.metadata||{};
+          const seoCanonical=base?base+encodePath(parts):undefined;
+          const indexable=!revision&&seoIndexable(file,metadata,resource.origin,resource.name);
+          const alternates=[{type:'text/markdown',url:encodePath(parts)+'?format=markdown'+query},{type:'application/json',url:encodePath(parts)+'?format=json'+query}];
+          const headers={'Link':'<'+canonical+'>; rel="via"'+(seoCanonical&&!revision?', <'+seoCanonical+'>; rel="canonical"':''),'X-Corpus-Revision':resource.revision,'X-Corpus-Blob':resource.blob};
+          if(format==='json') {json(req,res,{...meta,canonical,seoCanonical:revision?undefined:seoCanonical,indexable,raw:encodePath(parts)+'?format=raw'+query,adapted:encodePath(parts)+'?format=llm'+query,markdown:encodePath(parts)+'?format=markdown'+query});return;}
           if(format==='raw' || text===null) {
             send(req,res,200,bytes,imageType || (text!==null?'text/plain; charset=utf-8':'application/octet-stream'),{
               ...headers,
               ...(!imageType && text===null?{'Content-Disposition':'attachment'}:{})
             });return;
           }
-          if(format==='llm'||(!explicitFormat&&/(^|\/)llms(?:-full)?\.txt$/i.test(file))){
+          if(format==='markdown'||format==='llm'||(!explicitFormat&&/(^|\/)llms(?:-full)?\.txt$/i.test(file))){
             const adapted=adaptCorpusText(text,createCorpusReferenceResolver(reader));
-            send(req,res,200,adapted.text,'text/plain; charset=utf-8',{...headers,'X-Corpus-Links-Rewritten':String(adapted.rewritten)});return;
+            send(req,res,200,adapted.text,format==='markdown'?'text/markdown; charset=utf-8':'text/plain; charset=utf-8',{...headers,'X-Corpus-Links-Rewritten':String(adapted.rewritten)});return;
           }
-          const rendered=/(\.(md|markdown)$|(^|\/)llms(?:-full)?\.txt$)/i.test(file) ? markdown(text,createCorpusReferenceResolver(reader)) : '<pre><code>'+escape(text)+'</code></pre>';
-          page(req,res,html(file,crumbs(parts)+'<h1>'+escape(file)+'</h1>'+provenance(resource)+'<p><a href="?format=raw'+query+'">Raw bytes</a> · <a href="?format=llm'+query+'">LLM text</a> · <a href="?format=json'+query+'">Metadata</a> · <a href="https://github.com/'+escape(resource.origin)+'/blob/'+resource.revision+encodePath(segments)+'">Exact GitHub file</a></p><article>'+rendered+'</article>'));return;
+          const isMarkdown=/\.(md|markdown)$/i.test(file);
+          const rendered=/(\.(md|markdown)$|(^|\/)llms(?:-full)?\.txt$)/i.test(file) ? markdown(isMarkdown?stripFrontmatter(text):text,createCorpusReferenceResolver(reader),{demoteHeadings:!!metadata.title}) : '<pre><code>'+escape(text)+'</code></pre>';
+          const title=metadata.title||file;
+          const details=[metadata.description,metadata.document_role,metadata.lifecycle_state,metadata.status,metadata.license,metadata.last_modified_at].filter(Boolean).map(escape).join(' · ');
+          page(req,res,html(title,crumbs(parts)+(metadata.title||!isMarkdown?'<h1>'+escape(title)+'</h1>':'')+provenance(resource)+(details?'<p><small>'+details+'</small></p>':'')+'<p><a href="?format=raw'+query+'">Raw bytes</a> · <a href="?format=markdown'+query+'">Markdown</a> · <a href="?format=json'+query+'">Metadata</a> · <a href="'+escape(canonical)+'">Exact GitHub file</a></p><article>'+rendered+'</article>',{
+            metadata,canonical:revision?undefined:seoCanonical,alternates,indexable,schema:indexable?docSchema(metadata,seoCanonical,canonical):undefined
+          }),{...headers,'X-Robots-Tag':indexable?'index, follow':'noindex, follow'});return;
         }
       }
       const dir=reader.list(name,file,revision);

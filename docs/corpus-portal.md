@@ -1,0 +1,29 @@
+---
+title: Corpus Portal — shared human and machine discovery
+description: Operational contract for the dynamic public Corpus portal, document metadata and search-engine discovery.
+language: en
+document_role: operational
+document_kind: configuration-contract
+visibility: public
+lifecycle_state: working
+date: 2026-12-21
+---
+
+# Corpus Portal
+
+The portal is a projection of the public, locally published Living Corpus, not a second corpus or a separate website for agents. See [Knowledge Mesh](knowledge_mesh.md), [Corpus definition](../research/cogentia_commons_living_corpus.md) and [the public orientation map](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/research/corpus-map.md).
+
+## First breadth increment (CPS #386–390)
+
+- Root HTML, Markdown and JSON share a portal model. Six editorial paths link to existing admitted sources, not newly duplicated summaries. The full public repository inventory remains available.
+- The public manifest extracts a bounded set of existing frontmatter fields once per Git revision. Document HTML uses title, description, language, status, licence, source and modification date when present; JSON exposes these same fields. Raw bytes remain unchanged.
+- The public base URL comes from CORPUS_PUBLIC_BASE_URL (HTTPS origin only); the first Fracta2 CLI instance has its established corpus.fractavolta.com default. No request Host header determines canonical links. Other nodes may explicitly configure their own origin.
+- The document's exact Git revision/source is preserved in the Link via relation and JSON canonical field; seoCanonical is the local preferred reading URL, not a replacement of documentary provenance. HTML exposes alternate Markdown and JSON links. Markdown is also available as format=markdown, retaining format=llm for compatibility. No request uses an LLM.
+- A single public indexability predicate serves both HTML and the dynamic XML sitemap. First selection: public Markdown with explicit public visibility, title, description, active lifecycle and source/index/trail role. Portal pivots may be working sources or adapted orientation documents. Explicit noindex or seo_index:false wins. Exclude archive/build/test/project site paths, external/other-document canonical declarations and technical representations from SEO. This is a conservative public discovery policy, separate from the internal Cogentia retrieval index and from permission to read. A working document remains labelled as such; selected pivots need not be frozen to merit discovery. The sitemap uses only admitted current Git objects and actual document modification dates when available.
+- Noindex, follow on raw, JSON, Markdown, non-selected files, directory inventories and historical revisions; robots.txt continues to allow crawling and announces the sitemap. No user-agent discrimination. No submission to Search Console or claim of actual search-engine indexing yet.
+
+## Remaining work
+
+Reuse the existing public Context Search and concept/alias registry before introducing search UI or additional semantic infrastructure. Connect verified Living Books and contribution channels to the portal without duplicating their editorial sources. Validate independent human and machine discovery, share previews and search-engine crawl/index evidence. Check the existing ONA runtime's supervision convergence separately from source publication.
+
+Implementation: scripts/lib/corpus-portal.js and the existing file-browser reader/HTTP adapter. CPS #386 (portal), #387 (metadata), #388 (SEO), #389 (navigation), #390 (Reality Tests), all under #382.

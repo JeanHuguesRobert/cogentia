@@ -14,6 +14,7 @@ const admittedOrigins=()=>readPublicOriginAttestation(JSON.parse(readFileSync(or
 admittedOrigins();
 const reader=createPublicResourceReader({root:process.cwd(),registryPath,admittedOrigins});
 const server=createCorpusFileBrowser(reader,{nodeId:process.env.CORPUS_NODE_ID || 'unspecified',
+  publicBaseUrl:process.env.CORPUS_PUBLIC_BASE_URL || (process.env.CORPUS_NODE_ID==='fracta2'?'https://corpus.fractavolta.com':undefined),
   onError:error=>console.error('Corpus File Browser:',error.message)});
 const port=Number(process.env.CORPUS_PORT || 8799);
 if(!Number.isInteger(port) || port<0 || port>65535) throw Error('invalid_port');
