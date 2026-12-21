@@ -11,12 +11,12 @@ import {createCloudflareFreeCopOperation} from './cloudflare-free-judgment-cop.m
 import {STANDING_MANDATE_REF,STANDING_BUDGET_ID} from './john-standing-host-policy.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
-import {CF_FREE_CHAT_MODEL,CF_FREE_CHAT_NODE,createCloudflareFreeChatInvoker,createCloudflareFreeJudgmentPort} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
+import {CF_FREE_CHAT_MODEL,CF_FREE_CHAT_NODE,CF_FREE_CHAT_UNCAPPED_RESERVE_NEURONS,createCloudflareFreeChatInvoker,createCloudflareFreeJudgmentPort} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
 import {createRouter} from '../../../inseme/packages/magistral/src/router.js';
 import {recognizesPublicJudgmentCommand,resolvePublicJudgmentRecipe} from './public-judgment-recipes.mjs';
 export {publicCarpoolRecipeCommand,publicJudgmentRecipeCommand} from './public-judgment-recipes.mjs';
 
-const reserve=cloudflareQuantity(50);
+
 const fail=(code)=>({ok:false,outcome:'refused',code});
 const bodyHash=body=>createHash('sha256').update(JSON.stringify(body)).digest('hex');
 
@@ -57,6 +57,9 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
      const live=async()=>await missionAuthority.beforeDispatch()===true;
      if(!await live())return fail('standing_authority_changed');
      const request=recipe.request();
+     // Legacy fixed, short recipes retain their original admission envelope.
+     // Uncapped recipes reserve provider capacity, not an output length.
+     const reserve=cloudflareQuantity(Object.hasOwn(request,'max_tokens')?50:CF_FREE_CHAT_UNCAPPED_RESERVE_NEURONS);
      const requestHash=hashPayload(request);
      const wireHash=bodyHash(JSON.stringify({...request,model:CF_FREE_CHAT_MODEL,temperature:0,stream:false}));
      // This is a fixed public Issue correlation, not an asserted new COP
@@ -102,7 +105,7 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
      if(!result.ok)return {...result,case_id:recipe.case_id,latency_ms,provider_diagnostic:providerDiagnostic,operation_diagnostic:operationDiagnostic};
      return {ok:true,case_id:recipe.case_id,source_ref:recipe.source_ref,model:CF_FREE_CHAT_MODEL,
        ...recipe.project(result),
-       usage:result.usage,receipt_ref:result.receipt_ref,latency_ms};
+       usage:result.usage,receipt_ref:result.receipt_ref,latency_ms,provider_diagnostic:providerDiagnostic};
    }
    return {async invoke(){
      let report;

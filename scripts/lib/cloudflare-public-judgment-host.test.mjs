@@ -31,13 +31,16 @@ test('registered public Judgment recipes share admission and accounting, validat
    if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
    posts++;
    const body=JSON.parse(opts.body);
-   assert.equal(body.model,'@cf/zai-org/glm-4.7-flash');assert.equal(body.max_tokens,512);
+   assert.equal(body.model,'@cf/zai-org/glm-4.7-flash');
+   const uncapped=!Object.hasOwn(body,'max_tokens');
+   if(uncapped){assert.equal(Object.hasOwn(body,'max_completion_tokens'),false);assert.equal(native().snapshot().reserved[funded.dimension],54920000+500000);}
+   else assert.equal(body.max_tokens,512);
    if(body.tools[0].function.name==='propose_correction'){
      const input=JSON.parse(body.messages[1].content);
      assert.ok(['ChatGPT via manual human handoff','generic reader via manual human handoff'].includes(input.destination));
      assert.ok(input.code.includes('function assign(task)'));
-     const args=input.destination.startsWith('ChatGPT')?{code:'fixture candidate, never executed',assertions:'fixture assertions'}:{code:'incomplete candidate'};
-     return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'fixture-code',type:'function',function:{name:'propose_correction',arguments:JSON.stringify(args)}}]}}],usage:{prompt_tokens:200,completion_tokens:100,total_tokens:300,neurons:5}});
+     const args=input.destination.startsWith('ChatGPT')?{code:uncapped?'x'.repeat(7000):'fixture candidate, never executed',assertions:'fixture assertions'}:{code:'incomplete candidate'};
+     return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'fixture-code',type:'function',function:{name:'propose_correction',arguments:JSON.stringify(args)}}]}}],usage:uncapped?{prompt_tokens:200,completion_tokens:2000,total_tokens:2200,neurons:75}:{prompt_tokens:200,completion_tokens:100,total_tokens:300,neurons:5}});
    }
    if(posts===2)return Response.json({success:false,errors:[{code:3040,message:'fixture-private-body'}]},{status:429});
    assert.equal(JSON.parse(body.messages[1].content).message,'Je propose Corte → Bastia demain à 8h, 2 places.');
@@ -76,6 +79,8 @@ test('registered public Judgment recipes share admission and accounting, validat
  const proposal=JSON.parse(coding.stdout);
  assert.equal(proposal.ok,true,JSON.stringify(proposal));
  assert.equal(proposal.validation_status,'candidate_only');
+ assert.equal(proposal.provider_diagnostic.finish_reason,'tool_calls');
+ assert.equal(proposal.provider_diagnostic.tool_call_count,1);
  assert.equal(proposal.candidate.epistemic_status,'candidate');
  assert.equal(proposal.candidate.receipt_ref,proposal.receipt_ref);
  assert.equal(posts,3);assert.equal(coding.trace.verification.accounting_complete,true);
@@ -85,6 +90,18 @@ test('registered public Judgment recipes share admission and accounting, validat
  assert.equal(rejected.ok,true); // inference occurred; candidate failed schema validation
  assert.equal(rejected.validation_status,'invalid_candidate');assert.equal(rejected.candidate,null);
  assert.equal(posts,4);assert.equal(native().snapshot().settled[funded.dimension],150000);
+ assert.equal(native().snapshot().reserved[funded.dimension],500000);
+ const uncapped=await call(publicJudgmentRecipeCommand('delivery-mode-chatgpt',2));
+ const full=JSON.parse(uncapped.stdout);
+ assert.equal(full.ok,true,JSON.stringify(full));assert.equal(full.validation_status,'candidate_only');
+ assert.equal(full.candidate.code.length,7000);assert.equal(full.usage.completion_tokens,2000);
+ assert.equal(posts,5);assert.equal(native().snapshot().settled[funded.dimension],900000);
+ assert.equal(native().snapshot().reserved[funded.dimension],500000);
+ assert.equal(uncapped.trace.verification.accounting_complete,true);
+ assert.equal((await call(publicJudgmentRecipeCommand('delivery-mode-chatgpt',2))).ok,false);assert.equal(posts,5);
+ const v3=await call(publicCarpoolRecipeCommand('formal',3));
+ assert.equal(JSON.parse(v3.stdout).correct,true);assert.equal(posts,6);
+ assert.equal(native().snapshot().settled[funded.dimension],950000);
  assert.equal(native().snapshot().reserved[funded.dimension],500000);
  assert.equal(store.auditCommitments().ok,true);
  }finally{await router?.stop();store.close();}
@@ -106,4 +123,18 @@ test('coding comparison varies only the destination label; unknown or injected c
  assert.equal(recognizesPublicJudgmentCommand(unknown),true);
  assert.equal(resolvePublicJudgmentRecipe(unknown),null);
  assert.equal(recognizesPublicJudgmentCommand('printf ordinary'),false);
+});
+
+
+test('v2 comparison preserves v1 identity, bounds and one-variable experiment',async()=>{
+ const {resolvePublicJudgmentRecipe}=await import('./public-judgment-recipes.mjs');
+ const get=(label,version)=>resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('delivery-mode-'+label,version));
+ const a=get('chatgpt',1),b=get('chatgpt',2),c=get('generic',2);
+ assert.equal(a.request().max_tokens,512);assert.equal(Object.hasOwn(b.request(),'max_tokens'),false);
+ assert.notEqual(a.attempt_ref,b.attempt_ref);assert.notEqual(b.attempt_ref,c.attempt_ref);
+ const x=b.request(),y=c.request();
+ const xi=JSON.parse(x.messages[1].content),yi=JSON.parse(y.messages[1].content);
+ delete xi.destination;delete yi.destination;
+ x.messages[1].content=JSON.stringify(xi);y.messages[1].content=JSON.stringify(yi);
+ assert.deepEqual(x,y);
 });

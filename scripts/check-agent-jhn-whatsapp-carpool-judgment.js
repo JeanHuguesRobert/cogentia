@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createCarpoolJudgmentRequest,validateCarpoolJudgment} from './lib/agent-jhn-whatsapp/carpool-judgment.js';
 const context={civilDate:'2026-12-12',places:['Corte','Bastia']};
 const req=createCarpoolJudgmentRequest({...context,text:"Je monte à Bastia demain de Corte, départ 8h, deux sièges libres."});
-assert.equal(req.tools.length,1);assert.equal(req.max_tokens,512);assert.equal(req.tool_choice,'auto');
+assert.equal(req.tools.length,1);assert.equal(Object.hasOwn(req,'max_tokens'),false);assert.equal(req.tool_choice,'auto');
 assert.deepEqual(JSON.parse(req.messages[1].content).places,['corte','bastia']);
 assert.throws(()=>createCarpoolJudgmentRequest({...context,text:'x'.repeat(2001)}));
 const candidate={kind:'offer',from:'corte',to:'bastia',date:'2026-12-13',start:480,end:480,seats:2};
