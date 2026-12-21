@@ -3,7 +3,7 @@
   "revisions": {
     "Inox": "e61332a6dac362ba31317c784db4f24297d661e5",
     "inseme": "499bdea8cd38fc098d31ea5f29dab1ce5b4daca0",
-    "operium": "421a535abf7fa3924561c5b048c28e06299a96d5"
+    "operium": "b0d6ab44609f8682e28cf0aeb3cbe2769969bc16"
   },
   "inseme_runtime_lock_sha256": "0d7009df7e090dd5c93bf54aca632dc1a160df54bff2f8a785fab0d5a287a4d1"
 }
