@@ -15,6 +15,7 @@ The portal is a projection of the public, locally published Living Corpus, not a
 
 ## First breadth increment (CPS #386–390)
 
+- Directory inventories expose file sizes and UTC last-modification dates from the first-parent published Git history. Directory dates are the latest known date among currently visible descendant files, not private or deleted entries. Dates are cached in memory by published revision and absent if history is unavailable.
 - Root HTML, Markdown and JSON share a portal model. Six editorial paths link to existing admitted sources, not newly duplicated summaries. The full public repository inventory remains available.
 - The public manifest extracts a bounded set of existing frontmatter fields once per Git revision. Document HTML uses title, description, language, status, licence, source and modification date when present; JSON exposes these same fields. Raw bytes remain unchanged.
 - The public base URL comes from CORPUS_PUBLIC_BASE_URL (HTTPS origin only); the first Fracta2 CLI instance has its established corpus.fractavolta.com default. No request Host header determines canonical links. Other nodes may explicitly configure their own origin.

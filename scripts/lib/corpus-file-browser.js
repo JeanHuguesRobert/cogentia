@@ -99,6 +99,29 @@ function manifest(repo, revision) {
   return new Map(accepted.map(x => [x.file, x]));
 }
 
+// Published-branch modification dates, not checkout mtimes or author metadata.
+function modificationDates(repo, revision, entries) {
+  const dates=new Map();
+  const raw=git(repo,['log','--first-parent','--diff-merges=first-parent','--no-renames',
+    '--format=%x00%ct','--name-only','-z',revision],undefined,32*1024*1024).toString('utf8');
+  let date=null, firstPath=false;
+  const tokens=raw.split('\0');
+  for(let i=0;i<tokens.length;i++){
+    let token=tokens[i];
+    if(token==='' && /^\d+$/.test(tokens[i+1]||'')){
+      const stamp=new Date(Number(tokens[++i])*1000);
+      date=Number.isFinite(+stamp)?stamp.toISOString():null;
+      firstPath=true;
+      continue;
+    }
+    if(!token)continue;
+    if(firstPath){token=token.replace(/^\n/,'');firstPath=false;}
+    if(date&&entries.has(token)&&!dates.has(token))dates.set(token,date);
+    if(dates.size===entries.size)break;
+  }
+  return dates;
+}
+
 function eligibleRepo(repo) {
   return repoVisibility(repo) === 'public' &&
     [repo.policy.visibility, repo.policy.privacy].every(v => v == null || ['public','false',''].includes(String(v).trim().toLowerCase())) &&
@@ -168,12 +191,17 @@ export function createPublicResourceReader({ root, registryPath, admittedOrigins
     if (cached?.key !== key) {
       cached = { key, entries: manifest(repo, found.revision) }; cache.set(name, cached);
     }
-    return { ...found, entries: cached.entries };
+    return { ...found, entries: cached.entries, cached };
   }
   function list(name, directory = '', revision) {
     if (directory && !pathOK(directory)) return null;
     const found = resolve(name);
     if (!found || (revision && revision!==found.revision)) return null;
+    if(!found.cached.dates){
+      try {found.cached.dates=modificationDates(found.repo,found.revision,found.entries);}
+      catch {found.cached.dates=new Map();} // unavailable dates never substitute checkout time
+    }
+    const dates=found.cached.dates;
     const prefix = directory ? directory + '/' : '';
     const entries = new Map();
     for (const [file, entry] of found.entries) {
@@ -181,8 +209,10 @@ export function createPublicResourceReader({ root, registryPath, admittedOrigins
       const relative = file.slice(prefix.length), i = relative.indexOf('/');
       if (i >= 0) {
         const child = relative.slice(0, i);
-        entries.set(child, { name: child, type: 'directory' });
-      } else entries.set(relative, { name: relative, type: 'file', size: entry.size, blob: entry.blob });
+        const previous=entries.get(child)?.modifiedAt||null;
+        const date=dates.get(file)||null;
+        entries.set(child, { name: child, type: 'directory', modifiedAt:date&&(!previous||date>previous)?date:previous });
+      } else entries.set(relative, { name: relative, type: 'file', size: entry.size, blob: entry.blob, modifiedAt:dates.get(file)||null });
     }
     if (directory && !entries.size) return null;
     return { name, directory, branch: found.repo.branch, revision: found.revision, origin: found.origin,

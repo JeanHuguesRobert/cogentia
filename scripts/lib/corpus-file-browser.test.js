@@ -105,6 +105,13 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
   assert.match(await (await get('/robots.txt')).text(),/Allow: \//);
   const list=await (await get('/cogentia/?format=json')).json();
   assert.deepEqual(list.entries.map(e=>e.name),['docs','llms-full.txt','llms.txt','README.md']);
+  const publishedDate=new Date(Number(git(repo,'log','-1','--format=%ct',first,'--','README.md'))*1000).toISOString();
+  assert.equal(list.entries.find(e=>e.name==='README.md').modifiedAt,publishedDate);
+  assert.equal(list.entries.find(e=>e.name==='docs').modifiedAt,publishedDate);
+  const listingHtml=await (await get('/cogentia/')).text();
+  assert.match(listingHtml,/Last modified \(UTC\)/);
+  assert.ok(listingHtml.includes('<time datetime="'+publishedDate+'">'));
+
   const docs=await (await get('/cogentia/docs/?format=json')).json();
   assert.deepEqual(docs.entries.map(e=>e.name).sort(),['a b.md','article.md','code.js','draft.md','duplicate.md','file.bin','ok.yaml','x.html']);
   const html=await get('/cogentia/README.md',{headers:{'User-Agent':'ExampleBot/1.0'}});
@@ -151,6 +158,10 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
   git(repo,'add','README.md');git(repo,'commit','-m','public update');
   git(repo,'update-ref','refs/remotes/origin/main','HEAD');
   assert.equal(await (await get('/cogentia/README.md?format=raw')).text(),'# Public update\n');
+  const updatedList=await (await get('/cogentia/?format=json')).json();
+  assert.equal(updatedList.entries.find(e=>e.name==='README.md').modifiedAt,new Date(Number(git(repo,'log','-1','--format=%ct','HEAD','--','README.md'))*1000).toISOString());
+  assert.equal(updatedList.entries.find(e=>e.name==='docs').modifiedAt,publishedDate);
+
   assert.equal((await get('/cogentia/README.md?rev='+first+'&format=raw')).status,404);
   assert.equal(await (await get('/cogentia/docs/a%20b.md?rev='+first+'&format=raw')).text(),'# A page\n');
   config.repos[0].visibility='private';saveRegistry();

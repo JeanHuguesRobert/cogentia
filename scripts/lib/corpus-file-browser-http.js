@@ -87,9 +87,9 @@ function provenance(x) {
 }
 function listing(x, parts) {
   return html(parts.join('/') || 'Corpus', crumbs(parts)+'<h1>'+escape(parts.at(-1) || 'Corpus')+'</h1>'+provenance(x)+
-    '<p><a href="?format=json">JSON inventory</a></p><table><thead><tr><th>Name</th><th>Type</th><th>Bytes</th></tr></thead><tbody>'+
-    '<tr><td><a href="'+escape(encodePath(parts.slice(0,-1))+(parts.length>1?'/':''))+'">../</a></td><td>Parent</td><td></td></tr>'+
-    x.entries.map(e => '<tr><td><a href="'+escape(encodePath([...parts,e.name])+(e.type==='directory'?'/':''))+'">'+escape(e.name)+(e.type==='directory'?'/':'')+'</a></td><td>'+escape(e.type)+'</td><td>'+escape(e.size ?? '')+'</td></tr>').join('')+'</tbody></table>');
+    '<p><a href="?format=json">JSON inventory</a></p><table><thead><tr><th>Name</th><th>Type</th><th>Bytes</th><th>Last modified (UTC)</th></tr></thead><tbody>'+
+    '<tr><td><a href="'+escape(encodePath(parts.slice(0,-1))+(parts.length>1?'/':''))+'">../</a></td><td>Parent</td><td></td><td></td></tr>'+
+    x.entries.map(e => '<tr><td><a href="'+escape(encodePath([...parts,e.name])+(e.type==='directory'?'/':''))+'">'+escape(e.name)+(e.type==='directory'?'/':'')+'</a></td><td>'+escape(e.type)+'</td><td>'+escape(e.size ?? '')+'</td><td>'+(e.modifiedAt?'<time datetime="'+escape(e.modifiedAt)+'">'+escape(e.modifiedAt.slice(0,16).replace('T',' '))+'</time>':'—')+'</td></tr>').join('')+'</tbody></table>');
 }
 function parseTarget(target) {
   const raw = target.split('?')[0];
