@@ -11,7 +11,7 @@ import {createCloudflareFreeCopOperation} from './cloudflare-free-judgment-cop.m
 import {STANDING_MANDATE_REF,STANDING_BUDGET_ID} from './john-standing-host-policy.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
-import {CF_FREE_CHAT_MODEL,CF_FREE_CHAT_NODE,CF_FREE_CHAT_UNCAPPED_RESERVE_NEURONS,createCloudflareFreeChatInvoker,createCloudflareFreeJudgmentPort} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
+import {CF_FREE_CHAT_MODEL,CF_FREE_CHAT_NODE,createCloudflareFreeChatInvoker,createCloudflareFreeJudgmentPort} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
 import {createRouter} from '../../../inseme/packages/magistral/src/router.js';
 import {recognizesPublicJudgmentCommand,resolvePublicJudgmentRecipe} from './public-judgment-recipes.mjs';
 export {publicCarpoolRecipeCommand,publicJudgmentRecipeCommand} from './public-judgment-recipes.mjs';
@@ -61,9 +61,9 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
      const live=async()=>!deadline.aborted&&await missionAuthority.beforeDispatch()===true&&!deadline.aborted;
      if(!await live())return fail('standing_authority_changed');
      const request=recipe.request();
-     // Legacy fixed, short recipes retain their original admission envelope.
-     // Uncapped recipes reserve provider capacity, not an output length.
-     const reserve=cloudflareQuantity(Object.hasOwn(request,'max_tokens')?50:CF_FREE_CHAT_UNCAPPED_RESERVE_NEURONS);
+     // Free provider plan is verified before POST. For uncapped work use the
+     // available grant, not a hypothetical maximum response cost.
+     const reservation=Object.hasOwn(request,'max_tokens')?{reserveQuantity:cloudflareQuantity(50)}:{reserveAvailable:true};
      const requestHash=hashPayload(request);
      const wireHash=bodyHash(JSON.stringify({...request,model:CF_FREE_CHAT_MODEL,temperature:0,stream:false}));
      // This is a fixed public Issue correlation, not an asserted new COP
@@ -85,7 +85,7 @@ export function createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault,
          hashPayload(input.identity)===hashPayload(identity)&&input.request_hash===requestHash&&
          input.capability==='host.process.run'&&input.target==='node:fracta2'&&input.execution_mode==='normal'&&
          input.provider==='cloudflare_workers_free'&&input.model===CF_FREE_CHAT_MODEL&&input.max_billable_usd==='0'&&await live(),
-       vault,nativePool:{...pool.context,reserveQuantity:reserve},signal:deadline,
+       vault,nativePool:{...pool.context,...reservation},signal:deadline,
        fetchImpl:async(url,opts)=>{
          try{
            const response=await fetchImpl(url,opts);

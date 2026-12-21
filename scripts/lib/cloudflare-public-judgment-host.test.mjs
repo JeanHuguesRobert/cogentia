@@ -39,7 +39,7 @@ test('registered public Judgment recipes share admission and accounting, validat
    const body=JSON.parse(opts.body);
    assert.equal(body.model,'@cf/zai-org/glm-4.7-flash');
    const uncapped=!Object.hasOwn(body,'max_tokens');
-   if(uncapped){assert.equal(Object.hasOwn(body,'max_completion_tokens'),false);assert.equal(native().snapshot().reserved[funded.dimension],54920000+500000);}
+   if(uncapped){assert.equal(Object.hasOwn(body,'max_completion_tokens'),false);assert.equal(native().snapshot().reserved[funded.dimension]+native().snapshot().settled[funded.dimension],native().snapshot().limits[funded.dimension]);}
    else assert.equal(body.max_tokens,512);
    if(body.tools[0].function.name==='propose_correction'){
      const input=JSON.parse(body.messages[1].content);

@@ -248,3 +248,37 @@ test('delegated Guide quota uses the actual native provider gate and accounts on
   assert.equal(store.auditCommitments().ok,true);
  }finally{store.close()}
 });
+
+test('uncapped Free Judgment admits the actual available balance and preserves previous unknown usage',async()=>{
+ const store=createSqliteCopEventStore(':memory:');
+ try{
+  const start=Math.floor(Date.now()/86400000)*86400000;
+  const dimension=nativeBudgetDimension({scope:cloudflarePoolScope(account),resource:'neurons',unit:'neurons',scale:4,start,end:start+86400000});
+  const budget_id='fixture-available';
+  recordExecutionBudgetGrant(store,{budget_id,mandate_ref:'mandate:fixture',principal_ref:'principal:fixture',limits:{[dimension]:100000000}});
+  const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id,require_authority_grant:true});
+  const reserve=(id,amount)=>ledger.reserve({idempotency_key:id,demand:{[dimension]:amount},expected_version:ledger.snapshot().version});
+  const prior=reserve('prior-unknown',54920000);assert.equal(prior.ok,true);
+  assert.equal(ledger.markUsageUnknown({reservation_id:prior.reservation.reservation_id,evidence_ref:'fixture:unknown',expected_version:ledger.snapshot().version}).ok,true);
+  const paid=reserve('observed',407223);assert.equal(paid.ok,true);
+  assert.equal(ledger.settle({reservation_id:paid.reservation.reservation_id,usage:{[dimension]:407223},expected_version:ledger.snapshot().version}).ok,true);
+  let posts=0,mode='success';const admitted=[];
+  const gate=id=>createCloudflareNativePoolGate({store,ledger,dimension,reserveAvailable:true,consumer:'judgment',packet_ref:'fixture',attempt_ref:id,verifyAdmission:async a=>{admitted.push(a.demand);return true;},fetchImpl:async(url,opts)=>{
+   if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
+   posts++;
+   assert.equal(ledger.snapshot().reserved[dimension]+ledger.snapshot().settled[dimension],100000000);
+   assert.equal(Object.hasOwn(JSON.parse(opts.body),'max_tokens'),false);
+   return Response.json({choices:[{finish_reason:'stop',message:{content:'fixture'}}],usage:{neurons:mode==='overrun'?5000:100,total_tokens:2000}});
+  }});
+  const {max_tokens,...uncapped}=request;
+  const run=async g=>g.result(await runCloudflareFreeChat({vault,request:uncapped,fetchImpl:g.fetch}));
+  const first=await run(gate('new'));assert.equal(first.ok,true,JSON.stringify(first));
+  assert.equal(admitted[0],44672777);assert.equal(ledger.snapshot().reserved[dimension],54920000);assert.equal(ledger.snapshot().settled[dimension],1407223);
+  assert.equal((await run(gate('new'))).ok,false);assert.equal(posts,1);
+  mode='overrun';const excess=await run(gate('overrun'));
+  assert.equal(excess.code,'native_usage_exceeds_reservation');assert.equal(excess.usage.neurons,5000);assert.equal(posts,2);
+  assert.equal(ledger.snapshot().settled[dimension],1407223);assert.equal(ledger.snapshot().reserved[dimension],98592777);
+  assert.equal((await run(gate('exhausted'))).ok,false);assert.equal(posts,2);
+  assert.equal(store.auditCommitments().ok,true);
+ }finally{store.close()}
+});
