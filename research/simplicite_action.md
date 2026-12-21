@@ -4,9 +4,9 @@ subtitle: KISS, Small is beautiful, Worse is better — éthique de l'action con
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-06-01'
-status: working-paper — note méthodologique v0.5 (Occam Procédural et sobriété sémantique)
+status: working-paper — note méthodologique v0.6 (Occam Procédural et sobriété sémantique)
 language: fr
-version: '0.5'
+version: '0.6'
 last_modified_at: '2026-12-21'
 license: CC BY-SA 4.0
 ai_assisted_by:
@@ -162,6 +162,18 @@ Le [Mode Lean](../instructions/AGENTS.policy-execution.md#lean-mode--constrained
 La sobriété sémantique n'est donc pas la brièveté du texte pour elle-même : elle vise une forte densité de sens et de capacité générative, relativement aux capacités d'abstraction et d'interprétation du destinataire. Appliquée récursivement à notre Corpus, elle invite à rechercher les principes communs derrière les cas, instructions et procédures, plutôt qu'à accumuler des règles particulières qui en sont déjà des conséquences. Conserver les cas sources et les frontières du principe permet de vérifier et corriger la généralisation. Ce travail relève de la FractaCognition et soutient le Mode Lean sans modifier ses règles ni les mandats existants.
 
 > Abstraire à partir des cas ; retrouver les conséquences du principe dans les cas nouveaux.
+
+### 7.2 Réduction par absorption — abstraction de niveau supérieur
+
+**Précision du Principal, 21 décembre 2026.** Il faut tendre vers une réduction des règles, sans ignorer celles qu'il est nécessaire d'ajouter : au contraire, les prendre pleinement en compte dans un cadre abstrait de niveau supérieur.
+
+La réduction recherchée porte sur le nombre de règles explicitement formulées, non sur la couverture de leurs exigences. Une nouvelle règle nécessaire est un apport sémantique : on cherche à l'intégrer, avec les règles existantes, dans une abstraction plus générale qui permette d'en retrouver toutes les conséquences pertinentes. Cette démarche peut aussi étendre la couverture à des cas encore inconnus. La réduction est une tendance, non une contrainte de cardinalité imposée à chaque évolution.
+
+**Articulation proposée :** conserver les cas et les exigences sources, examiner les invariants communs, puis confronter le principe candidat aux cas déjà couverts ainsi qu'au cas qui motive l'évolution. Si une exigence ne peut être retrouvée, elle reste explicite jusqu'à ce qu'une meilleure abstraction soit disponible. La sobriété sémantique n'autorise ni la suppression d'une obligation nécessaire, ni l'affaiblissement d'une contrainte, ni l'élargissement d'un mandat. Pour les instructions aux agents, tenir compte de la capacité effective du destinataire à retrouver les conséquences du principe.
+
+> Réduire par absorption, non par suppression : moins de règles explicites, au moins autant de sens utile.
+
+Ce travail de FractaCognition approfondit la règle de minimalité des instructions de la [constitution commune](../instructions/AGENTS.shared.md#instruction-minimality), sans ajouter de nouvelle obligation opérationnelle ni modifier les règles actuellement applicables.
 
 ---
 
