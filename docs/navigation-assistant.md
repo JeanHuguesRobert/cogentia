@@ -1377,3 +1377,16 @@ ne réalise les gestes natifs qu'après constat explicite de son absence,
 avant toute mutation. Aucun repli après un résultat Lexical incertain.
 Conservation du bail, du contrôle URL/epoch/UID/rôle, des mandats et
 de la relecture. Tests de parité Instagram/Facebook et de non-rejeu.
+
+**Reality Test réussi :** requête `facebook-comment-thinkpad-1784527011-reality-v2`.
+Même compositeur Facebook initialement vide sur ThinkPad ; document
+masqué au précontrôle. Aucune commande d'activation envoyée. Reçu COP
+completed, 2 steps, 1 effet interne, 0 externe, submitted=false.
+Les 236 unités UTF-16, deux LF et deux paragraphes sont conformes
+dans le modèle Lexical et dans le texte visible, relus indépendamment.
+Le document était visible lors du dernier contrôle. Le commentaire
+reste éditable et non envoyé. Code déployé : 24fb6820.
+La composition des posts Facebook par le moteur partagé est couverte
+par fixture ; la recette réelle de cette nouvelle voie concerne les
+commentaires. L'expérience Instagram précédente valide le moteur
+avant extraction ; nouvelle version couverte par tests de non-régression.
