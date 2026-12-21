@@ -65,7 +65,7 @@ function tree(repo, revision) {
   }).filter(x => x.type === 'blob' && /^100(644|755)$/.test(x.mode) &&
     sha.test(x.blob) && Number.isSafeInteger(x.size) && x.size >= 0 && pathOK(x.file));
 }
-function inspectBatch(repo, batch) {
+function inspectBatch(repo, batch, withText=false) {
   if (!batch.length) return [];
   const out = git(repo, ['cat-file', '--batch'], batch.map(x => x.blob).join('\n') + '\n',
     batch.reduce((n, x) => n + x.size + 256, 0) + 4096);
@@ -80,7 +80,7 @@ function inspectBatch(repo, batch) {
     offset += entry.size + 1;
     if (bytes.length !== entry.size || out[offset - 1] !== 10) throw Error('metadata_blob_truncated');
     const inspected=inspectMetadata(entry.file,bytes);
-    if(inspected.public)accepted.push({...entry,metadata:inspected.metadata});
+    if(inspected.public)accepted.push({...entry,metadata:inspected.metadata,...(withText?{text:decoder.decode(bytes)}:{})});
   }
   return accepted;
 }
@@ -255,5 +255,19 @@ export function createPublicResourceReader({ root, registryPath, admittedOrigins
     return { name, file, branch: found.repo.branch, origin: found.origin, ...source,
       metadata:entry.metadata || {}, size: source.bytes.length, sha256: createHash('sha256').update(source.bytes).digest('hex') };
   }
-  return { listRepos, list, read, referenceInventory, samePublishedBlobAtRevision };
+  // Bounded operator-side snapshot of admitted documentary inputs, without
+  // per-file Git subprocesses or a checkout. Not an HTTP bulk-download route.
+  function textSnapshot(name, revision) {
+    const found=resolve(name);
+    if(!found||found.revision!==revision)throw Error('published_snapshot_changed');
+    const files=[...found.entries.values()].filter(e=>/\.md$/i.test(e.file)||e.file==='.cogentiaignore'||/^projects\/[^/]+\/corpus\.yml$/.test(e.file));
+    if(files.some(e=>e.size>MAX_METADATA)||files.reduce((n,e)=>n+e.size,0)>96*1024*1024)throw Error('published_snapshot_too_large');
+    const result=new Map(),batch=[];let size=0;
+    function flush(){for(const e of inspectBatch(found.repo,batch.splice(0),true))result.set(e.file,e.text);size=0;}
+    for(const entry of files){if(size+entry.size>8*1024*1024)flush();batch.push(entry);size+=entry.size;}
+    flush();
+    if(result.size!==files.length||resolve(name)?.revision!==revision)throw Error('published_snapshot_changed');
+    return result;
+  }
+  return { listRepos, list, read, referenceInventory, samePublishedBlobAtRevision, textSnapshot };
 }

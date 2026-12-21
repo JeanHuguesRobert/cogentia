@@ -138,6 +138,51 @@ try {
   for(const change of JSON.parse(all.stdout).changes.filter(c=>c.repo!=="private-stub")){
     assert.doesNotMatch(change.after,/PRIVATE_CONCEPT_SENTINEL|PRIVATE_DOCUMENT_SENTINEL|private-stub.blob/);
   }
+  // Real Git snapshot regression: unpublished edits and an internal document
+  // cannot alter the published structural candidate.
+  const owner=path.join(scratch,"cogentia");fs.mkdirSync(owner);
+  const publishedRegistry=path.join(owner,".cogentia.json");
+  const config=JSON.parse(fs.readFileSync(registry,"utf8"));
+  config.public_corpus_portal="https://corpus.example.org";
+  config.repos=config.repos.map(r=>({...r,path:"../"+r.name}));
+  config.repos.push({name:"cogentia",path:".",branch:"main",github:"JeanHuguesRobert/cogentia"});
+  write(publishedRegistry,JSON.stringify(config));
+  const statusPath=path.join(repoA,"research/corpus-status.md");
+  write(statusPath,status.after);
+  write(path.join(repoA,"research/internal.md"),"---\nvisibility: private\n---\n# Internal fixture\n");
+  function gitAt(dir,args){
+    const r=spawnSync("git",args,{cwd:dir,encoding:"utf8"});
+    assert.equal(r.status,0,r.stderr);
+  }
+  const origins={};
+  for(const name of ["repo-a","repo-b","cogentia"]){
+    const dir=path.join(scratch,name);
+    origins[name]="JeanHuguesRobert/"+name;
+    gitAt(dir,["init","-q","-b","main"]);
+    gitAt(dir,["remote","add","origin","https://github.com/"+origins[name]+".git"]);
+    gitAt(dir,["config","user.name","Fixture"]);gitAt(dir,["config","user.email","fixture@example.invalid"]);
+    gitAt(dir,["add","."]);gitAt(dir,["commit","-qm","fixture published"]);
+    gitAt(dir,["update-ref","refs/remotes/origin/main","HEAD"]);
+  }
+  const attestation=path.join(scratch,"origins.json");
+  write(attestation,JSON.stringify({schema:"cogentia.public-origins/v1",verified_at:new Date().toISOString(),origins}));
+  const env={...process.env,COGENTIA_REGISTRY:publishedRegistry,CORPUS_PUBLIC_ORIGINS_FILE:attestation};
+  const inspect=()=>{
+    const r=spawnSync(process.execPath,[cli,"corpus","commit-generated","--published-structure","--repo","repo-a","--json"],{env,encoding:"utf8"});
+    assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);
+  };
+  const initial=inspect();
+  assert.equal(initial.summary.ready,1,JSON.stringify(initial.summary)+JSON.stringify(initial.files));
+  write(path.join(repoB,"research/b.md"),"# Unpublished title\n");
+  write(path.join(repoB,"research/unpublished.md"),"# Unpublished extra document\n");
+  write(path.join(hidden,"research/concepts.md"),"# Concepts\n## Changed private concept\n");
+  const again=inspect();
+  assert.equal(again.documents,initial.documents);
+  assert.equal(again.files[0].candidate_sha256,initial.files[0].candidate_sha256);
+  const working=spawnSync(process.execPath,[cli,"corpus","plan","--repo","repo-a","--json"],{env,encoding:"utf8"});
+  assert.equal(working.status,0,working.stderr);
+  assert.ok(!JSON.parse(working.stdout).changes.some(x=>x.type==="corpus-status"||x.type==="documents"));
+  console.log("ok - published structural projection ignores worktree and private evidence");
   console.log("ok - repo-scoped plan keeps full-corpus evidence while constraining writes");
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });

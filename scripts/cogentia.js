@@ -72,7 +72,7 @@ import { generateOperiumEmbeddingsReport } from "./lib/operium-embeddings.js";
 import { aiRouterHealth, createAiRouterClient } from "./lib/ai-router-client.js";
 import { retrievalSupabaseConfigured, retrievalSupabaseStatus } from "./lib/retrieval-supabase.js";
 import { emitStaticProjection, publishRegistry, guideResolve, runNavigationBenchmark } from "./lib/navigation.js";
-import { renderPublishedStaticProjection } from "./lib/published-static-projection.js";
+import { renderPublishedStaticProjection, openPublishedProjection } from "./lib/published-static-projection.js";
 import { orientCorpus, runOrientationBenchmark, DEFAULT_ORIENT_POLICY } from "./lib/corpus-orient.js";
 import { sourceBoundDomainSeeds } from "./lib/corpus-orient-domain-signals.js";
 import { ORIENT_REALITY_FIXTURES } from "./lib/corpus-orient-fixtures.js";
@@ -1354,6 +1354,8 @@ Plan/apply flags:
   --no-backlinks           Skip backlink blocks.
   --no-documents           Skip registry research/documents.md.
   --no-corpus-status       Skip per-repo research/corpus-status.md.
+  --working-structure      Explicit local status/catalogue render on an enrolled public portal.
+  corpus commit-generated --published-structure [--repo <name>]  Plan public structural projections from published refs.
   --create-backlinks       Create missing backlink blocks in linked markdown files.
   --include-content        Include before/after bodies in JSON plans.
   --view public|private    Visibility view override. Corpus default: auto; docs default: public.
@@ -2590,6 +2592,13 @@ async function cmdCorpusCommitGenerated() {
   const ctx = loadContext();
   const apply = hasFlag("--apply");
   const message = valueFlag("--message") || valueFlag("-m") || "Refresh generated corpus views";
+  if (hasFlag("--published-structure")) {
+    const {plan,candidates}=planPublishedStructure(ctx,valueFlag("--repo"));
+    if(!apply)return output(plan,JSON.stringify(plan,null,2));
+    if(!valueFlag("--plan-sha256")||valueFlag("--plan-sha256")!==plan.plan_sha256)throw Error("published_structure_plan_changed");
+    const result=await applyPublishedBacklinkCommits(ctx,plan,candidates,message);
+    return output(result,JSON.stringify(result,null,2));
+  }
   if (hasFlag("--published-backlinks")) {
     const {plan,candidates} = planPublishedBacklinkCommits(ctx, valueFlag("--receipt"), valueFlag("--repo"));
     if (!apply) return output(plan, JSON.stringify(plan, null, 2));
@@ -10090,6 +10099,7 @@ function buildPlan(ctx, options) {
   if (options.corpusStatus) {
     for (const repo of ctx.repos) {
       if (!repoSelected(repo, options)) continue;
+      if (ctx.config?.public_corpus_portal && repoVisibility(repo)==="public" && !options.workingStructure) continue;
       // A publication-only repository without a research index has no
       // research surface for a corpus-status projection. In particular, do
       // not add operational metadata to a static-edition release root.
@@ -10102,10 +10112,10 @@ function buildPlan(ctx, options) {
   }
   if (options.documents) {
     const registryRepo = ctx.repos.find(r => r.name === "JeanHuguesRobert") || ctx.repos[ctx.repos.length - 1];
-    if (registryRepo && repoSelected(registryRepo, options)) {
+    if (registryRepo && repoSelected(registryRepo, options) && (!ctx.config?.public_corpus_portal || repoVisibility(registryRepo)!=="public" || options.workingStructure)) {
       const full = path.join(registryRepo.path, "research", DOCUMENTS_FILE);
       const before = readFileIfExists(full);
-      const after = renderDocuments(inventory, ctx, viewForRepo(registryRepo, options));
+      const after = viewForRepo(registryRepo,options)===PUBLIC_VIEW ? renderStableDocuments(inventory,ctx,before) : renderDocuments(inventory,ctx,viewForRepo(registryRepo, options));
       addChange(changes, registryRepo, full, "documents", before, after, true, "refresh consolidated document catalog");
     }
   }
@@ -10190,6 +10200,7 @@ function planOptions() {
     trails: !hasFlag("--no-trails"),
     backlinks: !hasFlag("--no-backlinks"),
     corpusStatus: !hasFlag("--no-corpus-status"),
+    workingStructure: hasFlag("--working-structure"),
     documents: !hasFlag("--no-documents"),
     indexes: hasFlag("--indexes"),
     readmes: !hasFlag("--no-readmes"),
@@ -10198,27 +10209,40 @@ function planOptions() {
   };
 }
 
+function repoText(repo, full) {
+  return repo.publishedFiles ? repo.publishedFiles.get(rel(repo.path,full)) ?? null : (fs.existsSync(full)?fs.readFileSync(full,"utf8"):null);
+}
+function repoHas(repo, full) {
+  return repo.publishedFiles ? repo.publishedFiles.has(rel(repo.path,full)) : fs.existsSync(full);
+}
+function repoMarkdown(repo) {
+  if(!repo.publishedFiles)return listMarkdown(repo.path);
+  return [...repo.publishedFiles.keys()].filter(file=>{
+    const parts=file.split("/");
+    return /\.md$/i.test(file)&&!parts.slice(0,-1).some(x=>BUILTIN_SKIP_DIRS.has(x))&&(!parts.includes(".cogentia")||file.startsWith(".cogentia/issues/"));
+  }).sort().map(file=>path.join(repo.path,file));
+}
 function buildInventory(ctx, options = null) {
   const repoMetas = new Map();
   const documents = [];
   for (const repo of ctx.repos) {
     if (options && !repoSelected(repo, options)) continue;
-    const ignore = loadIgnore(repo.path);
+    const ignore = loadIgnore(repo.path,repo.publishedFiles);
     const indexSets = buildIndexSets(repo);
     const gitIndex = buildGitDateIndex(repo);
     repoMetas.set(repo.name, { ignore, indexSets });
-    for (const file of listMarkdown(repo.path)) {
+    for (const file of repoMarkdown(repo)) {
       const relPath = rel(repo.path, file);
       const issuePacket = relPath.replace(/\\/g, "/").startsWith(".cogentia/issues/");
       const policyExcluded = repo.policy.default_scope === "research" && !relPath.startsWith("research/") && !issuePacket;
       const ignored = issuePacket ? false : (matchesIgnore(relPath, ignore) || policyExcluded);
-      const raw = fs.readFileSync(file, "utf8");
+      const raw = repoText(repo,file);
       const fm = parseFrontmatter(raw);
       const title = extractTitle(raw, file, fm.data);
       const dates = gitDates(gitIndex, relPath);
       const role = classifyRole(repo, relPath, file, fm.data, ignored, indexSets);
       const visibility = documentVisibility(repo, relPath, fm.data);
-      const github_url = fm.data.issue_url || fm.data.url || githubUrl(repo, relPath);
+      const github_url = repo.publishedFiles ? githubUrl(repo,relPath) : (fm.data.issue_url || fm.data.url || githubUrl(repo, relPath));
       documents.push({
         repo: repo.name,
         repo_path: repo.path,
@@ -10255,7 +10279,7 @@ function buildInventory(ctx, options = null) {
   const edges = [];
   for (const doc of documents) {
     if (isGeneratedNavigationDoc(doc)) continue;
-    const raw = fs.readFileSync(doc.full_path, "utf8");
+    const raw = repoText(ctx.repos.find(r=>r.name===doc.repo),doc.full_path);
     for (const link of extractMarkdownLinks(raw)) {
       const target = resolveMarkdownLink(ctx, doc, link.url);
       if (!target) continue;
@@ -10297,7 +10321,7 @@ function classifyRole(repo, relPath, full, fm, ignored, indexSets) {
   if (r.startsWith("examples/") || r.includes("/examples/") || r.includes("/example_") || r.includes("fictitious_")) {
     return { role: "example", source: "path:examples", confidence: "strong" };
   }
-  if (/\balias\b/.test(explicit) || /\balias\b/i.test(String(fm.status || "")) || fm.redirect_to || fm.canonical_document || /^see\s+/i.test(readFileIfExists(full).trim())) {
+  if (/\balias\b/.test(explicit) || /\balias\b/i.test(String(fm.status || "")) || fm.redirect_to || fm.canonical_document || /^see\s+/i.test((repoText(repo,full)||"").trim())) {
     return { role: "alias", source: "frontmatter/path", confidence: "medium" };
   }
   if (explicit.includes("operational")) return { role: "operational", source: "frontmatter:document_role", confidence: "strong" };
@@ -10331,7 +10355,7 @@ function classifyRole(repo, relPath, full, fm, ignored, indexSets) {
   if(navigation)return {role:navigation.role,source:"frontmatter:explicit-navigation-kind",confidence:navigation.confidence};
   const reference=proceduralReferenceKind({repo:repo.name,rel:r,frontmatter:fm});
   if(reference)return {role:reference.role,source:"frontmatter/path:"+reference.rule,confidence:reference.confidence};
-  const producerEvidence=livingBookArchitectureEvidence({root:repo.path,rel:r,frontmatter:fm});
+  const producerEvidence=livingBookArchitectureEvidence({root:repo.path,rel:r,frontmatter:fm,readPublished:repo.publishedFiles?file=>repo.publishedFiles.get(file):undefined});
   if(producerEvidence)return producerEvidence;
   return { role: "unknown", source: "fallback", confidence: "weak" };
 }
@@ -10481,9 +10505,12 @@ function publishedRowVisible(repo, ctx, inventory, indexFull, row, view = PUBLIC
       repo: repo.name,
       full_path: indexFull,
     }, link.url);
-    if (!target) continue;
+    if (!target) {
+      if(ctx.publishedSnapshot && (!/^[a-z]+:/i.test(link.url)||parseGithubBlob(link.url)&&(ctx.allRegistryRepos||ctx.repos).some(r=>r.name.toLowerCase()===parseGithubBlob(link.url).repo.toLowerCase())))return false;
+      continue;
+    }
     const targetDoc = docsByFull.get(path.resolve(target.full_path));
-    if (targetDoc && !canSeeDoc(targetDoc, view, { includeIgnored: true })) return false;
+    if ((ctx.publishedSnapshot && !targetDoc) || (targetDoc && !canSeeDoc(targetDoc, view, { includeIgnored: true }))) return false;
   }
   return true;
 }
@@ -10549,7 +10576,7 @@ function renderCorpusStatus(repo, ctx, inventory, before, view = PUBLIC_VIEW) {
   content = replaceSection(content, "concepts", renderConceptSummary(repo, concepts));
   content = replaceSection(content, "concept_graph", renderConceptGraph(concepts, ctx));
   content = replaceSection(content, "published", renderPublishedBlock(repo, ctx, inventory, view));
-  content = replaceSection(content, "possibilities", renderPossibilitiesBlock(repo));
+  content = replaceSection(content, "possibilities", renderPossibilitiesBlock(repo,ctx,inventory,view));
   const rendered = ensureFinalNewline(content);
   return stampGeneratedProjectionChange(original, rendered, today());
 }
@@ -10569,7 +10596,7 @@ function renderRegisteredRepos(ctx, view = PUBLIC_VIEW) {
       lines.push("| " + repo.name + " | — | — | — | " + repoVisibility(repo) + " | stub |");
       continue;
     }
-    const hasIndex = fileExists(repo.path, "research", INDEX_FILE) ? "yes" : "no";
+    const hasIndex = repoHas(repo,path.join(repo.path,"research",INDEX_FILE)) ? "yes" : "no";
     lines.push(`| ${repo.name} | ${hasIndex} | ${repo.branch} | ${repo.policy.default_scope || "all"} | ${repoVisibility(repo)} | ${repoPublicPresence(repo)} |`);
   }
   return lines.join("\n");
@@ -10587,8 +10614,8 @@ function renderRepoGraph(inventory, ctx, view = PUBLIC_VIEW) {
 
 function renderPublishedBlock(repo, ctx, inventory, view = PUBLIC_VIEW) {
   const index = path.join(repo.path, "research", INDEX_FILE);
-  if (!fs.existsSync(index)) return "*(No research/index.md found.)*";
-  const section = extractHeadingSection(fs.readFileSync(index, "utf8"), "Published");
+  if (!repoHas(repo,index)) return "*(No research/index.md found.)*";
+  const section = extractHeadingSection(repoText(repo,index), "Published");
   const rows = section.split(/\r?\n/).filter(line => /^\|.+\|$/.test(line.trim()));
   if (isPublicView(view)) {
     const filtered = rows.filter((row, i) => i < 2 || publishedRowVisible(repo, ctx, inventory, index, row, view));
@@ -10599,11 +10626,11 @@ function renderPublishedBlock(repo, ctx, inventory, view = PUBLIC_VIEW) {
   return "*(No Published table found.)*";
 }
 
-function renderPossibilitiesBlock(repo) {
+function renderPossibilitiesBlock(repo,ctx,inventory,view) {
   const index = path.join(repo.path, "research", INDEX_FILE);
-  if (!fs.existsSync(index)) return "*(No research/index.md found.)*";
-  const section = extractHeadingSection(fs.readFileSync(index, "utf8"), "Open Possibilities");
-  const bullets = section.split(/\r?\n/).filter(line => /^\s*-\s+/.test(line));
+  if (!repoHas(repo,index)) return "*(No research/index.md found.)*";
+  const section = extractHeadingSection(repoText(repo,index), "Open Possibilities");
+  const bullets = section.split(/\r?\n/).filter(line => /^\s*-\s+/.test(line) && (!ctx?.publishedSnapshot || publishedRowVisible(repo,ctx,inventory,index,line,view)));
   return bullets.length ? bullets.join("\n") : "*(No open possibilities listed.)*";
 }
 
@@ -10622,7 +10649,8 @@ function renderDocuments(inventory, ctx, view = PUBLIC_VIEW) {
   lines.push("");
   lines.push("# Documents - All Tracked Repos");
   lines.push("");
-  lines.push(`_${GENERATED_NOTE} Registry: \`${ctx.configPath}\`. View: \`${view}\`._`);
+  const registryLabel=ctx.publishedSnapshot?"JeanHuguesRobert/JeanHuguesRobert/.cogentia.json (published)":ctx.configPath;
+  lines.push(`_${GENERATED_NOTE} Registry: \`${registryLabel}\`. View: \`${view}\`._`);
   lines.push("");
   lines.push("## Summary");
   lines.push("");
@@ -10962,8 +10990,8 @@ function planReadmeIndex(ctx, inventory, options) {
 function loadConcepts(ctx, view = null) {
   return ctx.repos.filter(repo => view === null || (canSeeRepo(repo, view) && (!isPublicView(view) || repoVisibility(repo) === "public"))).map(repo => {
     const full = path.join(repo.path, "research", CONCEPTS_FILE);
-    if (!fs.existsSync(full)) return { repo: repo.name, path: full, ok: false, concepts: [], reason: "missing" };
-    const raw = fs.readFileSync(full, "utf8");
+    if (!repoHas(repo,full)) return { repo: repo.name, path: full, ok: false, concepts: [], reason: "missing" };
+    const raw = repoText(repo,full);
     if (view !== null && !canSeeDoc({visibility:documentVisibility(repo, "research/" + CONCEPTS_FILE, parseFrontmatter(raw).data)}, view)) return {repo:repo.name,ok:false,concepts:[],reason:"not_visible"};
     return { repo: repo.name, path: full, ok: true, concepts: parseConcepts(raw, repo) };
   });
@@ -11039,7 +11067,7 @@ function renderConceptGraph(loaded, ctx) {
     const repo = ctx.repos.find(r => r.name === c.repo);
     if (!repo) continue;
     const branch = repo.branch || "main";
-    lines.push(`  click ${conceptId(c.name)} "https://github.com/JeanHuguesRobert/${repo.name}/blob/${branch}/research/concepts.md#${c.slug}" "Open ${escapeMermaid(c.name)}"`);
+    lines.push(`  click ${conceptId(c.name)} "${githubUrl(repo,"research/concepts.md")}#${c.slug}" "Open ${escapeMermaid(c.name)}"`);
   }
   lines.push("```");
   const orphans = all.filter(c => !c.parents.length && !c.children.length && !c.related.length);
@@ -11380,8 +11408,8 @@ function buildConceptsFileSkeleton(repo, now) {
 function buildIndexSets(repo) {
   const full = path.join(repo.path, "research", INDEX_FILE);
   const empty = { all: new Set(), published: new Set() };
-  if (!fs.existsSync(full)) return empty;
-  const raw = fs.readFileSync(full, "utf8");
+  if (!repoHas(repo,full)) return empty;
+  const raw = repoText(repo,full);
   const all = resolveLinksInText(repo, full, raw, { includeAuto: true });
   const published = resolveLinksInText(repo, full, extractHeadingSection(raw, "Published"));
   return { all, published };
@@ -11418,9 +11446,9 @@ function resolveMarkdownLink(ctx, doc, url) {
       sameGitHubFullName(r.github_full_name, fullName)
       || (!r.github_full_name && r.name.toLowerCase() === github.repo.toLowerCase())
     );
-    if (!repo) return null;
+    if (!repo || (repo.publishedFiles && github.branch!==repo.branch)) return null;
     const full = path.join(repo.path, github.path);
-    return fs.existsSync(full) ? { repo: repo.name, full_path: path.resolve(full) } : null;
+    return repoHas(repo,full) ? { repo: repo.name, full_path: path.resolve(full) } : null;
   }
   const repo = ctx.repos.find(r => r.name === doc.repo);
   if (!repo) return null;
@@ -11433,7 +11461,7 @@ function resolveLocalLink(repo, fromFile, url) {
   const clean = url.split("#")[0];
   if (!clean) return null;
   const full = path.resolve(path.dirname(fromFile), clean);
-  if (!isInside(repo.path, full) || !fs.existsSync(full)) return null;
+  if (!isInside(repo.path, full) || !repoHas(repo,full)) return null;
   return full;
 }
 
@@ -12243,6 +12271,86 @@ function isGeneratedPath(repoName, relPath) {
 
 // First source-pinned publication increment; ordinary convergence still works
 // over local work in progress. Never infer publication authority from a receipt.
+// A published structural projection uses exactly the admitted branch
+// snapshot, not an approximation assembled from dirty worktrees.
+function publishedStructuralContext(ctx) {
+  const snapshot=openPublishedProjection(ctx);
+  const pins=new Map(snapshot.pins.map(p=>[p.name,p]));
+  const repos=ctx.repos.filter(r=>pins.has(r.name)||(repoVisibility(r)!=="public"&&repoPublicPresence(r)==="stub")).map(r=>{
+    const pin=pins.get(r.name);
+    return {...r,github_full_name:pin?.origin||r.github_full_name,
+      publishedRevision:pin?.revision,
+      publishedFiles:pin?snapshot.reader.textSnapshot(r.name,pin.revision):new Map()};
+  });
+  return {ctx:{...ctx,repos,publishedSnapshot:true,allRegistryRepos:ctx.repos},snapshot};
+}
+const STRUCTURAL_BLOCKS=["registered_repos","graph","concepts","concept_graph","published","possibilities"];
+function statusEditorialBytes(text){
+  let t=text;
+  for(const name of STRUCTURAL_BLOCKS){
+    const re=new RegExp("^<!-- BEGIN_AUTO: "+name+" -->[ \\t]*\\r?\\n[\\s\\S]*?^<!-- END_AUTO: "+name+" -->[ \\t]*(?=\\r?$)","gm");
+    const matches=[...t.matchAll(re)];
+    // Historical templates omit concept_graph. Preserve that absence;
+    // unmatched/duplicate markers are still rejected.
+    if(!matches.length&&name==="concept_graph"&&!t.includes("BEGIN_AUTO: "+name)&&!t.includes("END_AUTO: "+name))continue;
+    if(matches.length!==1)return null;
+    t=t.replace(re,"<!-- GENERATED: "+name+" -->");
+  }
+  return t.replace(/^(---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/,(_,a,y,b)=>a+y.replace(/^(last_modified_at|last_stamped_at):[^\r\n]*$/gm,"$1: @stamp")+b);
+}
+function generatedCatalogueShape(text){
+  const nonTable=text.split(/\r?\n/).filter(l=>l.trim()&&!l.startsWith("|"));
+  const expected=["---",'title: "Documents - All Tracked Repos"',"@stamp","---","# Documents - All Tracked Repos","@generator","## Summary","## Per Repository","## Recent Activity","## Source Documents","## Trail Documents","## Index Gaps"];
+  const normalized=nonTable.filter(l=>!["No trail documents.","No unindexed documents."].includes(l)).map(l=>/^last_modified_at: \d{4}-\d{2}-\d{2}$/.test(l)?"@stamp":l.startsWith("_"+GENERATED_NOTE+" Registry: ")&&l.endsWith("View: "+String.fromCharCode(96)+"public"+String.fromCharCode(96)+"._")?"@generator":l);
+  return JSON.stringify(normalized)===JSON.stringify(expected)&&text.split(/\r?\n/).filter(l=>l.startsWith("|")).every(l=>l.endsWith("|"));
+}
+function renderStableDocuments(inventory,ctx,before){
+  const next=renderDocuments(inventory,ctx,PUBLIC_VIEW);
+  const withoutStamp=t=>t.replace(/^last_modified_at:[^\r\n]*$/m,"last_modified_at: @stamp");
+  return withoutStamp(next)===withoutStamp(before)?before:next;
+}
+function planPublishedStructure(original,scope) {
+  const {ctx,snapshot}=publishedStructuralContext(original);
+  const inventory=buildInventory(ctx);
+  const targets=[],candidates=new Map();
+  const evidence=snapshot.pins.map(p=>({repo:p.name,revision:p.revision}));
+  for(const pin of snapshot.pins){
+    if(scope&&scope!==pin.name)continue;
+    const repo=ctx.repos.find(r=>r.name===pin.name);
+    for(const file of ["research/corpus-status.md",...(pin.name==="JeanHuguesRobert"?["research/documents.md"]:[])]){
+      const base=snapshot.reader.read(repo.name,file,pin.revision);
+      if(!base?.bytes)continue; // do not create new publication surfaces
+      const before=base.bytes.toString("utf8"),full=path.join(repo.path,file);
+      const row={repo:repo.name,path:file,revision:pin.revision};
+      if(!fs.existsSync(full)||!fs.lstatSync(full).isFile()||fs.realpathSync(full)!==path.resolve(fs.realpathSync(repo.path),file)){
+        targets.push({...row,status:"deferred",reason:"not_regular_worktree_file"});continue;
+      }
+      const work=fs.readFileSync(full,"utf8");
+      const statusFile=file.endsWith("/corpus-status.md");
+      const candidate=statusFile?renderCorpusStatus(repo,ctx,inventory,before,PUBLIC_VIEW):renderStableDocuments(inventory,ctx,before);
+      const editorial=statusFile?statusEditorialBytes(before):null;
+      // Preserve exact authored bytes in the published file. For catalogues
+      // require the existing generator marker and complete known sections.
+      const structurallySafe=statusFile?editorial!==null&&editorial===statusEditorialBytes(candidate):generatedCatalogueShape(before)&&generatedCatalogueShape(candidate);
+      if(!structurallySafe){targets.push({...row,status:"deferred",reason:"generated_boundary_unproven"});continue;}
+      // For a dirty catalogue, a recognized format alone is not evidence that
+      // its rows have no independent local substance. Leave it untouched.
+      const cleanable=statusFile?editorial===statusEditorialBytes(work):work===before;
+      const item={...row,status:candidate===before?"unchanged":"ready",base_blob:base.blob,base_sha256:sha256(before),
+        worktree_sha256:sha256(work),candidate_sha256:sha256(candidate),cleanable,local_diff:work!==before,
+        evidence:[]};
+      targets.push(item);
+      if(item.status==="ready")candidates.set(pin.name+"\0"+file,{...item,candidate,evidence});
+    }
+  }
+  snapshot.verify();
+  const plan={schema:"cogentia.published-structure-plan/v1",read_only:true,receipt_id:"published-structure:"+snapshot.registryRevision,
+    scope:scope||"all",pins:snapshot.pins,documents:visibleDocs(inventory,PUBLIC_VIEW).length,files:targets,
+    summary:{candidates:targets.length,ready:targets.filter(x=>x.status==="ready").length,deferred:targets.filter(x=>x.status==="deferred").length,unchanged:targets.filter(x=>x.status==="unchanged").length,cleanable:targets.filter(x=>x.cleanable&&x.local_diff).length}};
+  plan.plan_sha256=sha256(JSON.stringify(plan));
+  return {plan,candidates};
+}
+
 function planPublishedBacklinkCommits(ctx, receiptName, scope) {
   if (!receiptName) throw Error("convergence_receipt_required");
   const receipt = JSON.parse(fs.readFileSync(receiptName, "utf8"));
@@ -12337,14 +12445,14 @@ async function applyPublishedBacklinkCommits(ctx,plan,candidates,message){
     const repo=ctx.repos.find(r=>r.name===name);
     try {
       const r=await commitPinnedBacklinks(repo.path,{branch:repo.branch,revision:files[0].revision,files,
-        message:message+"\n\nPublished backlink plan "+plan.plan_sha256+"; convergence receipt "+plan.receipt_id});
+        message:message+"\n\nPublished projection plan "+plan.plan_sha256+"; source "+plan.receipt_id});
       results.push({repo:name,ok:true,...r});
     }catch(error){
       results.push({repo:name,ok:false,error:String(error.message)});
       break; // leave any task-owned staging visible; never sweep an index
     }
   }
-  return {schema:"cogentia.published-backlink-apply/v1",ok:results.every(r=>r.ok),plan_sha256:plan.plan_sha256,
+  return {schema:plan.schema==="cogentia.published-structure-plan/v1"?"cogentia.published-structure-apply/v1":"cogentia.published-backlink-apply/v1",ok:results.every(r=>r.ok),plan_sha256:plan.plan_sha256,
     results,summary:{committed_repos:results.filter(r=>r.ok).length,committed_files:results.filter(r=>r.ok).reduce((n,r)=>n+r.files.length,0),deferred:plan.summary.deferred},pushed:false};
 }
 
@@ -12897,13 +13005,13 @@ function walk(dir, out) {
   }
 }
 
-function loadIgnore(repoPath) {
+function loadIgnore(repoPath, publishedFiles) {
   const patterns = [
     ...[...BUILTIN_IGNORED_BASENAMES],
   ];
   const full = path.join(repoPath, ".cogentiaignore");
-  if (fs.existsSync(full)) {
-    for (const line of fs.readFileSync(full, "utf8").split(/\r?\n/)) {
+  if (publishedFiles ? publishedFiles.has(".cogentiaignore") : fs.existsSync(full)) {
+    for (const line of (publishedFiles ? publishedFiles.get(".cogentiaignore") : fs.readFileSync(full, "utf8")).split(/\r?\n/)) {
       const trimmed = line.trim();
       if (trimmed && !trimmed.startsWith("#")) patterns.push(trimmed);
     }
@@ -12989,7 +13097,8 @@ function extractTitle(raw, full, fm) {
 }
 
 function buildGitDateIndex(repo) {
-  const raw = git(repo.path, ["log", "--date=short", "--format=@@@%cs%x09%s", "--name-only", "--", "*.md"], { ok: true });
+  if(repo.publishedFiles && !repo.publishedRevision)return new Map();
+  const raw = git(repo.path, ["log", ...(repo.publishedRevision?[repo.publishedRevision]:[]), "--date=short", "--format=@@@%cs%x09%s", "--name-only", "--", "*.md"], { ok: true });
   const index = new Map();
   let commit = null;
   for (const line of raw.split(/\r?\n/)) {
@@ -13367,7 +13476,7 @@ function summarizeCoupling(edges) {
     repo_edges: [...map.entries()].map(([key, weight]) => {
       const [from, to] = key.split("\t");
       return { from, to, weight };
-    }).sort((a, b) => b.weight - a.weight || a.from.localeCompare(b.from)),
+    }).sort((a, b) => b.weight - a.weight || a.from.localeCompare(b.from) || a.to.localeCompare(b.to)),
   };
 }
 

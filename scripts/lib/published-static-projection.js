@@ -7,7 +7,7 @@ import {renderStaticProjection} from './navigation.js';
 
 // Same semantic renderer, pinned public Git objects, no writes. The caller
 // remains responsible for Git publication and reconciliation of local WIP.
-export function renderPublishedStaticProjection(ctx,{attestationFile=process.env.CORPUS_PUBLIC_ORIGINS_FILE||'/var/lib/cogentia/state/public-corpus/origins.json'}={}){
+export function openPublishedProjection(ctx,{attestationFile=process.env.CORPUS_PUBLIC_ORIGINS_FILE||'/var/lib/cogentia/state/public-corpus/origins.json'}={}){
   const origins=()=>readPublicOriginAttestation(JSON.parse(fs.readFileSync(attestationFile,'utf8')));
   const reader=createPublicResourceReader({root:ctx.registryRoot,registryPath:ctx.configPath,admittedOrigins:origins});
   const pins=reader.listRepos();
@@ -30,14 +30,23 @@ export function renderPublishedStaticProjection(ctx,{attestationFile=process.env
     }
     return cache.get(key);
   }
+  function verify(){
+    if(JSON.stringify(reader.listRepos())!==JSON.stringify(pins)||!registryBytes.equals(fs.readFileSync(ctx.configPath)))throw Error("published_projection_inputs_changed");
+  }
+  return {reader,pins,evidence,readPublished,registryRevision:registryPin.revision,verify};
+}
+
+export function renderPublishedStaticProjection(ctx,options={}){
+  const {reader,pins,evidence,readPublished,registryRevision,verify}=openPublishedProjection(ctx,options);
+  const byName=new Map(pins.map(p=>[p.name,p]));
   const result=renderStaticProjection(ctx,{view:'public',readPublished,admittedNames:new Set(byName.keys())});
   const files=[["llms.txt",result.content],["llms-full.txt",result.fullContent]];
   const targets=pins.map(pin=>({repo:pin.name,revision:pin.revision,files:files.map(([file,text])=>{
     const current=reader.read(pin.name,file,pin.revision);
     return {path:file,up_to_date:!!current?.bytes&&current.bytes.equals(Buffer.from(text))};
   })}));
-  if(JSON.stringify(reader.listRepos())!==JSON.stringify(pins)||!registryBytes.equals(fs.readFileSync(ctx.configPath)))throw Error("published_projection_inputs_changed");
-  return {content:result.content,fullContent:result.fullContent,pins,evidence,registryRevision:registryPin.revision,targets};
+  verify();
+  return {content:result.content,fullContent:result.fullContent,pins,evidence,registryRevision,targets};
 }
 
 // Inspection only: no fan-out, candidate files, or Git effects.

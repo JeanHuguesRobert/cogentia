@@ -15,7 +15,7 @@ const roles=Object.freeze({
   editorial:{file:'README.md',role:'index',legacy:['project']},
 });
 const sha=raw=>createHash('sha256').update(raw).digest('hex');
-export function livingBookArchitectureEvidence({root,rel,frontmatter:fm={}}={}){
+export function livingBookArchitectureEvidence({root,rel,frontmatter:fm={},readPublished}={}){
   const match=typeof rel==='string'&&rel.match(/^projects\/([a-z0-9][a-z0-9-]*)\/(.+\.md)$/);
   if(!match||!root)return null;
   const [,id,file]=match;
@@ -23,12 +23,19 @@ export function livingBookArchitectureEvidence({root,rel,frontmatter:fm={}}={}){
   // Existing authority, derivation and redirect declarations always win.
   if(fm.redirect_to||fm.canonical_document||fm.sovereign_status||fm.derived_from||fm.derived_by||fm.source_document||fm.source_documents||fm.source_of_truth===true)return null;
   try{
-    const base=fs.realpathSync(root),project=path.join(base,'projects',id);
-    if(fs.realpathSync(project)!==project)return null;
-    const manifest=path.join(project,'corpus.yml'),target=path.join(project,file);
-    if(fs.realpathSync(manifest)!==manifest||fs.realpathSync(target)!==target||!fs.statSync(target).isFile())return null;
-    const info=fs.statSync(manifest);if(!info.isFile()||info.size>256000)return null;
-    const raw=fs.readFileSync(manifest,'utf8'),data=yaml.load(raw);
+    let raw;
+    if(readPublished){
+      raw=readPublished('projects/'+id+'/corpus.yml');
+      if(typeof raw!=='string'||Buffer.byteLength(raw)>256000)return null;
+    }else{
+      const base=fs.realpathSync(root),project=path.join(base,'projects',id);
+      if(fs.realpathSync(project)!==project)return null;
+      const manifest=path.join(project,'corpus.yml'),target=path.join(project,file);
+      if(fs.realpathSync(manifest)!==manifest||fs.realpathSync(target)!==target||!fs.statSync(target).isFile())return null;
+      const info=fs.statSync(manifest);if(!info.isFile()||info.size>256000)return null;
+      raw=fs.readFileSync(manifest,'utf8');
+    }
+    const data=yaml.load(raw);
     if(data?.schema!==`${id}.corpus.v0`||data.slug!==id||data.visibility!=='public'||data.status!=='working'||!data.architecture)return null;
     const matches=Object.entries(roles).filter(([key,x])=>x.file===file&&data.architecture[key]===rel);
     if(!matches.length||new Set(matches.map(([,x])=>x.role)).size!==1)return null;
