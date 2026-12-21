@@ -40,6 +40,9 @@ review:
 <!-- END_AUTO: trails -->
 This file maps concepts used across the corpus.
 
+**Public navigation:** [Knowledge Mesh](../docs/knowledge_mesh.md) and its [Corpus Portal implementation contract](../docs/corpus-portal.md) explain how these concepts and aliases become human- and machine-readable public entry points.
+
+
 `cogentia.js` maintains structure, links, scopes, status and graphs. It does not infer semantic truth.
 
 ## Status scale

@@ -42,6 +42,11 @@ A fifth surface, the public FractaVolta Guide, may use this contract internally,
 
 All surfaces must preserve the same identifiers, citations, hashes, visibility rules, and error semantics.
 
+### Public document browser — concrete HTTP realization (2026-12-21)
+
+The [Corpus Portal contract](corpus-portal.md) describes the deployed anonymous read-only file and semantic-navigation surface. It resolves published Git objects, not arbitrary local files. It shares the public admission and Context Search semantics where applicable, but is not a complete implementation of the Navigator API: file metadata and exact source hashes, HTML/Markdown/JSON/RAW projections, local links with provenance, bounded historical pins, and safe plain-text HTTP errors. Context packs, line-range citation APIs, pagination and arbitrary issue/history access are not supplied by that browser. The higher-level Navigator contract remains the common design target; the portal contract states the actual wire behavior. Deployment belongs to [Operium](https://github.com/JeanHuguesRobert/operium/blob/main/docs/corpus-file-browser-deployment.md).
+
+
 ## Canonical source model
 
 Canonical sources remain:

@@ -59,6 +59,13 @@ Read-only reports may aggregate:
 These are operational observations, not quality scores. They must not be used to
 silently rank people or infer authorial responsibility.
 
+## Discoverability: external transmission, not internal work velocity
+
+The public browser's [discovery observer contract](corpus-portal.md#discoverability-observatory-cps-391) is an operational application of [Knowledge Mesh / Luck Surface](knowledge_mesh.md). Its aggregate daily request counts are a distinct evidence stream: exposure (published and reachable entry points), exploration (completed HTTP requests and requested representations), search-engine visibility (provider crawl/index reports), comprehension (independent reading/agent tests), and cooperation (actual attributed contributions or contact evidence). None can substitute for the next.
+
+Use fixed aggregate categories and preserve measurement window, observed-at time and source/node identity. No per-person ranking, raw identifiers or reconstruction of individual journeys. A self-declared crawler user agent is not authenticated, and unclassified traffic is not a count of humans. Synthetic probes remain identifiable where explicitly labelled. Missing or partial observation must remain unknown rather than zero. Compare like coverage periods and retain the distinction between an observed count and a qualitative judgment. See the [weekly review contract](sunday-consolidation-master-plan.md#discoverability-review--planned-integration).
+
+
 ## Control loop
 
 ```text

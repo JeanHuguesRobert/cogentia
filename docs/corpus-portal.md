@@ -7,11 +7,61 @@ document_kind: configuration-contract
 visibility: public
 lifecycle_state: working
 date: 2026-12-21
+last_modified_at: 2026-12-21
+canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/docs/corpus-portal.md
 ---
 
 # Corpus Portal
 
 The portal is a projection of the public, locally published Living Corpus, not a second corpus or a separate website for agents. See [Knowledge Mesh](knowledge_mesh.md), [Corpus definition](../research/cogentia_commons_living_corpus.md) and [the public orientation map](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/research/corpus-map.md).
+
+## Scope and architectural boundary
+
+This is the public, anonymous HTTP realization of the [Corpus Navigator Contract](cogentia-corpus-navigator-contract.md), not a public shell, Git server, private MCP gateway or general-purpose web host. Cogentia owns admission, representations, references and semantic navigation. Operium owns the node deployment, origin attestation timer, public edge and monitoring: [deployment runbook](https://github.com/JeanHuguesRobert/operium/blob/main/docs/corpus-file-browser-deployment.md).
+
+The logical identity of a resource is repository + path, optionally qualified by a commit. Its documentary authority is Git; its retrieval location is the FractaNode. The public browser reads regular Git blobs directly from the locally available published branch. No build of a duplicate site, inference call or per-request GitHub HTTP call is needed. The search backend is the existing local public Context Gateway. The HTTP surface does not yet expose GitHub issues, pull requests, arbitrary commit history or external documents.
+
+## Admission and revocation
+
+1. Load the canonical registry and select public repositories with compatible repository visibility/privacy policy and full public presence. The checkout must match its declared and independently attested GitHub origin.
+2. Require fresh operator-side provider evidence: schema `cogentia.public-origins/v1`, verified timestamp and repository-to-origin map. Actual GitHub repository visibility must be public and private=false. Default maximum age is 24 hours; future/invalid/stale evidence is rejected. Operium refreshes it hourly, outside HTTP requests.
+3. Read the configured branch at `refs/remotes/origin/<branch>`. Local unpushed commits, worktree files, unregistered repositories, Git internals, symlinks and submodules are not served. Registry and admission are checked again on requests, so local policy revocation takes effect without a restart; provider changes depend on fresh attestation.
+4. Apply the public manifest's top-level metadata checks to Markdown frontmatter, YAML and JSON: nonpublic visibility/privacy/confidentiality, restricted public presence, explicit public:false or published:false exclude a file. Malformed candidate metadata and metadata-bearing files above 4 MiB are excluded. Files without such metadata in an admitted public Git tree may be served; this is not a content-classification or secret-scanning service.
+5. Serve admitted files up to 32 MiB; cache manifests by published revision. Directory dates reflect currently admitted descendants only.
+
+Private, unadmitted and nonexistent paths use the same generic 404. Missing/stale evidence may make service unavailable (503). This boundary is distinct from SEO and internal RAG selection. The old internal filesystem plugin is not the public reader.
+
+## HTTP contract
+
+Only GET and HEAD are accepted; HEAD omits the body. Public base: [corpus.fractavolta.com](https://corpus.fractavolta.com/). Percent-encode path segments individually, use a trailing slash for directories and exact case for local repository/path names.
+
+| Route | Representations and contract |
+| --- | --- |
+| `/` | HTML portal; format=markdown or llm for text; format=json for model and repository inventory |
+| `/concepts` | HTML, Markdown/LLM, JSON: selected canonical concepts, aliases and repository indexes |
+| `/livres-vivants` | HTML, Markdown/LLM, JSON: public book catalogue, sources and available guides/contribution links |
+| `/contribuer` | HTML, Markdown/LLM, JSON: existing channels, not a submission API |
+| `/search?q=...` | HTML, Markdown/LLM, JSON: bounded public keyword results; omitted q shows search entry |
+| `/<repo>/[directory/]` | HTML listing or JSON inventory, including sizes and modifiedAt; current implementation also falls back to HTML for other accepted format values |
+| `/<repo>/<file>` | HTML reading view, exact raw bytes, JSON metadata, Markdown/LLM adapted text |
+| `/llms.txt` and `/llms-full.txt` | Adapted plain text by default (including format=html); format=markdown for text/markdown; format=raw for original projection; format=json for metadata |
+| `/robots.txt` | Plain text crawler policy and configured sitemap URL |
+| `/sitemap.xml` | XML of selected indexable current public pages; requires public base |
+| `/health` | JSON service, node, admitted repository count and ok; 503 if unavailable/no admitted repositories |
+
+Supported format values: html (default), markdown (text/markdown), llm (adapted text/plain), json, raw. The format parameter, not Accept negotiation, selects representations today. Special routes keep their fixed media types. Per-repository llms.txt and llms-full.txt default to adapted text. Binary files are served as bytes outside JSON; unsafe HTML/SVG are not executed as active pages. JSON for files is metadata, including source identity, revision, blob, byte size, SHA-256, canonical source and representation links, not a duplicate of the document body. RAW is not defined for derived portal/catalogue/search pages (400).
+
+HTTP status: 200 success; 304 matching representation ETag (If-None-Match); 308 directory/trailing-slash normalization; 400 unsupported format, invalid search query or unavailable derived RAW; 404 malformed/denied/absent path or unsupported file revision; 405 other methods (Allow: GET, HEAD); 413 admitted resource beyond serving bound; 503 temporary unavailability, missing public base for sitemap, stale origin evidence or unavailable search. Errors are safe plain text, not the full Navigator structured-error API. No range, cursor, Accept or user-agent-dependent negotiation is implemented. Repository directory inventories are not paginated.
+
+Responses use no-cache, nosniff, no-referrer and a sandbox CSP, with same-origin form submission only for the portal/search. Git provenance is exposed through Link rel=via and metadata canonical; the local SEO canonical is separate. ETag identifies a representation, not a Git blob; X-Corpus-Revision, X-Corpus-Blob and metadata sha256 convey source identity where available. Non-selected and technical representations carry noindex, follow, not an access prohibition.
+
+## Local reference resolution and historical precision
+
+The shared resolver in scripts/lib/corpus-reference-resolver.js recognizes repository roots, blob/tree/raw URLs on github.com and raw.githubusercontent.com. It resolves only a target admitted and present in the node's published manifest, using the configured branch or a proven commit. HTML links display the local path and the original GitHub reference; adapted text appends a local-to-canonical provenance map. The original source is unchanged in RAW. Fragments are preserved literally (GitHub line anchors are not necessarily local heading anchors). Unsupported branches, non-file references, missing paths, external resources and unresolved URLs remain explicit original references; never substitute unrelated or latest content.
+
+For a file, rev=<full lowercase Git commit SHA> allows the current commit or a proven ancestor only when its path/mode/blob exactly matches the currently admitted file. Older directories are not browsable; no arbitrary historical content is disclosed. Extra ancestry probes during one render are bounded at 32 distinct pins. The canonical source may thus identify a historical commit whose bytes remain current. For stable citations of a changed historical file, use GitHub; the browser is not a full Git history mirror.
+
+The root LLM projections reuse one existing global published fan-out (prefer Cogentia, then another admitted generated projection), not twenty copies. The guide adds a current local inventory and navigation links; the raw projection preserves the selected original. If absent, the root guide can fall back to a minimal inventory while full text is unavailable. The registry's public_corpus_portal declaration is consumed by the ordinary static projection generator; published fan-out convergence is distinct from the dynamic guide.
 
 ## First breadth increment (CPS #386–390)
 
@@ -21,7 +71,7 @@ The portal is a projection of the public, locally published Living Corpus, not a
 - The public base URL comes from CORPUS_PUBLIC_BASE_URL (HTTPS origin only); the first Fracta2 CLI instance has its established corpus.fractavolta.com default. No request Host header determines canonical links. Other nodes may explicitly configure their own origin.
 - The document's exact Git revision/source is preserved in the Link via relation and JSON canonical field; seoCanonical is the local preferred reading URL, not a replacement of documentary provenance. HTML exposes alternate Markdown and JSON links. Markdown is also available as format=markdown, retaining format=llm for compatibility. No request uses an LLM.
 - A single public indexability predicate serves both HTML and the dynamic XML sitemap. First selection: public Markdown with explicit public visibility, title, description, active lifecycle and source/index/trail role. Portal pivots may be working sources or adapted orientation documents. Explicit noindex or seo_index:false wins. Exclude archive/build/test/project site paths, external/other-document canonical declarations and technical representations from SEO. This is a conservative public discovery policy, separate from the internal Cogentia retrieval index and from permission to read. A working document remains labelled as such; selected pivots need not be frozen to merit discovery. The sitemap uses only admitted current Git objects and actual document modification dates when available.
-- Noindex, follow on raw, JSON, Markdown, non-selected files, directory inventories and historical revisions; robots.txt continues to allow crawling and announces the sitemap. No user-agent discrimination. No submission to Search Console or claim of actual search-engine indexing yet.
+- Noindex, follow on raw, JSON, Markdown, non-selected files, directory inventories and historical revisions; robots.txt continues to allow crawling and announces the sitemap. No user-agent discrimination. Search Console declaration has been reported by the Principal; actual indexing remains unverified.
 
 ## Knowledge navigation (CPS #389)
 
@@ -36,13 +86,13 @@ The portal is a projection of the public, locally published Living Corpus, not a
 
 ## Search engine enrolment and reality evidence
 
-The root robots.txt already announces the sitemap. For a Google Search Console property, prefer the existing verified fractavolta.com domain property if available; otherwise add corpus.fractavolta.com as a domain property or https://corpus.fractavolta.com/ as a URL-prefix property. Complete the provider's ownership verification with its actual token, then submit https://corpus.fractavolta.com/sitemap.xml under Sitemaps and inspect the home URL. Never create an invented verification token or report indexation solely from HTTP availability. The domain and subdomain had no visible google-site-verification TXT records at observation on 2026-12-21; this does not establish whether an account owns a property by another method. No Search Console change or submission performed.
+The root robots.txt already announces the sitemap. For a Google Search Console property, prefer the existing verified fractavolta.com domain property if available; otherwise add corpus.fractavolta.com as a domain property or https://corpus.fractavolta.com/ as a URL-prefix property. Complete the provider's ownership verification with its actual token, then submit https://corpus.fractavolta.com/sitemap.xml under Sitemaps and inspect the home URL. Never create an invented verification token or report indexation solely from HTTP availability. The domain and subdomain had no visible google-site-verification TXT records at observation on 2026-12-21; this does not establish whether an account owns a property by another method. The Principal confirmed on 2026-12-21 that the declaration was completed. No account access or submission was performed by the documenting agent; property scope, sitemap processing and indexation remain to be inspected.
 
-Live navigation increment independently verified from ThinkPad on 2026-12-21: 18 concepts, eight indexes, 15 books, ten keyword-search results for Potentics, all via ordinary anonymous HTTPS. Chromium browser on Fracta2 completed the home search form and opened What is Potentics? with no logged browser errors. The next contribution increment was verified on a temporary Fracta2 instance: 13 channels and 51 sitemap URLs (all HTTP 200, indexable, self-canonical). ChatGPT's Web retrieval still reports the domain inaccessible; do not infer a general outage from this one client. Search engine indexing and unassisted human usability remain unobserved.
+Live navigation increment independently verified from ThinkPad on 2026-12-21: 18 concepts, eight indexes, 15 books, ten keyword-search results for Potentics, all via ordinary anonymous HTTPS. Chromium browser on Fracta2 completed the home search form and opened What is Potentics? with no logged browser errors. The contribution increment was verified on a temporary Fracta2 instance: 13 channels and 51 sitemap URLs (all HTTP 200, indexable, self-canonical); subsequent public checks confirmed 51 URLs and the live contribution route. ChatGPT's Web retrieval still reports the domain inaccessible; do not infer a general outage from this one client. Search engine indexing and unassisted human usability remain unobserved.
 
 ## Discoverability observatory (CPS #391)
 
-The production browser accumulates completed HTTP requests by UTC day and fixed categories: method, response status family, representation, route class, self-declared crawler family and coarse referral class. Health requests are excluded. There are no raw IP addresses, cookies, user-agent strings, search terms, arbitrary resource paths, referrer URLs or individual visit records in this state. These counts describe requests, not unique visitors or authenticated crawler identity. Synthetic test user agents are classified separately; an ordinary probe without an explicit synthetic identifier may remain unclassified.
+The browser accumulates completed HTTP requests by UTC day and fixed categories: method, response status family, representation, route class, self-declared crawler family and coarse referral class. Health requests are excluded. There are no raw IP addresses, cookies, user-agent strings, search terms, arbitrary resource paths, referrer URLs or individual visit records in this state. These counts describe requests, not unique visitors or authenticated crawler identity. Synthetic test user agents are classified separately; an ordinary probe without an explicit synthetic identifier may remain unclassified.
 
 Production default: discovery-counts.json alongside the existing origin attestation (port 8799). Override with CORPUS_DISCOVERY_STATE. Temporary test instances using an ephemeral port do not share production counters. The file is owner-only (0600), atomically replaced every minute when dirty and on graceful shutdown, with a rolling 30 UTC day window in the report and on write. Abrupt termination can lose the latest unflushed counts. Observation errors do not stop document service. No public analytics endpoint.
 
@@ -52,8 +102,14 @@ Read-only local report:
 
 Optional explicit file path as the next argument. The report requires an existing aggregate file; it does not invent a zero-traffic baseline. A future Operium synthesis can consume this state without another tracking subsystem. Search Console remains the independent source of indexation evidence; the Principal reports having completed the declaration on 2026-12-21 (account and sitemap status not independently inspected).
 
+## Observed deployment state — 2026-12-21
+
+Fracta2 HTTPS is active, with 20 admitted repositories and 51 sitemap URLs at the documentation audit. The production process restarted at 06:32 UTC; the first durable aggregate at 06:33 UTC contained 119 completed requests, including 100 with a self-declared GPTBot user agent (not verified identity), 12 other claimed crawler requests and 7 unclassified. No 5xx in that snapshot. Counts include operational probes and are not unique people. This is a dated observation, not a standing service guarantee.
+
+All 15 Living Book project/working-home sources now link to the portal; their publication convergence was not yet observed in the last live checks. The LLM generator and registry declaration are published, but the inspected raw fan-out projections have not converged. The Operium source monitoring profile is ahead of the installed ONA release; its last persisted scheduled report does not yet include Corpus checks. Use CPS and the deployment runbook for reconciliation, not a second inventory.
+
 ## Remaining work
 
 Expand the existing concept and alias projections as needed, and add richer reading trails and verified contribution channels without duplicating their editorial sources. The public profile contact section is linked from the portal. Validate independent human and machine discovery, share previews and search-engine crawl/index evidence. Check the existing ONA runtime's supervision convergence separately from source publication.
 
-Implementation: scripts/lib/corpus-portal.js and the existing file-browser reader/HTTP adapter. CPS #386 (portal), #387 (metadata), #388 (SEO), #389 (navigation), #390 (Reality Tests), all under #382.
+Implementation: scripts/lib/corpus-file-browser.js, corpus-file-browser-http.js, corpus-reference-resolver.js, corpus-portal.js, corpus-portal-navigation.js and corpus-discovery-observer.js; CLI scripts/corpus-file-browser.js. [Master CPS #382](https://github.com/JeanHuguesRobert/cogentia/issues/382); #383 (reader), #385 (references), #386 (portal), #387 (metadata), #388 (SEO), #389 (navigation), #390 (Reality Tests), #391 (observation), #392 (documentation). See [visitor guide](corpus-portal-quickstart.md) and [weekly consolidation](sunday-consolidation-master-plan.md#discoverability-review--planned-integration).

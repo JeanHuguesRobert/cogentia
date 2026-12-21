@@ -82,6 +82,20 @@ live scheduler availability.
 
 ---
 
+## Discoverability review — planned integration
+
+The [public Corpus discovery observer](corpus-portal.md#discoverability-observatory-cps-391) is implemented and deployed. Its weekly consolidation consumer is a target, not yet part of the runner or scheduler. Reuse the read-only discovery-report CLI; do not introduce a parallel tracker or a new autonomous publication mandate.
+
+A review covers the previous complete Monday–Sunday UTC week, with an explicit interval, report generation timestamp, source node, schema, available days and gaps. If a day is missing, a source is stale, or observation starts during the week, mark partial coverage. Do not invent zero activity. Aggregate counts within observed days by the existing fixed dimensions; compare with the previous complete, comparable window only. Keep synthetic probes and claimed crawler families separately labelled; do not infer unique visits, authenticated crawler identity, readership or causal referrals. Separate technical HTTP evidence from provider indexation evidence and independently observed cooperation.
+
+The review should include:
+- public entry points and publication convergence (sources versus reachable releases), sitemap health and selected link-resolution failures;
+- completed request counts, status families, representations, discovery route and coarse referral classes; no raw requests or per-person histories;
+- Search Console or equivalent evidence when actually available, otherwise unknown; no assumption that sitemap submission means indexing;
+- independent human/agent discovery and source-retrieval outcomes, contribution evidence when appropriately public, and the proposed next small corrections.
+
+Produce a local, read-only synthesis through the existing weekly pipeline; any public digest must receive only appropriate aggregates and public evidence, never private interaction details. Identify the source report and registry revision when available; review observations before making editorial changes. No automatic judgment, outreach or deployment. CPS [#391](https://github.com/JeanHuguesRobert/cogentia/issues/391) tracks implementation and first verified consumption; ONA deployment belongs to Operium.
+
 ## 🏛️ Architecture Overview
 
 ```mermaid

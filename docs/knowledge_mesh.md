@@ -154,6 +154,12 @@ Il s'agit d'une **convention de conception proposée, pas d'une affirmation sur 
 
 **Test du Réel minimal :** sur **un** serveur HTTP contrôlé et réellement déployé, choisir une ressource publique ; vérifier les représentations disponibles, les codes et en-têtes HTTP, les liens, les statuts/provenances et l'absence de divulgation entre variantes. Étendre progressivement sans conversion massive ni promesse générale non testée.
 
+### Application effective : le portail HTTP public (2026-12-21)
+
+Le [portail du Living Corpus](https://corpus.fractavolta.com/) réalise cette convention pour une première surface publique : navigation sans JavaScript, mêmes sources Git admises pour humains et agents, formats explicitement sélectionnés par paramètre, guide LLM, concepts, recherche et contributions. La négociation par Accept n'est pas encore implémentée. Le [contrat du portail](corpus-portal.md) précise les frontières et les représentations effectives ; le [guide court](corpus-portal-quickstart.md) fournit le chemin d'entrée. L'identité documentaire reste distincte de son chemin d'accès HTTP.
+
+**Surface de Chance appliquée.** Mailler les entrées éditoriales et techniques, préserver des sources vérifiables, faciliter la recommandation et l'objection, puis observer les rencontres effectivement rendues possibles. Le maillage publié en Git et sa disponibilité publique sont deux états distincts. L'[observabilité du Corpus](corpus-observability-metrics.md) distingue exposition, requêtes, compréhension et coopération ; un robot déclaré, un clic ou une page indexée n'est pas en soi une rencontre féconde. Ne pas optimiser la mesure au détriment de la transmission.
+
 ## 4. Web Rendering (Jekyll)
 
 Because all references are standard relative Markdown links and metadata is managed as Jekyll Front-Matter, the entire corpus can be rendered instantly into a website.

@@ -310,6 +310,8 @@ This repository instantiates the **cognitive infrastructure layer** of the [DHIT
 | [Code and document size data](corpus-velocity/README.md) | operational | 2026-10-25 |
 | [Cogentia](../README.md) | source | 2026-10-24 |
 | [Cogentia Corpus Navigator Contract](../docs/cogentia-corpus-navigator-contract.md) | operational | 2026-08-11 |
+| [Corpus Portal — public HTTP, discovery and provenance](../docs/corpus-portal.md) | operational | 2026-12-21 |
+| [Corpus Portal — visitor quickstart](../docs/corpus-portal-quickstart.md) | guide | 2026-12-21 |
 | [Cogentia invariant: outbound gates independent from cognitive agents](../.cogentia/issues/jeanhuguesrobert-cogentia/issue-00093.md) | source | unknown |
 | [Cogentia MCP — governed surgical corpus writes and provider-neutral work tracking](../.cogentia/issues/jeanhuguesrobert-cogentia/issue-00099.md) | source | unknown |
 | [Cogentia Personal — Data Portability](../cogentia_personal/data_portability/README.md) | source | 2026-06-11 |

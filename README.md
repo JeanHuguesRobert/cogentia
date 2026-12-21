@@ -194,3 +194,4 @@ All published documents live in `research/` and are catalogued in [`research/ind
 - **[Secret-safe operational inspection](docs/secret-safe-inspection.md)** — inspect credential metadata, presence and scope without reading or printing secret values.
 - **[Trustable Digital Twin Agile Roadmap](docs/digital-twin-agile-roadmap.md)** — living roadmap for raising an owner-facing digital twin through traceable capability increments.
 - **[The Knowledge Mesh](docs/knowledge_mesh.md)** — backlinks, trails, and Jekyll for human navigation.
+- **[Corpus Portal](docs/corpus-portal.md)** — public HTTP access, source provenance, discovery and machine-readable representations. [Start reading](docs/corpus-portal-quickstart.md) · [Live portal](https://corpus.fractavolta.com/).
