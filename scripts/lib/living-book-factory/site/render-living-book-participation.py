@@ -223,8 +223,17 @@ def contribution(cfg, manifest, home):
 <li>Transmettre — partager l'adresse publique du Livre : <a href="{e(home["canonical_base"])}/">{e(home["canonical_base"])}/</a>.</li></ul>
 <p>Une demande de rencontre n'est pas une rencontre réalisée. Les mises en relation sont volontaires ; toute transmission de coordonnées à d'autres personnes nécessite leur accord préalable.</p>
 {email_path}</section>'''
+    book_id=manifest["book"]["id"]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}",book_id):
+        raise ValueError("Invalid waitlist source identity")
+    waitlist=f'''<section id="cogentia-waitlist" class="card">
+<h2>Découvrir le futur pilote Cogentia Personal</h2>
+<p>Vous pouvez contribuer sans compte ni inscription. Si vous souhaitez être informé de l’ouverture du pilote Cogentia Personal, rejoignez volontairement sa liste d’attente commune.</p>
+<p><a href="https://services.acorsica.org/waitlist?source={e('corsica2038' if book_id=='2038' else book_id)}" rel="noreferrer">Rejoindre la file d’attente Cogentia</a></p>
+<p>Ce lien ne transmet ni adresse électronique ni contenu de contribution. Il ne crée ni compte ni inscription automatique.</p>
+</section>'''
     body=f'''<h1>{e(title)}</h1>
-<p class="lede">{escape(lead, quote=False)}</p>{cooperation}{extra}
+<p class="lede">{escape(lead, quote=False)}</p>{cooperation}{extra}{waitlist}
 <p>Indiquez le passage, la question ou le document concerné. Les corrections documentées doivent laisser une trace de version ; une proposition n'est pas une décision adoptée.</p>
 {protocol}
 <form id="contrib-form" data-book="{e(home["name"])}" data-origin="{e(home["canonical_base"])}" data-email="{e(email)}">
