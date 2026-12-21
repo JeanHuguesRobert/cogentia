@@ -6,8 +6,8 @@ affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Co
 date: '2026-06-01'
 status: working-paper — note méthodologique v0.3 (Occam Procédural)
 language: fr
-version: '0.3'
-last_modified_at: '2026-12-18'
+version: '0.4'
+last_modified_at: '2026-12-21'
 license: CC BY-SA 4.0
 ai_assisted_by:
   - Claude — articulation, 2026-05-30 ; absorption insight anti-capture (2026-06-01)
@@ -140,6 +140,18 @@ Ce principe s'applique récursivement aux procédures, y compris à la gouvernan
 **Application :** [Lean Mode](../instructions/AGENTS.policy-execution.md#lean-mode--constrained-resource-allocation-principal-decision-2026-12-12) ; [Reality Test de la Calculette](calculette_of_the_mind.md#312-procedural-occam-and-demand-driven-judgment).
 
 > Rigueur sur la trace, simplicité sur le geste, économie sur le contenant et discernement sur la nécessité d'agir.
+
+## 7. La maxime de `style.h` — compression sémantique et Mode Lean
+
+**Provenance — témoignage direct du Principal, 21 décembre 2026.** Lors de son activité chez Perform, à Aix, Jean Hugues faisait évoluer un document nommé `style.h`, dont il a perdu toutes les copies. Il en restitue cette maxime (orthographe normalisée) :
+
+> Moins un système manipule d’informations, plus il les manipule énergétiquement.
+
+Le Principal précise que cette formule est **descriptive, et non prescriptive**, et identifie la **compression sémantique** comme mécanisme explicatif. Il demande de la croiser avec le Mode Lean. La date de rédaction originelle n'est pas établie ; ce passage conserve le témoignage, non une copie du document disparu.
+
+**Articulation proposée.** À ressources comparables, une représentation sémantiquement plus compacte permet de concentrer la puissance de traitement sur les informations pertinentes et de manipuler des ensembles de significations par des opérations moins nombreuses. Cette compression ne se confond ni avec la suppression de connaissances ni avec la simple réduction du nombre de caractères ou de tokens : elle repose notamment sur des abstractions et des références dont le sens peut être réactualisé au besoin. Elle peut aussi déplacer un coût vers la construction ou l'interprétation de la représentation ; son intérêt se juge au gain effectif de capacité.
+
+Le [Mode Lean](../instructions/AGENTS.policy-execution.md#lean-mode--constrained-resource-allocation-principal-decision-2026-12-12) constitue une application possible de cette observation : distinguer la richesse de la mémoire conservée de la quantité d'informations simultanément mobilisées, réduire les traitements redondants et concentrer les moyens sur le travail utile. Occam Procédural agit sur la nécessité des opérations ; la compression sémantique agit sur la représentation de ce qu'elles manipulent. Ce rapprochement ne crée aucune nouvelle règle opérationnelle.
 
 ---
 
