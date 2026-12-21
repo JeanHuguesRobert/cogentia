@@ -12,6 +12,10 @@ export function createResidentEventContinuationPull({store,repository,node,worke
   return async function pull({max_steps=3,now=new Date().toISOString(),dryRun=false}={}){
     if(dryRun)return {ok:true,status:'dry_run',work_executed:0};
     if(!Number.isSafeInteger(max_steps)||max_steps<1||max_steps>20)return {ok:false,status:"invalid_work_pull",work_executed:0};
+    // The source-owned observer runs only inside this existing resident cycle.
+    // Its result is evidence/readiness, never an admission or dispatch.
+    const sourceObservation=typeof worker.observePending==='function'
+      ?await worker.observePending({max_steps,now}):null;
     const snapshot=await repository.list();
     if(!Array.isArray(snapshot))throw Error('continuation_snapshot_invalid');
     // Existing specialized CPS/browser workers retain their own continuations;
@@ -30,6 +34,7 @@ export function createResidentEventContinuationPull({store,repository,node,worke
       admit:worker.admit.bind(worker),handlerResolver:worker.handlerResolver.bind(worker),
       parentJoinExecutor:typeof worker.parentJoinExecutor==='function'
         ?worker.parentJoinExecutor.bind(worker):null});
-    return graph?{...result,ok:result.ok&&graph.ok,inox_graph:graph}:result;
+    const projected=sourceObservation?{...result,source_observation:sourceObservation}:result;
+    return graph?{...projected,ok:projected.ok&&graph.ok,inox_graph:graph}:projected;
   };
 }

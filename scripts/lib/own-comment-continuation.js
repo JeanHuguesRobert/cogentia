@@ -7,6 +7,7 @@ import {registerEventWaitWithinTransaction,projectEventWait} from './continuatio
 import {classifyFacebookCompositionReceipt} from './browser-rendered-composition.js';
 import {validElementTarget} from './browser-element-target.js';
 import {compileFacebookCommentObservation,inspectOwnFacebookComment} from './facebook-comment-observer.js';
+import {createObservedAppearance} from '../../../ubikia/src/publication/appearance-trace.js';
 
 const profile='cogentia.own-comment-continuation/v1';
 const ref=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9:._-]{0,159}$/.test(x);
@@ -16,7 +17,7 @@ const sha=x=>createHash('sha256').update(x).digest('hex');
 const key=(id,version,phase)=>profile+':'+hashPayload({id,version,phase});
 const topic=(id,version)=>'publication:'+hashPayload({id,version});
 const eventType='OwnCommentObserved';
-function scopeOf({request,result,scope}={}){
+export function ownCommentCompositionScope({request,result,scope}={}){
  const a=request?.input?.arguments,t=a?.element_target;
  if(request?.capability!=='browser.form.fill'||a?.semantic_role!=='facebook.comment-composer'||
     a.field_kind!=='contenteditable'||!ref(request.request_id)||!a.browser_instance_id||
@@ -36,7 +37,7 @@ function scopeOf({request,result,scope}={}){
 const fingerprint=s=>hashPayload(s);
 export function registerOwnCommentWait({store,id,version,review_at,source_ref,request,result,scope}={}){
  if(!ref(id)||!ref(version)||!iso(review_at)||!privateRef(source_ref))throw Error('comment_wait_invalid');
- const s=scopeOf({request,result,scope});
+ const s=ownCommentCompositionScope({request,result,scope});
  const w={continuation_id:id,version,source_topic:topic(id,version),event_type:eventType,
     correlation_id:s.request_id,after_seq:0,review_at};
  const payload={profile,phase:'composition_confirmed',source_ref,scope_sha256:fingerprint(s),wait:w};
@@ -56,7 +57,7 @@ export function registerOwnCommentWait({store,id,version,review_at,source_ref,re
 // resolveEvidence is installed by the trusted host; it must verify the
 // original receipt and the author's final binding from existing private
 // custody. A changed text, or an old identical comment, is not inferred.
-export async function observeOwnCommentWait({store,id,version,session,resolveEvidence,now=new Date().toISOString()}={}){
+export async function observeOwnCommentWait({store,id,version,session,resolveEvidence,persistVerifiedObservation,now=new Date().toISOString()}={}){
  if(!ref(id)||!ref(version)||!iso(now)||typeof resolveEvidence!=='function')throw Error('comment_observation_invalid');
  const prior=store.eventByIdempotency(key(id,version,'composition'));
  if(!prior)return {status:'waiting',reason:'composition_unregistered'};
@@ -71,10 +72,16 @@ export async function observeOwnCommentWait({store,id,version,session,resolveEvi
  const verified=await readBoundObservation({p,w,session,resolveEvidence,now});
  if(verified.status!=='verified')return verified;
  const {payload}=verified;
+ if(persistVerifiedObservation!==undefined){
+  if(typeof persistVerifiedObservation!=='function')throw Error('comment_observation_custody_invalid');
+  const observation_ref=await persistVerifiedObservation(verified.observation);
+  if(!privateRef(observation_ref))throw Error('comment_observation_custody_unconfirmed');
+  payload.observation_ref=observation_ref;
+ }
  const r=store.transaction(tx=>{
    const existing=tx.eventByIdempotency(key(id,version,'observed'));
    if(existing){
-     if(hashPayload(existing.payload)!==hashPayload(payload))throw Error('comment_observation_conflict');
+     if(hashPayload({...existing.payload,observation_ref:null})!==hashPayload({...payload,observation_ref:null}))throw Error('comment_observation_conflict');
      return {status:'observed',duplicate:true,event_ref:existing.event_id};
    }
    if(projectEventWait(tx,{id,version},now).status!=='waiting')return {status:'waiting',reason:'wait_changed'};
@@ -90,7 +97,7 @@ export async function observeOwnCommentWait({store,id,version,session,resolveEvi
 
 async function readBoundObservation({p,w,session,resolveEvidence,now}){
  const e=await resolveEvidence(p.source_ref);
- const s=scopeOf(e);
+ const s=ownCommentCompositionScope(e);
  if(fingerprint(s)!==p.scope_sha256)throw Error('comment_composition_conflict');
  const f=e.final_binding;
  if(f?.verified!==true||f.request_id!==s.request_id||!privateRef(f.proof_ref)||
@@ -105,15 +112,16 @@ async function readBoundObservation({p,w,session,resolveEvidence,now}){
  if(observation.status!=='verified')return {status:'waiting',reason:observation.reason};
  const a=observation.appearance;
  const payload={profile,phase:'appearance_observed',proof_ref:f.proof_ref,
-   scope_sha256:p.scope_sha256,appearance_sha256:hashPayload({id:a.id,locator:a.locator,
-   text_sha256:a.text_snapshot_sha256,visibility:a.visibility,publisher:a.publisher})};
+   scope_sha256:p.scope_sha256,appearance_sha256:appearanceCommitment(a)};
  return {status:'verified',observation,payload};
 }
 
+const appearanceCommitment=a=>hashPayload({id:a.id,locator:a.locator,
+   text_sha256:a.text_snapshot_sha256,visibility:a.visibility,publisher:a.publisher});
 // Consumer-side readback: validate the exact observed event and reconstruct the
 // appearance from private evidence. The admitted handler, not this function,
 // may invoke the existing Ubikia custody writer. No effect or grant here.
-export async function verifyOwnCommentForReconciliation({store,id,version,event_ref,session,resolveEvidence,now=new Date().toISOString()}={}){
+export async function verifyOwnCommentForReconciliation({store,id,version,event_ref,session,resolveEvidence,loadVerifiedObservation,now=new Date().toISOString()}={}){
  if(!ref(id)||!ref(version)||!ref(event_ref)||!iso(now)||typeof resolveEvidence!=='function')throw Error('comment_reconciliation_scope_invalid');
  const p=store.eventByIdempotency(key(id,version,'composition'))?.payload;
  const e=store.eventByIdempotency(key(id,version,'observed'));
@@ -121,6 +129,22 @@ export async function verifyOwnCommentForReconciliation({store,id,version,event_
    throw Error('comment_observation_event_mismatch');
  const ready=projectEventWait(store,{id,version},now);
  if(ready.status!=='eligible'||ready.event_ref!==event_ref)throw Error('comment_wait_not_eligible');
+ if(e.payload.observation_ref){
+  if(typeof loadVerifiedObservation!=='function')throw Error('comment_observation_custody_unavailable');
+  const source=await resolveEvidence(p.source_ref),scope=ownCommentCompositionScope(source);
+  if(fingerprint(scope)!==p.scope_sha256||source.final_binding?.proof_ref!==e.payload.proof_ref)
+   throw Error('comment_observation_conflict');
+  const observation=await loadVerifiedObservation(e.payload.observation_ref);
+  const a=observation?.appearance;
+  if(observation?.status!=='verified'||a?.kind!=='comment'||
+     createObservedAppearance(a).integrity_sha256!==a.integrity_sha256||
+     appearanceCommitment(a)!==e.payload.appearance_sha256||
+     a.locator?.retrieval_locator!==scope.plan.parent_url||
+     a.locator?.canonical_url!==source.final_binding.known_comment_url||
+     a.text_snapshot.replace(/\s+/gu,' ').trim()!==source.final_binding.final_text.replace(/\s+/gu,' ').trim())
+   throw Error('comment_observation_conflict');
+  return {status:'verified',observation,event_ref};
+ }
  const verified=await readBoundObservation({p,w:p.wait,session,resolveEvidence,now});
  if(verified.status!=='verified')return verified;
  if(hashPayload(verified.payload)!==hashPayload(e.payload))throw Error('comment_observation_conflict');

@@ -145,3 +145,40 @@ custody handler must still be wired and tested. No new scheduler or automatic
 publication authority is introduced.
 
     node --test scripts/lib/own-comment-continuation.test.js
+
+### Same-page human gesture and resident continuation (Ubikia #45)
+
+The bounded adapter `facebook-comment-gesture.js` enrolls one confirmed
+composer UID in its existing document epoch. A fresh enrollment also checks
+the actual original draft. It listens only inside that editor, for a trusted
+unmodified Enter, and stops on ambiguity or expiration (at most 30 minutes).
+It does not synthesize gestures. A candidate requires the same editor to
+empty, the final text to match the newly visible own comment, a fresh date
+label and a locator absent from the pre-gesture own-comment inventory.
+The locator is extracted automatically. An unrelated input, historical
+match, replaced editor or synthetic DOM event does not establish a receipt.
+This first cohort covers Enter submission, not the as-yet unqualified
+Facebook submit-button affordance. It observes no third-party comment text.
+
+`scripts/lib/own-comment-runtime.js` composes the existing COP private
+artifact store, SQLite continuation repository, gateway session and Ubikia
+custody writer. It persists only opaque private evidence references and
+commitments in COP. The actual verified appearance is retained in the
+private artifact store, with content-integrity readback; the admitted
+consumer no longer needs the original browser tab after observation.
+The existing resident event-pull cycle invokes the bounded source
+observer before evaluating readiness. Scoped notifications are merely cues
+to recheck; an ONA tick can recover a lost notification. No second queue,
+timer service or authority issuer is introduced.
+
+The source-level integration has been exercised with the real SQLite
+repositories, COP scheduler, existing artifact store, actual Ubikia engine
+and fixture custody; the DOM gesture was separately exercised in Chromium
+on a local page with a trusted CDP key event. The runtime still needs the
+production composition hook and the trusted host admission/custody binding.
+No unattended production write or new Facebook publication is implied.
+A lost browser document before the independent observation still requires
+reconciliation; a lost receipt after an attempted custody write is fenced by
+the existing COP dispatch-intent mechanism, not blindly retried.
+
+    COGENTIA_CHROMIUM_REALITY=1 node --test scripts/lib/facebook-comment-gesture.test.js scripts/lib/own-comment-runtime.test.js

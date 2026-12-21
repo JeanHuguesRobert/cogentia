@@ -45,7 +45,7 @@ export function readOwnFacebookComment(input){
   if(/^(Amis|Friends|Moi uniquement|Only me|Personnalisé|Custom|Amis sauf\b.*|Friends except\b.*|Amis spécifiques|Specific friends)$/i.test(audience))return {parent_audience:'restricted',parent_audience_evidence:label};
   return {parent_audience:'unknown',parent_audience_evidence:null};
  };
- const observed=[];
+ const observed=[],ownLocators=[];
  // Only articles explicitly labeled as the selected publisher's comment;
  // never retain another participant's text or account data.
  const articles=[...new Set(scopes.flatMap(scope=>[...scope.querySelectorAll(articleSelector)]))];
@@ -57,6 +57,13 @@ export function readOwnFacebookComment(input){
     label.startsWith(prefix+input.label+' il y a ')||label.startsWith(prefix+input.label+',')||
     label.startsWith(prefix+input.label+' on ')))continue;
   const inArticle=e=>visible(e)&&e.closest(articleSelector)===article&&!e.closest('[contenteditable="true"]');
+  if(input.inventory===true){
+   const links=[...article.querySelectorAll('a[href]')].filter(inArticle);
+   if(!links.some(a=>canonicalProfile(a.href)===input.publisher&&norm(a.innerText)===input.label))continue;
+   const located=[...new Set(links.map(a=>locator(a.href)?.id).filter(Boolean))];
+   if(located.length!==1)return wait('facebook_own_inventory_incomplete');
+   ownLocators.push(located[0]);continue;
+  }
   const bodies=[...article.querySelectorAll('[dir="auto"]')].filter(e=>inArticle(e)&&norm(e.innerText)===norm(input.text));
   const leaves=bodies.filter(e=>!bodies.some(other=>other!==e&&e.contains(other)));
   if(leaves.length!==1)continue;
@@ -70,5 +77,6 @@ export function readOwnFacebookComment(input){
     published_comment:true,canonical_url:located[0].locator.url,platform_id:located[0].locator.id,
     text:body.innerText,date_display:located[0].date,...qualifyParent(article),public_audience:false});
  }
+ if(input.inventory===true)return {status:'inventory',ids:[...new Set(ownLocators)]};
  return observed.length===1?observed[0]:wait('facebook_own_comment_ambiguous_or_unconfirmed');
 }
