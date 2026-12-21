@@ -120,7 +120,17 @@ export function createTwinCompositeRuntime({
             {role:'user',content:prompt.trim()},
           ],
         });
-        if(!result.ok)throw Error('magistral_'+(result.error||result.status));
+        if(!result.ok){
+          // Keep the HTTP status and allowlisted semantic diagnosis in the
+          // COP failure, never raw provider bodies or credentials.
+          const status=Number.isInteger(result.status)&&result.status>=100&&result.status<=599
+            ? '_http_'+result.status : '';
+          const message=typeof result.message==='string'?result.message:'';
+          const reason=/all magistral nodes (?:exhausted or unavailable|routing sequence exhausted)/i.test(message)
+            ? '_nodes_unavailable' : /usageLimitExceeded|quota exceeded/i.test(message)
+            ? '_quota_exhausted' : '';
+          throw Error('magistral_'+(result.error||'unknown_error')+status+reason);
+        }
         const text=result.body?.choices?.[0]?.message?.content;
         if(typeof text!=='string'||!text.trim())
           throw Error('magistral_missing_response');

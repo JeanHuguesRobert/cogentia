@@ -82,7 +82,8 @@ test('same generic runtime actually invokes injected Magistral handler under roo
       mandate_ref:'mandate:jhn:john-root',principal_ref:'principal:jhn',
       limits:{max_steps:5}});
     let calls=0;
-    const router={chatCompletions:async()=>{calls++;return {ok:true,
+    let failing=false;
+    const router={chatCompletions:async()=>{calls++;if(failing)return {ok:false,status:503,error:'ai_router_http_error',message:'All magistral nodes exhausted or unavailable.'};return {ok:true,
       body:{choices:[{message:{content:'Vulcain: analyse technique reçue.'}}]}};}};
     const runtime=createTwinCompositeRuntime({store,router});
     assert.equal(runtime.declare({agent_ref:'agent:minesteggio:vulcain',
@@ -99,6 +100,14 @@ test('same generic runtime actually invokes injected Magistral handler under roo
     assert.equal(result.execution_relation,'supervised_member_handler');
     assert.ok(result.act_id);
     assert.equal(calls,1);
+    failing=true;
+    const failure=await runtime.run({agent_ref:'agent:minesteggio:vulcain',
+      packet_ref:'packet:minesteggio:analysis-test',mission_id:'mission:failure-test',
+      prompt:'Synthetic error-path test.'});
+    assert.equal(failure.ok,false);
+    assert.equal(failure.error,'magistral_ai_router_http_error_http_503_nodes_unavailable');
+    assert.equal(failure.text,null);
+    assert.equal(calls,2);
     assert.equal(store.auditCommitments().ok,true);
   }finally{store.close();}
 });

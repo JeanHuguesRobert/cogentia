@@ -116,16 +116,32 @@ export function createAiRouterClient(options = {}) {
         typeof item.adapter === "string" && item.adapter !== "openai-embeddings");
       const advertisedEmbeddings = body.capabilities.some(item =>
         item && item.id === "embeddings" && item.enabled === true);
+      // Identity is not readiness. Use the advertised metrics interface
+      // without issuing a billable inference or exposing provider messages.
+      const metrics = routes.has("/v1/magistral/metrics")
+        ? await request("/v1/magistral/metrics") : null;
+      const chatIds = body.capabilities.filter(item => item && item.id !== "embeddings"
+        && typeof item.adapter === "string" && item.adapter !== "openai-embeddings")
+        .map(item => item.id);
+      const nodes = metrics?.ok && Array.isArray(metrics.body?.nodes)
+        ? metrics.body.nodes : [];
+      const matched = chatIds.map(id => nodes.find(node => node?.id === id));
+      const allBlocked = matched.length > 0 && matched.every(node =>
+        node && ["exhausted", "disabled"].includes(node.status));
+      const readiness = allBlocked ? "all_chat_nodes_blocked"
+        : matched.length && matched.every(Boolean) ? "registry_observed"
+        : "advertised_only";
       return {
         ok: true,
         status: 200,
         router: publicRouterInfo(baseUrl),
         body: {
+          chat_readiness: readiness,
           service: "magistral",
           status: "ok",
           mode: "service_info_fallback",
           capabilities: {
-            chat_completions: routes.has("/v1/chat/completions") && advertisedChat,
+            chat_completions: routes.has("/v1/chat/completions") && advertisedChat && !allBlocked,
             embeddings: routes.has("/v1/embeddings") && advertisedEmbeddings,
           },
         },
@@ -223,7 +239,8 @@ export async function aiRouterHealth(options = {}) {
       chat_completions: interpreted.chat.available,
       embeddings: interpreted.embeddings.available,
     },
-    chat: interpreted.chat,
+    chat: { ...interpreted.chat, ...(body.chat_readiness ? { readiness: body.chat_readiness } : {}),
+      ...(body.chat_readiness === "all_chat_nodes_blocked" ? { reason: body.chat_readiness } : {}) },
     embeddings: interpreted.embeddings,
     llm: interpreted.llm,
     mode: interpreted.mode,

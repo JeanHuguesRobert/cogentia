@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { aiRouterHealth, createAiRouterClient } from "./lib/ai-router-client.js";
 
-function fixture({authError=false, badIdentity=false, onlyEmbeddings=false}={}) {
+function fixture({authError=false, badIdentity=false, onlyEmbeddings=false, exhausted=false}={}) {
   const routes=[];
   const fetchImpl=async (url) => {
     const path=new URL(url).pathname;
@@ -13,6 +13,7 @@ function fixture({authError=false, badIdentity=false, onlyEmbeddings=false}={}) 
       if(authError) return Response.json({error:"not_authorized"},{status:401});
       return new Response("Not Found",{status:404});
     }
+    if(path==="/v1/magistral/metrics") return Response.json({nodes:[{id:"local-codex-acp",status:exhausted?"exhausted":"active",lastError:"private-provider-detail"}]});
     if(path==="/service-info") {
       return new Response(JSON.stringify({
         protocol:"cogentia.service-identity/v1",
@@ -22,6 +23,7 @@ function fixture({authError=false, badIdentity=false, onlyEmbeddings=false}={}) 
         interfaces:[
           {href:"/v1/chat/completions",protocol:"openai-compatible"},
           {href:"/v1/embeddings",protocol:"openai-compatible"},
+          {href:"/v1/magistral/metrics",protocol:"magistral/v1"},
         ],
         capabilities:[
           ...(onlyEmbeddings ? [] : [
@@ -44,7 +46,7 @@ test("Magistral /health 404 falls back to authenticated service identity",async 
   assert.equal(health.embeddings.available,true);
   assert.equal(health.service,"magistral");
   assert.equal(health.mode,"service_info_fallback");
-  assert.deepEqual(routes,["/health","/service-info"]);
+  assert.deepEqual(routes,["/health","/service-info","/v1/magistral/metrics"]);
   assert.equal(JSON.stringify(health).includes("should-never-be-reflected"),false);
 });
 
@@ -80,4 +82,13 @@ test("401 must never trigger a service identity fallback",async () => {
   assert.equal(health.ok,false);
   assert.equal(health.status,401);
   assert.deepEqual(f.routes,["/health"]);
+});
+
+test("exhausted chat registry is not reported as inference-ready",async()=>{
+  const health=await aiRouterHealth({fetchImpl:fixture({exhausted:true}).fetchImpl});
+  assert.equal(health.ok,true);
+  assert.equal(health.chat.available,false);
+  assert.equal(health.chat.reason,"all_chat_nodes_blocked");
+  assert.equal(health.embeddings.available,true);
+  assert.equal(JSON.stringify(health).includes("private-provider-detail"),false);
 });
