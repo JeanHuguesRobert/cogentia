@@ -52,6 +52,7 @@ execFileSync(process.execPath,['--check','scripts/cogentia-mcp-http.js'],{stdio:
 execFileSync(process.execPath,['--test',
  'scripts/lib/john-child-mandate.test.js','scripts/lib/mcp-oauth-context.test.js',
  'scripts/lib/mcp-events-runtime.test.mjs',
+ 'scripts/lib/mcp-events-http-discovery.test.mjs',
  'scripts/lib/agent-mail-http.test.mjs','scripts/lib/jhn-agent-mail-consent-autocommit.test.js',
  'scripts/lib/john-subwork-commissioning.test.js','scripts/lib/principal-agent-mail-viewer.test.js',
  'scripts/tests/agent-composite-mcp.test.mjs','scripts/lib/cogentia-mcp-judgment-result-runtime.test.js',

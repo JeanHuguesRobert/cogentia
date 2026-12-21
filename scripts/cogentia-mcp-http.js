@@ -5,6 +5,7 @@
  * The primary endpoint is POST /mcp with JSON-RPC messages.
  */
 
+import {isMcpEventRequest,mcpEventsAuthFailure,mcpEventsObservation} from './lib/mcp-events-http-discovery.mjs';
 import http from "node:http";
 import { verifyMcpOAuthToken } from "./lib/mcp-oauth-token.js";
 import { verifySupabaseWorkDeliveryToken } from "./lib/work-delivery-access.js";
@@ -878,6 +879,20 @@ async function handleMcpPost(req, res) {
   const {issuer,audience,jwksUrl}=await resolveMcpHttpTransport(req,transport);
   const requests = Array.isArray(payload) ? payload : [payload];
   if(requests.some(m=>String(m?.method||"").startsWith("events/")))res.setHeader("Cache-Control","no-store");
+  const eventIdentity=resolveMcpOAuthRequestContext({token:transport.oauthIdentityToken,admission:transport.oauthIdentityAdmission});
+  const observeEvents=(message,response,status)=>{
+    const observation=mcpEventsObservation({enabled:mcpEventsRuntime.enabled,message,response,identity:eventIdentity,status,
+      credentialPresent:!!req.headers.authorization});
+    if(observation)console.info(JSON.stringify(observation));
+  };
+  if(mcpEventsRuntime.enabled && requests.some(isMcpEventRequest) && process.env.COGENTIA_MCP_OAUTH_PROFILE==='supabase' && issuer && audience && jwksUrl){
+    const failure=mcpEventsAuthFailure({enabled:true,requests,identity:eventIdentity,reason:transport.oauthIdentityAdmission?.reason,audience});
+    if(failure){
+      if(failure.challenge)res.setHeader('WWW-Authenticate',failure.challenge);
+      for(const message of requests.filter(isMcpEventRequest))observeEvents(message,null,failure.status);
+      return sendJson(res,failure.status,{error:failure.error});
+    }
+  }
   if (requests.some(m => m?.method === "tools/call" && m?.params?.name === "cogentia_identity")) {
     res.setHeader("Cache-Control", "no-store");
     if (process.env.COGENTIA_MCP_OAUTH_PROFILE === "supabase" && issuer && audience && jwksUrl) {
@@ -900,12 +915,16 @@ async function handleMcpPost(req, res) {
     res.setHeader("Cache-Control", "no-store");
   }
   if (Array.isArray(payload)) {
-    const responses = (await Promise.all(payload.map(message =>
-      modernHeaderError(message) || core.handleJsonRpc(message, transport)))).filter(Boolean);
+    const responses = (await Promise.all(payload.map(async message => {
+      const response=modernHeaderError(message) || await core.handleJsonRpc(message, transport);
+      observeEvents(message,response,200);
+      return response;
+    }))).filter(Boolean);
     if (!responses.length) return sendNoContent(res, 202);
     return sendJson(res, 200, responses);
   }
   const response = modernHeaderError(payload) || await core.handleJsonRpc(payload, transport);
+  observeEvents(payload,response,response?.error?.code===-32020?400:response?200:202);
   if (!response) return sendNoContent(res, 202);
   const version = response?.result?._meta?.["io.modelcontextprotocol/protocolVersion"]
     || transport.protocolVersionHeader;
