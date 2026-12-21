@@ -33,5 +33,9 @@ export async function inspectOwnFacebookComment({session,browserId,tabId,plan}){
     return {status:'waiting',reason:'facebook_comment_receipt_mismatch'};
   return r.value;
  });
- return classifyOwnCommentObservation(plan,observed);
+ const result=classifyOwnCommentObservation(plan,observed);
+ // The parent's explicit audience is an observation, not proof that the
+ // particular comment is visible to an independent viewer (e.g. moderation).
+ if(result.status==='verified')return {...result,parent_audience:observed.parent_audience??'unknown',parent_audience_evidence:observed.parent_audience_evidence??null};
+ return result;
 }

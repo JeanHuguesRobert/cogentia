@@ -28,6 +28,23 @@ export function readOwnFacebookComment(input){
   return {id,url:input.parent+(parent.search?'&':'?')+'comment_id='+id};
  }catch{return null}};
  const articleSelector='[role="article"]';
+ // Qualify the parent independently of the comment. The exact document and
+ // comment locator already bind the discussion. Require a single visible post
+ // message in the same nearest dialog, and a visible audience icon outside
+ // the message and comment articles, preceding the post message.
+ const qualifyParent=article=>{
+  const scope=article.closest('[role="dialog"]');
+  const messages=[...scope.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"]')].filter(e=>visible(e)&&e.closest('[role="dialog"]')===scope&&!e.closest(articleSelector));
+  if(messages.length!==1)return {parent_audience:'unknown',parent_audience_evidence:null};
+  const message=messages[0];
+  const markers=[...scope.querySelectorAll('svg[role="img"][title]')].filter(e=>visible(e)&&e.closest('[role="dialog"]')===scope&&!e.closest(articleSelector)&&!message.contains(e)&&(e.compareDocumentPosition(message)&4)!==0).map(e=>norm(e.getAttribute('title'))).filter(t=>/^(Partagé avec|Shared with)\s*:/i.test(t));
+  if(markers.length!==1)return {parent_audience:'unknown',parent_audience_evidence:null};
+  const label=markers[0];
+  const audience=label.replace(/^(Partagé avec|Shared with)\s*:\s*/i,'');
+  if(/^Public$/i.test(audience))return {parent_audience:'public',parent_audience_evidence:label};
+  if(/^(Amis|Friends|Moi uniquement|Only me|Personnalisé|Custom|Amis sauf\b.*|Friends except\b.*|Amis spécifiques|Specific friends)$/i.test(audience))return {parent_audience:'restricted',parent_audience_evidence:label};
+  return {parent_audience:'unknown',parent_audience_evidence:null};
+ };
  const observed=[];
  // Only articles explicitly labeled as the selected publisher's comment;
  // never retain another participant's text or account data.
@@ -51,7 +68,7 @@ export function readOwnFacebookComment(input){
   if([...article.querySelectorAll('[role="button"],button')].some(e=>inArticle(e)&&/^(En voir plus|Voir plus|See more)$/i.test(norm(e.innerText))))continue;
   observed.push({status:'observed',parent_url:input.parent,publisher_url:input.publisher,
     published_comment:true,canonical_url:located[0].locator.url,platform_id:located[0].locator.id,
-    text:body.innerText,date_display:located[0].date,public_audience:false});
+    text:body.innerText,date_display:located[0].date,...qualifyParent(article),public_audience:false});
  }
  return observed.length===1?observed[0]:wait('facebook_own_comment_ambiguous_or_unconfirmed');
 }

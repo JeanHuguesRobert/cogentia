@@ -5,7 +5,7 @@ import {compileFacebookCommentObservation,inspectOwnFacebookComment} from './fac
 const parent='https://www.facebook.com/library/posts/123',publisher='https://www.facebook.com/fixture';
 const plan={platform:'facebook',parent_url:parent,publisher_url:publisher,publisher:'Fixture author',
  final_text:'Reading room.\n\nOpen on Saturday.',observed_by:'fixture observer'};
-function fixture({wrongAuthor=false,wrongLocator=false,draft=false,duplicate=false,wrongDialog=false,multipleDialogs=false,nestedDialogs=false,parentUrl=parent,locatorUrl=null}={}){
+function fixture({wrongAuthor=false,wrongLocator=false,draft=false,duplicate=false,wrongDialog=false,multipleDialogs=false,nestedDialogs=false,parentUrl=parent,locatorUrl=null,audience=null,markerInsideComment=false,duplicateMarker=false,hiddenMarker=false,afterMessage=false}={}){
  const dialog={isConnected:true,getClientRects:()=>[{}]};
  function makeArticle(){
  const article={isConnected:true,getClientRects:()=>[{}],parentElement:{closest:()=>null},
@@ -20,7 +20,9 @@ function fixture({wrongAuthor=false,wrongLocator=false,draft=false,duplicate=fal
  return article;
  }
  const article=makeArticle(),second=duplicate?makeArticle():null;
- dialog.querySelectorAll=()=>duplicate?[article,second]:[article];
+ const message={isConnected:true,getClientRects:()=>[{}],closest:s=>s==='[role="dialog"]'?dialog:null,contains:()=>false};
+ const marker={isConnected:true,getClientRects:()=>hiddenMarker?[]:[{}],closest:s=>s==='[role="dialog"]'?dialog:s==='[role="article"]'&&markerInsideComment?article:null,getAttribute:()=>audience,compareDocumentPosition:()=>afterMessage?2:4};
+ dialog.querySelectorAll=s=>s==='[role="article"]'?(duplicate?[article,second]:[article]):s.startsWith('[data-ad-preview')?(audience?[message]:[]):s==='svg[role="img"][title]'?(audience?(duplicateMarker?[marker,{...marker}]:[marker]):[]):[];
  return {location:{href:parentUrl},document:{querySelectorAll:()=>wrongDialog?[]:nestedDialogs?[{isConnected:true,getClientRects:()=>[{}],querySelectorAll:()=>[article]},dialog]:multipleDialogs?[{isConnected:true,getClientRects:()=>[{}],querySelectorAll:()=>[]},dialog]:[dialog]},URL};
 }
 test('visible own comment, matching parent and author, exact stable locator stripped of tracking',()=>{
@@ -108,3 +110,11 @@ test('disposable Chromium DOM fixture: ignore hidden or editable text, reject du
  assert.deepEqual(result,{first:'observed',id:'456',exact:true,hidden:'waiting',draft:'waiting',ambiguous:'waiting',final:'observed',articleCount:1});
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+
+ test('parent audience is independently qualified, never confused with public comment visibility',()=>{
+ const run=delta=>vm.runInNewContext(compileFacebookCommentObservation(plan),fixture(delta));
+ const pub=run({audience:'Partagé avec\u00a0: Public'});
+ assert.equal(pub.parent_audience,'public');assert.equal(pub.public_audience,false);
+ assert.equal(run({audience:'Shared with: Friends'}).parent_audience,'restricted');
+ for(const delta of [{},{audience:'Partagé avec : Public',markerInsideComment:true},{audience:'Partagé avec : Public',duplicateMarker:true},{audience:'Partagé avec : Public',hiddenMarker:true},{audience:'Partagé avec : Public',afterMessage:true},{audience:'Shared with: Unrecognized audience'}])assert.equal(run(delta).parent_audience,'unknown');
+ });

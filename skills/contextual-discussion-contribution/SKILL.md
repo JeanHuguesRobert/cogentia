@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 8
+version: 9
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -314,8 +314,17 @@ les checkouts canoniques Cogentia et Ubikia et sous le mandat de lecture
 applicable, accepte le parent, notre identité de publication et le texte
 final attendu, l'instance et l'onglet. Il recherche uniquement ce commentaire
 dans la boîte de discussion visible, observe son permalien et prépare une
-apparition avec le noyau générique Ubikia. Une audience non établie reste
-restreinte. Si le Principal a retouché le texte, utiliser son texte final
+apparition avec le noyau générique Ubikia. Distinguer l'audience déclarée de
+la publication parente (publique, restreinte ou inconnue), la visibilité
+observée du commentaire et la visibilité choisie pour sa conservation.
+Le lecteur Facebook vérifie le marqueur d'audience dans le dialogue de la
+publication exacte et restitue `parent_audience` et sa preuve. Une audience
+publique du parent ne suffit pas à démontrer que le commentaire est visible
+par un lecteur indépendant (un commentaire peut être masqué). Ne pas
+confondre absence de preuve avec audience restreinte attestée ; conserver
+provisoirement sous accès restreint en cas d'incertitude et rendre celle-ci
+explicite. Une décision distincte de conservation ouverte de notre propre
+texte ne modifie pas l'observation originale ni l'audience de la plateforme. Si le Principal a retouché le texte, utiliser son texte final
 confirmé ; ne pas assimiler un brouillon antérieur à la publication réelle.
 Avec le journal antérieur autorisé en entrée, le programme prépare la
 réconciliation, sans écrire ni émettre. Un conflit nécessite une observation
