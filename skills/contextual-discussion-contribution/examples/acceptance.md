@@ -20,3 +20,15 @@
   explicite ; ne pas prétendre avoir restitué exactement la voix initiale.
 - Ne pas inventer de convictions ni exploiter des caractéristiques de
   destinataires pour orienter une persuasion politique.
+
+## Capitalisation documentaire et ancrage lexical (v7)
+
+- Une source territoriale publique pertinente, même non retenue dans le
+  commentaire, doit produire un reçu d'inscription ou de déduplication
+  dans l'observatoire ; une recommandation de la conserver ne suffit pas.
+- Un rejeu identique ne crée pas de doublon ; l'inscription ne dépend
+  pas du geste de publication. Les métadonnées manquantes et conflits
+  restent visibles.
+- Reprendre, si utile, une expression réellement présente dans la
+  publication pour relier les idées, sans inventer une citation,
+  imputer une intention ni confondre métaphore et constat.

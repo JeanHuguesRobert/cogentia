@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 6
+version: 7
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -145,6 +145,15 @@ vaut mieux qu'un point de vue dissimulé sous une prétention à l'objectivité.
    l'interlocuteur. Ne pas divulguer du contexte privé non autorisé.
 6. **Choisir la contribution.** Comparer le texte envisagé à la discussion :
    quelle information, distinction, question ou proposition apporte-t-il ?
+   Si une expression caractéristique figure effectivement dans le texte
+   de l'auteur, la reprendre brièvement et fidèlement, lorsque cela crée
+   un lien sémantique naturel avec la contribution. Cette reprise sert
+   à poursuivre une idée, à en préciser le sens ou à la questionner ;
+   ne pas imiter une personnalité ni optimiser une persuasion ciblée.
+   Préserver l'attribution et ne pas transformer une métaphore ou une
+   accusation en fait établi. Exemple technique : reprendre le mot
+   « ruissellement » pour introduire une autre acception du terme.
+
    Distinguer les faits des interprétations et du jugement du Principal.
    Éliminer les attaques personnelles, imputations non étayées, répétitions
    et liens décoratifs. Donner les références nécessaires à la vérification.
@@ -189,11 +198,34 @@ d'examen symétriques, sans profilage ni ciblage des interlocuteurs.
 
 Rapprocher les références du dossier existant
 https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/autonomia/corsica2038_contre_rapport_pruspettiva2050.md
-et des travaux thématiques pertinents. Vérifier les doublons avant toute
-inscription durable autorisée. Une source repérée n'est pas une
-proposition programmatique adoptée ; ne pas modifier le programme
-automatiquement. La capitalisation documentaire et la rédaction du
-commentaire sont deux produits distincts de la même recherche.
+et des travaux thématiques pertinents.
+
+Décision du Principal du 21 décembre 2026 : l'inscription documentaire
+est une étape effective du workflow, pas une simple recommandation à
+lui soumettre. Dès la fin de la recherche, indépendamment de la rédaction
+ou du geste de publication, transmettre le lot de références publiques
+consultées et pertinentes au mécanisme existant de l'observatoire #180.
+Depuis le checkout canonique barons-Mariani, utiliser
+`node projects/2038/research/ochju/ingest-sources.mjs --apply`,
+avec le tableau JSON sur stdin, selon le contrat documenté dans
+projects/2038/annexes/sources-et-programme.md. Chaque objet comporte
+url, title, publisher, published, period, scope, kind, locator,
+relevance, question, checked_on, chapters et topics. Ne pas inventer
+les métadonnées manquantes. Ne transmettre ni texte social ni profil
+personnel ; uniquement les références publiques et leur pertinence
+documentaire. Dédupliquer, respecter le reçu et vérifier l'écriture.
+Si changed, effectuer le commit ciblé et la publication Git selon
+les mandats et le protocole de mainline existants ; vérifier la révision
+partagée. En cas de conflit, reprendre le registre sans écrasement ;
+si l'accès manque, signaler le lot non versé plutôt que prétendre
+l'opération réussie. Ne pas demander une validation répétitive pour
+l'inscription des références dans ce périmètre autorisé.
+
+Une source repérée n'est pas une proposition programmatique adoptée ;
+ne pas modifier le programme automatiquement. La capitalisation
+documentaire et la rédaction du commentaire sont deux produits
+distincts de la même recherche. Le déclenchement reste lié à
+l'exécution de ce Skill ; aucun processus d'écoute permanente.
 
 Pour des échanges récurrents, réutiliser l'identité située du référent
 dans l'annuaire des Subjects d'Inseme, lorsqu'une correspondance certaine
