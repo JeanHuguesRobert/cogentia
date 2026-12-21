@@ -115,6 +115,9 @@ test('Chromium real DOM and trusted key event, no social-network request',{skip:
   assert.equal((await evaluate('window.__cogentiaOwnCommentGesture.read()')).reason,'human_gesture_not_observed');
   await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
   await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
+  // The host has not read the proof yet: the scoped DOM observer must
+  // preserve it even after Facebook's freshness label changes.
+  await evaluate("document.querySelector('article').setAttribute('aria-label','Comment by Fixture author, Yesterday');document.querySelector('article a:last-of-type').textContent='Yesterday';true");
   const proof=await evaluate('window.__cogentiaOwnCommentGesture.read()');
   assert.equal(proof.status,'candidate',JSON.stringify(proof));assert.equal(proof.final_text,final);assert.equal(proof.known_comment_url,observed.canonical_url);
   assert.equal(await evaluate('location.protocol'),'file:');

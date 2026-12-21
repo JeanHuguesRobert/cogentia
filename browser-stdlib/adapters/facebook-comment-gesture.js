@@ -18,8 +18,9 @@ export function armOwnCommentGesture(input,reader){
  let gesture=null,proof=null,invalid=false;
  const alive=()=>Date.now()<input.expires&&location.href===input.parent&&registry.epoch===input.epoch;
  const scoped=()=>editor.isConnected&&registry.resolveElementUid(input.uid)===editor;
- let expiryTimer;
- function cleanup(){editor.removeEventListener('keydown',capture,true);clearTimeout(expiryTimer);}
+ let expiryTimer,observer;
+ function stopObserving(){editor.removeEventListener('keydown',capture,true);observer?.disconnect();observer=null;}
+ function cleanup(){stopObserving();clearTimeout(expiryTimer);}
  function capture(e){
   if(!alive()){cleanup();return;}
   if(!scoped()||!editor.contains(e.target)||e.isTrusted!==true||e.key!=='Enter'||
@@ -33,6 +34,13 @@ export function armOwnCommentGesture(input,reader){
   const historical=reader({...input,text:final});
   if(historical.status==='observed'){invalid=true;cleanup();return;}
   gesture={final,at:new Date().toISOString(),ids:before.ids};
+  // Capture the fresh locator as soon as the enrolled dialog changes, even
+  // if the resident process is disconnected until the timestamp has aged.
+  const dialog=editor.closest?.('[role="dialog"]');
+  if(dialog&&typeof MutationObserver==='function'){
+   observer=new MutationObserver(()=>{if(alive())read();else cleanup();});
+   observer.observe(dialog,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-label','href']});
+  }
  }
  function read(){
   if(!alive()){cleanup();return wait('comment_gesture_expired');}
@@ -48,7 +56,7 @@ export function armOwnCommentGesture(input,reader){
   proof={status:'candidate',ref:input.ref,final_text:gesture.final,
     known_comment_url:found.canonical_url,platform_id:found.platform_id,
     gesture_at:gesture.at,observed_at:new Date().toISOString(),method:'same-editor-trusted-enter-new-own-comment'};
-  cleanup();return proof;
+  stopObserving();return proof;
  }
  editor.addEventListener('keydown',capture,true);
  expiryTimer=setTimeout(()=>{cleanup();delete window[key]},Math.max(0,input.expires-Date.now()));
