@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
-import {siteEditorProjection,projectSiteEditorRole,facebookAdapterSource} from './browser-site-adapters.js';
+import {siteEditorProjection,projectSiteEditorRole,facebookAdapterSource,siteOwnCommentReader} from './browser-site-adapters.js';
 import {compileUidStructure} from './browser-element-target.js';
 import {compileNonSecretFormFill} from './browser-form-script.js';
 import {createFormPlanner} from './browser-form-recipes.js';
@@ -277,4 +277,9 @@ test('TUI replacement shares Lexical engine and checks expected existing text',(
  const text='First\n\nSecond';
  assert.equal(adapter.replaceComment(text,{expectedStart:'old'}).ok,true);
  assert.equal(el.innerText,text);
+});
+
+test('own-comment read adapter is selected only from the registered HTTPS site',()=>{
+ assert.equal(typeof siteOwnCommentReader('https://www.facebook.com/example/posts/123'),'function');
+ for(const u of ['https://facebook.com.example.org','http://facebook.com','https://user@facebook.com','https://www.instagram.com','https://example.org'])assert.equal(siteOwnCommentReader(u),null);
 });

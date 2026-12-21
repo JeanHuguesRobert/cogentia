@@ -1,0 +1,46 @@
+// Read-only, bounded observation of an explicitly identified own comment.
+// This function is self-contained so the navigation runtime can compile it.
+export function readOwnFacebookComment(input){
+ const wait=reason=>({status:'waiting',reason});
+ if(location.href!==input.parent)return wait('facebook_comment_document_changed');
+ const visible=e=>!!e?.isConnected&&!!e.getClientRects().length;
+ const norm=s=>String(s||'').replace(/\s+/gu,' ').trim();
+ const scopes=[...document.querySelectorAll('[role="dialog"]')].filter(visible);
+ if(!scopes.length||scopes.length>16)return wait('facebook_comment_dialog_unconfirmed');
+ const canonicalProfile=value=>{try{
+  const u=new URL(value);return u.origin==='https://www.facebook.com'&&!u.username&&!u.password?u.origin+u.pathname.replace(/\/$/,''):null;
+ }catch{return null}};
+ const locator=value=>{try{
+  const u=new URL(value),id=u.searchParams.get('comment_id');
+  if(u.origin+u.pathname!==input.parent||u.username||u.password||!/^[0-9]{1,40}$/.test(id||'')||
+     u.searchParams.has('reply_comment_id')||u.searchParams.getAll('comment_id').length!==1)return null;
+  return {id,url:input.parent+'?comment_id='+id};
+ }catch{return null}};
+ const articleSelector='[role="article"]';
+ const observed=[];
+ // Only articles explicitly labeled as the selected publisher's comment;
+ // never retain another participant's text or account data.
+ const articles=[...new Set(scopes.flatMap(scope=>[...scope.querySelectorAll(articleSelector)]))];
+ if(articles.length>500)return wait('facebook_comment_scope_too_large');
+ for(const article of articles){
+  if(!visible(article)||!scopes.includes(article.closest('[role="dialog"]'))||article.parentElement?.closest(articleSelector))continue;
+  const label=article.getAttribute('aria-label')||'';
+  if(!['Commentaire de ','Comment by '].some(prefix=>label===prefix+input.label||
+    label.startsWith(prefix+input.label+' il y a ')||label.startsWith(prefix+input.label+',')||
+    label.startsWith(prefix+input.label+' on ')))continue;
+  const inArticle=e=>visible(e)&&e.closest(articleSelector)===article&&!e.closest('[contenteditable="true"]');
+  const bodies=[...article.querySelectorAll('[dir="auto"]')].filter(e=>inArticle(e)&&norm(e.innerText)===norm(input.text));
+  const leaves=bodies.filter(e=>!bodies.some(other=>other!==e&&e.contains(other)));
+  if(leaves.length!==1)continue;
+  const body=leaves[0];
+  const links=[...article.querySelectorAll('a[href]')].filter(a=>inArticle(a)&&!body.contains(a));
+  if(!links.some(a=>canonicalProfile(a.href)===input.publisher&&norm(a.innerText)===input.label))continue;
+  const located=[...new Map(links.map(a=>[locator(a.href)?.url,{locator:locator(a.href),date:norm(a.innerText)||null}]).filter(([k])=>k)).values()];
+  if(located.length!==1||input.known&&located[0].locator.url!==input.known)continue;
+  if([...article.querySelectorAll('[role="button"],button')].some(e=>inArticle(e)&&/^(En voir plus|Voir plus|See more)$/i.test(norm(e.innerText))))continue;
+  observed.push({status:'observed',parent_url:input.parent,publisher_url:input.publisher,
+    published_comment:true,canonical_url:located[0].locator.url,platform_id:located[0].locator.id,
+    text:body.innerText,date_display:located[0].date,public_audience:false});
+ }
+ return observed.length===1?observed[0]:wait('facebook_own_comment_ambiguous_or_unconfirmed');
+}

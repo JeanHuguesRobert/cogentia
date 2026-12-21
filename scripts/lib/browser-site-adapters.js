@@ -5,6 +5,8 @@
 import {readFileSync} from 'node:fs';
 import {editorRole as facebookEditorRole,editorContext as facebookEditorContext,writeCommentParagraphs as facebookWriteParagraphs} from '../../browser-stdlib/adapters/facebook-editor.js';
 
+import {readOwnFacebookComment} from '../../browser-stdlib/adapters/facebook-comment.js';
+
 import {editorRole as instagramEditorRole,editorContext as instagramEditorContext} from '../../browser-stdlib/adapters/instagram-editor.js';
 
 import {isLexicalCandidate,replaceLexicalText} from '../../browser-stdlib/lexical-editor.js';
@@ -12,7 +14,7 @@ import {DOCUMENT_TEXT_UNITS} from './browser-text-edit-contract.js';
 
 const sites=Object.freeze([
  Object.freeze({id:'facebook',domain:'facebook.com',
-  nativeRichEdit:true,roles:Object.freeze(['facebook.comment-composer','facebook.post-composer']),editorRole:facebookEditorRole,editorContext:facebookEditorContext,writeParagraphs:facebookWriteParagraphs,lexicalPolicy:Object.freeze({required:false,maxUnits:DOCUMENT_TEXT_UNITS,hashtags:true})}),
+  nativeRichEdit:true,roles:Object.freeze(['facebook.comment-composer','facebook.post-composer']),editorRole:facebookEditorRole,editorContext:facebookEditorContext,writeParagraphs:facebookWriteParagraphs,ownCommentReader:readOwnFacebookComment,lexicalPolicy:Object.freeze({required:false,maxUnits:DOCUMENT_TEXT_UNITS,hashtags:true})}),
  Object.freeze({id:'instagram',domain:'instagram.com',nativeRichEdit:false,roles:Object.freeze(['instagram.caption-composer']),editorRole:instagramEditorRole,editorContext:instagramEditorContext,lexicalPolicy:Object.freeze({required:true,maxUnits:2200,hashtags:true})}),
 ]);
 function siteFor(url){
@@ -25,6 +27,10 @@ function siteFor(url){
 export function siteEditorProjection(url){
  const site=siteFor(url);
  return site?{id:site.id,matcher:'('+site.editorRole.toString()+')',context:'('+site.editorContext.toString()+')',writeParagraphs:site.writeParagraphs?'('+site.writeParagraphs.toString()+')':null,lexicalPolicy:site.lexicalPolicy??null}:null;
+}
+// Select a reviewed, self-contained read adapter; no page-supplied code.
+export function siteOwnCommentReader(url){
+ return siteFor(url)?.ownCommentReader??null;
 }
 export function usesNativeRichEdit(url,role){
  const site=siteFor(url);return site?.nativeRichEdit===true&&site.roles.includes(role);

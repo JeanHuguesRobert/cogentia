@@ -1435,8 +1435,19 @@ journal COP n'est écrit par cette commande. La publication sociale, la
 qualification d'audience, la réconciliation persistante et le raccordement
 à l'annuaire sont des opérations distinctes.
 
+La fonction de lecture est désormais dans la bibliothèque navigateur,
+`browser-stdlib/adapters/facebook-comment.js` (`readOwnFacebookComment`).
+Le registre `siteOwnCommentReader` sélectionne l'adaptateur par site HTTPS ;
+le CLI et le compilateur réutilisent cette unique fonction. Les dialogues
+imbriqués peuvent référencer le même nœud DOM : il est dédupliqué par
+identité, mais deux commentaires distincts concordants restent ambigus.
+La vérification de l'auteur, du texte, du parent et du permalien demeure
+obligatoire. Aucun nouveau mandat ni outil MCP.
+
 Validation : tests Ubikia et tests du sélecteur sur fixture, dont Chromium
-réel isolé. Replay en mémoire des deux traces historiques de septembre
-du journal d'apparitions JHN, sans modification. Les deux onglets du
-premier essai n'étant plus ouverts, la nouvelle extraction DOM n'a pas
-encore été qualifiée sur Facebook réel.
+réel isolé. Replay en mémoire des deux traces historiques de septembre,
+sans modification. Reality Test du 21 décembre 2026 : observation
+vérifiée du commentaire effectivement publié, retouche humaine comprise,
+avec permalien et identifiant ; réconciliation Ubikia
+`prepared_not_written`. Audience publique non démontrée : restricted.
+L'écriture persistante et le rattachement Inseme #204 restent distincts.

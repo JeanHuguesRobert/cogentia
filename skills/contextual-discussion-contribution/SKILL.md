@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 4
+version: 5
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -232,9 +232,11 @@ restreinte. Si le Principal a retouché le texte, utiliser son texte final
 confirmé ; ne pas assimiler un brouillon antérieur à la publication réelle.
 Avec le journal antérieur autorisé en entrée, le programme prépare la
 réconciliation, sans écrire ni émettre. Un conflit nécessite une observation
-distincte, pas un écrasement. Les cas sans permalien, les autres surfaces
-et la recette réelle de cet adaptateur restent à qualifier. Cette route
-opérateur n'est pas une nouvelle capacité MCP.
+distincte, pas un écrasement. Le lecteur est une fonction de la bibliothèque
+navigateur (browser-stdlib/adapters/facebook-comment.js), sélectionnée
+par site et qualifiée sur Facebook réel le 21 décembre 2026, retouche
+humaine comprise. Les cas sans permalien et les autres surfaces restent
+à qualifier. Cette route opérateur n'est pas une nouvelle capacité MCP.
 
 Voir la [documentation du navigateur](../../docs/navigation-assistant.md)
 et le paquet Ubikia #45 ; la continuité d'identité et d'interactions reste

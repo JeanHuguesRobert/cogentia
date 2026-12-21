@@ -5,8 +5,9 @@ import {compileFacebookCommentObservation,inspectOwnFacebookComment} from './fac
 const parent='https://www.facebook.com/library/posts/123',publisher='https://www.facebook.com/fixture';
 const plan={platform:'facebook',parent_url:parent,publisher_url:publisher,publisher:'Fixture author',
  final_text:'Reading room.\n\nOpen on Saturday.',observed_by:'fixture observer'};
-function fixture({wrongAuthor=false,wrongLocator=false,draft=false,duplicate=false,wrongDialog=false}={}){
+function fixture({wrongAuthor=false,wrongLocator=false,draft=false,duplicate=false,wrongDialog=false,multipleDialogs=false,nestedDialogs=false}={}){
  const dialog={isConnected:true,getClientRects:()=>[{}]};
+ function makeArticle(){
  const article={isConnected:true,getClientRects:()=>[{}],parentElement:{closest:()=>null},
   closest:()=>dialog,getAttribute:()=> 'Commentaire de Fixture author il y a 2 minutes'};
  const node=(text,href)=>({isConnected:true,innerText:text,href,getClientRects:()=>[{}],
@@ -16,14 +17,24 @@ function fixture({wrongAuthor=false,wrongLocator=false,draft=false,duplicate=fal
  const owner=node(plan.publisher,wrongAuthor?'https://www.facebook.com/other':publisher+'?tracking=removed');
  const permalink=node('2 min',(wrongLocator?parent+'4':parent)+'?comment_id=456&tracking=removed');
  article.querySelectorAll=s=>s==='[dir="auto"]'?[body]:s==='a[href]'?[owner,permalink]:[];
- dialog.querySelectorAll=()=>duplicate?[article,article]:[article];
- return {location:{href:parent},document:{querySelectorAll:()=>wrongDialog?[]:[dialog]},URL};
+ return article;
+ }
+ const article=makeArticle(),second=duplicate?makeArticle():null;
+ dialog.querySelectorAll=()=>duplicate?[article,second]:[article];
+ return {location:{href:parent},document:{querySelectorAll:()=>wrongDialog?[]:nestedDialogs?[{isConnected:true,getClientRects:()=>[{}],querySelectorAll:()=>[article]},dialog]:multipleDialogs?[{isConnected:true,getClientRects:()=>[{}],querySelectorAll:()=>[]},dialog]:[dialog]},URL};
 }
 test('visible own comment, matching parent and author, exact stable locator stripped of tracking',()=>{
  const r=vm.runInNewContext(compileFacebookCommentObservation(plan),fixture());
  assert.equal(r.status,'observed');assert.equal(r.text,plan.final_text);
  assert.equal(r.canonical_url,parent+'?comment_id=456');assert.equal(r.platform_id,'456');
  assert.equal(r.public_audience,false);
+});
+test('accepts a unique own comment among multiple visible dialogs',()=>{
+ const r=vm.runInNewContext(compileFacebookCommentObservation(plan),fixture({multipleDialogs:true}));
+ assert.equal(r.status,'observed');assert.equal(r.platform_id,'456');
+});
+test('deduplicates the same DOM node across nested dialogs',()=>{
+ assert.equal(vm.runInNewContext(compileFacebookCommentObservation(plan),fixture({nestedDialogs:true})).status,'observed');
 });
 test('refuses editor, ambiguity, different account or post, and wrong scope',()=>{
  for(const delta of [{wrongAuthor:true},{wrongLocator:true},{draft:true},{duplicate:true},{wrongDialog:true}]){
@@ -70,7 +81,7 @@ test('disposable Chromium DOM fixture: ignore hidden or editable text, reject du
   exact:first.text===${JSON.stringify(plan.final_text)},hidden:hidden.status,draft:draft.status,ambiguous:ambiguous.status,final:final.status,
   articleCount:document.querySelectorAll('article').length});`;
  const path=join(dir,'probe.html');
- writeFileSync(path,'<!doctype html><meta charset="utf-8"><div role="dialog">'+html+'</div><pre id="receipt"></pre><script>'+script.replace(/<\/script/gi,'<\\/script')+'</script>');
+ writeFileSync(path,'<!doctype html><meta charset="utf-8"><div role="dialog">Other dialog</div><div role="dialog">'+html+'</div><pre id="receipt"></pre><script>'+script.replace(/<\/script/gi,'<\\/script')+'</script>');
  const r=spawnSync(process.env.CHROMIUM_BIN||'/usr/bin/chromium',['--headless=new','--user-data-dir='+join(dir,'profile'),'--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-extensions','--dump-dom','file://'+path],{encoding:'utf8',timeout:20000});
  assert.equal(r.status,0,r.error?.message||r.stderr?.slice(-1000));
  const result=JSON.parse(r.stdout.match(/<pre id="receipt">([^<]+)<\/pre>/)[1]);
