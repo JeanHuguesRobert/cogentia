@@ -13,6 +13,8 @@ import {routeInSignedScope,validNormalWorkRoute,exactKeys} from './commissioned-
 import {resolveMandate,evaluateMandate,recordMandateDeclaration,readMandateEvents} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {projectLogicalAgent,declareLogicalAgent,transitionLogicalAgent} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
+import {isResolvedCallerAuth} from './cogentia-mcp-auth.js';
+import {STANDING_TRANSPORT_LABEL} from './john-standing-host-policy.js';
 
 export const CHILD_KIND='cop.mandate-delegation.proposal/v1';
 export const CHILD_PROOF='cogentia.principal-ratified-delegation/v1';
@@ -21,6 +23,7 @@ export const ISSUER_BINDING_KIND='cogentia.john-delegation-issuer-binding/v1';
 export const ISSUER_BINDING_PROOF='cogentia.principal-issuer-binding-proof/v1';
 export const ISSUER_BINDING_NAMESPACE='cogentia-john-delegation-issuer-v1';
 export const DELEGATED_CHILD_PROOF='cogentia.john-delegated-child-proof/v1';
+export const CANONICAL_CHILD_PROOF='cogentia.john-canonical-delegation/v1';
 const ROOT='mandate:jhn:john-root',PRINCIPAL='principal:jhn',JOHN='agent:jhn',TWIN='twin:jhn';
 const RETURN='cogentia.continuation.result.submit';
 const mailActions=new Set(['agent.mail.receive','agent.mail.send']);
@@ -210,7 +213,26 @@ export function inspectJohnIssuerBinding({store,binding,bindingProof,verifyIssue
  }catch{return deny('issuer_binding_unverified')}
 }
 
+// Native delegation is an attributed event in the same trusted canonical
+// journal as the existing authenticated Principal intents. It is not a
+// portable signature or a new Principal approval. The root lineage and
+// attenuation are independently checked again by inspectProposal.
+const delegationTopic=p=>'john-delegation:'+proposalHash(p);
+const delegationIntent=p=>({kind:'JohnDelegatedMandateIntent',principal_ref:PRINCIPAL,
+ issuer_agent_ref:JOHN,parent_mandate_ref:ROOT,parent_mandate_version:p.parent_mandate_version,
+ parent_declaration_ref:p.parent_declaration_ref,child_mandate_ref:p.mandate_id,
+ child_agent_ref:p.logical_agent_ref,proposal_hash:proposalHash(p),
+ authentication:'resolved-jhn-standing-mission',transport_mandate_ref:STANDING_TRANSPORT_LABEL});
+function verifyCanonicalChildProof(p,a,store){
+ if(!exactKeys(a,['kind','proposal_hash','evidence_ref'])||a.kind!==CANONICAL_CHILD_PROOF||
+    a.proposal_hash!==proposalHash(p)||typeof a.evidence_ref!=='string')return false;
+ const rows=store.listTopic(delegationTopic(p)),e=rows[0];
+ return rows.length===1&&e.event_id===a.evidence_ref&&e.topic.seq===1&&
+   e.event_type==='JohnDelegatedMandateIntent'&&e.actor_ref===JOHN&&e.subject_ref===p.logical_agent_ref&&
+   e.mandate_ref===ROOT&&e.visibility==='restricted'&&same(e.payload,delegationIntent(p));
+}
 function verifyProof(p,a,keys,store,verifyIssuer,now){
+ if(a?.kind===CANONICAL_CHILD_PROOF)return verifyCanonicalChildProof(p,a,store);
  if(a?.kind===CHILD_PROOF)return verifyPrincipalSignature(p,a,keys,CHILD_PROOF,CHILD_SSH_NAMESPACE);
  if(!exactKeys(a,['kind','proposal_hash','issuer_fingerprint','signature_scheme','signature_base64',
    'issuer_binding','issuer_binding_proof'])||a.kind!==DELEGATED_CHILD_PROOF||
@@ -268,11 +290,8 @@ function declaration(p,proof){
  * signed if requested. No budget is granted here: commission allocates
  * from an existing funded parent work. All records or none.
  */
-export function issueVerifiedJohnChild({store,proposal,proof,verifyIssuer,now=new Date(),...keys}={}){
- if(store?.kind!=='sqlite'||typeof store.transaction!=='function')return deny('canonical_atomic_store_required');
- try{
-  const r=store.transaction(tx=>{
-    if(!verifyProof(proposal,proof,keys,tx,verifyIssuer,now))throw Error('child_signature_unverified');
+function commitChild(tx,proposal,proof,verifyIssuer,now,keys){
+    if(!verifyProof(proposal,proof,keys,tx,verifyIssuer,now))throw Error('child_issuer_evidence_unverified');
     const checked=inspectProposal(tx,proposal,verifyIssuer,now);
     if(!checked.ok)throw Error(checked.error);
     const previous=resolveMandate(tx,proposal.mandate_id);
@@ -290,20 +309,64 @@ export function issueVerifiedJohnChild({store,proposal,proof,verifyIssuer,now=ne
       const nested={...tx,transaction:fn=>({ok:true,value:fn(tx)})};
       const d=declareLogicalAgent(nested,{agent_ref:proposal.logical_agent_ref,
        twin_root_ref:TWIN,profile_ref:proposal.enrollment.profile_ref,member_of:[],
-       reports_to:JOHN,spawned_by:JOHN,issued_by_ref:proof.kind===DELEGATED_CHILD_PROOF?JOHN:PRINCIPAL,
+       reports_to:JOHN,spawned_by:JOHN,issued_by_ref:proof.kind===CHILD_PROOF?PRINCIPAL:JOHN,
        declaration_id:'delegation-'+proposalHash(proposal).slice(7,39)});
       if(!d.ok)throw Error(d.status);
       const a=transitionLogicalAgent(nested,{agent_ref:proposal.logical_agent_ref,to_status:'available',
-       expected_revision:1,issued_by_ref:proof.kind===DELEGATED_CHILD_PROOF?JOHN:PRINCIPAL,operation_id:'delegation-'+proposalHash(proposal).slice(7,39)});
+       expected_revision:1,issued_by_ref:proof.kind===CHILD_PROOF?PRINCIPAL:JOHN,operation_id:'delegation-'+proposalHash(proposal).slice(7,39)});
       if(!a.ok)throw Error(a.status);
     }
     const result=recordMandateDeclaration(tx,declaration(proposal,proof));
     if(!result.ok)throw Error('child_declaration_failed');
     return {ok:true,duplicate:false,mandate_ref:proposal.mandate_id,version:'v1',budget_funded:false,
       proposal_hash:proposalHash(proposal),receipt:result.receipt};
-  });
+}
+export function issueVerifiedJohnChild({store,proposal,proof,verifyIssuer,now=new Date(),...keys}={}){
+ if(store?.kind!=='sqlite'||typeof store.transaction!=='function')return deny('canonical_atomic_store_required');
+ // Historical portable proof import is not a path for caller-supplied native
+ // evidence. Only the authenticated host below can originate that event.
+ if(![CHILD_PROOF,DELEGATED_CHILD_PROOF].includes(proof?.kind))return deny('portable_child_proof_required');
+ try{
+  const r=store.transaction(tx=>commitChild(tx,proposal,proof,verifyIssuer,now,keys));
   return r.ok?r.value:deny(r.error||'child_issuance_failed');
  }catch{return deny('child_issuance_failed')}
+}
+
+/** Default host path: exercise John's already authorised depth of delegation.
+ * No new credential, Principal ceremony, or root amendment. The trusted MCP
+ * host supplies its resolved auth object, not a caller-declared proof. */
+export function createCanonicalJohnChildIssuer({store,verifyIssuer,now=()=>new Date()}={}){
+ if(store?.kind!=='sqlite'||typeof store.transaction!=='function'||typeof verifyIssuer!=='function')
+   throw TypeError('canonical_child_issuer_configuration_required');
+ return function issue({auth,proposal}={}){
+  if(!isResolvedCallerAuth(auth)||auth.auth!=='jhn'||auth.allowMutate!==true||
+     auth.actor!==JOHN||auth.logical_agent_ref!==JOHN||auth.principal_ref!==PRINCIPAL||
+     auth.reason!=='jhn_attested'||auth.mandate_ref!==STANDING_TRANSPORT_LABEL)return deny('authenticated_john_delegation_required');
+  try{
+   const p=structuredClone(proposal),at=now();
+   const r=store.transaction(tx=>{
+    const checked=inspectProposal(tx,p,verifyIssuer,at);
+    if(!checked.ok)throw Error(checked.error);
+    const previous=resolveMandate(tx,p.mandate_id);
+    if(previous){
+      const a=previous.metadata?.delegation?.proof;
+      if(a?.kind!==CANONICAL_CHILD_PROOF||!same(previous.metadata?.delegation?.proposal,p)||
+         !createJohnDelegatedIssuerVerifier({verifyIssuer,now:()=>at})({store:tx,mandate:previous,mandate_ref:p.mandate_id}).verified)
+        throw Error('existing_child_mandate_conflict');
+      return {ok:true,duplicate:true,mandate_ref:p.mandate_id,version:p.version,budget_funded:false,evidence_ref:a.evidence_ref};
+    }
+    const topic=delegationTopic(p);
+    if(tx.listTopic(topic).length)throw Error('orphan_delegation_evidence');
+    const event=tx.append({event_type:'JohnDelegatedMandateIntent',topic:{id:topic,seq:1},
+      actor_ref:JOHN,subject_ref:p.logical_agent_ref,mandate_ref:ROOT,visibility:'restricted',
+      epistemic_status:'decided',payload:delegationIntent(p),idempotency_key:topic});
+    if(!event.ok||event.duplicate)throw Error('delegation_evidence_append_failed');
+    const proof={kind:CANONICAL_CHILD_PROOF,proposal_hash:proposalHash(p),evidence_ref:event.event.event_id};
+    return {...commitChild(tx,p,proof,verifyIssuer,at,{}),evidence_ref:proof.evidence_ref};
+   });
+   return r.ok?r.value:deny(r.error||'child_issuance_failed');
+  }catch{return deny('child_issuance_failed')}
+ };
 }
 
 /** One verifier for the existing subwork commissioner and OAuth receipt host.
@@ -336,7 +399,8 @@ export function createJohnDelegatedIssuerVerifier({verifyIssuer,now=()=>new Date
    return {verified:true,principal_ref:PRINCIPAL,mandate_ref,issuer_agent_ref:JOHN,
      parent_mandate_ref:ROOT,parent_mandate_version:resolveMandate(store,ROOT).version,
      signed_parent_mandate_version:p.parent_mandate_version,delegation_depth:1,
-     attestation_principal_ref:PRINCIPAL,scheme:proof.kind,proposal_hash:proposalHash(p),
+     scheme:proof.kind,proposal_hash:proposalHash(p),
+     ...(proof.kind===CANONICAL_CHILD_PROOF?{issuing_agent_ref:JOHN,issuer_evidence_ref:proof.evidence_ref,authority_basis:'verified_parent_delegation'}:{attestation_principal_ref:PRINCIPAL}),
      ...(proof.kind===DELEGATED_CHILD_PROOF?{signing_agent_ref:JOHN,issuer_binding_hash:proposalHash(proof.issuer_binding)}:{})};
   }catch{return fail()}
  };

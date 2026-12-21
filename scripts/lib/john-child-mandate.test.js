@@ -6,7 +6,7 @@ import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-c
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
-import {mkdtempSync,writeFileSync,readFileSync,rmSync,chmodSync,symlinkSync} from 'node:fs';
+import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -19,7 +19,8 @@ import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js
 import {verifyJohnAmendmentProof} from './john-mandate-amendment-proof.js';
 import {sshFingerprint,SSHSIG_NAMESPACE} from './john-sshsig-approval.js';
 import {CHILD_PROOF,CHILD_SSH_NAMESPACE,prepareJohnChildMandate,issueVerifiedJohnChild,createJohnDelegatedIssuerVerifier,prepareJohnIssuerBinding,createJohnChildIssuer,ISSUER_BINDING_PROOF,ISSUER_BINDING_NAMESPACE,DELEGATED_CHILD_PROOF} from './john-child-mandate.js';
-import {createLocalJohnChildIssuer} from './john-local-delegation-signer.js';
+import {createCanonicalJohnChildIssuer,CANONICAL_CHILD_PROOF} from './john-child-mandate.js';
+import {createMcpCore} from './cogentia-mcp-core.js';
 const ROOT='mandate:jhn:john-root',CHILD='mandate:jhn:reviewer-test',AGENT='agent:jhn:claude',RETURN='cogentia.continuation.result.submit';
 const now=new Date('2026-12-09T12:00:00.000Z');
 function fixture({depth=1,mail=false,provision=false}={}){
@@ -454,28 +455,75 @@ test('revoked parent never carries forward an existing child',()=>{
 });
 
 
-test('local host signer requires an independently approved binding and exact protected John key',async()=>{
- const f=fixture(),dir=mkdtempSync(join(tmpdir(),'john-local-signer-'));
- try{
-  const d=delegatedFixture(f),keyFile=join(dir,'john.pem');
-  writeFileSync(keyFile,d.signer.privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600});
-  const options={...d.options,keyFile};
-  const proposal=f.plan().proposal,baseline=f.store.replay();
-  assert.throws(()=>createLocalJohnChildIssuer({...options,bindingProof:{...d.bindingProof,signature_base64:'invalid'},keyFile:join(dir,'missing')}),/issuer_binding_unverified/);
-  chmodSync(keyFile,0o644);
-  assert.equal((await createLocalJohnChildIssuer(options)(proposal)).ok,false);
-  chmodSync(keyFile,0o600);
-  const link=join(dir,'link');symlinkSync(keyFile,link);
-  assert.equal((await createLocalJohnChildIssuer({...options,keyFile:link})(proposal)).ok,false);
-  const wrong=join(dir,'wrong.pem');writeFileSync(wrong,generateKeyPairSync('ed25519').privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600});
-  assert.equal((await createLocalJohnChildIssuer({...options,keyFile:wrong})(proposal)).ok,false);
+// FBF 2026-12-21: the default route must work without creating any John
+// signing key, new Principal approval, or per-child signature.
+const delegationEnv={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture'};
+const delegationHeaders={'authorization':'Bearer fixture','x-cogentia-actor':'agent:jhn',
+ 'x-cogentia-mandate':'mandate:chatgpt-corpus-coding'};
+const johnAuth=()=>resolveCallerAuth(delegationEnv,{headers:delegationHeaders});
+test('canonical John delegates twice with existing authenticated actor and root authority, no new key or approval',()=>{
+ const f=fixture();try{
+  const issue=createCanonicalJohnChildIssuer({store:f.store,verifyIssuer:f.args.verifyIssuer,now:()=>now});
+  const baseline=f.store.replay(),p=f.plan().proposal;
+  for(const auth of [null,{...johnAuth()},resolveCallerAuth(delegationEnv,{headers:{...delegationHeaders,authorization:'Bearer wrong'}}),
+    resolveCallerAuth(delegationEnv,{headers:{...delegationHeaders,'x-cogentia-actor':'agent:jhn.subagent:worker'}}),
+    resolveCallerAuth(delegationEnv,{headers:{...delegationHeaders,'x-cogentia-logical-agent':'agent:jhn:claude'}}),
+    resolveCallerAuth(delegationEnv,{headers:{...delegationHeaders,'x-cogentia-mandate':'wrong'}})])
+   assert.equal(issue({auth,proposal:p}).ok,false);
+  for(const proposal of [{...p,delegation_depth:2},{...p,parent_mandate_version:'v2'},
+    {...p,scope:{...p.scope,allowed_actions:[RETURN,'gmail.send']}},
+    {...p,scope:{...p.scope,budget_ceiling:{max_steps:9}}}])
+   assert.equal(issue({auth:johnAuth(),proposal}).ok,false);
   assert.deepEqual(f.store.replay(),baseline);
-  const issue=createLocalJohnChildIssuer(options);
-  const r=await issue(proposal);assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.budget_funded,false);
-  assert.equal(f.verifyChild().signing_agent_ref,'agent:jhn');
-  assert.equal((await issue(proposal)).duplicate,true);
-  const second=f.plan({mandate_id:'mandate:jhn:second-reviewer',logical_agent_ref:'agent:jhn:second-reviewer'}).proposal;
-  assert.equal((await issue(second)).ok,true);
-  assert.equal(f.verifier({store:f.store,mandate:resolveMandate(f.store,second.mandate_id),mandate_ref:second.mandate_id}).verified,true);
- }finally{f.close();rmSync(dir,{recursive:true,force:true})}
+  for(const proposal of [p,f.plan({mandate_id:'mandate:jhn:second-reviewer',logical_agent_ref:'agent:jhn:second-reviewer'}).proposal]){
+   const r=issue({auth:johnAuth(),proposal});assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.budget_funded,false);
+   const m=resolveMandate(f.store,proposal.mandate_id),proof=m.metadata.delegation.proof;
+   assert.equal(proof.kind,CANONICAL_CHILD_PROOF);assert.equal(proof.evidence_ref,r.evidence_ref);
+   const checked=f.verifier({store:f.store,mandate:m,mandate_ref:m.mandate_id});
+   assert.equal(checked.verified,true);assert.equal(checked.issuing_agent_ref,'agent:jhn');
+   assert.equal(checked.signing_agent_ref,undefined);assert.equal(checked.attestation_principal_ref,undefined);
+   assert.equal(f.store.listTopic('execution-budget:budget:'+m.mandate_id).length,0);
+   const after=f.store.replay();assert.equal(issue({auth:johnAuth(),proposal}).duplicate,true);assert.deepEqual(f.store.replay(),after);
+   // A copied journal reference is not an importable portable proof.
+   assert.equal(f.issue(proposal,proof).ok,false);
+   assert.equal(issue({auth:johnAuth(),proposal:{...proposal,scope:{...proposal.scope,budget_ceiling:{max_steps:1}}}}).ok,false);
+  }
+  assert.equal(f.store.replay().filter(e=>e.event_type==='JohnDelegatedMandateIntent').length,2);
+  assert.equal(f.store.replay().filter(e=>e.event_type==='PrincipalAuthenticatedMandateIntent').length,0);
+  assert.equal(recordMandateControl(f.store,{principal_ref:'principal:jhn',mandate_ref:ROOT,action:'revoke'}).ok,true);
+  assert.equal(f.verifyChild().verified,false);assert.equal(issue({auth:johnAuth(),proposal:p}).ok,false);
+ }finally{f.close()}
+});
+test('native delegation still refuses missing signed depth and invented issuer evidence',()=>{
+ const f=fixture({depth:0});try{
+  const issue=createCanonicalJohnChildIssuer({store:f.store,verifyIssuer:f.args.verifyIssuer,now:()=>now});
+  const before=f.store.replay();assert.equal(issue({auth:johnAuth(),proposal:{}}).ok,false);assert.deepEqual(f.store.replay(),before);
+ }finally{f.close()}
+ const g=fixture();try{
+  const p=g.plan().proposal,proof={kind:CANONICAL_CHILD_PROOF,proposal_hash:proposalHash(p),evidence_ref:'invented'};
+  const before=g.store.replay();assert.equal(g.issue(p,proof).ok,false);assert.deepEqual(g.store.replay(),before);
+  // The verifier must not treat a bare declaration as an attributed receipt.
+  const signed=g.issue(p);assert.equal(signed.ok,true);
+  const m=resolveMandate(g.store,p.mandate_id);
+  assert.equal(g.verifier({store:g.store,mandate:{...m,metadata:{...m.metadata,delegation:{proposal:p,proof}}},mandate_ref:p.mandate_id}).verified,false);
+ }finally{g.close()}
+});
+test('MCP default delegation route requires actual host composition and authenticated John, not a proof or signing key',async()=>{
+ const f=fixture();try{
+  const issue=createCanonicalJohnChildIssuer({store:f.store,verifyIssuer:f.args.verifyIssuer,now:()=>now});
+  const core=createMcpCore(delegationEnv,{issueJohnChildMandate:issue});
+  const name='cogentia_mandate_delegate',proposal=f.plan().proposal;
+  const rpc=(method,params,headers={})=>core.handleJsonRpc({jsonrpc:'2.0',id:1,method,params},{headers});
+  const anon=await rpc('tools/list',{});assert.equal(anon.result.tools.some(t=>t.name===name),false);
+  const list=await rpc('tools/list',{},delegationHeaders);assert.equal(list.result.tools.find(t=>t.name===name)?.annotations.readOnlyHint,false);
+  assert.equal((await rpc('tools/call',{name,arguments:{proposal}})).result.isError,true);
+  const absent=createMcpCore(delegationEnv);const unconfigured=await absent.handleJsonRpc({jsonrpc:'2.0',id:1,method:'tools/list',params:{}},{headers:delegationHeaders});
+  assert.equal(unconfigured.result.tools.some(t=>t.name===name),false);
+  const before=f.store.replay();
+  assert.equal((await rpc('tools/call',{name,arguments:{proposal,proof:{kind:CANONICAL_CHILD_PROOF}}},delegationHeaders)).result.isError,true);
+  assert.deepEqual(f.store.replay(),before);
+  const r=await rpc('tools/call',{name,arguments:{proposal}},delegationHeaders);
+  const data=r.result.structuredContent.data??r.result.structuredContent;
+  assert.equal(data.ok,true,JSON.stringify(r).slice(0,2000));assert.equal(f.verifyChild().verified,true);
+ }finally{f.close()}
 });

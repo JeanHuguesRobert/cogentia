@@ -1144,6 +1144,8 @@ dans l'espace cogentia-john-delegation-issuer-v1), John peut signer
 plusieurs propositions enfants sans ratification individuelle.
 Ce profil n'est pas lié au fournisseur ni au rôle de Reviewer.
 
+**Historique — parcours portable optionnel, supplanté pour le parcours normal par la correction FBF du 21 décembre ci-dessous.**
+
 Le rattachement est limité à la déclaration et à la version parent
 courantes ainsi qu'à une période contenue dans celle du parent. Un
 changement de version du parent invalide ce rattachement et requiert
@@ -1242,48 +1244,41 @@ recognition and settlement, and the existing all-children join. No
 production channel, credential, mandate or service activation by this
 source change.
 
-### Qualification et composition locale du signataire John (2026-12-21, #285/#342)
+### Correction FBF — émission canonique de John sans nouvelle clé (2026-12-21, #285/#342)
 
-Le CLI canonique `scripts/ops/john-child-mandate.mjs` permet désormais de
-vérifier le rattachement signé (`verify-issuer binding.json binding.json.sig`)
-et d'émettre via le signataire John explicitement provisionné (`issue-local
-proposal.json binding.json binding.json.sig`). Le premier acte est en lecture
-seule. Le second réutilise `createJohnChildIssuer` et son append transactionnel :
-aucune autre autorité, aucun budget, aucune action distante n'est émis.
+Le Principal a rejeté le retour à une cérémonie de signature SSH pour
+exercer une délégation déjà autorisée. Le parcours local proposé dans
+3bf61edd est remplacé : le port `issue-local` et son signataire sont
+retirés. Les anciennes preuves portables restent vérifiables pour les
+mandats existants ; les sections historiques ci-dessus ne prescrivent
+plus une étape d'enrôlement pour l'émission normale.
 
-Composition de l'hôte, à réaliser par le détenteur de l'autorité :
+**Parcours normal** : la préparation en lecture seule de la proposition
+exacte (`john-child-mandate.mjs prepare`) résout la déclaration parent
+courante. L'outil privé `cogentia_mandate_delegate` reçoit cette proposition
+et le Core transmet seulement son objet d'authentification John résolu
+par le serveur. Le runtime de mission canonique compose
+`createCanonicalJohnChildIssuer`. Le registre existant vérifie la preuve
+indépendante du parent, la profondeur signée, l'identité de John, le
+périmètre, la validité, la version et les interdictions héritées. Sous
+la même transaction il enregistre l'intention de délégation attribuée à
+John et la déclaration enfant, avec l'éventuel enrôlement logique. Le
+rejeu exact est sans nouvel effet ; une proposition divergente est refusée.
+Le client ne transmet ni preuve d'émetteur ni autorité. L'allocation de
+budget et le commissionnement restent des actes distincts.
 
-1. Choisir la garde de la clé Ed25519 **de John**, distincte de celle du
-   Principal. Fournir sa clé publique SPKI PEM à `prepare-issuer` avec des
-   bornes de validité contenues dans le parent actuel. Le CLI retourne les
-   octets canoniques du rattachement, sans émission.
-2. Le Principal vérifie et signe exactement ces octets sur son propre canal
-   de signature, namespace `cogentia-john-delegation-issuer-v1`. Le CLI
-   `verify-issuer` vérifie la signature avec l'ancre Principal déjà épinglée,
-   la version du parent et sa déclaration courante.
-3. Le chemin local du fichier PKCS#8 PEM de John est fourni par la
-   configuration de l'hôte `COGENTIA_JOHN_DELEGATION_SIGNER_FILE`. Il doit
-   être absolu, fichier régulier appartenant à l'UID du signataire, sans
-   accès groupe/autres ni lien symbolique final. Le signataire ne le lit
-   qu'après admission du rattachement et du projet enfant, puis vérifie la
-   correspondance avec la clé publique autorisée. Aucune clé privée n'est
-   passée dans les arguments, dans le résultat ou au Core MCP.
-4. `prepare` construit chaque proposition enfant ; `issue-local` l'émet et
-   conserve sa preuve dans le registre COP existant. L'allocation de budget
-   et le commissionnement restent des actes distincts. Aucune signature du
-   Principal supplémentaire par enfant dans les limites du rattachement.
+Le vérificateur de l'enfant vérifie la déclaration, l'événement exact
+attribué et la lignée parent avec les mêmes contrôles de révocation et
+d'atténuation. Il distingue le reçu d'émission authentifiée de John
+(`cogentia.john-canonical-delegation/v1`) d'une signature du Principal
+ou d'un enfant signé. Il s'appuie sur le périmètre de confiance du journal
+COP canonique, comme les intents Supabase déjà en production ; ce n'est
+pas une preuve cryptographique portable indépendante de cette garde.
+Aucun nouvel accès, jeton, signataire ou mécanisme d'authentification.
 
-Ce port local ne fournit pas une isolation entre processus d'un même UID.
-La garde de la clé doit correspondre au périmètre que le Principal reconnaît
-comme signataire John. Un signataire externe reste composable via la
-fonction existante `createJohnChildIssuer` ; ne pas réutiliser un secret MCP
-comme clé de signature. Ne pas exposer `issue-local` comme outil MCP générique.
-Une nouvelle version parent ou une expiration invalide le rattachement selon
-le vérificateur courant. Le rattachement doit être renouvelé si nécessaire.
-
-Les tests utilisent une vraie clé Ed25519 de fixture et un store COP SQLite :
-deux enfants issus d'un même rattachement, preuve indépendante, mauvais
-signataire, fichier trop permissif, lien symbolique, absence de preuve et
-rejeu exact. La préparation en lecture seule sur le parent de production
-v13 est également réussie avec une clé publique éphémère. Cette qualification
-ne provisionne pas de clé de production et n'émet aucun mandat réel.
+Les tests de non-régression couvrent deux enfants émis sans nouvelle clé
+ni approbation, l'admission MCP réelle sur fixture, l'identité inventée,
+le mauvais acteur, le mandat transport incorrect, la profondeur absente,
+l'élargissement de portée ou budget, le rejeu, la révocation et le refus
+d'importer un reçu natif comme une preuve portable. Voir la règle active
+[Authority and mandate](../instructions/AGENTS.policy-authority.md#direct-supabase-authenticated-mandate-application-fbf-2026-11-15).

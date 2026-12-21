@@ -1,7 +1,8 @@
 /**
  * #299 — Optional canonical standing mission composition for private MCP.
  * The same signed John mandate and hard execution budget used by other
- * canonical COP handlers; never creates mandates or bypasses an issuer.
+ * canonical COP handlers; delegated children use only the verified parent
+ * authority and the authenticated John caller.
  * No caller or model-supplied flag can enable it.
  */
 import {readFileSync,realpathSync,statSync} from "node:fs";
@@ -10,6 +11,7 @@ import {createSqliteCopEventStore} from
 import {sshFingerprint} from "./john-sshsig-approval.js";
 import {createOfflineJohnIssuerVerifier} from "./john-offline-issuer-verifier.js";
 import {openConfiguredExistingWork,createCommissionedWorkDispatcher} from "./john-commission-existing-work.js";
+import {createCanonicalJohnChildIssuer} from "./john-child-mandate.js";
 import {createCanonicalStandingMissionResolver} from "./john-standing-mission-authority.js";
 import {createCloudflarePublicJudgmentHost} from "./cloudflare-public-judgment-host.mjs";
 import {createCloudflarePublicEmbeddingHost} from "./cloudflare-public-embedding-host.mjs";
@@ -65,6 +67,7 @@ export function createMcpStandingMissionRuntime(env=process.env,{embeddingBackgr
     const resolveEmbedding=createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault,backgroundGate:embeddingBackgroundGate});
     const resolveAdmittedRecipe=async input=>await resolveJudgment(input)??await resolveEmbedding(input);
     return {enabled:true,work,extras:{missionAuthorityResolver,resolveAdmittedRecipe,
+      issueJohnChildMandate:createCanonicalJohnChildIssuer({store,verifyIssuer}),
       ...(work?{runCommissionedWork:work.run}:{})},
       close(){local?.close();store.close();}};
   }catch(e){local?.close();store.close();throw e;}

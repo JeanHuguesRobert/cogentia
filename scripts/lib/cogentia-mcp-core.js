@@ -107,6 +107,7 @@ export const MUTATE_TOOLS = new Set([
   "cogentia_host_process_run",
   "cogentia_semantic_search",
   "cogentia_work_turn",
+  "cogentia_mandate_delegate",
   "cogentia_communication_send",
   "cogentia_agent_mail_send",
   "cogentia_agent_mail_provision",
@@ -1250,6 +1251,11 @@ export const TOOLS = [
     },
   },
   {
+    name: "cogentia_mandate_delegate",
+    description: "Issue one attenuated child mandate under John's independently verified existing depth-one delegation. Authenticated John only; exact version-pinned COP proposal. No new Principal approval, credential, budget or effect grant. Private mutate.",
+    inputSchema:{type:"object",properties:{proposal:{type:"object",description:"Exact COP child delegation proposal (prepare with john-child-mandate.mjs prepare). No caller-supplied proof or auth."}},required:["proposal"],additionalProperties:false},
+  },
+  {
     name: "cogentia_work_turn",
     description: "Advance an already commissioned semantic work packet. An act selects a reviewed capability and bounded arguments; finish records the responsible agent judgment and reconciles the same allocation. No authority or budget is issued. Private mutate.",
     inputSchema: {type:"object",properties:{
@@ -1491,6 +1497,7 @@ export function createMcpCore(env = process.env, extras = {}) {
     (!auth.logical_agent_ref||auth.logical_agent_ref==="agent:jhn");
   const activeTools = TOOLS.filter(tool =>
     (tool.name !== "operium_calendar_schedule" || typeof extras.scheduleOperiumCalendar === "function")&&
+    (tool.name !== "cogentia_mandate_delegate" || typeof extras.issueJohnChildMandate === "function")&&
     (tool.name !== "cogentia_work_observe" || workObservationConfigured));
   const tools = activeTools.filter((tool) =>
     (staticAllowMutate || !MUTATE_TOOLS.has(tool.name)) &&
@@ -3249,6 +3256,11 @@ export function createMcpCore(env = process.env, extras = {}) {
         return callHostCapability("host.fs.search", args, auth);
       case "cogentia_host_process_prepare":
         return prepareHostProcessRun(args);
+      case "cogentia_mandate_delegate": {
+        if(typeof extras.issueJohnChildMandate!=="function")throw Error("canonical_child_issuer_not_enabled");
+        if(!args||Object.keys(args).length!==1||!args.proposal)throw Error("child_proposal_required");
+        return extras.issueJohnChildMandate({auth,proposal:args.proposal});
+      }
       case "cogentia_work_turn": {
         const runWork=extras.runCommissionedWork??extras.runCommissionedHostWork;
         if(typeof runWork!=="function")
