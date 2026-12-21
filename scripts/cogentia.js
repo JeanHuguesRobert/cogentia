@@ -72,6 +72,7 @@ import { generateOperiumEmbeddingsReport } from "./lib/operium-embeddings.js";
 import { aiRouterHealth, createAiRouterClient } from "./lib/ai-router-client.js";
 import { retrievalSupabaseConfigured, retrievalSupabaseStatus } from "./lib/retrieval-supabase.js";
 import { emitStaticProjection, publishRegistry, guideResolve, runNavigationBenchmark } from "./lib/navigation.js";
+import { renderPublishedStaticProjection } from "./lib/published-static-projection.js";
 import { orientCorpus, runOrientationBenchmark, DEFAULT_ORIENT_POLICY } from "./lib/corpus-orient.js";
 import { sourceBoundDomainSeeds } from "./lib/corpus-orient-domain-signals.js";
 import { ORIENT_REALITY_FIXTURES } from "./lib/corpus-orient-fixtures.js";
@@ -1501,6 +1502,13 @@ function normalizeDaemonClientUrl(value) {
 
 function cmdEmitStatic() {
   const ctx = loadContext();
+  if(hasFlag("--published")) {
+    const r=renderPublishedStaticProjection(ctx);
+    const plan={schema:"cogentia.published-static-projection/v1",read_only:true,registry_revision:r.registryRevision,
+      pins:r.pins,evidence:r.evidence,files:[{path:"llms.txt",sha256:sha256(r.content),bytes:Buffer.byteLength(r.content)},
+      {path:"llms-full.txt",sha256:sha256(r.fullContent),bytes:Buffer.byteLength(r.fullContent)}]};
+    return output(plan,JSON.stringify(plan,null,2));
+  }
   const inventory = buildInventory(ctx);
   const result = emitStaticProjection(ctx, inventory);
   output(result, `Static projection emitted: ${result.llms_path} (${result.repos_projected} repos projected)`);

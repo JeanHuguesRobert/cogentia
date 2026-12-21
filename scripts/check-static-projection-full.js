@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { emitStaticProjection } from "./lib/navigation.js";
+import { emitStaticProjection, renderStaticProjection } from "./lib/navigation.js";
 import { normalizeRegistryContext } from "./lib/registry-context.js";
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), "cogentia-projection-test-"));
@@ -57,6 +57,12 @@ try {
   assert.doesNotMatch(full, /WRONG_ROOT_SENTINEL/);
   assert.equal(fs.readFileSync(path.join(base, "Inox", "llms.txt"), "utf8"), index);
   assert.equal(fs.existsSync(path.join(base, "private-fixture", "llms.txt")), false);
+  const published = renderStaticProjection(ctx,{admittedNames:new Set(["cogentia","profile-fixture"]),
+    readPublished:(repo,file)=>repo==="cogentia"&&file==="research/informational_gravity.md"?"PUBLISHED_ONLY_SENTINEL":null});
+  assert.match(published.fullContent,/PUBLISHED_ONLY_SENTINEL/);
+  assert.doesNotMatch(published.fullContent,/COGENTIA_CANONICAL_SENTINEL|POTENTICS_CANONICAL_SENTINEL/);
+  assert.doesNotMatch(published.content,/barons-Mariani|profile-fixture\/PURPOSE.md|private-fixture/);
+  assert.equal(fs.readFileSync(path.join(root,"llms-full.txt"),"utf8"),full);
   console.log("Static projection: canonical sources, branches, isolation and privacy PASS");
 } finally {
   fs.rmSync(base, { recursive: true, force: true });

@@ -165,7 +165,7 @@ function writeProjectionFile(target, content) {
 
 // Only explicitly public documentary entry points are projected. Resolve
 // actual paths inside the repository, including symlinks, before reading.
-function publicReadingPath(repo, rootDir) {
+function publicReadingPath(repo, rootDir, readPublished) {
   const configured = repo.navigation?.canonical_reading_path;
   if (repo.kind !== "entry_point" || !repo.path || !Array.isArray(configured)) return [];
   const results = [];
@@ -174,6 +174,15 @@ function publicReadingPath(repo, rootDir) {
     if (typeof rel !== "string" || !rel.endsWith(".md") ||
         !rel.split("/").every(part => /^[A-Za-z0-9_.-]+$/.test(part) && !part.startsWith(".")) || seen.has(rel)) continue;
     try {
+      if (readPublished) {
+        const text = readPublished(repo.name, rel);
+        if (text == null) continue;
+        const { data, error } = extractFrontmatter(text);
+        if (!error && data?.visibility === "public" && (data.privacy == null || data.privacy === "public" || data.privacy === false)) {
+          seen.add(rel); results.push(rel);
+        }
+        continue;
+      }
       const root = fs.realpathSync(path.resolve(rootDir, repo.path));
       const target = fs.realpathSync(path.join(root, rel));
       const actual = path.relative(root, target);
@@ -204,11 +213,14 @@ function publicReadingPath(repo, rootDir) {
  *   - Lists all non-secret repos (including private)
  *   - Writes only under `.cogentia/projections/` (never fans out to public repo roots)
  */
-export function emitStaticProjection(ctx, inventory = [], options = {}) {
+export function renderStaticProjection(ctx, options = {}) {
   const rootDir = ctx.registryRoot || ctx.rootPath || process.cwd();
   const view = options.view === PRIVATE_VIEW ? PRIVATE_VIEW : PUBLIC_VIEW;
   const allRepos = ctx.repos || [];
-  const visibleRepos = filterReposForView(allRepos, view);
+  const readPublished = options.readPublished;
+  if (readPublished && view !== PUBLIC_VIEW) throw Error("published_projection_requires_public_view");
+  const visibleRepos = filterReposForView(allRepos, view).filter(r=>!options.admittedNames || options.admittedNames.has(r.name));
+  const exists = (repo,file)=>readPublished ? readPublished(repo.name,file)!=null : !!repo.path && fs.existsSync(path.resolve(rootDir,repo.path,file));
 
   const domainLabel =
     view === PRIVATE_VIEW
@@ -239,7 +251,7 @@ export function emitStaticProjection(ctx, inventory = [], options = {}) {
   lines.push(...portalLinks);
 
   // Registry-declared orientation, not a hardcoded Principal or doctrine.
-  const readingPaths = visibleRepos.flatMap(repo => publicReadingPath(repo, rootDir).map(rel => {
+  const readingPaths = visibleRepos.flatMap(repo => publicReadingPath(repo, rootDir, readPublished).map(rel => {
     const fullName = repo.github_full_name || repo.policy?.github || repo.policy?.github_repo || `JeanHuguesRobert/${repo.name}`;
     const branch = encodeURIComponent(repo.branch || "main");
     return `- [${repo.name}/${rel}](https://github.com/${fullName}/blob/${branch}/${rel.split("/").map(encodeURIComponent).join("/")})`;
@@ -256,10 +268,10 @@ export function emitStaticProjection(ctx, inventory = [], options = {}) {
     lines.push(`- **[${repo.name}]**: ${repoUrl}`);
     lines.push(`  - Role: ${repo.role || "primary"}`);
     lines.push(`  - Visibility: ${repo.visibility || repo.policy?.visibility || (isPrivateRepo(repo) ? "private" : "public")}`);
-    if (repo.path && fs.existsSync(path.resolve(rootDir, repo.path, "research", "index.md"))) {
+    if (exists(repo,"research/index.md")) {
       lines.push(`  - Index: [research/index.md](${repoUrl}/blob/${branch}/research/index.md)`);
     }
-    if (repo.path && fs.existsSync(path.resolve(rootDir, repo.path, "research", "concepts.md"))) {
+    if (exists(repo,"research/concepts.md")) {
       lines.push(`  - Concepts: [research/concepts.md](${repoUrl}/blob/${branch}/research/concepts.md)`);
     }
   }
@@ -282,6 +294,7 @@ export function emitStaticProjection(ctx, inventory = [], options = {}) {
   lines.push("");
 
   for (const item of SEED_CONCEPT_ALIASES) {
+    if (readPublished && readPublished(item.canonical_repo,item.canonical_rel)==null) continue;
     lines.push(`- **${item.name}**: [${item.canonical_rel}](${item.canonical_url})`);
     lines.push(`  - Aliases: ${item.aliases.join(", ")}`);
   }
@@ -321,11 +334,13 @@ export function emitStaticProjection(ctx, inventory = [], options = {}) {
     const sourceRepo = visibleRepos.find(repo => repo.name === repoName);
     if (!sourceRepo?.path) continue;
     const fullFile = path.resolve(rootDir, sourceRepo.path, relPath);
-    if (fs.existsSync(fullFile)) {
+    if (readPublished || fs.existsSync(fullFile)) {
       try {
         // llms-full is a plain-text projection, not a Markdown renderer: do
         // not propagate source hard-break whitespace into generated artifacts.
-        const text = fs.readFileSync(fullFile, "utf8").replace(/[ \t]+$/gm, "");
+        const original = readPublished ? readPublished(repoName,relPath) : fs.readFileSync(fullFile,"utf8");
+        if (original == null) continue;
+        const text = original.replace(/[ \t]+$/gm, "");
         fullLines.push(`## Section: ${relPath}`);
         fullLines.push("");
         fullLines.push(text);
@@ -340,6 +355,11 @@ export function emitStaticProjection(ctx, inventory = [], options = {}) {
 
   const fullContent = fullLines.join("\n").trimEnd() + "\n";
 
+  return {content,fullContent,view,visibleRepos,allRepos,rootDir};
+}
+
+export function emitStaticProjection(ctx, inventory = [], options = {}) {
+  const {content,fullContent,view,visibleRepos,allRepos,rootDir}=renderStaticProjection(ctx,options);
   let llmsPath;
   let llmsFullPath;
   const publishedRepos = [];
