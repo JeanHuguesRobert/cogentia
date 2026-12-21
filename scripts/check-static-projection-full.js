@@ -33,7 +33,7 @@ try {
   fs.writeFileSync(path.join(root, "PRIVATE.md"), "---\nvisibility: private\n---\n");
   fs.writeFileSync(path.join(base, "outside.md"), publicDoc);
   fs.symlinkSync(path.join(base, "outside.md"), path.join(root, "ESCAPE.md"));
-  const ctx = normalizeRegistryContext({ repos }, path.join(root, ".cogentia.json"));
+  const ctx = normalizeRegistryContext({ repos, public_corpus_portal: "https://corpus.example.org" }, path.join(root, ".cogentia.json"));
   const result = emitStaticProjection(ctx, [], { fanOut: true });
   assert.equal(result.ok, true);
   assert.equal(result.repos_listed, 4);
@@ -45,6 +45,13 @@ try {
   assert.doesNotMatch(index, /MISSING\.md|PRIVATE\.md|ESCAPE\.md|outside\.md/);
   assert.match(index, /Inox\/blob\/master\/research\/index\.md/);
   assert.doesNotMatch(index, /private-fixture|Inox\/blob\/main/);
+  for (const text of [index, full]) {
+    assert.match(text, /https:\/\/corpus\.example\.org\/llms\.txt/);
+    assert.match(text, /https:\/\/corpus\.example\.org\/contribuer/);
+  }
+  const privateResult = emitStaticProjection(ctx, [], { view: "private", fanOut: false });
+  assert.doesNotMatch(fs.readFileSync(privateResult.llms_path, "utf8"), /corpus\.example\.org/);
+  assert.doesNotMatch(fs.readFileSync(privateResult.llms_full_path, "utf8"), /corpus\.example\.org/);
   assert.match(full, /COGENTIA_CANONICAL_SENTINEL/);
   assert.match(full, /POTENTICS_CANONICAL_SENTINEL/);
   assert.doesNotMatch(full, /WRONG_ROOT_SENTINEL/);

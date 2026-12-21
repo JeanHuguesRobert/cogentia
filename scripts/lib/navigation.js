@@ -144,6 +144,15 @@ export const SEED_CONCEPT_ALIASES = [
   }
 ];
 
+function publicPortalOrigin(value) {
+  if(typeof value !== "string" || !value) return null;
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:" && !u.username && !u.password && !u.port &&
+      !u.search && !u.hash && u.pathname === "/" ? u.origin : null;
+  } catch { return null; }
+}
+
 function writeProjectionFile(target, content) {
   const temporaryPath = `${target}.tmp-${process.pid}`;
   try {
@@ -213,6 +222,22 @@ export function emitStaticProjection(ctx, inventory = [], options = {}) {
     ""
   ];
 
+  // Advertise the explicitly declared public HTTP surface, independently
+  // of the source repository and without hard-coding a FractaNode.
+  const portal = view === PUBLIC_VIEW ? publicPortalOrigin(ctx.config?.public_corpus_portal) : null;
+  const portalLinks = portal ? [
+    "## Public Corpus portal",
+    "",
+    "- [Portal](" + portal + "/) — human and machine navigation",
+    "- [LLM guide](" + portal + "/llms.txt)",
+    "- [Full text](" + portal + "/llms-full.txt)",
+    "- [Concepts](" + portal + "/concepts)",
+    "- [Living Books](" + portal + "/livres-vivants)",
+    "- [Contribute](" + portal + "/contribuer)",
+    ""
+  ] : [];
+  lines.push(...portalLinks);
+
   // Registry-declared orientation, not a hardcoded Principal or doctrine.
   const readingPaths = visibleRepos.flatMap(repo => publicReadingPath(repo, rootDir).map(rel => {
     const fullName = repo.github_full_name || repo.policy?.github || repo.policy?.github_repo || `JeanHuguesRobert/${repo.name}`;
@@ -278,6 +303,8 @@ export function emitStaticProjection(ctx, inventory = [], options = {}) {
     "---",
     ""
   ];
+
+  fullLines.push(...portalLinks);
 
   // Resolve canonical sources through the registry, not the registry's own
   // location (which may be a different repository from cogentia).
