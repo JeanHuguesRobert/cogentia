@@ -27,12 +27,31 @@ await import('../lib/cogentia-mcp-standing-mission-runtime.js');
 await import('../lib/cogentia-mcp-judgment-result-runtime.js');
 if(!hasOAuthResultAuthorityGuard())throw Error('native_oauth_guard_missing');
 
+// #330: the app-owned Events bundle is pinned by the archived app commit.
+// Install only inside a fresh Operium staging release; never change a running
+// release or the root node_modules symlink shared with older releases.
+const app=fileURLToPath(new URL('../..',import.meta.url));
+if(existsSync(path.join(app,'REVISION'))){
+  const eventsRoot=path.join(app,'deploy/mcp-events-runtime');
+  if(lstatSync(eventsRoot).isSymbolicLink())throw Error('events_runtime_root_symlink');
+  if(!existsSync(path.join(eventsRoot,'node_modules'))){
+    if(!path.basename(path.dirname(app)).startsWith('.convergence-')||lstatSync(app).isSymbolicLink())
+      throw Error('events_runtime_requires_new_release');
+    execFileSync('npm',['ci','--omit=dev','--ignore-scripts','--no-audit','--no-fund','--fetch-retries=1','--fetch-timeout=10000'],
+      {cwd:eventsRoot,stdio:'inherit',timeout:45000});
+  }
+  const {loadMcpEventsSdk}=await import('../lib/mcp-events-runtime.mjs');
+  loadMcpEventsSdk(eventsRoot);
+  console.log('MCP Events pinned production imports PASS (not enabled)');
+}
+
 // A healthy MCP listener alone does not qualify the sibling consent service.
 await import('./jhn-consent-local-server.js');
 
 execFileSync(process.execPath,['--check','scripts/cogentia-mcp-http.js'],{stdio:'inherit'});
 execFileSync(process.execPath,['--test',
  'scripts/lib/john-child-mandate.test.js','scripts/lib/mcp-oauth-context.test.js',
+ 'scripts/lib/mcp-events-runtime.test.mjs',
  'scripts/lib/agent-mail-http.test.mjs','scripts/lib/jhn-agent-mail-consent-autocommit.test.js',
  'scripts/lib/john-subwork-commissioning.test.js','scripts/lib/principal-agent-mail-viewer.test.js',
  'scripts/tests/agent-composite-mcp.test.mjs','scripts/lib/cogentia-mcp-judgment-result-runtime.test.js',

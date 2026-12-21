@@ -14,8 +14,9 @@ proved by the fixtures.
 
 ## Activation boundary (not yet qualified)
 
-In the canonical prepared MCP release, install these locked runtime dependencies
-with `npm ci --prefix deploy/mcp-events-runtime --omit=dev --ignore-scripts`.
+The app-owned `scripts/ops/check-mcp-release.js` prepares this locked runtime
+bundle in a fresh Operium `.convergence-*` candidate with `npm ci --omit=dev
+--ignore-scripts` and checks the SDK imports. It does not activate the probe.
 Use the existing authorized Operium release and configuration mechanism. Do not
 install into the shared symlinked root node_modules or alter a running release.
 The runtime is inert unless `COGENTIA_MCP_EVENTS_PROBE_ENABLED=1` is explicitly
