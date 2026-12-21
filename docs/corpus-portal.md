@@ -40,6 +40,18 @@ The root robots.txt already announces the sitemap. For a Google Search Console p
 
 Live navigation increment independently verified from ThinkPad on 2026-12-21: 18 concepts, eight indexes, 15 books, ten keyword-search results for Potentics, all via ordinary anonymous HTTPS. Chromium browser on Fracta2 completed the home search form and opened What is Potentics? with no logged browser errors. The next contribution increment was verified on a temporary Fracta2 instance: 13 channels and 51 sitemap URLs (all HTTP 200, indexable, self-canonical). ChatGPT's Web retrieval still reports the domain inaccessible; do not infer a general outage from this one client. Search engine indexing and unassisted human usability remain unobserved.
 
+## Discoverability observatory (CPS #391)
+
+The production browser accumulates completed HTTP requests by UTC day and fixed categories: method, response status family, representation, route class, self-declared crawler family and coarse referral class. Health requests are excluded. There are no raw IP addresses, cookies, user-agent strings, search terms, arbitrary resource paths, referrer URLs or individual visit records in this state. These counts describe requests, not unique visitors or authenticated crawler identity. Synthetic test user agents are classified separately; an ordinary probe without an explicit synthetic identifier may remain unclassified.
+
+Production default: discovery-counts.json alongside the existing origin attestation (port 8799). Override with CORPUS_DISCOVERY_STATE. Temporary test instances using an ephemeral port do not share production counters. The file is owner-only (0600), atomically replaced every minute when dirty and on graceful shutdown, with a rolling 30 UTC day window in the report and on write. Abrupt termination can lose the latest unflushed counts. Observation errors do not stop document service. No public analytics endpoint.
+
+Read-only local report:
+
+    node scripts/corpus-file-browser.js --discovery-report
+
+Optional explicit file path as the next argument. The report requires an existing aggregate file; it does not invent a zero-traffic baseline. A future Operium synthesis can consume this state without another tracking subsystem. Search Console remains the independent source of indexation evidence; the Principal reports having completed the declaration on 2026-12-21 (account and sitemap status not independently inspected).
+
 ## Remaining work
 
 Expand the existing concept and alias projections as needed, and add richer reading trails and verified contribution channels without duplicating their editorial sources. The public profile contact section is linked from the portal. Validate independent human and machine discovery, share previews and search-engine crawl/index evidence. Check the existing ONA runtime's supervision convergence separately from source publication.

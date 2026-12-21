@@ -121,6 +121,7 @@ const security = {'X-Content-Type-Options':'nosniff','Content-Security-Policy':"
 function send(req,res,status,body,type='text/plain; charset=utf-8',extra={}) {
   const bytes = Buffer.isBuffer(body) ? body : Buffer.from(body);
   const headers = {...security,'Content-Type':type,'X-Robots-Tag':'noindex, follow',...extra};
+  res.setHeader('Content-Type',headers['Content-Type']);
   if (status===200) {
     const etag = '"'+createHash('sha256').update(type).update('\0').update(bytes).digest('hex')+'"';
     headers.ETag=etag;
@@ -143,9 +144,10 @@ function discoveryPage(req,res,format,model,body,{base,route,indexable=false,for
 }
 const json = (req,res,value) => send(req,res,200,JSON.stringify(value,null,2)+'\n','application/json; charset=utf-8');
 const page = (req,res,value,headers={}) => send(req,res,200,value,'text/html; charset=utf-8',headers);
-export function createCorpusFileBrowser(reader,{nodeId='unspecified',onError=()=>{},publicBaseUrl,search}={}) {
+export function createCorpusFileBrowser(reader,{nodeId='unspecified',onError=()=>{},publicBaseUrl,search,observeRequest}={}) {
   const base=normalizePublicBase(publicBaseUrl);
   return http.createServer(async (req,res)=>{
+    if(observeRequest)observeRequest(req,res);
     if (!['GET','HEAD'].includes(req.method)) {send(req,res,405,'Method not allowed\n',undefined,{Allow:'GET, HEAD'});return;}
     let target;
     try {target=parseTarget(req.url);} catch {send(req,res,404,'Not found\n');return;}
