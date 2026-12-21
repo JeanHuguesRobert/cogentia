@@ -37,18 +37,18 @@ The sections below describe the target architecture. They are not evidence
 that every phase is implemented, deployed, authorized or currently healthy.
 The present weekly runner:
 
-- observes up to 15 local Git commit entries per configured default repository
+- observes up to 15 Git commit entries per repository, from admitted published refs for the public view and local HEAD for the private view
   over seven days, across all authors; missing/unreadable repositories may be
   skipped;
 - scans interaction and continuation records without resolving their judgments;
-- emits separate public/private digests, static projections, a local registry,
+- emits separate public/private digests, private static projections, a read-only public projection check, a local registry,
   a completion packet and the next weekly packet;
 - labels the adapter's fixed index version as a declaration, not a live index
   health check, and does not certify worktree cleanliness or remote freshness;
 - skips a repeated week only when both privacy domains, registry, required
   projections and next packet exist and the current completion packet is valid;
   `--force` explicitly regenerates a complete week;
-- supports `--no-fan-out` to preserve sibling repositories' projections;
+- never fans out public LLM files during consolidation (`--no-fan-out` remains accepted for compatibility);
 - never commits, pushes, deploys or synchronizes a remote service itself.
 
 Use `node scripts/cogentia.js consolidate --weekly --no-fan-out` for the
@@ -68,7 +68,7 @@ For an explicit semantic convergence on Fracta2, use the same production registr
 A real convergence writes an owner-local receipt in $COGENTIA_DATA_DIR/.cogentia/convergence/ (one JSON file per attempt, mode 0600, no source bodies), starting before writes and recording each applied file, completion/failure, index result, iterations, termination and blocked_count. The fixed point denotes exhaustion of admissible writes; blocked candidates remain a separate unresolved boundary. Dry runs neither write receipts nor update the index. Compare the target bytes with the plan immediately before each write; an unexpected change stops that run. Receipt and local Git changes are not publication evidence.
 
 
-The weekly projection receives the canonical public_corpus_portal declaration without passing the private registry configuration to the public registry exporter. Normal publication convergence remains separate.
+The weekly public projection check requires the fresh public-origin attestation and a byte-identical published registry. It records output hashes and pending repository pairs in the completion packet and structured result. It never writes public LLM files; the public registry exporter is filtered to admitted repositories. Private projection generation remains local. The weekly run fails closed on invalid published inputs. Normal scoped publication convergence remains separate.
 
 The versioned systemd fragment now invokes that weekly command, rather than
 the nonexistent `corpus consolidate` subcommand. Editing the fragment does not
@@ -79,7 +79,7 @@ reviewed execution mandate.
 
 Verification: `node scripts/check-sunday-consolidation.js` covers first run,
 complete repeat without writes, missing private outputs/next packet,
-malformed completion packet, forced run, fan-out and public/private separation.
+malformed completion packet, forced run, unpublished registry rejection, no public fan-out, and public/private separation including unpublished commit subjects.
 `node scripts/check-corpus-plan-scope.js` verifies that temporary copies do not
 become cross-repository navigation evidence. These checks do not establish
 live scheduler availability.
@@ -88,7 +88,7 @@ live scheduler availability.
 >
 > | Domain | Artifacts | Contents |
 > |--------|-----------|----------|
-> | **PUBLIC** (publishable) | `research/sprints/weekly_digest_YYYY-WXX.md`, root `llms.txt` / `llms-full.txt` (fan-out to public repos) | Public repos & commits only; no private repo names as inventory entries; no local Downloads |
+> | **PUBLIC** (publishable) | `research/sprints/weekly_digest_YYYY-WXX.md`, read-only check of published `llms.txt` / `llms-full.txt` | Public repos & commits only; no private repo names as inventory entries; no local Downloads |
 > | **PRIVATE** (workspace-only) | `.cogentia/sprints/weekly_digest_full_YYYY-WXX.md`, `.cogentia/projections/llms*.txt` | All repositories, including private ones; high-signal Downloads; never fan-out to public roots |
 >
 > Private repositories (`visibility: private`) never leak into public digests or public `llms.txt`. Optional Phase 5 synchronizes Fracta VPS **public** views only.

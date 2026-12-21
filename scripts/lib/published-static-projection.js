@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 import {readPublishedFileAtRevision} from './corpus-sleep-cycle/published-corpus.js';
 import {createPublicResourceReader,readPublicOriginAttestation} from './corpus-file-browser.js';
 import {renderStaticProjection} from './navigation.js';
@@ -30,5 +31,22 @@ export function renderPublishedStaticProjection(ctx,{attestationFile=process.env
     return cache.get(key);
   }
   const result=renderStaticProjection(ctx,{view:'public',readPublished,admittedNames:new Set(byName.keys())});
-  return {content:result.content,fullContent:result.fullContent,pins,evidence,registryRevision:registryPin.revision};
+  const files=[["llms.txt",result.content],["llms-full.txt",result.fullContent]];
+  const targets=pins.map(pin=>({repo:pin.name,revision:pin.revision,files:files.map(([file,text])=>{
+    const current=reader.read(pin.name,file,pin.revision);
+    return {path:file,up_to_date:!!current?.bytes&&current.bytes.equals(Buffer.from(text))};
+  })}));
+  if(JSON.stringify(reader.listRepos())!==JSON.stringify(pins)||!registryBytes.equals(fs.readFileSync(ctx.configPath)))throw Error("published_projection_inputs_changed");
+  return {content:result.content,fullContent:result.fullContent,pins,evidence,registryRevision:registryPin.revision,targets};
+}
+
+// Inspection only: no fan-out, candidate files, or Git effects.
+export function inspectPublishedStaticProjection(ctx,options={}){
+  const r=renderPublishedStaticProjection(ctx,options);
+  const digest=text=>createHash("sha256").update(text).digest("hex");
+  return {ok:true,mode:"published_read_only",registry_revision:r.registryRevision,pins:r.pins,
+    repos_listed:r.pins.length,repos_projected:0,
+    repos_current:r.targets.filter(t=>t.files.every(f=>f.up_to_date)).length,
+    pending:r.targets.filter(t=>t.files.some(f=>!f.up_to_date)),
+    files:[{path:"llms.txt",sha256:digest(r.content)},{path:"llms-full.txt",sha256:digest(r.fullContent)}]};
 }

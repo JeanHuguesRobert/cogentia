@@ -1505,7 +1505,7 @@ function cmdEmitStatic() {
   if(hasFlag("--published")) {
     const r=renderPublishedStaticProjection(ctx);
     const plan={schema:"cogentia.published-static-projection/v1",read_only:true,registry_revision:r.registryRevision,
-      pins:r.pins,evidence:r.evidence,files:[{path:"llms.txt",sha256:sha256(r.content),bytes:Buffer.byteLength(r.content)},
+      pins:r.pins,evidence:r.evidence,targets:r.targets,files:[{path:"llms.txt",sha256:sha256(r.content),bytes:Buffer.byteLength(r.content)},
       {path:"llms-full.txt",sha256:sha256(r.fullContent),bytes:Buffer.byteLength(r.fullContent)}]};
     return output(plan,JSON.stringify(plan,null,2));
   }

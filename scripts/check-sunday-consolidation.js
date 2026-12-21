@@ -50,6 +50,30 @@ async function runSundayConsolidationTest() {
     ],
     repo_policies: { "registre-mariani": { visibility: "private" }, "private-fixture": { visibility: "private" } }
   }));
+  const attestationFile=path.join(fixtureBase,"origins.json");
+  const fixtureConfig=JSON.parse(fs.readFileSync(fixtureRegistry,"utf8"));
+  const origins={};
+  function gitAt(dir,args){
+    const r=spawnSync("git",args,{cwd:dir,encoding:"utf8",env:{...process.env,GIT_AUTHOR_DATE:"2026-09-19T12:00:00Z",GIT_COMMITTER_DATE:"2026-09-19T12:00:00Z"}});
+    if(r.status!==0)throw Error(r.stderr);
+    return r.stdout.trim();
+  }
+  for(const repo of fixtureConfig.repos.filter(r=>!["registre-mariani","private-fixture"].includes(r.name))){
+    const dir=path.resolve(fixtureRoot,repo.path);
+    const origin=repo.github||"JeanHuguesRobert/"+repo.name;
+    origins[repo.name]=origin;
+    gitAt(dir,["init","-q","-b",repo.branch]);
+    gitAt(dir,["remote","add","origin","https://github.com/"+origin+".git"]);
+    gitAt(dir,["config","user.name","Fixture"]);gitAt(dir,["config","user.email","fixture@example.invalid"]);
+    fs.writeFileSync(path.join(dir,"llms.txt"),"# Existing published projection\n");
+    fs.writeFileSync(path.join(dir,"llms-full.txt"),"# Existing published full projection\n");
+    gitAt(dir,["add","."]);gitAt(dir,["commit","-qm","fixture published"]);
+    gitAt(dir,["update-ref","refs/remotes/origin/"+repo.branch,"HEAD"]);
+  }
+  const oldAttestation=process.env.CORPUS_PUBLIC_ORIGINS_FILE;
+  process.env.CORPUS_PUBLIC_ORIGINS_FILE=attestationFile;
+  fs.writeFileSync(attestationFile,JSON.stringify({schema:"cogentia.public-origins/v1",verified_at:new Date().toISOString(),origins}));
+  gitAt(path.join(fixtureBase,"FractaVolta"),["commit","--allow-empty","-qm","UNPUBLISHED_PUBLIC_REPO_SENTINEL"]);
   const discoveryFile=path.join(fixtureBase,"discovery.json");
   const discoveryWebFile=path.join(fixtureBase,"public-web.json");
   const count=n=>({requests:n,...Object.fromEntries(Object.entries(DISCOVERY_FIELDS).map(([field,keys])=>[field,Object.fromEntries(keys.map((k,i)=>[k,i===0?n:0]))]))});
@@ -112,14 +136,14 @@ async function runSundayConsolidationTest() {
 
   const publicLlmsText = fs.readFileSync(publicLlms, "utf8");
   const privateLlmsText = fs.readFileSync(privateLlms, "utf8");
-  if(!publicLlmsText.includes("https://corpus.example.org/llms.txt")||privateLlmsText.includes("https://corpus.example.org/llms.txt"))
+  if(publicLlmsText!=="# Existing published projection\n"||privateLlmsText.includes("https://corpus.example.org/llms.txt")||result.public_projection.pending.length!==10||publicText.includes("UNPUBLISHED_PUBLIC_REPO_SENTINEL")||!privateText.includes("UNPUBLISHED_PUBLIC_REPO_SENTINEL"))
     throw Error("Weekly projection must forward public portal declaration without private fan-out");
 
 
   if (!fs.existsSync(path.join(fixtureRoot, "docs", "registry.json"))) {
     throw new Error("Registry must be written under the supplied root, independently of process.cwd()");
   }
-  if (fs.existsSync(path.join(fixtureBase, "FractaVolta", "llms.txt"))) {
+  if (fs.readFileSync(path.join(fixtureBase, "FractaVolta", "llms.txt"),"utf8")!=="# Existing published projection\n") {
     throw new Error("fanOut: false must preserve sibling repository files");
   }
 
@@ -150,11 +174,8 @@ async function runSundayConsolidationTest() {
   }
 
   // A full canonical registry, not the legacy static inventory, drives both views.
-  if (!publicLlmsText.includes("Inox/blob/master/research/index.md") ||
-      publicLlmsText.includes("Inox/blob/main/") ||
-      !publicLlmsText.includes("example/extra-public/blob/main/research/index.md")) {
-    throw new Error("Canonical registry branch/repository metadata lost");
-  }
+  if (!result.public_projection.pins.some(p=>p.name==="Inox"&&p.branch==="master") ||
+      !result.public_projection.pins.some(p=>p.origin==="example/extra-public")) throw Error("Published pins lost branch/origin");
   const emittedRegistry = JSON.parse(fs.readFileSync(path.join(fixtureRoot, "docs", "registry.json"), "utf8"));
   if (emittedRegistry.length !== 10 || emittedRegistry.find(r => r.name === "Inox")?.branch !== "master" ||
       emittedRegistry.some(r => r.name === "registre-mariani")) {
@@ -171,7 +192,7 @@ async function runSundayConsolidationTest() {
   if (!/-\s+\*\*\[registre-mariani\]\*\*/i.test(privateLlmsText)) {
     throw new Error("❌ Private llms projection must list registre-mariani");
   }
-  if (!publicLlmsText.includes("Privacy view: **public**")) {
+  if (!publicText.includes("0/10 repository pairs")) {
     throw new Error("❌ Public llms.txt missing privacy view banner");
   }
   if (!privateLlmsText.includes("Privacy view: **private**")) {
@@ -228,19 +249,20 @@ async function runSundayConsolidationTest() {
   if (forced.skipped || !fs.readFileSync(publicDigest, "utf8").includes("2026-09-20T19:00:00.000Z")) {
     throw new Error("Force must regenerate a complete week");
   }
-  // An already complete week must reopen when its authoritative registry changes.
-  const changedRegistry = JSON.parse(fs.readFileSync(fixtureRegistry, "utf8"));
-  changedRegistry.repos.find(r => r.name === "extra-public").branch = "stable";
-  fs.writeFileSync(fixtureRegistry, JSON.stringify(changedRegistry));
-  const changed = await runWeeklyConsolidation({ root: fixtureRoot, now: "2026-09-20T19:30:00.000Z", fanOut: false });
-  if (changed.skipped || !fs.readFileSync(publicLlms, "utf8").includes("example/extra-public/blob/stable/")) {
-    throw new Error("A registry change must invalidate the former completion receipt");
-  }
-  const fanOut = await runWeeklyConsolidation({ root: fixtureRoot, now: "2026-09-20T20:00:00.000Z" });
-  if (fanOut.skipped || !fs.existsSync(path.join(fixtureBase, "FractaVolta", "llms.txt"))) {
-    throw new Error("Requesting missing sibling projections must regenerate them");
-  }
-
+  // A modified registry must never be treated as published authority.
+  const changedRegistry=JSON.parse(fs.readFileSync(fixtureRegistry,"utf8"));
+  changedRegistry.repos.find(r=>r.name==="extra-public").branch="stable";
+  const originalRegistry=fs.readFileSync(fixtureRegistry);
+  fs.writeFileSync(fixtureRegistry,JSON.stringify(changedRegistry));
+  let refused=false;
+  try{await runWeeklyConsolidation({root:fixtureRoot,now:"2026-09-20T19:30:00Z",force:true});}
+  catch(e){refused=String(e.message).includes("published_registry_differs_from_worktree");}
+  if(!refused)throw Error("Unpublished registry should fail closed");
+  fs.writeFileSync(fixtureRegistry,originalRegistry);
+  const other=path.join(fixtureBase,"FractaVolta","llms.txt");
+  fs.writeFileSync(other,"LOCAL_WIP_SENTINEL");
+  await runWeeklyConsolidation({root:fixtureRoot,now:"2026-09-20T20:00:00Z",force:true});
+  if(fs.readFileSync(other,"utf8")!=="LOCAL_WIP_SENTINEL")throw Error("Weekly run rewrote local public projection");
   // Execute the service's real CLI arguments in the isolated fixture so a
   // typo such as `corpus consolidate` cannot silently return to the timer.
   const service = fs.readFileSync(new URL("../systemd/cogentia-consolidation.service", import.meta.url), "utf8");
@@ -266,6 +288,7 @@ async function runSundayConsolidationTest() {
   console.log("✅ SUNDAY CORPUS CONSOLIDATION DUAL-PRIVACY VERIFICATION PASSED (100%)");
   console.log("==========================================================================");
   } finally {
+    if(oldAttestation===undefined)delete process.env.CORPUS_PUBLIC_ORIGINS_FILE;else process.env.CORPUS_PUBLIC_ORIGINS_FILE=oldAttestation;
     if (previousRegistry === undefined) delete process.env.COGENTIA_REGISTRY;
     else process.env.COGENTIA_REGISTRY = previousRegistry;
     if(previousDiscovery===undefined)delete process.env.CORPUS_DISCOVERY_STATE;

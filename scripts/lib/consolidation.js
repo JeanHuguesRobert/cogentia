@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { loadWeeklyRegistry } from "./registry-context.js";
 import { isoWeekTag } from "./continuation-maintenance-review.js";
 import { localWeeklyDiscovery, renderWeeklyDiscovery } from "./corpus-discovery-weekly.js";
+import { inspectPublishedStaticProjection } from "./published-static-projection.js";
 import {
   indexStatusCore,
   syncInteractionTracesCore,
@@ -27,7 +28,7 @@ import {
 /**
  * Executes the 5-phase Sunday Corpus Consolidation Pipeline.
  * Always produces dual results:
- *   - PUBLIC  → research/sprints/weekly_digest_*.md + root llms.txt fan-out
+ *   - PUBLIC  → research/sprints/weekly_digest_*.md + read-only LLM publication check
  *   - PRIVATE → .cogentia/sprints/weekly_digest_full_*.md + .cogentia/projections/
  */
 export async function runWeeklyConsolidation(options = {}) {
@@ -47,7 +48,7 @@ export async function runWeeklyConsolidation(options = {}) {
   const continuationStore=continuationRepository(root);
 
   // This is a WEEKLY pipeline (rewrites the digest for the current ISO week
-  // and fans out llms.txt to every registered repo). A caller invoking it
+  // and checks the published LLM projection without fan-out). A caller invoking it
   // more often than weekly (e.g. a 2-hourly Sleep Cycle) must not repeat
   // that side-effecting work every time — that produced constant, useless
   // dirty-tree drift across the whole fleet. A public digest alone is not
@@ -56,19 +57,10 @@ export async function runWeeklyConsolidation(options = {}) {
   const requiredOutputs = [
     probeDigestPath,
     path.join(root, ".cogentia", "sprints", `weekly_digest_full_${sprintTag}.md`),
-    path.join(root, "llms.txt"),
-    path.join(root, "llms-full.txt"),
     path.join(root, ".cogentia", "projections", "llms.txt"),
     path.join(root, ".cogentia", "projections", "llms-full.txt"),
     path.join(root, "docs", "registry.json"),
   ];
-  if (options.fanOut !== false) {
-    for (const repo of filterReposForView(monorepo, PUBLIC_VIEW)) {
-      const repoDir = path.resolve(root, repo.path || ".");
-      if (!fs.existsSync(repoDir)) continue;
-      requiredOutputs.push(path.join(repoDir, "llms.txt"), path.join(repoDir, "llms-full.txt"));
-    }
-  }
   // The packet is identified by its durable logical ID, not by a
   // mutable historical filename alias such as ctn_weekly_consolidation.json.
   const completedPacket=continuationStore.load(`ctn_weekly_consolidation_${sprintTag}`);
@@ -96,6 +88,18 @@ export async function runWeeklyConsolidation(options = {}) {
   const publicRepos = filterReposForView(monorepo, PUBLIC_VIEW);
   const privateRepos = monorepo.filter((r) => isPrivateRepo(r));
 
+  // Verify public published inputs before any consolidation writes.
+  const publicProjection = inspectPublishedStaticProjection(registry);
+  publicProjection.llms_path=path.join(root,"llms.txt");
+  publicProjection.llms_full_path=path.join(root,"llms-full.txt");
+  const admittedNames=new Set(publicProjection.pins.map(p=>p.name));
+  const publicLogs={};
+  for(const pin of publicProjection.pins){
+    const repo=monorepo.find(r=>r.name===pin.name);
+    try{const log=execFileSync("git",["log",pin.revision,"--since="+weekStart,"--until="+timestamp,"--oneline","-n","15"],{cwd:repo.path,encoding:"utf8",stdio:["ignore","pipe","ignore"]});
+      if(log.trim())publicLogs[pin.name]=log.trim().split("\n");
+    }catch{/* unavailable published evidence remains absent */}
+  }
   // --- Phase 1: Multi-Repo Audit ---
   console.log("\n[Phase 1] Auditing Monorepo Repositories & Index Status...");
   const indexStatus = await indexStatusCore({ root });
@@ -129,15 +133,14 @@ export async function runWeeklyConsolidation(options = {}) {
   const traceSync = await syncInteractionTracesCore({ root });
   console.log(`✓ Scanned ${traceSync.total_packets} interaction & continuation trace packets.`);
 
-  // --- Phase 3: Dual Static Projection Emission (public + private) ---
-  console.log("\n[Phase 3] Emitting Dual Static Projections (PUBLIC + PRIVATE)...");
+  // --- Phase 3: Published projection check + private projection emission ---
+  console.log("\n[Phase 3] Checking PUBLIC projections and emitting PRIVATE projections...");
   const ctx = { registryRoot: root, repos: monorepo, config: { public_corpus_portal: registry.config?.public_corpus_portal } };
-  const publicProjection = emitStaticProjection(ctx, [], { view: PUBLIC_VIEW, fanOut: options.fanOut !== false });
   const privateProjection = emitStaticProjection(ctx, [], { view: PRIVATE_VIEW, fanOut: false });
   // Publish only navigation metadata, never local policy/configuration.
   const registryResult = publishRegistry({
     registryRoot: root,
-    repos: filterReposForView(ctx.repos, PUBLIC_VIEW).map(r => ({
+    repos: filterReposForView(ctx.repos, PUBLIC_VIEW).filter(r=>admittedNames.has(r.name)).map(r => ({
       name: r.name,
       path: path.relative(root, r.path) || ".",
       branch: r.branch,
@@ -147,7 +150,7 @@ export async function runWeeklyConsolidation(options = {}) {
   });
 
   console.log(
-    `✓ PUBLIC projection: ${publicProjection.llms_path} (${publicProjection.repos_listed} repos listed, fan-out ${publicProjection.repos_projected})`
+    `✓ PUBLIC projection check: ${publicProjection.repos_current}/${publicProjection.repos_listed} published pairs current; no fan-out writes`
   );
   if (publicProjection.private_repos_omitted?.length) {
     console.log(`  · Omitted private repos: ${publicProjection.private_repos_omitted.join(", ")}`);
@@ -180,11 +183,11 @@ export async function runWeeklyConsolidation(options = {}) {
     indexStatus,
     traceSync,
     projectionResult: publicProjection,
-    gitLogs,
+    gitLogs: publicLogs,
     downloads: [],
     view: PUBLIC_VIEW,
     monorepo,
-    originRef,
+    originRef: publicProjection.pins.find(p=>p.name==="cogentia")?.revision || "unknown",
     discovery,
   });
   fs.writeFileSync(publicDigestPath, publicDigestContent, "utf8");
@@ -233,7 +236,8 @@ export async function runWeeklyConsolidation(options = {}) {
         digest: publicDigestPath,
         llms: publicProjection.llms_path,
         llms_full: publicProjection.llms_full_path,
-        repos: publicRepos.map((r) => r.name),
+        repos: publicProjection.pins.map(r => r.name),
+        projection_check: {mode:publicProjection.mode,registry_revision:publicProjection.registry_revision,files:publicProjection.files,pending:publicProjection.pending},
       },
       private: {
         digest: privateDigestPath,
@@ -294,6 +298,7 @@ export async function runWeeklyConsolidation(options = {}) {
     next_sprint_tag: nextSprintTag,
     timestamp,
     discovery,
+    public_projection: publicProjection,
     privacy: {
       public: {
         digest_path: publicDigestPath,
@@ -478,7 +483,7 @@ review:
 This report records the local consolidation run, without inferring delivery milestones from commit subjects.
 
 - Observed **${observedCommitCount} recent commit entries** across **${filteredLogs.length} ${filteredLogs.length === 1 ? "repository" : "repositories"}** in this privacy view (at most 15 entries per repository).
-- Emitted this view's static navigation and full-text projections locally.
+- ${isPrivate ? "Emitted private static navigation and full-text projections locally." : "Checked published LLM projections: "+projectionResult.repos_current+"/"+projectionResult.repos_listed+" repository pairs match the current published-source render. No public LLM file rewritten; publication is a separate scoped operation."}
 - Scanned **${traceSync.total_packets} local interaction and continuation records**; scanning does not resolve or index their judgments.
 - Working-tree cleanliness, remote synchronization, live index health, deployment and functional test results are **not verified by this pipeline**.
 
@@ -486,7 +491,7 @@ ${renderWeeklyDiscovery(discovery)}
 ${downloadsSection}
 ---
 
-## 🔍 Local Git Commit Observations (Past 7 Days, All Authors)
+## 🔍 ${isPrivate ? "Local" : "Published"} Git Commit Observations (Past 7 Days, All Authors)
 
 ${repoCommitSections || "*No recent commit entries observed in this privacy view; missing or unreadable repositories may have been skipped.*"}
 
