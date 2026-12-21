@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 5
+version: 6
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -173,6 +173,27 @@ approfondissement et les hashtags explicitement choisis #Capable #Suvranu
 lorsqu'ils correspondent au sujet. Les liens doivent être vérifiés ; les
 hashtags relèvent du choix éditorial, pas du profil de l'interlocuteur.
 Ne pas transformer un commentaire en publicité sans rapport avec le sujet.
+
+### Capitalisation documentaire pour Corsica2038
+
+Préférence du Principal, 21 décembre 2026 : une recherche préalable à
+un commentaire peut aussi révéler des sources utiles au diagnostic de
+l'état de la Corse et à la compréhension des différents projets publics.
+Repérer ces sources même lorsqu'elles ne sont pas retenues dans le
+commentaire. Signaler séparément leur référence vérifiable, leur auteur
+ou institution, date de publication, période et périmètre des données,
+apport et question restant à instruire. Distinguer constats documentés,
+hypothèses causales, finalités, propositions, décisions et résultats
+observés (G4D). Présenter les différents projets sur des critères
+d'examen symétriques, sans profilage ni ciblage des interlocuteurs.
+
+Rapprocher les références du dossier existant
+https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/autonomia/corsica2038_contre_rapport_pruspettiva2050.md
+et des travaux thématiques pertinents. Vérifier les doublons avant toute
+inscription durable autorisée. Une source repérée n'est pas une
+proposition programmatique adoptée ; ne pas modifier le programme
+automatiquement. La capitalisation documentaire et la rédaction du
+commentaire sont deux produits distincts de la même recherche.
 
 Pour des échanges récurrents, réutiliser l'identité située du référent
 dans l'annuaire des Subjects d'Inseme, lorsqu'une correspondance certaine
