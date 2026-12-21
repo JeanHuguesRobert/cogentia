@@ -118,3 +118,46 @@ test('exact issue lookup before limit, multiple commissions, scope and unknown c
  assert.throws(()=>make(undefined,parent,{source_ref}),/invalid_work_source_scope/);
  assert.throws(()=>make(undefined,parent,{...opts,notebook:'orders'}),/invalid_work_source_scope/);
 });
+
+test('verified COP coordination distinguishes active, expired, released and unknown presence',()=>{
+ const topic='packet-coordination:'+packet;
+ const claim={packet_ref:packet,handler_ref:'handler:fixture',claim_id:'fixture',scope:'packet',mode:'MUTATE',
+   epoch:1,acquired_at:'2026-12-01T00:00:00Z',expires_at:'2026-12-01T01:00:00Z'};
+ const row=(seq,type)=>e(topic,seq,type,{packet_coordination_event:{type,packet_ref:packet,claim}});
+ const granted=row(1,'PACKET_CLAIM_GRANTED');
+ const at=value=>({now:()=>new Date(value)});
+ const rows=[creation,assignment,granted,...b];
+ const x=make(rows,parent,at('2026-12-01T00:30:00Z')).items[0];
+ assert.equal(x.coordination.status,'active');
+ assert.equal(x.coordination.active_claim.handler_ref,'handler:fixture');
+ assert.equal(x.coordination.handler_presence,'unknown');
+ assert.equal(x.responsible_agent_ref,'agent:jhn');
+ const denied=e(topic,2,'PACKET_CLAIM_DENIED',{packet_coordination_event:{
+   type:'PACKET_CLAIM_DENIED',packet_ref:packet,handler_ref:'handler:competitor',active_epoch:1}});
+ assert.equal(make([...rows,denied],parent,at('2026-12-01T00:30:00Z')).items[0].coordination.active_claim.handler_ref,'handler:fixture');
+ const expired=make(rows,parent,at('2026-12-01T01:00:00Z')).items[0].coordination;
+ assert.equal(expired.status,'expired');assert.equal(expired.active_claim,null);
+ assert.equal(make([...rows,row(2,'PACKET_CLAIM_RELEASED')],parent).items[0].coordination.status,'released');
+ assert.equal(make().items[0].coordination.status,'not_observed');
+ assert.equal(make(rows,[...parent,granted,row(2,'PACKET_CLAIM_RELEASED')]).items[0].coordination.status,'conflicting_sources');
+ assert.equal(projectNasaWork({workStore:store(rows,{bad:topic})}).items[0].coordination.status,'unverified');
+});
+
+test('binding declarations require an exact packet reference and verified history, not provider presence',()=>{
+ const topic='continuation:fixture';
+ const declaration=e(topic,1,'cop.event/v1',{profile:'cop/continuation',continuation:{
+  continuation_id:'fixture',packet_ref:packet,execution_binding_ref:'binding:fixture',attempt_id:'a1',
+  lifecycle:'suspended',provider:'chatgpt',channel:'browser',state:{question:'NEVER'},correlation:{challenge:'NEVER'}}});
+ const returned=e(topic,2,'cop.event/v1',{profile:'cop.continuation-result/v1',continuation_id:'fixture',phase:'returned'});
+ const options={principal_ref:'principal:jhn',source_ref:creation.payload.args.request.work_ref};
+ const v=make([creation,assignment,declaration,returned],parent,options).items[0].binding_declarations;
+ assert.equal(v.items[0].execution_binding_ref,'binding:fixture');
+ assert.equal(v.items[0].continuation_lifecycle,'returned');
+ assert.equal(v.items[0].handler_presence,'unknown');
+ assert.ok(!JSON.stringify(v).includes('NEVER'));
+ const unrelated=structuredClone(declaration);unrelated.payload.continuation.packet_ref='packet:another';
+ assert.equal(make([creation,unrelated],parent,options).items[0].binding_declarations.status,'not_observed');
+ assert.equal(projectNasaWork({workStore:store([creation,declaration],{bad:topic}),...options}).items[0].binding_declarations.items[0].status,'unverified');
+ assert.equal(make([creation,declaration],[...parent,declaration,returned],options).items[0].binding_declarations.items[0].status,'conflicting_sources');
+ assert.equal(make([creation,declaration]).items[0].binding_declarations,undefined);
+});

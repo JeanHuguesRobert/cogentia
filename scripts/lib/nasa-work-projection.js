@@ -2,6 +2,8 @@
  * Caller must already have authority to observe the supplied stores. */
 import { createHash } from 'node:crypto';
 import { projectPacketWorkAssignment } from '../../../inseme/packages/cop-core/src/packet-work-assignment.js';
+import {projectPacketCoordination,isClaimExpired} from '../../../inseme/packages/cop-core/src/packet-coordination.js';
+import {continuationContextFromRecords} from '../../../inseme/packages/cop-core/src/continuation-result.js';
 import { createEventSourcedExecutionBudgetLedger } from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import { openExistingJohnCopStore } from './john-cop-existing-store.js';
 
@@ -30,8 +32,18 @@ function source(store) {
   }
   for(const es of byTopic.values())es.sort((a,b)=>a.topic.seq-b.topic.seq);
   const listTopic=id=>byTopic.get(id)||[];
+  const continuationTopicsByPacket=new Map();
+  for(const [id,rows] of byTopic){
+    if(!id.startsWith('continuation:'))continue;
+    for(const e of rows){
+      const c=e.payload?.profile==='cop/continuation'?e.payload.continuation:null;
+      if(!c||id!=='continuation:'+c.continuation_id||typeof c.packet_ref!=='string')continue;
+      if(!continuationTopicsByPacket.has(c.packet_ref))continuationTopicsByPacket.set(c.packet_ref,new Set());
+      continuationTopicsByPacket.get(c.packet_ref).add(id);
+    }
+  }
   const proofs=new Map();
-  return {listTopic,append:()=>({ok:false,error:'read_only'}), topics:byTopic,
+  return {listTopic,append:()=>({ok:false,error:'read_only'}),topics:byTopic,continuationTopicsByPacket,
     audit(id){
       if(proofs.has(id))return proofs.get(id);
       const es=listTopic(id);let p;
@@ -72,7 +84,75 @@ function resultDetail(rows,latest,request,contract,packetProof,assignment,topic)
       event_ref:eventRef(latest),status:turn.status}:null,
     receipts,deliverable_manifest_status:'not_recorded'};
 }
-function projectOne(local,root,created,includeDetail){
+// A claim is coordination evidence, never a proof of live handler presence.
+function observeCoordination(local,root,packetRef,packetProof,now){
+  const topic='packet-coordination:'+packetRef;
+  const base={active_claim:null,handler_presence:'unknown'};
+  if(packetProof.status!=='verified')return {...base,status:'unverified_packet'};
+  const views=[['work',local],['root',root]].filter(([,s])=>s?.listTopic(topic).length);
+  if(!views.length)return {...base,status:'not_observed',coverage:'available_local_stores_only'};
+  const evidence=views.map(([name,s])=>({source:name,proof:s.audit(topic)}));
+  if(evidence.some(x=>x.proof.status!=='verified'))return {...base,status:'unverified',evidence};
+  // Separate stores cannot silently be treated as one authoritative history.
+  const histories=views.map(([,s])=>s.listTopic(topic).map(e=>e.payload?.packet_coordination_event));
+  if(histories.some(h=>h.some(e=>!e||e.packet_ref!==packetRef)))
+    return {...base,status:'unverified',evidence};
+  if(histories.length>1&&histories.some(h=>hash(h)!==hash(histories[0])))
+    return {...base,status:'conflicting_sources',evidence};
+  try{
+    const history=histories[0],projection=projectPacketCoordination(history);
+    const claim=projection.active_claim;
+    const latestGrant=history.findLast(e=>['PACKET_CLAIM_GRANTED','PACKET_RECLAIMED'].includes(e.type)
+      &&e.claim?.epoch===projection.last_epoch)?.claim;
+    const terminal=!claim&&latestGrant?history.findLast(e=>
+      ['PACKET_CLAIM_RELEASED','PACKET_CLAIM_COMPLETED','PACKET_CLAIM_EXPIRED'].includes(e.type)
+      &&e.claim?.epoch===latestGrant.epoch&&e.claim?.claim_id===latestGrant.claim_id):null;
+    const last=claim||terminal?.claim||null;
+    const c=last?{claim_id:last.claim_id,handler_ref:last.handler_ref,scope:last.scope,mode:last.mode,epoch:last.epoch,
+      acquired_at:last.acquired_at,expires_at:last.expires_at}:null;
+    const terminalStatus={'PACKET_CLAIM_RELEASED':'released','PACKET_CLAIM_COMPLETED':'completed',
+      'PACKET_CLAIM_EXPIRED':'expired'};
+    return {...base,status:claim?(isClaimExpired(claim,now)?'expired':'active'):
+      terminalStatus[terminal?.type]||'no_current_claim',
+      active_claim:claim&&!isClaimExpired(claim,now)?c:null,last_claim:c,evidence,
+      generation:projection.generation};
+  }catch{return {...base,status:'unverified',evidence};}
+}
+// Only exact recorded packet references qualify. A declared binding is not
+// evidence of actual runtime dispatch or continued handler presence.
+function observeBindingDeclarations(local,root,packetRef,packetProof){
+  const base={status:'not_observed',coverage:'available_local_stores_only',items:[],handler_presence:'unknown'};
+  if(packetProof.status!=='verified')return {...base,status:'unverified_packet'};
+  const sources=[['work',local],['root',root]].filter(([,s])=>s);
+  const topics=new Set(sources.flatMap(([,s])=>[...(s.continuationTopicsByPacket.get(packetRef)||[])]));
+  const items=[];
+  for(const topic of topics){
+    const views=sources.filter(([,s])=>s.listTopic(topic).length);
+    const evidence=views.map(([name,s])=>({source:name,proof:s.audit(topic)}));
+    const histories=views.map(([,s])=>s.listTopic(topic));
+    if(evidence.some(x=>x.proof.status!=='verified')){
+      items.push({continuation_ref:topic,status:'unverified',evidence});continue;
+    }
+    if(histories.length>1&&histories.some(h=>hash(h)!==hash(histories[0]))){
+      items.push({continuation_ref:topic,status:'conflicting_sources',evidence});continue;
+    }
+    const rows=histories[0],id=topic.slice('continuation:'.length);
+    const declared=rows.filter(e=>e.payload?.profile==='cop/continuation');
+    try{
+      const ctx=continuationContextFromRecords(declared,rows);
+      const c=Object.hasOwn(ctx.continuations,id)?ctx.continuations[id]:null;
+      if(!c||c.packet_ref!==packetRef){
+        items.push({continuation_ref:topic,status:'unverified',evidence});continue;
+      }
+      items.push({continuation_ref:topic,status:typeof c.execution_binding_ref==='string'&&c.execution_binding_ref.trim()?'declared':'not_recorded',
+        execution_binding_ref:text(c.execution_binding_ref,240),attempt_id:text(c.attempt_id,160),
+        continuation_lifecycle:text(c.lifecycle,40),provider:text(c.provider,80),channel:text(c.channel,80),
+        handler_presence:'unknown',evidence});
+    }catch{items.push({continuation_ref:topic,status:'unverified',evidence});}
+  }
+  return {...base,status:items.length?'observations_available':'not_observed',items};
+}
+function projectOne(local,root,created,includeDetail,now=new Date(),includeBindings=includeDetail){
   const topic=created.topic.id,id=topic.slice(7),c=created.payload;
   const request=c.args?.request,contract=c.access_context;
   const rows=local.listTopic(topic),packetProof=local.audit(topic);
@@ -124,6 +204,8 @@ function projectOne(local,root,created,includeDetail){
     commissioned_by_agent_ref:assignment.ok&&packetProof.status==='verified'?assignment.commissioned_by_agent_ref:null,
     commissioned_by_principal_ref:assignment.ok&&packetProof.status==='verified'?assignment.commissioned_by_principal_ref:null,
     assignment_revision:assignment.ok&&packetProof.status==='verified'?assignment.revision:null,
+    coordination:observeCoordination(local,root,topic,packetProof,now),
+    ...(includeBindings?{binding_declarations:observeBindingDeclarations(local,root,topic,packetProof)}:{}),
     budget:{requested_steps:expected,allocated_steps:funded?granted:null,consumed_steps:consumed,
       reserved_steps:reserved,returned_steps:reconciled?granted-consumed:null,
       status:reconciled?'reconciled':funded?(seal?'settlement_unverified':'funded'):'funding_unverified'},
@@ -151,7 +233,8 @@ function inNotebook(item,notebook,identity){
     (direct||responsible)&&item.work_status==='completed';
 }
 export function projectNasaWork({workStore,rootStore,packet_ref=null,source_ref=null,principal_ref=null,notebook=null,identity_ref=null,limit=30,now=()=>new Date()}={}){
-  const result={schema,generated_at:now().toISOString(),scope:'commissioned-work-locality',
+  const observedAt=now();
+  const result={schema,generated_at:observedAt.toISOString(),scope:'commissioned-work-locality',
     sources:{work:'unavailable',root:'unavailable'},total:null,items:[]};
   if(source_ref!==null){
     if(typeof source_ref!=='string'||!issuePattern.test(source_ref)||packet_ref!==null||notebook!==null||
@@ -174,7 +257,7 @@ export function projectNasaWork({workStore,rootStore,packet_ref=null,source_ref=
   const all=[...local.topics.values()].map(rows=>rows[0]).filter(workCreated).filter(e=>!principal_ref||(e.payload.access_context.principal_ref===principal_ref&&['public','restricted'].includes(e.payload.access_context.delivery?.visibility)))
     .sort((a,b)=>String(b.payload.createdAt).localeCompare(String(a.payload.createdAt)));
   if(notebook!==null){
-    const projected=all.map(e=>{try{return projectOne(local,root,e,false)}catch{return {packet_ref:e.topic.id,work_status:'unknown'}}});
+    const projected=all.map(e=>{try{return projectOne(local,root,e,false,observedAt)}catch{return {packet_ref:e.topic.id,work_status:'unknown'}}});
     result.coverage.unverified_assignment_count=projected.filter(x=>x.proofs?.packet?.status!=='verified'||!x.assignment_revision).length;
     const matches=projected.filter(x=>inNotebook(x,notebook,identity_ref));
     result.total=matches.length;
@@ -194,13 +277,13 @@ export function projectNasaWork({workStore,rootStore,packet_ref=null,source_ref=
   // separately so an old packet woken today can still appear in the wake view.
   if(!packet_ref&&source_ref===null){
     result.recent_timed_wakes=all.filter(e=>e.payload.args?.request?.temporal_window)
-      .map(e=>{try{return projectOne(local,root,e,false)}catch{return null}})
+      .map(e=>{try{return projectOne(local,root,e,false,observedAt)}catch{return null}})
       .filter(x=>x?.timed_wake)
       .sort((a,b)=>String(b.timed_wake.at??'').localeCompare(String(a.timed_wake.at??'')))
       .slice(0,30);
   }
   result.items=chosen.slice(0,Math.min(100,Math.max(1,Number.isSafeInteger(limit)?limit:30))).map(e=>{
-    try{return projectOne(local,root,e,!!packet_ref)}
+    try{return projectOne(local,root,e,!!packet_ref,observedAt,!!packet_ref||source_ref!==null)}
     catch{return {packet_ref:e.topic.id,work_status:'unknown',error:'projection_failed'}}
   });
   return result;

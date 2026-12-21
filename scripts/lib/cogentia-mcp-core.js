@@ -179,7 +179,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_work_observe",
-    description: "Read an exact GitHub Issue reference across observed commissioned COP work, or a situated notebook of directly commissioned unfinished work, assigned unfinished work, completed results, or explicitly addressed unresolved local CPS judgments. Uses existing COP/CPS stores only. Private read; JHN root context required. Coverage excludes unmaterialized or legacy CPS work.",
+    description: "Read an exact GitHub Issue reference across observed commissioned COP work and the existing Issue participation journal when available, or a situated notebook of directly commissioned unfinished work, assigned unfinished work, completed results, or explicitly addressed unresolved local CPS judgments. Uses existing COP/CPS stores and bounded Corpus Issue reads. Private read; JHN root context required. Participation declarations and claims do not prove live handler presence. Coverage is incomplete.",
     inputSchema:{type:"object",additionalProperties:false,oneOf:[{required:["notebook"],not:{required:["source_ref"]}},{required:["source_ref"],not:{required:["notebook"]}}],properties:{
       source_ref:{type:"string",description:"Exact canonical GitHub Issue URL; counts all observed commissioned COP matches and returns a bounded sample."},
       notebook:{type:"string",enum:["orders","work","results","judgment"]},

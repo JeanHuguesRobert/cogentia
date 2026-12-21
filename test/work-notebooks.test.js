@@ -1,21 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createSqliteCopEventStore} from '../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {assignPacketWork} from '../../inseme/packages/cop-core/src/packet-work-assignment.js';
 import {observeWork} from '../scripts/lib/work-observation.js';
+import {cpsWorkControl} from '../scripts/lib/cps-work-control.js';
 import {createMcpCore,transportFromHttpRequest} from '../scripts/lib/cogentia-mcp-core.js';
 import {createJhnConsentHttpHandler} from '../scripts/lib/jhn-consent-http-handler.js';
 
 const principal_ref='principal:jhn',agent='agent:jhn',child='agent:fixture';
 const auth={lockers:{private:{read:true}}};
-const clean=({generated_at,...rest})=>rest;
+const clean=({generated_at,...rest})=>rest.participation?{...rest,participation:{...rest.participation,
+ handlers:rest.participation.handlers.map(({signal_age_seconds,...h})=>h)}}:rest;
 const root=new URL('../',import.meta.url);
 test('same canonical notebooks through CLI, core, authenticated HTTP and MCP; no new state',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'work-notebooks-')),workPath=join(dir,'work.sqlite'),rootPath=join(dir,'root.sqlite');
+ const previousEnv={COGENTIA_GH_EXEC:process.env.COGENTIA_GH_EXEC,COGENTIA_GUIDE_ISSUE_LOOKUP_REPOS:process.env.COGENTIA_GUIDE_ISSUE_LOOKUP_REPOS};
  try{
   const w=createSqliteCopEventStore(workPath),r=createSqliteCopEventStore(rootPath);
   const add=(n,{commissioner=principal_ref,responsible=agent,status='active',principal=principal_ref,visibility='restricted',assigned=true}={})=>{
@@ -73,9 +76,21 @@ test('same canonical notebooks through CLI, core, authenticated HTTP and MCP; no
   assert.equal(answer.result.isError??false,false,JSON.stringify(answer));
   assert.deepEqual(clean(answer.result.structuredContent.data),clean(expected));
   const source_ref='https://github.com/a/b/issues/1';
+  const issue={url:source_ref,state:'OPEN',number:1,comments:[]};
+  const handlerInstanceRef='handler:00000000-0000-4000-8000-000000000001';
+  cpsWorkControl({op:'resume',ref:source_ref,issue,participate:true,handlerInstanceRef,scope:'read fixture',
+    writeComment:(_,body)=>{issue.comments.push({body,createdAt:'2026-12-18T10:00:00Z',url:source_ref+'#issuecomment-1'});return true;}});
+  const fixture=join(dir,'gh-fixture.cjs');
+  writeFileSync(fixture,'if(JSON.stringify(process.argv.slice(2))!==JSON.stringify(["issue","view","1","--repo","a/b","--json","number,title,state,url,updatedAt,comments"]))process.exit(2);process.stdout.write('+JSON.stringify(JSON.stringify(issue))+');');
+  process.env.COGENTIA_GH_EXEC=JSON.stringify([process.execPath,fixture]);
+  process.env.COGENTIA_GUIDE_ISSUE_LOOKUP_REPOS='a/b';
   const inspect=await observeWork({workPath,rootPath,principal_ref,source_ref,limit:12},auth);
   assert.equal(inspect.lookup_status,'multiple_matches');
   assert.deepEqual(inspect.items.map(x=>x.packet_ref),[delegated,direct]);
+  assert.equal(inspect.participation.status,'declarations_observed');
+  assert.equal(inspect.participation.handlers[0].handler_instance_ref,handlerInstanceRef);
+  assert.equal(inspect.participation.handlers[0].last_declared_status,'participating');
+  assert.equal(inspect.participation.handler_presence,'unknown');
   const cliInspect=JSON.parse(execFileSync(process.execPath,['scripts/cogentia.js','work','inspect','a/b#1','--principal',principal_ref,'--limit','12','--work-store',workPath,'--root-store',rootPath,'--json'],{cwd:root,encoding:'utf8'}));
   assert.deepEqual(clean(cliInspect),clean(inspect));
   const mcpInspect=await mcp.handleJsonRpc({...message,params:{...message.params,arguments:{source_ref,limit:12}}},transport);
@@ -88,5 +103,8 @@ test('same canonical notebooks through CLI, core, authenticated HTTP and MCP; no
   assert.equal(denied.result.isError,true);
   const foreign=await mcp.handleJsonRpc({...message,params:{...message.params,arguments:{...message.params.arguments,identity_ref:child}}},transport);
   assert.equal(foreign.result.isError,true);
- }finally{rmSync(dir,{recursive:true,force:true});}
+ }finally{
+  for(const [k,v] of Object.entries(previousEnv)){if(v===undefined)delete process.env[k];else process.env[k]=v;}
+  rmSync(dir,{recursive:true,force:true});
+ }
 });

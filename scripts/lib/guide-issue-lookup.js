@@ -128,21 +128,20 @@ function runGh(args, timeoutMs) {
 }
 
 /**
- * Fetch a public issue and format it as a Guide-citable source. Returns
- * null on any failure (allowlist miss, gh unavailable, not found, timeout)
- * -- never throws, per the fail-soft design above.
+ * Read an exact allowed Corpus Issue snapshot. Comments are opt-in for the
+ * private work-observation adapter; the Guide retains its body-only view.
+ * Null means retrieval unavailable, not that the Issue does not exist.
  */
+export async function fetchIssueSnapshot(reference,{includeComments=false,timeoutMs=8000}={}){
+  if(!reference?.repo||!Number.isSafeInteger(reference.number)||reference.number<1)return null;
+  if(!allowedRepos().includes(reference.repo))return null;
+  const fields=includeComments?"number,title,state,url,updatedAt,comments":"number,title,state,url,updatedAt,body";
+  const result=await runGh(["issue","view",String(reference.number),"--repo",reference.repo,"--json",fields],timeoutMs);
+  return result.ok&&result.data?result.data:null;
+}
 export async function fetchIssueAsGuideSource(reference, { timeoutMs = 8000 } = {}) {
-  if (!reference?.repo || !reference?.number) return null;
-  if (!allowedRepos().includes(reference.repo)) return null;
-
-  const result = await runGh(
-    ["issue", "view", String(reference.number), "--repo", reference.repo, "--json", "number,title,state,url,updatedAt,body"],
-    timeoutMs
-  );
-  if (!result.ok || !result.data) return null;
-
-  const issue = result.data;
+  const issue=await fetchIssueSnapshot(reference,{timeoutMs});
+  if(!issue)return null;
   const sourceId = `${reference.repo}#${issue.number}`;
   const bodyExcerpt = String(issue.body || "").trim().slice(0, 2000);
   const text = [

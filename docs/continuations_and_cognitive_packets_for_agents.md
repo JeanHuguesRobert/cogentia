@@ -3,7 +3,7 @@ title: Continuations and Cognitive Packets — early agent briefing
 author: "Jean Hugues Noël Robert"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: 2026-08-12
-last_modified_at: 2026-12-14
+last_modified_at: 2026-12-21
 status: working-paper
 license: CC BY-SA 4.0
 document_role: operational
@@ -154,6 +154,36 @@ new ChatGPT conversation or execute the next action. Handler handoff and
 successor acknowledgement are distinct. Issue-comment writes remain GitHub
 effects subject to their existing authorization plane. For a cold-handler
 readiness audit, use existing issues handoff-preflight independently.
+
+### Handler participation observations (#384)
+
+Use the read-only `packet resume` or `work inspect` before incompatible
+work. When explicitly authorized to journal participation on the owning
+Issue, reuse a public, independently generated `handler:UUID` alias for the
+same handler instance across its turns. Never use a private conversation URL
+or provider-native identifier as that alias.
+
+    node scripts/cogentia.js packet resume owner/repo#123 --participate --handler-instance handler:UUID --scope "bounded work" --json
+    node scripts/cogentia.js packet park owner/repo#123 --handler-instance handler:UUID --scope "bounded work" --acquired "verified result" --next "next action" --json
+    node scripts/cogentia.js work inspect owner/repo#123 --principal principal:jhn --json
+
+A plain resume remains read-only. Participation is a declaration in the
+existing Issue journal, not a COP claim or an assignment of responsibility.
+An optional `--signal-id signal:UUID` identifies a fresh activity signal
+and deduplicates retries of that signal, including late retries after park.
+Use a new signal ID only for a new observation, not for a transport retry.
+Park/handoff with the instance and scope affects that handler's declaration;
+it does not suspend the entire packet or prove successor acknowledgement.
+Use only disclosure-authorized scope and label text. Legacy checkpoints
+without an instance remain readable but cannot identify a current handler.
+
+`work inspect` and private MCP `cogentia_work_observe` with `source_ref`
+combine the existing commissioned-work projection, verified COP assignment,
+coordination events and exact binding declarations with the owning Issue's
+participation observations when the bounded Corpus Issue reader can retrieve
+it. A claim or a declaration does not prove live presence. No observation,
+unavailable source, conflicting histories and stale signals are distinct.
+Uninstrumented conversations remain outside the observed coverage.
 
 ## CPS work handling: park, handoff, resume
 

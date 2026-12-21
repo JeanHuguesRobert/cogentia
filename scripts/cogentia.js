@@ -1211,7 +1211,7 @@ Effect commands (#171 mint UI):
                            Flags: --principal <id> --json --prepared-json <json>
 
 Continuation commands:
-  packet park|handoff <owner/repo#N> --acquired <text> --next <text>\n                             Single-entry CPS checkpoint in the owning Issue; no new packet.\n  packet resume <owner/repo#N>\n                             Read-only recovery of the last CPS checkpoint.\n  packet relate --text "..."   Read-only candidate attachment to existing packets.
+  packet park|handoff <owner/repo#N> --acquired <text> --next <text>\n                             Single-entry CPS checkpoint in the owning Issue; no new packet.\n  packet resume <owner/repo#N>\n                             Read-only recovery of the last CPS checkpoint and participation declarations.\n  packet resume <owner/repo#N> --participate --handler-instance handler:UUID --scope <text> [--signal-id signal:UUID]\n                             Explicit declaration in the existing Issue journal; no claim.\n  packet relate --text "..."   Read-only candidate attachment to existing packets.
                              Flags: --file <path> --root <repo> --limit <1..25> --json.
                              --judgment-preview (read-only) or --emit-continuation;
                              optional --return-to <result-recipient>; default return
@@ -2131,6 +2131,10 @@ function cmdPacketWorkControl() {
   const next = valueFlag("--next") || "";
   const blocker = valueFlag("--blocker") || "";
   const handler = valueFlag("--handler") || "conversation";
+  const handlerInstanceRef=valueFlag("--handler-instance");
+  const scope=valueFlag("--scope")||"";
+  const participate=takeFlag("--participate");
+  const signalRef=valueFlag("--signal-id");
   if (hasFlag("--execute") || hasFlag("--claim") || hasFlag("--grant"))
     throw new Error("CPS participation action does not dispatch or grant effects");
   // The Issue (not a per-conversation file) remains the canonical journal.
@@ -2147,8 +2151,8 @@ function cmdPacketWorkControl() {
     }
     return true;
   };
-  const result = cpsWorkControl({op,ref:rawRef,acquired,next,blocker,handler,issue,writeComment});
-  return output(result, op === "resume"
+  const result = cpsWorkControl({op,ref:rawRef,acquired,next,blocker,handler,handlerInstanceRef,scope,participate,signalRef,issue,writeComment});
+  return output(result, op === "resume"&&!participate
     ? "CPS resume: " + target.url + "\nNext: " + (result.next_action || "No checkpoint; inspect Issue")
     : "CPS " + op + " persisted at " + target.url + " (" + result.receipt?.receipt_id + ")");
 }
