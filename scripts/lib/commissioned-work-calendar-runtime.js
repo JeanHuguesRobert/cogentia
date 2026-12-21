@@ -2,16 +2,49 @@
  * Requires independently configured service identity and canonical stores.
  * No grants are minted, no credentials are copied or read from a packet.
  */
+import {openSync,closeSync,fstatSync,readFileSync,constants} from 'node:fs';
+import {isAbsolute} from 'node:path';
+import {parseEnv} from 'node:util';
 import {createMcpStandingMissionRuntime} from './cogentia-mcp-standing-mission-runtime.js';
 import {createHostCapabilityRouter} from './host-capability-router.js';
 import {resolveCallerAuth,isResolvedCallerAuth} from './cogentia-mcp-auth.js';
 import {STANDING_TRANSPORT_LABEL} from './john-standing-mission-authority.js';
 import {createCommissionedWakeHandler,projectCommissionedWake} from './commissioned-work-calendar.js';
 
+/** Explicit host-owner configuration may reference the existing JHN service
+ * identity file. Read only the two auth fields into a private object; never
+ * import its other settings, copy the credential, or change process.env.
+ * This is transport authentication, not an issuer or a work admission.
+ */
+export function commissionedWakeIdentity(env=process.env){
+ const filename=env.COGENTIA_COMMISSIONED_WAKE_IDENTITY_FILE;
+ if(!filename)return {COGENTIA_MCP_JHN_MUTATE:env.COGENTIA_MCP_JHN_MUTATE,
+   COGENTIA_MCP_JHN_TOKEN:env.COGENTIA_MCP_JHN_TOKEN};
+ let fd;
+ try{
+   if(!isAbsolute(filename))throw Error('invalid path');
+   fd=openSync(filename,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+   const st=fstatSync(fd);
+   if(!st.isFile()||st.uid!==process.getuid()||(st.mode&0o077)!==0||st.size>65536)throw Error('invalid file');
+   const keys=['COGENTIA_MCP_JHN_MUTATE','COGENTIA_MCP_JHN_TOKEN'];
+   const rows=readFileSync(fd,'utf8').split(/\r?\n/);
+   const identity={};
+   for(const key of keys){
+     const lines=rows.filter(line=>line.startsWith(key+'='));
+     if(lines.length!==1)throw Error('identity missing or ambiguous');
+     identity[key]=parseEnv(lines[0])[key];
+   }
+   if(identity.COGENTIA_MCP_JHN_MUTATE!=='1'||!identity.COGENTIA_MCP_JHN_TOKEN?.trim())throw Error('identity disabled');
+   return identity;
+ }catch{throw Error('commissioned_wake_identity_reference_invalid');}
+ finally{if(fd!==undefined)closeSync(fd);}
+}
+
 export function createCommissionedWorkCalendarRuntime({env=process.env,node_id}={}){
  if(env.ONA_COMMISSIONED_WORK_WAKE!=='1'&&env.COGENTIA_COMMISSIONED_EVENT_WAKE_ENABLED!=='1')
    return {enabled:false,close:async()=>{}};
- if(env.COGENTIA_MCP_JHN_MUTATE!=='1'||!env.COGENTIA_MCP_JHN_TOKEN?.trim())
+ const identity=commissionedWakeIdentity(env);
+ if(identity.COGENTIA_MCP_JHN_MUTATE!=='1'||!identity.COGENTIA_MCP_JHN_TOKEN?.trim())
    throw Error('commissioned_wake_existing_service_identity_required');
  const standing=createMcpStandingMissionRuntime(env);
  let router;
@@ -19,8 +52,8 @@ export function createCommissionedWorkCalendarRuntime({env=process.env,node_id}=
    if(!standing.enabled||!standing.work)
      throw Error('commissioned_wake_existing_signed_work_runtime_required');
    const authorizationForWork=async()=>{
-     const auth=resolveCallerAuth(env,{view:'public',
-       headers:{authorization:'Bearer '+env.COGENTIA_MCP_JHN_TOKEN},
+     const auth=resolveCallerAuth(identity,{view:'public',
+       headers:{authorization:'Bearer '+identity.COGENTIA_MCP_JHN_TOKEN},
        meta:{'cogentia.actor':'agent:jhn','cogentia.mandate_ref':STANDING_TRANSPORT_LABEL}});
      return isResolvedCallerAuth(auth)&&auth.auth==='jhn'&&auth.allowMutate===true&&
        auth.principal_ref==='principal:jhn'&&auth.actor==='agent:jhn'&&
