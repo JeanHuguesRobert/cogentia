@@ -25,6 +25,7 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  const roleCheck=site?`if(siteEditorRole(el)!==${JSON.stringify(semanticRole)})
  return {ok:false,reason:'element_role_changed'};`:'';
  const siteParagraphs=Boolean(site?.writeParagraphs)&&fieldKind==='contenteditable';
+ const siteState=Boolean(site?.replaceState)&&fieldKind==='contenteditable';
  const encoded=JSON.stringify(text);
  const urlLiteral=JSON.stringify(expectedUrl);
  const documentLocation=originOnly?"location.origin":"location.href";
@@ -60,14 +61,14 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  if(${documentLocation}!==${urlLiteral})return {ok:false,reason:'document_url_changed'};
  el.focus({preventScroll:true});
  if(targetDocument.activeElement!==el)return {ok:false,reason:'focus_denied'};
- if(kind==='contenteditable'){
+ if(!${siteState}&&kind==='contenteditable'){
    const selection=targetDocument.getSelection();
    if(!selection)return {ok:false,reason:'selection_unavailable'};
    const range=targetDocument.createRange();
    range.selectNodeContents(el);
    selection.removeAllRanges();
    selection.addRange(range);
- }else{
+ }else if(!${siteState}){
    try{el.setSelectionRange(0,el.value.length);}catch{return {ok:false,reason:'selection_denied'};}
  }
  if(${documentLocation}!==${urlLiteral}||!el.isConnected||targetDocument.activeElement!==el)
@@ -76,7 +77,13 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  registry.resolveElementUid(${JSON.stringify(elementTarget.uid)})!==el)
  return {ok:false,reason:'element_uid_stale'};`:''}
  ${roleCheck}
- ${siteParagraphs?`
+ ${siteState?`
+ const guard=()=>${documentLocation}===${urlLiteral}&&el.isConnected&&targetDocument.activeElement===el&&
+  window.__cogentiaNavigationAssistant?.elementIdentity===registry&&
+  registry.resolveElementUid(${JSON.stringify(elementTarget.uid)})===el&&siteEditorRole(el)===${JSON.stringify(semanticRole)};
+ const stateResult=${site.replaceState}(value,el,guard);
+ const inserted=stateResult.ok===true;
+ `:siteParagraphs?`
  // A controlled editor can ignore a Range during insertText. Require the
  // old draft to be absent before attempting the new draft.
  const guard=()=>${documentLocation}===${urlLiteral}&&el.isConnected&&targetDocument.activeElement===el&&

@@ -1333,3 +1333,15 @@ par insertLineBreak distincts. Aucune touche Entrée, aucun clic de
 partage. La recette vérifie le texte intégral, sauts de ligne compris ;
 un reçu incomplet ne devient pas un succès. Le test négatif reproduit
 précisément la perte des LF.
+
+La tentative v3 (insertLineBreak explicites après sélection DOM) a laissé
+la légende inchangée. L'inspection bornée du même UID a identifié Lexical
+(data-lexical-editor, instance __lexicalEditor, racine identique, méthodes
+parseEditorState/setEditorState, types text/linebreak/paragraph/hashtag).
+Comme pour Tiptap dans Substack, la recette canonique utilise désormais
+l'état natif de l'éditeur : arbre textuel construit à partir de la seule
+légende autorisée, retours explicites, hashtags, validation de l'état
+avant et après setEditorState et relecture DOM. Aucun fallback de saisie,
+aucun clic, aucune modification du média. Référence :
+https://lexical.dev/docs/serialization. Les tests simulent l'API constatée ;
+le Reality Test réel reste nécessaire.

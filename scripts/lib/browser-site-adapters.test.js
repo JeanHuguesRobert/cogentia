@@ -166,7 +166,19 @@ test('standalone Facebook post composer is distinct from chat and comment editor
  assert.equal(runInNewContext(code,env).reason,'element_role_changed');
 });
 
-test('Instagram caption recognition is restricted to the visible composer dialog; exact line breaks are preserved',()=>{
+// Fixture for the observed Lexical state API. The actual editor is
+// separately qualified by the live Reality Test.
+function lexicalFixture(el,{discardBreaks=false,reject=false}={}){
+ let state;
+ const wrap=obj=>({toJSON:()=>obj});
+ el.__lexicalEditor={getRootElement:()=>el,getEditorState:()=>state,
+  parseEditorState:json=>wrap(JSON.parse(json)),setEditorState(next){
+   if(reject)throw Error('fixture refusal');
+   state=next;
+   el.innerText=next.toJSON().root.children[0].children.map(n=>n.type==='linebreak'?(discardBreaks?'':'\n'):n.text).join('');
+  }};
+}
+test('Instagram caption recognition and Lexical state replacement preserve exact lines and hashtags',()=>{
  const igUrl='https://www.instagram.com/',igRole='instagram.caption-composer';
  const caption=node('Ajoutez une légende...'),other=node('Message'),hidden=node('Ajoutez une légende...');
  for(const n of [caption,other,hidden]){
@@ -180,36 +192,33 @@ test('Instagram caption recognition is restricted to the visible composer dialog
  assert.deepEqual(Array.from(raw.fields,f=>f.semantic_role),[igRole,null,null]);
  assert.deepEqual(projectSiteEditorRole(igUrl,igRole),{semantic_role:igRole});
  assert.deepEqual(projectSiteEditorRole(url,igRole),{});
- const calls=[];
- env.document.execCommand=(name,ui,text)=>{
-  calls.push(name);
-  if(name==='delete')caption.innerText='';
-  else if(name==='insertLineBreak')caption.innerText+='\n';
-  else if(name==='insertText')caption.innerText+=String(text).replace(/\n/g,'');
-  return true;
- };
- const text='First\n\nSecond\nThird';
+ lexicalFixture(caption);
+ env.document.execCommand=()=>assert.fail('native state only');
+ const text='First\n\nSecond\n#Corse';
  const code=compileNonSecretFormFill({elementTarget:target,expectedUrl:igUrl,text,fieldKind:'contenteditable',semanticRole:igRole});
  assert.equal(runInNewContext(code,env).ok,true);
  assert.equal(caption.innerText,text);
  assert.equal(other.innerText,'old draft');
- assert.deepEqual(calls,['delete','insertText','insertLineBreak','insertLineBreak','insertText','insertLineBreak','insertText']);
+ const nodes=caption.__lexicalEditor.getEditorState().toJSON().root.children[0].children;
+ assert.equal(nodes.filter(n=>n.type==='linebreak').length,3);
+ assert.equal(nodes.at(-1).type,'hashtag');
  caption.closest=()=>null;
  assert.equal(runInNewContext(code,env).reason,'element_role_changed');
 });
-
-test('Instagram controlled editor refuses a successful-looking insertion with lost newlines',()=>{
+test('Instagram refuses missing state API, rejected restore and lost visible newlines',()=>{
  const igUrl='https://www.instagram.com/',igRole='instagram.caption-composer';
  const el=node('Ajoutez une légende...');
  const get=el.getAttribute;
  el.getAttribute=k=>k==='aria-placeholder'?'Ajoutez une légende...':get(k);
  el.getClientRects=()=>[{}];el.closest=()=>({});
  const env=environment([el],igUrl);
- env.document.execCommand=(name,ui,text)=>{
-  if(name==='delete')el.innerText='';
-  if(name==='insertText')el.innerText+=text;
-  return true;
- };
- const receipt=runInNewContext(compileNonSecretFormFill({elementTarget:target,expectedUrl:igUrl,text:'one\n\ntwo',fieldKind:'contenteditable',semanticRole:igRole}),env);
+ const code=compileNonSecretFormFill({elementTarget:target,expectedUrl:igUrl,text:'one\n\ntwo',fieldKind:'contenteditable',semanticRole:igRole});
+ assert.equal(runInNewContext(code,env).ok,false);
+ assert.equal(el.innerText,'old draft');
+ lexicalFixture(el,{reject:true});
+ assert.equal(runInNewContext(code,env).ok,false);
+ assert.equal(el.innerText,'old draft');
+ lexicalFixture(el,{discardBreaks:true});
+ const receipt=runInNewContext(code,env);
  assert.equal(receipt.ok,false);assert.equal(receipt.insertedLength,0);assert.equal(el.innerText,'onetwo');
 });
