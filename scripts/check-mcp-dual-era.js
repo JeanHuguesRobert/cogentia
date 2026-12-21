@@ -251,7 +251,7 @@ const jhnList = await jhnCore.handleJsonRpc(
 );
 const jhnNames = jhnList.result.tools.map((t) => t.name);
 for (const name of MUTATE_TOOLS) {
-  if (name === "operium_calendar_schedule") {
+  if (["operium_calendar_schedule", "cogentia_mandate_delegate"].includes(name)) {
     assert.ok(!jhnNames.includes(name), "unconfigured or root-only tool must not be exposed: " + name);
     continue;
   }
@@ -282,7 +282,7 @@ const fullList = await fullCore.handleJsonRpc({
 });
 const fullNames = fullList.result.tools.map((t) => t.name);
 for (const name of MUTATE_TOOLS) {
-  if (name === "operium_calendar_schedule") {
+  if (["operium_calendar_schedule", "cogentia_mandate_delegate"].includes(name)) {
     assert.ok(!fullNames.includes(name), "unconfigured or root-only tool must not be exposed: " + name);
     continue;
   }

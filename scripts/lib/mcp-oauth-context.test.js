@@ -598,3 +598,17 @@ test('P0 SDK webhook probe through existing Core: signed OAuth, both dialects, r
   await req('events/subscribe',pB);revoked=true;assert.equal((await req('events/list')).error.code,-32001);await assert.rejects(adapter.emit({identity:identityB}),/not_admitted/);
  }finally{await adapter.close();db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+// The OpenAI tool-level OAuth compatibility mirror must preserve the same
+// policy as the canonical descriptor, without advertising new capabilities.
+test('OAuth discovery mirrors securitySchemes without changing admission',async()=>{
+ const list=(await rpc('tools/list',{}, {headers:{}})).result;
+ const tool=list.tools.find(t=>t.name==='cogentia_identity');
+ assert.deepEqual(tool.securitySchemes,[{type:'oauth2',scopes:['openid']}]);
+ assert.deepEqual(tool._meta.securitySchemes,tool.securitySchemes);
+ assert.equal(list.tools.some(t=>t.name==='cogentia_host_process_run'),false);
+ assert.equal((await identity({headers:{}})).grants_authority,false);
+ const legacy=createMcpCore({...env,COGENTIA_MCP_OAUTH_PROFILE:'legacy'});
+ const legacyList=(await legacy.handleJsonRpc({jsonrpc:'2.0',id:1,method:'tools/list',params:{}},{headers:{}})).result;
+ for(const t of legacyList.tools.filter(t=>t.securitySchemes)) assert.deepEqual(t._meta.securitySchemes,t.securitySchemes);
+});

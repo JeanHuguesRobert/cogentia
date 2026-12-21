@@ -1767,6 +1767,14 @@ export function createMcpCore(env = process.env, extras = {}) {
     callerTools.push(...registryTools.map(tool => ({
       ...tool, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     })));
+    // Keep the protocol descriptor and the host compatibility mirror identical.
+    // This is discovery metadata only: it neither grants authority nor changes
+    // tool visibility or the dispatch admission checks.
+    for (const tool of callerTools) {
+      if (Array.isArray(tool.securitySchemes)) {
+        tool._meta = { ...tool._meta, securitySchemes: tool.securitySchemes };
+      }
+    }
     return {
       declared: [...TOOLS, ...registeredTools, ...optInProgramTools, ...registryTools],
       active: [...activeTools, ...registeredTools, ...activeProgramTools, ...registryTools],
