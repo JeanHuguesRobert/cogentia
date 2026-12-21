@@ -41,7 +41,7 @@ export async function executeJohnCanonicalForm({store,authorizedKeysPath,auth,re
      (args.element_target.frame_id==='top'?args.expected_frame_origin!==undefined:!exactHttpsOrigin(args.expected_frame_origin))):
     (!Number.isInteger(args.field_index)||args.field_index<0||args.field_index>79))||
    typeof args.expected_url!=='string'||!args.expected_url.startsWith('https://')||
-   !validFormText(args.text,{identified:args.element_target!==undefined,rich:args.field_kind==='contenteditable'}))
+   !validFormText(args.text))
    return fail('canonical_form_envelope_invalid');
  let trustedKey;
  try{trustedKey=readFileSync(authorizedKeysPath,'utf8').split('\n').find(line=>{

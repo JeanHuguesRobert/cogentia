@@ -16,7 +16,7 @@ export async function prepareRenderedFacebookComposition({artifact,markdown,insp
  if(!artifact||!Object.hasOwn(profiles,artifact.profile)||artifact.schema!==profiles[artifact.profile]||
    artifact.publication!=='not_submitted'||typeof markdown!=='string'||
    sha(markdown)!==artifact.source_sha256||
-   !validFormText(artifact.text,{identified:true,rich:true})||sha(artifact.text)!==artifact.text_sha256||
+   !validFormText(artifact.text)||sha(artifact.text)!==artifact.text_sha256||
    artifact.size?.utf16_units!==artifact.text.length||artifact.size?.code_points!==[...artifact.text].length)
   throw Error('rendered_composition_artifact_invalid');
  const request=await prepareFormAssistRequest({inspect,expected_url,browser_instance_id,tab_id,request_id,planner,

@@ -16,7 +16,7 @@ export function createFormPlanner({fieldSelector}={}){
     throw Error('form_recipe_selection_invalid');
    if(!Number.isInteger(tab_id)||tab_id<1||
      typeof expected_url!=='string'||!expected_url.startsWith('https://')||
-     !validFormText(text,{identified:replace,rich:replace&&field_type===undefined}))throw Error('recipe_envelope_invalid');
+     !validFormText(text))throw Error('recipe_envelope_invalid');
    if(!structure||typeof structure!=='object'||
      new URL(expected_url).origin!==structure.origin||!Array.isArray(structure.fields)||
      structure.truncated!==false||structure.fields.length>80)throw Error('form_structure_unreliable');
@@ -49,7 +49,6 @@ export function createFormPlanner({fieldSelector}={}){
    if(field_index===-2)throw Error('form_recipe_field_ambiguous');
    if(field_index<0)throw Error('form_recipe_field_not_found');
    const target=structure.fields[field_index].element_target;
-   if(!validFormText(text,{identified:replace,rich:kinds[field_index]==='contenteditable'}))throw Error('recipe_envelope_invalid');
    if(replace&&!validElementTarget(target,{tabId:tab_id,browserId:browser_instance_id}))
     throw Error('form_recipe_target_required');
    return Object.freeze({capability:'browser.form.fill',arguments:Object.freeze({

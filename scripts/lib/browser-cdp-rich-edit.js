@@ -9,7 +9,7 @@ export async function replaceCdpRichText({send,elementTarget,expectedUrl,semanti
  const site=siteEditorProjection(expectedUrl);
  if(typeof send!=='function'||!validElementTarget(elementTarget)||
     !site||!projectSiteEditorRole(expectedUrl,semanticRole).semantic_role||
-    !validFormText(text,{identified:true,rich:true})||
+    !validFormText(text)||
     /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text))
   throw Error('native_rich_edit_invalid');
  const epoch=elementTarget.document_epoch,uid=elementTarget.uid;

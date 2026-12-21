@@ -1,5 +1,5 @@
 import { createOwnedChatgptTabs } from "./owned-chatgpt-tabs.js";
-import {safeFormFocusCode} from "./form-field-focus.js";
+import {safeFormFocusCode,validFormText} from "./form-field-focus.js";
 import { selectTargetTab, ensureExpectedUrl } from "./tab-target.js";
 import { reconnectDelayMs, nextFailureCount, OPEN_TIMEOUT_MS } from "./reconnect-policy.js";
 // Minimal bridge: the extension initiates the WebSocket (it cannot listen).
@@ -282,7 +282,7 @@ async function handleCommand(message) {
     const index = message.params?.fieldIndex;
     const value = message.params?.text;
     if (!Number.isInteger(index) || index < 0 || index > 79 ||
-        typeof value !== "string" || !value || value.length > 2048 ||
+        !validFormText(value) ||
         typeof message.params?.expectedUrl !== "string" ||
         !message.params.expectedUrl.startsWith("https://") ||
         !Number.isInteger(message.params?.tabId)) {

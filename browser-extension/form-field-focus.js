@@ -1,3 +1,9 @@
+// Shared Core/extension transport contract, independent of destination limits.
+export const DOCUMENT_TEXT_UNITS=131072;
+export function validFormText(text){
+ return typeof text==='string'&&text.length>0&&text.length<=DOCUMENT_TEXT_UNITS;
+}
+
 /** Generic, bounded field focus. No arbitrary script, submit or field-value read. */
 export function safeFormFocusCode(fieldIndex){
  if(!Number.isInteger(fieldIndex)||fieldIndex<0||fieldIndex>79)throw Error('invalid_field_index');

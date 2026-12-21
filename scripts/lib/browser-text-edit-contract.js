@@ -18,17 +18,9 @@ export function supportsTextInput(profile,type){
  return textEditProfile(profile).inputTypes.includes(type);
 }
 
-// Transport envelope, not a platform limit. A UID-bound rich editor can
-// carry a whole long-form document (including supplementary-plane Unicode).
-// The legacy ordinal path still uses the installed extension's 2048-unit RPC.
-export const LEGACY_FORM_TEXT_UNITS=2048;
-export const DOCUMENT_TEXT_UNITS=131072;
-export function formTextLimit({identified=false,rich=false}={}){
- return identified&&rich?DOCUMENT_TEXT_UNITS:LEGACY_FORM_TEXT_UNITS;
-}
-export function validFormText(text,context){
- return typeof text==='string'&&text.length>0&&text.length<=formTextLimit(context);
-}
+// One contract for all form transports, shared with the extension.
+import {DOCUMENT_TEXT_UNITS} from '../../browser-extension/form-field-focus.js';
+export {DOCUMENT_TEXT_UNITS,validFormText} from '../../browser-extension/form-field-focus.js';
 
 // The trusted compiler embeds text as a JSON string; JSON may expand a UTF-16
 // unit into six characters. Keep the existing script overhead allowance.

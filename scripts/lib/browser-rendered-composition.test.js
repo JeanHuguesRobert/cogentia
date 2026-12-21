@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {prepareRenderedFacebookComposition} from './browser-rendered-composition.js';
-import {DOCUMENT_TEXT_UNITS,LEGACY_FORM_TEXT_UNITS,validFormText} from './browser-text-edit-contract.js';
+import {DOCUMENT_TEXT_UNITS,validFormText} from './browser-text-edit-contract.js';
 import {compileNonSecretFormFill} from './browser-form-script.js';
 import {executeJohnCanonicalForm} from './john-cop-form-execution.js';
 import {createHostedBrowserCapabilities} from './hosted-browser-capabilities.js';
@@ -25,7 +25,7 @@ test('long rendered artifact preserves digest and identity through the existing 
  const plan=await prepareRenderedFacebookComposition(input);
  assert.equal(plan.status,'prepared_not_dispatched');
  assert.equal(plan.request.input.arguments.text,text);
- assert.ok(text.length>LEGACY_FORM_TEXT_UNITS);
+ assert.ok(text.length>2048);
  assert.deepEqual(plan.request.input.arguments.element_target,target);
  assert.equal(plan.request.execution_budget.max_external_effects,0);
  assert.equal(plan.request.execution_budget.max_internal_effects,1);
@@ -43,13 +43,15 @@ test('tampering, publication state, wrong surface and ambiguity fail before disp
  await assert.rejects(()=>prepareRenderedFacebookComposition({...input,expected_url:'https://example.org/post/create'}),/target_invalid/);
  await assert.rejects(()=>prepareRenderedFacebookComposition({...input,inspect:async()=>({...await observe(),fields:[...fields,fields[0]]})}),/ambiguous/);
 });
-test('shared transport limit preserves legacy envelope and bounds rich documents',async()=>{
- assert.ok(validFormText('x'.repeat(DOCUMENT_TEXT_UNITS),{identified:true,rich:true}));
- assert.ok(!validFormText('x'.repeat(DOCUMENT_TEXT_UNITS+1),{identified:true,rich:true}));
- assert.ok(!validFormText('x'.repeat(LEGACY_FORM_TEXT_UNITS+1),{identified:true}));
- assert.throws(()=>compileNonSecretFormFill({fieldIndex:0,text,expectedUrl:expected_url}),/invalid_input/);
+test('one shared transport envelope for ordinal and UID forms',async()=>{
+ const extension=await import('../../browser-extension/form-field-focus.js');
+ assert.equal(extension.validFormText,validFormText);
+ assert.equal(extension.DOCUMENT_TEXT_UNITS,DOCUMENT_TEXT_UNITS);
+ assert.ok(validFormText('x'.repeat(DOCUMENT_TEXT_UNITS)));
+ assert.ok(!validFormText('x'.repeat(DOCUMENT_TEXT_UNITS+1)));
+ assert.ok(compileNonSecretFormFill({fieldIndex:0,text,expectedUrl:expected_url}).includes(JSON.stringify(text)));
  const cap=createHostedBrowserCapabilities().find(c=>c.name==='browser.form.fill');
- await assert.rejects(()=>cap.execute({tab_id:7,field_index:0,expected_url,text}),e=>e.code==='BROWSER_FORM_INPUT_INVALID');
+ await assert.rejects(()=>cap.execute({tab_id:7,field_index:0,expected_url,text:'x'.repeat(DOCUMENT_TEXT_UNITS+1)}),e=>e.code==='BROWSER_FORM_INPUT_INVALID');
  // Native CDP path accepts the document before reading the exact target;
  // deliberately return a failed observation, proving it never types.
  let calls=0;

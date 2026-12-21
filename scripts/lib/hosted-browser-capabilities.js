@@ -435,7 +435,7 @@ export function createHostedBrowserCapabilities(options = {}) {
         tab_id:{type:"integer",minimum:1},field_index:{type:"integer",minimum:0,maximum:79},
         element_target:ELEMENT_TARGET_SCHEMA,
         expected_url:{type:"string",minLength:1,maxLength:4096},
-        text:{type:"string",minLength:1,maxLength:DOCUMENT_TEXT_UNITS,description:"UID-bound contenteditable accepts a document; legacy fields retain their existing RPC limit."},
+        text:{type:"string",minLength:1,maxLength:DOCUMENT_TEXT_UNITS,description:"Common document transport envelope; destination fields may have their own constraints."},
         field_kind:{type:"string",enum:["contenteditable"]},
         semantic_role:{type:"string",maxLength:100},
         frame_id:{type:"string",minLength:1,maxLength:160},
@@ -448,7 +448,7 @@ export function createHostedBrowserCapabilities(options = {}) {
         const value=String(input.text||"");
         const fieldKind=input.field_kind||"plain";
         if(!["plain","contenteditable"].includes(fieldKind))throw capabilityError("BROWSER_FORM_FIELD_KIND_INVALID");
-        if(!expected.startsWith('https://')||!validFormText(input.text,{identified:input.element_target!==undefined,rich:fieldKind==='contenteditable'}))throw capabilityError('BROWSER_FORM_INPUT_INVALID');
+        if(!expected.startsWith('https://')||!validFormText(input.text))throw capabilityError('BROWSER_FORM_INPUT_INVALID');
         const uidMode=input.element_target!==undefined;
         if(input.semantic_role!==undefined&&(!uidMode||!projectSiteEditorRole(input.element_target?.frame_id==='top'?expected:input.expected_frame_origin,input.semantic_role).semantic_role))
           throw capabilityError('BROWSER_ELEMENT_ROLE_INVALID');

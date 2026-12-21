@@ -1264,14 +1264,15 @@ appelle le planificateur Inox existant pour sélectionner l'unique
 `browser.form.fill`, non dispatchée, avec zéro effet externe et un effet
 interne autorisable. L'admission COP existante reste nécessaire.
 
-Le plafond historique de 2 048 unités UTF-16 est conservé pour le transport
-ordinal historique ; les éditeurs riches identifiés disposent désormais
-d'une enveloppe de document commune (131 072 unités UTF-16) définie dans
-`browser-text-edit-contract.js`. Cette enveloppe technique, non une limite
-Facebook, couvre notamment les 63 206 caractères historiquement annoncés
-même en Unicode supplémentaire. Le plafond de script interne BiDi dérive
-du même contrat (échappement JSON et marge du compilateur) ; le plafond de
-la capacité publique `browser.hosted.evaluate` ne change pas.
+**Correction Super Agile, 21 décembre 2026.** Un seul contrat de transport
+(131 072 unités UTF-16) s'applique à tous les chemins `browser.form.fill`,
+y compris le transport ordinal. La constante et le validateur sont partagés
+entre le Core et l'extension (version 1.0.24), via
+`browser-extension/form-field-focus.js`. Aucun maintien d'une limite pour
+compatibilité avec un ancien client. Les contraintes réelles des champs
+et les vérifications de mandat restent distinctes. Le plafond de script
+interne BiDi dérive de ce contrat ; la capacité publique
+`browser.hosted.evaluate` ne change pas.
 
 Épreuve reproductible dans le vrai Firefox isolé :
 
