@@ -12,6 +12,8 @@ test('versioned registered personal extension supports ordinary gateway inspecti
  const id='personal-chromium-fixture',url='https://example.org/editor';
  let ext,decoy,versioned=false;
  const seen=[];
+ const epoch='a'.repeat(32);
+ const target={browser_instance_id:id,tab_id:42,frame_id:'top',document_epoch:epoch,uid:epoch+':1'};
  try{
   ext=new WebSocket(base+'/extension');
   await new Promise((ok,no)=>{ext.once('open',ok);ext.once('error',no)});
@@ -29,7 +31,9 @@ test('versioned registered personal extension supports ordinary gateway inspecti
     assert.equal(req.method,'page.evaluate');
     assert.equal(req.params.tabId,42);
     const code=req.params.code;
-    const value=code===SAFE_DOM_STRUCTURE_CODE
+    const value=code.includes('resolveElementUid')&&code.includes('Fixture caption')
+      ?{ok:true,insertedLength:15,document_epoch:epoch,uid:target.uid,submitted:false}
+      :code===SAFE_DOM_STRUCTURE_CODE
       ?{title:'Fixture',origin:'https://example.org',forms:1,fields:[{tag:'div',contenteditable:true,value:'NOT_EXPOSED'}]}
       :code.includes('iframe')?{origin:'https://example.org',frames:[]}
       :{title:'Fixture',url,text:'Neutral fixture text'};
@@ -48,6 +52,9 @@ test('versioned registered personal extension supports ordinary gateway inspecti
   const read=caps.find(c=>c.name==='browser.hosted.inspect');
   const select={browser_instance_id:id};
   await assert.rejects(()=>read.execute({...select,action:'tabs'}),e=>e.code==='BROWSER_INSTANCE_UNSUPPORTED');
+  const fill=caps.find(c=>c.name==='browser.form.fill');
+  const args={...select,tab_id:42,expected_url:url,element_target:target,field_kind:'contenteditable',text:'Fixture caption'};
+  await assert.rejects(()=>fill.execute(args),e=>e.code==='BROWSER_INSTANCE_UNSUPPORTED');
   ext.send(JSON.stringify({type:'bridge.hello',extensionVersion:'1.0.22',protocolVersion:2}));
   const inventory=caps.find(c=>c.name==='browser.navigation.instances');
   // Wait for the hello to be visible, not an arbitrary fixed sleep.
@@ -67,6 +74,10 @@ test('versioned registered personal extension supports ordinary gateway inspecti
   await assert.rejects(()=>read.execute({browser_instance_id:'absent',action:'tabs'}),e=>e.code==='BROWSER_INSTANCE_UNSUPPORTED');
   const interact=caps.find(c=>c.name==='browser.hosted.interact');
   await assert.rejects(()=>interact.execute({...select,action:'activate',tab_id:42}),e=>e.code==='BROWSER_INSTANCE_UNSUPPORTED');
-  assert.deepEqual(seen,['tabs.list','tabs.list','page.evaluate','page.evaluate','page.evaluate']);
+  const receipt=await fill.execute(args);
+  assert.deepEqual(receipt,{ok:true,inserted_length:15,tab_id:42,element_target:target,submitted:false});
+  await assert.rejects(()=>fill.execute({...args,element_target:{...target,frame_id:'other-frame'},expected_frame_origin:'https://example.org'}),e=>e.code==='BROWSER_INSTANCE_UNSUPPORTED');
+  await assert.rejects(()=>fill.execute({...args,element_target:{...target,browser_instance_id:'fracta2-hosted'}}),e=>e.code==='BROWSER_ELEMENT_TARGET_INVALID');
+  assert.deepEqual(seen,['tabs.list','tabs.list','page.evaluate','page.evaluate','page.evaluate','page.evaluate']);
  }finally{ext?.close();decoy?.close();await gate.close()}
 });

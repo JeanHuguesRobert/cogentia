@@ -1306,3 +1306,18 @@ comptabilité du reçu réel ; un échec signifie `observe_before_retry`, pas
 « aucune écriture ». Aucun clic de publication. Les lectures de contenu publié
 original (sans aperçu Substack) et la relecture indépendante par empreinte
 restent à généraliser dans le paquet Ubikia #45.
+
+### Composition sur navigateur personnel enregistré — FBF du 21 décembre 2026
+
+Le Reality Test Instagram sur thinkpad-chrome a révélé une dissymétrie :
+l'inspection ordinaire pouvait sélectionner une extension personnelle
+versionnée, mais la composition UID rejetait la même instance comme
+fournisseur non supporté. Le mandat signé form-assist ne limite pas
+l'action de formulaire au navigateur hébergé. La sélection admet maintenant
+l'extension enregistrée et versionnée pour la seule composition UID du
+document principal déjà admise. Bail, URL, epoch, UID, type de champ,
+relecture et reçu restent obligatoires. Le CDP natif de Fracta2 reste
+strictement réservé à son instance ; les interactions arbitraires et les
+frames non supportées ne bénéficient pas de ce chemin. Aucun changement de
+mandat, de budget d'effets ni d'extension. Tests avec instance locale,
+instance leurre, absence de version et refus des frames.

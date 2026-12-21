@@ -29,7 +29,7 @@ export function createHostedBrowserCapabilities(options = {}) {
     timeoutMs,
   });
 
-  async function selectedBrowser(input,{registeredRead=false}={}){
+  async function selectedBrowser(input,{registeredRead=false,registeredTopForm=false}={}){
     const selected=input.browser_instance_id??browserId;
     if(typeof selected!=='string'||!selected||selected.length>200)
       throw capabilityError('BROWSER_INSTANCE_INVALID');
@@ -42,9 +42,12 @@ export function createHostedBrowserCapabilities(options = {}) {
     // Ordinary gateway reads use the existing John inspect capability and
     // its canonical mandate, not a second per-device read authorization.
     // A versioned registered extension can serve these gateway operations.
-    // Never use this branch for mutations or for the hosted CDP transport.
-    if(registeredRead&&!entries[0].provider&&entries[0].extension_version)
-      return {id:selected,managed:false};
+    // A separately admitted top-document UID form effect uses the same
+    // versioned extension transport, with its own lease and exact identity.
+    // Other mutations, arbitrary evaluation and frame/CDP operations do not
+    // acquire this route. Never direct a local device to hosted CDP.
+    if((registeredRead||registeredTopForm)&&!entries[0].provider&&entries[0].extension_version)
+      return {id:selected,managed:false,registeredExtension:true};
     if(entries[0].provider?.transport!=='bidi'||entries[0].provider?.engine!=='firefox'||
       !entries[0].provider.methods?.includes('page.evaluate'))
       throw capabilityError('BROWSER_INSTANCE_UNSUPPORTED');
@@ -463,7 +466,7 @@ export function createHostedBrowserCapabilities(options = {}) {
           if(input.frame_id!==undefined||input.iframe_index!==undefined||
             (frame?!exactHttpsOrigin(input.expected_frame_origin):input.expected_frame_origin!==undefined))
             throw capabilityError('BROWSER_ELEMENT_TARGET_INVALID');
-          const selected=await selectedBrowser(input);
+          const selected=await selectedBrowser(input,{registeredTopForm:!frame});
           let receipt;
           if(frame){
             if(!selected.managed)throw capabilityError('BROWSER_ELEMENT_TARGET_INVALID');
@@ -472,7 +475,7 @@ export function createHostedBrowserCapabilities(options = {}) {
               code:compileNonSecretFormFill({elementTarget:target,text:value,
                 expectedUrl:input.expected_frame_origin,originOnly:true,fieldKind,semanticRole:input.semantic_role})});
             receipt=reply.value;
-          }else if(!selected.managed&&fieldKind==='contenteditable'&&usesNativeRichEdit(expected,input.semantic_role)){
+          }else if(selected.id===browserId&&!selected.managed&&fieldKind==='contenteditable'&&usesNativeRichEdit(expected,input.semantic_role)){
             // The existing tab-proof transport binds native CDP commands to
             // the exact admitted document; never fall back to another tab.
             receipt=await frameTransport.withFrame({tabId:tab,expectedUrl:expected,
