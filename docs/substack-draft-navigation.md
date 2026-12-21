@@ -111,3 +111,37 @@ Le scénario d'une nouvelle publication (enrôlement du compositeur, transition,
 ```sh
 node --test scripts/lib/facebook-publication-observer.test.js scripts/lib/publication-observation-cop.test.js scripts/lib/publication-navigation-observer.test.js scripts/lib/continuation-event-wait.test.js
 ```
+
+## Own-comment continuation bridge (Ubikia #45, 2026-12-21)
+
+The source adapter `scripts/lib/own-comment-continuation.js` binds a confirmed
+non-submitting `browser.form.fill` receipt for a Facebook comment composer to
+the existing versioned COP event wait, atomically in the same journal.
+`registerOwnCommentWait` takes the existing continuation identity, exact
+composition request/receipt, publisher and parent scope, review boundary, and
+an opaque private reference to the original evidence. The journal stores the
+binding digest, not the comment, profile URL or permalink.
+
+A trusted host can call `observeOwnCommentWait` for one bounded recheck of the
+same browser/tab/parent, including without a navigation event. A navigation or
+other scoped browser notification is a cue to recheck, never publication proof.
+The host's private evidence resolver must independently establish the final
+author binding (same composition request, final text, exact observed locator
+and confirmation time). In particular, identical historical text is not
+proof of a new publication, and a human correction is not guessed from a
+draft. The existing own-comment observer independently checks the actual
+published comment. Only then is a restricted `OwnCommentObserved` event
+appended; its replay is idempotent. No content or locator crosses into COP.
+
+The admitted consumer can use `verifyOwnCommentForReconciliation` to recheck
+the precise event and its evidence before invoking Ubikia's existing custody
+writer. Readiness is not effect admission. The tests use a real temporary
+SQLite journal, the existing COP scheduler, and Ubikia's real reconciliation
+function with a fixture custody; denied admission, restart, duplicate replay,
+changed evidence and wrong locator are covered. This is a source-level
+integration: the production private evidence resolver, creation of the
+existing CPS continuation, scoped browser-event/tick hook, and admitted
+custody handler must still be wired and tested. No new scheduler or automatic
+publication authority is introduced.
+
+    node --test scripts/lib/own-comment-continuation.test.js
