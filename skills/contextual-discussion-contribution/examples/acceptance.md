@@ -32,3 +32,22 @@
 - Reprendre, si utile, une expression réellement présente dans la
   publication pour relier les idées, sans inventer une citation,
   imputer une intention ni confondre métaphore et constat.
+
+## Continuité documentaire et décision du Principal (v8)
+
+- Dès le premier commentaire préparé, rechercher la représentation de
+  l'auteur à partir d'une référence sourcée. Signaler l'état réel de la
+  recherche, sans assimiler absence de résultat à absence certaine.
+- Auteur déjà connu : réutiliser son Subject, sans créer de doublon.
+  Auteur inconnu : proposer la représentation située sans la créer.
+- Proposer séparément la conservation de notre propre contribution.
+  Un refus ou une absence de choix n'empêche ni rédaction ni composition.
+- Accord pour la représentation seule : créer et vérifier uniquement la
+  représentation documentaire minimale, sans compte ni agent ni trace
+  d'une publication non observée. Accord pour la conservation seule :
+  préserver la référence de notre contribution sans créer de Subject.
+- Pour JHN, la représentation ouverte repose sur une source publique ;
+  ne pas imposer cette visibilité aux autres observateurs.
+- Après une retouche humaine, ne conserver comme publié que le texte
+  effectivement observé. Ne jamais archiver les opinions des participants
+  sous forme de profil ou utiliser leur identité pour cibler la persuasion.

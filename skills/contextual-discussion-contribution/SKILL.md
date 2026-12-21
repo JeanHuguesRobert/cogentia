@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 7
+version: 8
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -38,6 +38,7 @@ outputs:
   - evidence-grounded discussion understanding and material uncertainties
   - useful concise draft or reason not to comment
   - sources supporting factual assertions
+  - author directory lookup outcome and independent Principal choices about documentary representation and retention of own contribution
   - optional verified composition receipt without submission
 effects: governed_write
 requires:
@@ -227,19 +228,52 @@ documentaire et la rédaction du commentaire sont deux produits
 distincts de la même recherche. Le déclenchement reste lié à
 l'exécution de ce Skill ; aucun processus d'écoute permanente.
 
-Pour des échanges récurrents, réutiliser l'identité située du référent
-dans l'annuaire des Subjects d'Inseme, lorsqu'une correspondance certaine
-et un accès autorisé existent. Voir
+### Continuité des contributions et annuaire — décision du Principal, 21 décembre 2026
+
+Toute préparation d'un commentaire est une occasion de continuité documentaire,
+même lors d'un premier échange. Identifier l'auteur de la publication et son
+locateur stable, puis rechercher en lecture seule sa représentation située dans
+l'annuaire des Subjects d'Inseme. Réutiliser une correspondance établie ;
+privilégier la référence externe sourcée plutôt que le seul nom. Distinguer
+absence constatée, recherche incomplète et identité ambiguë. Ne pas traiter une
+absence de résultat sur un seul slug comme une recherche exhaustive.
+
+Au retour du brouillon, signaler sobrement si la représentation existe ou non
+(et les éventuelles incertitudes matérielles). Si elle manque, proposer au
+Principal de créer une représentation documentaire minimale « auteur vu de JHN ».
+Lui proposer aussi, indépendamment, de conserver la référence de sa propre
+contribution lorsqu'il souhaite pouvoir retrouver cet échange. Ces deux choix
+appartiennent au Principal ; aucun ne découle automatiquement de la rédaction,
+de l'insertion ou de la publication. Ne pas interrompre inutilement la rédaction
+pour poser ces questions ; une décision déjà exprimée vaut pour son périmètre,
+sans nouvelle demande de confirmation. Ne pas créer de fiche si le Principal
+n'a pas choisi de le faire.
+
+Pour JHN, privilégier la visibilité ouverte des représentations documentaires
+fondées sur des sources publiques, conformément à sa décision du 21 décembre
+2026. Point de vue et visibilité restent indépendants ; ne pas appliquer cette
+préférence aux autres observateurs ni publier une donnée protégée de tiers.
+Après accord, utiliser la projection documentaire existante
+`packages/cop-host/src/entities/documentary-register.js` d'Inseme, à partir
+d'une observation sourcée et versionnée dans le Corpus approprié, puis vérifier
+le Subject, sa représentation située et le reçu FractaLog. Le Reality Test
+Marc Savelli a qualifié le chemin ouvert pour les personnes vivantes.
+La représentation n'est ni un compte, ni un agent, ni un mandat, ni un jumeau
+souverain revendiqué par la personne. Si la visibilité choisie n'est pas prise
+en charge, signaler le blocage sans élargir la visibilité.
+
+Conserver séparément le lien de la publication, la référence du Subject et,
+si le Principal l'a choisi, la trace de notre propre contribution. Distinguer
+brouillon retenu et commentaire effectivement publié, dont la conservation
+réutilise l'observation et la réconciliation ci-dessous. Ne pas créer un
+second annuaire, des profils politiques individuels, des inférences sur les
+convictions ni un dispositif de ciblage. Une correspondance incertaine reste
+un candidat, non une identité fusionnée. L'absence de référence n'empêche pas
+la préparation du commentaire. Voir l'architecture des représentations situées
 https://github.com/JeanHuguesRobert/inseme/blob/main/docs/provisional-twins-multi-instance.md
-et la convergence DIASPORA décrite dans
+et le chantier https://github.com/JeanHuguesRobert/inseme/issues/204,
+ainsi que la convergence DIASPORA
 https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/diaspora/README.md.
-Conserver séparément le lien de la publication, la référence du Subject
-et, si admis, la trace de notre propre interaction. Ne pas créer un second
-annuaire, des profils politiques individuels, des inférences sur les
-convictions, ni un dispositif de ciblage. Une correspondance incertaine
-reste un candidat, non une identité fusionnée. L'absence de référence
-n'empêche pas de préparer une contribution publique. La création ou la
-modification d'une fiche reste une opération distincte, sous son mandat.
 
 ## Raccordement à l'Assistant de Navigation
 
