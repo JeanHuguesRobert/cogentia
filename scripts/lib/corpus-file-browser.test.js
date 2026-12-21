@@ -84,6 +84,14 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
   assert.equal(concepts.status,200);
   assert.deepEqual((await concepts.json()).concepts,[]);
   assert.equal((await get('/livres-vivants?format=markdown')).status,200);
+  const contribute=await get('/contribuer?format=json');
+  assert.equal(contribute.status,200);
+  assert.deepEqual((await contribute.json()).books,[]);
+  assert.equal((await get('/contribuer?format=markdown')).status,200);
+  const contributeHtml=await get('/contribuer');
+  assert.equal(contributeHtml.headers.get('x-robots-tag'),'index, follow');
+  assert.match(await contributeHtml.text(),/Contribuer au Corpus/);
+
   const root=await (await get('/?format=json')).json();
   assert.equal(root.node,'fixture-node');assert.deepEqual(root.repositories.map(r=>r.name),['cogentia']);
   assert.equal(root.repositories[0].revision,first);

@@ -74,7 +74,7 @@ export function buildPortalModel(reader,node){
   for(const card of cards){
     if(card.id==='concepts')card.links.unshift({title:'Catalogue des concepts et alias',url:'/concepts'});
     if(card.id==='publications')card.links.unshift({title:'Catalogue des Livres Vivants',url:'/livres-vivants'});
-    if(card.id==='cooperation'){const contact=ref(['JeanHuguesRobert','README.md','Coordonnées et contact']);if(contact)card.links.push({...contact,url:contact.url+'#contact'});}
+    if(card.id==='cooperation'){card.links.unshift({title:'Participer et proposer une correction',url:'/contribuer'});const contact=ref(['JeanHuguesRobert','README.md','Coordonnées et contact']);if(contact)card.links.push({...contact,url:contact.url+'#contact'});}
   }
   const links=[{title:'Recherche par mots-clés',url:'/search'},{title:'Guide LLM',url:'/llms.txt'},{title:'Projection textuelle',url:'/llms-full.txt'},{title:'Inventaire JSON',url:'/?format=json'},{title:'Sitemap',url:'/sitemap.xml'},{title:'État du service',url:'/health'}];
   return {title:PORTAL_TITLE,description:PORTAL_DESCRIPTION,language:'fr',node,sections:cards,agents:links,repositories:repositories.map(r=>({...r,url:encodeCorpusPath(r.name)}))};
@@ -85,7 +85,7 @@ export function portalMarkdown(model) {
     '\n\n## Dépôts publics\n\n'+model.repositories.map(r=>'- ['+r.name+']('+r.url+')').join('\n')+'\n';
 }
 export function sitemapEntries(reader,base) {
-  const entries=[{loc:base+'/'},{loc:base+'/concepts'},{loc:base+'/livres-vivants'}];
+  const entries=[{loc:base+'/'},{loc:base+'/concepts'},{loc:base+'/livres-vivants'},{loc:base+'/contribuer'}];
   for(const repo of reader.listRepos()){
     const inv=reader.referenceInventory(repo.name);
     if(!inv)continue;

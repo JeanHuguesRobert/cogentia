@@ -32,7 +32,9 @@ export function buildBookCatalogue(reader){
     const meta=manifest?yaml.load(manifest)?.book:null;
     const title=meta?.title||guide?.match(/^# (.+)$/m)?.[1]||readme.metadata?.title||id;
     const description=meta?.description||readme.metadata?.description||guide?.match(/^> (.+)$/m)?.[1];
-    books.push({id,title:String(title),...(description?{description:String(description).trim().slice(0,800)}:{}),site:'https://'+book.canonical_host+'/',source:encodeCorpusPath('barons-Mariani',project+'/README.md'),...(guide?{guide:encodeCorpusPath('barons-Mariani',project+'/site/llms.txt')}:{})});
+    const contribution=available(reader,'barons-Mariani',project+'/site/contribuer.html')?
+      'https://'+book.canonical_host+'/contribuer.html':undefined;
+    books.push({id,title:String(title),...(contribution?{contribution}:{}),...(description?{description:String(description).trim().slice(0,800)}:{}),site:'https://'+book.canonical_host+'/',source:encodeCorpusPath('barons-Mariani',project+'/README.md'),...(guide?{guide:encodeCorpusPath('barons-Mariani',project+'/site/llms.txt')}:{})});
   }
   return books;
 }
