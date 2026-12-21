@@ -13,6 +13,7 @@ test('daemon recipe prepares exact existing John bounded mandate request',async(
  assert.equal(req.input.arguments.text,'HELLO_NON_SECRET');
  assert.equal(req.handler.kind,'capability_once_bounded');
  assert.equal(req.execution_budget.max_external_effects,0);
+ assert.equal(req.execution_budget.max_elapsed_ms,60000);
  assert.equal(req.budget.id,'budget:mandate:jhn:form-assist');
 });
 test('invalid recipe or absent inspector produces no packet',async()=>{
@@ -36,4 +37,10 @@ test('replacement asks for exact document identity and emits existing UID envelo
   }});
  assert.deepEqual(req.input.arguments,{tab_id:51,expected_url:input.expected_url,text:input.text,browser_instance_id:'fixture',element_target:target});
  assert.equal(req.capability,'browser.form.fill');
+});
+
+
+test('execution budget is a caller choice, not a text length cutoff',async()=>{
+ assert.equal((await prepareFormAssistRequest({...input,max_elapsed_ms:12000})).execution_budget.max_elapsed_ms,12000);
+ await assert.rejects(()=>prepareFormAssistRequest({...input,max_elapsed_ms:60001}),/execution_budget_invalid/);
 });

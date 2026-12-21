@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {prepareRenderedFacebookComposition} from './browser-rendered-composition.js';
+import {prepareRenderedFacebookComposition,prepareFacebookMarkdownComposition,classifyFacebookCompositionReceipt} from './browser-rendered-composition.js';
 import {DOCUMENT_TEXT_UNITS,validFormText} from './browser-text-edit-contract.js';
 import {compileNonSecretFormFill} from './browser-form-script.js';
 import {executeJohnCanonicalForm} from './john-cop-form-execution.js';
@@ -58,4 +58,20 @@ test('one shared transport envelope for ordinal and UID forms',async()=>{
  const native=await replaceCdpRichText({send:async()=>{calls++;return {result:{value:{ok:false,reason:'fixture-stop'}}}},
   elementTarget:target,expectedUrl:expected_url,semanticRole:'facebook.post-composer',text});
  assert.equal(native.reason,'fixture-stop');assert.equal(calls,1);
+});
+
+
+test('one render-to-plan handoff; canonical receipt or explicit observation before retry',async()=>{
+ const {artifact:ignored,...scope}=input;
+ const plan=await prepareFacebookMarkdownComposition({...scope,render:(body,profile)=>{
+   assert.equal(body,markdown);assert.equal(profile,'facebook.enriched');return artifact;
+ }});
+ assert.equal(plan.request.execution_budget.max_elapsed_ms,60000);
+ const receipt={ok:true,inserted_length:text.length,tab_id:7,element_target:target,submitted:false};
+ const result={ok:true,status:'completed',request_id:plan.request.request_id,text:JSON.stringify(receipt),
+   accounting:{internal_effects:1,external_effects:0},canonical_accounting:{mandate_ref:'mandate:jhn:form-assist'}};
+ assert.equal(classifyFacebookCompositionReceipt(plan,result).status,'confirmed');
+ assert.equal(classifyFacebookCompositionReceipt(plan,{...result,request_id:'other'}).next,'observe_before_retry');
+ assert.equal(classifyFacebookCompositionReceipt(plan,{ok:false,failure:{code:'form_result_not_confirmed'}}).next,'observe_before_retry');
+ assert.equal(classifyFacebookCompositionReceipt(plan,{...result,text:JSON.stringify({...receipt,inserted_length:1})}).status,'unconfirmed');
 });

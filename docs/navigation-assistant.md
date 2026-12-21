@@ -1287,3 +1287,22 @@ sélection du compositeur de publication, remplacement, relecture indépendante
 conforme après normalisation des sauts de ligne, commentaire voisin intact,
 aucune soumission ; 33 tests ciblés réussis. Cette recette ne démontre pas
 encore l'acceptation du texte long par le véritable éditeur Facebook.
+
+### Consolidation après L'Ère des Robots — 21 décembre 2026
+
+Le Reality Test réel du compositeur Facebook (`robots-solstice-20261221-compose-v3`)
+a confirmé 12 846 unités UTF-16, relecture native et comptabilisation COP
+(1 effet interne, 0 externe). Le premier rendu avait révélé l'absence des
+glyphes italiques sans-serif ; corrigé dans Ubikia b8c6fc2. Un essai avec un
+budget de 12 secondes n'avait pas confirmé l'effet ; un autre a été interrompu
+lors d'une convergence MCP. Le remplacement finalement confirmé disposait de
+60 secondes. Le planificateur fournit maintenant ce budget par défaut,
+configurable à la demande, sans augmenter les effets autorisés.
+
+`prepareFacebookMarkdownComposition` assemble le Renderer Ubikia fourni par
+l'appelant et la recette existante, sans nouvelle logique typographique.
+`classifyFacebookCompositionReceipt` vérifie requête, cible, longueur et
+comptabilité du reçu réel ; un échec signifie `observe_before_retry`, pas
+« aucune écriture ». Aucun clic de publication. Les lectures de contenu publié
+original (sans aperçu Substack) et la relecture indépendante par empreinte
+restent à généraliser dans le paquet Ubikia #45.
