@@ -4,7 +4,11 @@ import {
   buildCapabilityInventory,
   assertCliMcpCoverage,
   CLI_COMMANDS,
+  contractFingerprint,
 } from "./lib/capability-inventory.js";
+
+import { createRegistryAwareMcpCore, REGISTRY_TOOLS } from "./lib/cogentia-mcp-registries.js";
+import { MULTIMCP_SURFACE_TOOLS } from "./lib/multimcp-mcp-surface.mjs";
 
 const inventory = buildCapabilityInventory();
 assert.equal(inventory.ok, true);
@@ -96,6 +100,81 @@ const complete = await core.handleJsonRpc({
 });
 assert.ok(complete.result.completion.values.some((v) => String(v).includes("continuation")));
 
+// Compare the actual RPC contracts, not only minimum cardinalities.
+const token = "fixture-only-jhn-token";
+const configuredEnv = {
+  COGENTIA_MCP_VIEW: "public",
+  COGENTIA_MCP_JHN_MUTATE: "1",
+  COGENTIA_MCP_JHN_TOKEN: token,
+  COGENTIA_JHN_WORK_COMMISSION_STORE: "/fixture/work",
+  COGENTIA_JHN_CANONICAL_STORE_PATH: "/fixture/canonical",
+};
+const program = { tools: MULTIMCP_SURFACE_TOOLS };
+const tasks = {
+  durable: true,
+  shouldCreate: () => { throw Error("inventory must not invoke a task"); },
+  create: () => { throw Error("inventory must not create a task"); },
+  get: () => { throw Error("inventory must not read a task"); },
+  update: () => { throw Error("inventory must not update a task"); },
+  cancel: () => { throw Error("inventory must not cancel a task"); },
+};
+const jhnMeta = {
+  "cogentia.actor": "agent:jhn",
+  "cogentia.principal_ref": "principal:jhn",
+  "cogentia.jhn_token": token,
+};
+const profileResults = [];
+for (const fixture of [
+  { name: "bare", core, exposed: [], absent: ["multimcp_search", "cogentia_work_observe"] },
+  { name: "registry/public", core: createRegistryAwareMcpCore({COGENTIA_MCP_VIEW:"public"}),
+    exposed: REGISTRY_TOOLS.map(t=>t.name), absent: ["multimcp_search", "cogentia_work_observe"] },
+  { name: "registry/legacy-oauth", core: createRegistryAwareMcpCore({...configuredEnv,COGENTIA_MCP_OAUTH_ISSUER:"https://fixture.invalid"}),
+    exposed: ["cogentia_agent_mail_provision"], absent: ["operium_calendar_schedule"] },
+  { name: "program/no-task-adapter", core: createRegistryAwareMcpCore(configuredEnv,{mcpProgramSurface:program}),
+    meta:jhnMeta, exposed:["multimcp_search","multimcp_describe","cogentia_work_observe"], absent:["multimcp_program_execute"] },
+  { name: "program/anonymous", core: createRegistryAwareMcpCore(configuredEnv,{mcpProgramSurface:program,mcpTasksAdapter:tasks}),
+    exposed:["multimcp_search","multimcp_describe"], absent:["multimcp_program_execute","cogentia_work_observe","cogentia_agent_mail_provision"] },
+  { name: "program/jhn", core: createRegistryAwareMcpCore(configuredEnv,{mcpProgramSurface:program,mcpTasksAdapter:tasks,scheduleOperiumCalendar:()=>{throw Error("inventory must not schedule");}}),
+    meta:jhnMeta, exposed:["multimcp_program_execute","cogentia_work_observe","cogentia_agent_mail_provision","operium_calendar_schedule"], absent:[] },
+  { name: "full/admin", core: createRegistryAwareMcpCore({COGENTIA_MCP_VIEW:"full",COGENTIA_ADMIN_TOKEN:"fixture-admin",COGENTIA_MCP_ALLOW_MUTATE:"1"}),
+    exposed:["cogentia_agent_mail_provision"], absent:["cogentia_work_observe","multimcp_program_execute"] },
+]) {
+  const request = async (method,params={}) => {
+    const reply = await fixture.core.handleJsonRpc({jsonrpc:"2.0",id:9,method,params:{
+      ...params,_meta:{[MCP_META.protocolVersion]:PROTOCOL_VERSION_MODERN,[MCP_META.clientCapabilities]:{},...fixture.meta}
+    }});
+    assert.ok(reply.result && !reply.result.isError, JSON.stringify(reply));
+    return reply.result;
+  };
+  const getTool = async name => (await request("tools/call",{name,arguments:{}})).structuredContent.data;
+  const listed = (await request("tools/list")).tools;
+  const resourceList = (await request("resources/list")).resources;
+  const inv = await getTool("cogentia_cli_catalog");
+  const projection = inv.mcp_surface;
+  assert.ok(projection, fixture.name);
+  const names = listed.map(t=>t.name).sort();
+  assert.deepEqual(projection.tools.filter(t=>t.exposed).map(t=>t.name), names, fixture.name);
+  assert.equal(projection.exposed_count, listed.length);
+  assert.equal(projection.declared_count, inv.mcp_tool_count);
+  for (const t of listed) {
+    const row = projection.tools.find(x=>x.name===t.name);
+    assert.equal(row.active,true);
+    assert.equal(row.exposed_contract_sha256,contractFingerprint(t));
+    assert.equal(row.tested,null);
+  }
+  for(const name of fixture.exposed) assert.ok(names.includes(name), fixture.name+" missing "+name);
+  for(const name of fixture.absent) assert.ok(!names.includes(name), fixture.name+" unexpectedly exposed "+name);
+  assert.equal(projection.exposed_contract_sha256,contractFingerprint([...listed].sort((a,b)=>a.name.localeCompare(b.name))));
+  assert.equal(projection.resource_contract_sha256,contractFingerprint([...resourceList].sort((a,b)=>a.uri.localeCompare(b.uri))));
+  assert.deepEqual(inv.mcp_resources,resourceList.map(r=>r.uri));
+  const resource = await request("resources/read",{uri:"cogentia://capability/catalog"});
+  assert.deepEqual(JSON.parse(resource.contents[0].text).mcp_surface,projection,fixture.name+" resource");
+  assert.deepEqual((await getTool("cogentia_symmetry_audit")).mcp_surface,projection,fixture.name+" audit");
+  profileResults.push({profile:fixture.name,declared:projection.declared_count,active:projection.active_count,exposed:projection.exposed_count});
+}
+assert.equal(contractFingerprint({b:2,a:1}),contractFingerprint({a:1,b:2}));
+assert.notEqual(contractFingerprint({inputSchema:{type:"string"}}),contractFingerprint({inputSchema:{type:"number"}}));
+
 console.log(JSON.stringify({
   ok: true,
   test: "capability_inventory_mcp_surface",
@@ -104,4 +183,5 @@ console.log(JSON.stringify({
   patterns: inventory.patterns.length,
   resources: resources.result.resources.length,
   sep2640_skills: skillsList.result.skills.length,
+  profiles: profileResults,
 }, null, 2));

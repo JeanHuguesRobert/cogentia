@@ -3,10 +3,12 @@
  * Source of truth for Capability Symmetry (#110) and S13.3 parity checks.
  */
 import { TOOLS, MUTATE_TOOLS, PRIVATE_READ_TOOLS } from "./cogentia-mcp-core.js";
-import { REGISTRY_TOOLS } from "./cogentia-mcp-registries.js";
+import { createRegistryAwareMcpCore, REGISTRY_TOOLS } from "./cogentia-mcp-registries.js";
+import { MULTIMCP_SURFACE_TOOLS } from "./multimcp-mcp-surface.mjs";
+import { createHash } from "node:crypto";
 import { listAgentSkills } from "./cogentia-agent-skills.js";
 import { listPatterns } from "./cogentia-patterns.js";
-import { listMcpPrompts, listAllResources } from "./cogentia-mcp-surface.js";
+import { listMcpPrompts } from "./cogentia-mcp-surface.js";
 
 /**
  * Stabilized CLI verbs. Each must have an MCP tool and/or resource projection.
@@ -232,15 +234,64 @@ function rowToCapability(row) {
   };
 }
 
+// Deterministic contract fingerprints: ignore object insertion order, not
+// array order or any field of the actual advertised tool/resource contract.
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object")
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+  return value;
+}
+export function contractFingerprint(value) {
+  return createHash("sha256").update(JSON.stringify(canonical(value))).digest("hex");
+}
+function byName(tools) {
+  const map = new Map();
+  for (const tool of tools) {
+    if (map.has(tool.name)) throw new Error("Duplicate MCP tool: " + tool.name);
+    map.set(tool.name, tool);
+  }
+  return map;
+}
+export function projectMcpSurface(surface) {
+  // Retain the maximal declaration catalogue even for optional/unconfigured
+  // registry and MultiMCP extensions. Situated declarations take precedence.
+  const declared = byName(surface.declared);
+  for (const tool of [...TOOLS, ...REGISTRY_TOOLS, ...MULTIMCP_SURFACE_TOOLS])
+    if (!declared.has(tool.name)) declared.set(tool.name, tool);
+  const active = byName(surface.active);
+  const exposed = byName(surface.exposed);
+  for (const name of active.keys()) if (!declared.has(name)) throw new Error("Undeclared active tool: " + name);
+  for (const name of exposed.keys()) if (!active.has(name)) throw new Error("Inactive exposed tool: " + name);
+  const tools = [...declared.keys()].sort().map(name => ({
+    name, declared: true, active: active.has(name), exposed: exposed.has(name),
+    declaration_sha256: contractFingerprint(declared.get(name)),
+    exposed_contract_sha256: exposed.has(name) ? contractFingerprint(exposed.get(name)) : null,
+    tested: null,
+  }));
+  return {
+    semantics: {active: "included in local composition; not a service health or permission claim",
+      exposed: "advertised to this caller; not authorization to execute",
+      tested: "null = no invocation evidence collected by inventory"},
+    declared_count: tools.length,
+    active_count: active.size,
+    exposed_count: exposed.size,
+    tools,
+    exposed_contract_sha256: contractFingerprint([...exposed.values()].sort((a,b) => a.name.localeCompare(b.name))),
+    resource_contract_sha256: contractFingerprint([...surface.resources].sort((a,b) => a.uri.localeCompare(b.uri))),
+  };
+}
+
 export function buildCapabilityInventory(options = {}) {
   const skills = listAgentSkills(options);
   const patterns = listPatterns(options);
   const prompts = listMcpPrompts(options);
-  const resources = listAllResources(options);
-  const mcpTools = [
-    ...TOOLS.map((t) => t.name),
-    ...REGISTRY_TOOLS.map((t) => t.name),
-  ];
+  // Offline callers get a local, unconfigured composition, never a claim
+  // about the HTTP service. Runtime callers pass the actual situated Core.
+  const surface = options.mcpSurface ?? createRegistryAwareMcpCore(options.env ?? process.env).describeMcpSurface();
+  const resources = surface.resources;
+  const mcpSurface = projectMcpSurface(surface);
+  const mcpTools = mcpSurface.tools.map(t => t.name);
 
   const skillCaps = (skills.skills || []).map((s) => ({
     name: `skill.${s.slug}`,
@@ -276,6 +327,7 @@ export function buildCapabilityInventory(options = {}) {
     generated_at: new Date().toISOString(),
     mcp_tools: mcpTools.sort(),
     mcp_tool_count: mcpTools.length,
+    mcp_surface: mcpSurface,
     mutate_tools: [...MUTATE_TOOLS],
     private_read_tools: [...PRIVATE_READ_TOOLS],
     mcp_resources: resources.map((r) => r.uri),

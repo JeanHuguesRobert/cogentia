@@ -1423,12 +1423,12 @@ export const TOOLS = [
   },
 ];
 
-async function resolveResourceRead(uri, env) {
+async function resolveResourceRead(uri, env, describeMcpSurface) {
   const read = readMcpResource(uri, { env });
   if (!read.ok) return read;
   if (read.deferred === "inventory") {
     const { buildCapabilityInventory, CLI_COMMANDS } = await import("./capability-inventory.js");
-    const inventory = buildCapabilityInventory({ env });
+    const inventory = buildCapabilityInventory({ env, mcpSurface: describeMcpSurface() });
     const payload = read.uri === "cogentia://cli/catalog"
       ? { ok: true, uri: read.uri, commands: CLI_COMMANDS }
       : inventory;
@@ -1710,7 +1710,7 @@ export function createMcpCore(env = process.env, extras = {}) {
     );
   }
 
-  function toolsListResult(era, auth) {
+  function composeTools(auth) {
     const nativeOAuth = env.COGENTIA_MCP_OAUTH_PROFILE === "supabase";
     const oauthDiscoveryEnabled = Boolean(String(env.COGENTIA_MCP_OAUTH_ISSUER || "").trim());
     const legacyOAuthDiscovery = oauthDiscoveryEnabled && !nativeOAuth;
@@ -1722,13 +1722,15 @@ export function createMcpCore(env = process.env, extras = {}) {
         throw new Error('MCP App tool conflicts with existing core tool: '+t.name);
     }
     const optInProgramTools = extras.mcpProgramSurface?.tools || [];
+    const registryTools = extras.registryTools || [];
+    const activeProgramTools = optInProgramTools.filter(tool =>
+      tool.name !== "multimcp_program_execute" || isMcpTasksAdapterReady(extras.mcpTasksAdapter));
     const visibleTools = [
       ...(legacyOAuthDiscovery ? activeTools : toolsForAuth(auth)),
       ...registeredTools,
-      ...optInProgramTools.filter(tool =>
+      ...activeProgramTools.filter(tool =>
         tool.name !== "multimcp_program_execute" ||
-        (isMcpTasksAdapterReady(extras.mcpTasksAdapter) &&
-          auth?.auth === "jhn" && auth?.allowMutate === true)),
+        (auth?.auth === "jhn" && auth?.allowMutate === true)),
     ];
     const callerTools = visibleTools.map((tool) => ({
       ...tool,
@@ -1747,6 +1749,24 @@ export function createMcpCore(env = process.env, extras = {}) {
         openWorldHint: false,
       },
     }));
+    // Registry tools formerly appended by the transport wrapper: preserve
+    // their exact read-only annotations and discovery order.
+    callerTools.push(...registryTools.map(tool => ({
+      ...tool, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    })));
+    return {
+      declared: [...TOOLS, ...registeredTools, ...optInProgramTools, ...registryTools],
+      active: [...activeTools, ...registeredTools, ...activeProgramTools, ...registryTools],
+      exposed: callerTools,
+    };
+  }
+
+  function describeMcpSurface(auth = callerAuthFor({method: "tools/list"})) {
+    return { ...composeTools(auth), resources: listAllResources({env}) };
+  }
+
+  function toolsListResult(era, auth) {
+    const callerTools = composeTools(auth).exposed;
     const base = {
       tools: callerTools,
       _cogentia: {
@@ -1964,7 +1984,7 @@ export function createMcpCore(env = process.env, extras = {}) {
       }
       if (message.method === "resources/read") {
         const uri = String(message.params?.uri || "");
-        const read = await resolveResourceRead(uri, env);
+        const read = await resolveResourceRead(uri, env, () => describeMcpSurface(callerAuthFor({...message, method: "tools/list"}, transport)));
         if (!read.ok) {
           return jsonRpcError(message.id, -32602, "Unknown resource", { uri, error: read.error });
         }
@@ -2106,6 +2126,8 @@ export function createMcpCore(env = process.env, extras = {}) {
             return jsonRpcResult(message.id,result);
           }
           const data = await callTool(name, args, { correlation, auth,
+            catalogueAuth: ["cogentia_cli_catalog", "cogentia_symmetry_audit"].includes(name)
+              ? callerAuthFor({...message, method: "tools/list"}, transport) : undefined,
             oauthIdentityToken: transport.oauthIdentityToken, oauthIdentityAdmission: transport.oauthIdentityAdmission });
           const envelope = wrapToolResult(name, data, ctx);
           if (auth.auth === "jhn") {
@@ -3018,8 +3040,8 @@ export function createMcpCore(env = process.env, extras = {}) {
       }
       case "cogentia_symmetry_audit": {
         const { buildCapabilityInventory } = await import("./capability-inventory.js");
-        const live = buildCapabilityInventory({ env });
-        return auditCapabilitySymmetry({ inventory: live.capabilities });
+        const live = buildCapabilityInventory({ env, mcpSurface: describeMcpSurface(callOpts.catalogueAuth ?? auth) });
+        return { ...auditCapabilitySymmetry({ inventory: live.capabilities }), mcp_surface: live.mcp_surface };
       }
       case "cogentia_status":
         return daemonGet("/api/status", {});
@@ -3153,7 +3175,7 @@ export function createMcpCore(env = process.env, extras = {}) {
       }
       case "cogentia_cli_catalog": {
         const { buildCapabilityInventory } = await import("./capability-inventory.js");
-        return buildCapabilityInventory({ env });
+        return buildCapabilityInventory({ env, mcpSurface: describeMcpSurface(callOpts.catalogueAuth ?? auth) });
       }
       case "operium_calendar_list": {
         requireString(args.node_id, "node_id");
@@ -3458,6 +3480,7 @@ export function createMcpCore(env = process.env, extras = {}) {
     discover,
     resolveRequestProtocol,
     handleJsonRpc,
+    describeMcpSurface,
     // In-process only. The standing resolver independently checks the exact
     // commissioned claim and reserves the canonical Step before the effect.
     invokeCommissionedHost: (act,context,auth)=>callHostCapability(HOST_PROCESS,act,auth,context),

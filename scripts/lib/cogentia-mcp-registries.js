@@ -136,7 +136,7 @@ function mcpError(toolName, error, message, view) {
 }
 
 export function createRegistryAwareMcpCore(env = process.env, extras = {}) {
-  const base = createMcpCore(env, extras);
+  const base = createMcpCore(env, { ...extras, registryTools: REGISTRY_TOOLS });
   const daemonUrl = String(env.COGENTIA_DAEMON_URL || "http://127.0.0.1:8790");
   const timeoutMs = Math.max(1000, Math.min(120000, Number(env.COGENTIA_MCP_TIMEOUT_MS || 60000)));
 
@@ -200,21 +200,6 @@ export function createRegistryAwareMcpCore(env = process.env, extras = {}) {
       return base.callTool(name, args, options);
     },
     async handleJsonRpc(message, transport = {}) {
-      if (message?.method === "tools/list") {
-        const response = await base.handleJsonRpc(message, transport);
-        if (response?.result?.tools) {
-          const annotated = REGISTRY_TOOLS.map((tool) => ({
-            ...tool,
-            annotations: {
-              readOnlyHint: true,
-              destructiveHint: false,
-              openWorldHint: false,
-            },
-          }));
-          response.result.tools = [...response.result.tools, ...annotated];
-        }
-        return response;
-      }
       if (message?.method === "tools/call" && REGISTRY_TOOLS.some(tool => tool.name === message?.params?.name)) {
         const name = message.params.name;
         try {

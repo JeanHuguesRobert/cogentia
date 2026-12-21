@@ -251,9 +251,17 @@ const jhnList = await jhnCore.handleJsonRpc(
 );
 const jhnNames = jhnList.result.tools.map((t) => t.name);
 for (const name of MUTATE_TOOLS) {
+  if (name === "operium_calendar_schedule") {
+    assert.ok(!jhnNames.includes(name), "unconfigured or root-only tool must not be exposed: " + name);
+    continue;
+  }
   assert.ok(jhnNames.includes(name), `JHN tools/list must include ${name}`);
 }
 for (const name of PRIVATE_READ_TOOLS) {
+  if (name === "cogentia_work_observe") {
+    assert.ok(!jhnNames.includes(name), "unconfigured or root-only tool must not be exposed: " + name);
+    continue;
+  }
   assert.ok(jhnNames.includes(name), `JHN tools/list must include ${name}`);
 }
 assert.equal(jhnList.result._cogentia.auth, "jhn");
@@ -274,9 +282,17 @@ const fullList = await fullCore.handleJsonRpc({
 });
 const fullNames = fullList.result.tools.map((t) => t.name);
 for (const name of MUTATE_TOOLS) {
+  if (name === "operium_calendar_schedule") {
+    assert.ok(!fullNames.includes(name), "unconfigured or root-only tool must not be exposed: " + name);
+    continue;
+  }
   assert.ok(fullNames.includes(name), `full+mutate tools/list must include ${name}`);
 }
 for (const name of PRIVATE_READ_TOOLS) {
+  if (name === "cogentia_work_observe") {
+    assert.ok(!fullNames.includes(name), "unconfigured or root-only tool must not be exposed: " + name);
+    continue;
+  }
   assert.ok(fullNames.includes(name), `full tools/list must include ${name}`);
 }
 
