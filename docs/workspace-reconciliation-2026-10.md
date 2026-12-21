@@ -138,3 +138,12 @@ preservation blocker. Do not remove old refs/stashes/worktrees until their
 unique contributions and dependencies are resolved and recoverable. Keep live
 concurrent work outside the lot. Questions belong at actual semantic conflicts
 or consequential uncertainty, not routine inspect/copy/verify steps.
+
+
+## Source-pinned generated backlink promotion — 2026-12-21
+
+Local semantic convergence and publication convergence are different. The first can legitimately see unpublished work; the latter must not silently expose it. The convergence receipt identifies candidate files, not a publication grant.
+
+Use the existing corpus commit-generated command with --published-backlinks and --receipt <local receipt path> (optional --repo <name>). The default is read-only. It selects additive, unambiguous backlink blocks; requires target and inverse-link source to be admitted by the same published-resource reader as the public browser; proves each newly added title and link against the published source revision; and derives the candidate from the published target bytes, not its dirty editorial text. Removals, reordered/ambiguous blocks and unproved references remain deferred. The output contains pins and hashes, not document bodies. Global catalogues and status projections are outside this first increment.
+
+After reviewing the plan, --apply --plan-sha256 <reported hash> commits exact generated blobs only, checks live remote source and target refs, refuses pre-existing staging and changed worktree/index bytes, preserves mixed editorial work, and verifies the commit scope and blobs. It does not push, reset or clean. If any Git effect fails, inspect the task-owned staging and commit state before resuming; never publish an unverified commit. Push a verified scoped commit only under the existing publication mandate. This is a bounded first case of [WIP Mess Management #308](https://github.com/JeanHuguesRobert/cogentia/issues/308), connected to [convergence #326](https://github.com/JeanHuguesRobert/cogentia/issues/326).

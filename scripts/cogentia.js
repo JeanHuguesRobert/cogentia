@@ -90,6 +90,8 @@ import { resolveCallerAuth, deriveLockers } from "./lib/cogentia-mcp-auth.js";
 import { checkSemanticMutation, MUTATION_STATUS } from "./lib/semantic-mutation-checker.js";
 import { runConvergenceLoop } from "./lib/convergence-loop.js";
 import { beginConvergenceReceipt } from "./lib/convergence-receipt.js";
+import { createPublicResourceReader, readPublicOriginAttestation } from "./lib/corpus-file-browser.js";
+import { planBacklinkAddition, commitPinnedBacklinks } from "./lib/published-backlink-promotion.js";
 import { snapshotChunkEmbeddings, restoreChunkEmbeddings } from "./lib/index-embedding-preservation.js";
 import { storeEmbeddingsSafely, ensureEmbeddingPolicyColumn } from "./lib/embedding-store-safety.js";
 import { QUERY_EMBEDDINGS_TABLE_SCHEMA, storeQueryEmbedding } from "./lib/query-embedding-cache.js";
@@ -1332,7 +1334,7 @@ Repository batch helpers:
                            --relation own|mandate|contributor|unknown --mandate <text>
 
 Agent/publish helpers:
-  corpus commit-generated  Plan generated-only commits. Add --apply to stage and commit.
+  corpus commit-generated  Plan generated-only commits. Add --apply to stage and commit.\n                           --published-backlinks --receipt <file> [--repo <name>]: source-pinned block plan. Apply with --apply --plan-sha256 <hash>.
 
 Sénatoriales IoC evaluation commands:
   senat orient             Deterministically orient questions to local corpus files.
@@ -2576,10 +2578,18 @@ function cmdCorpusPrivacy() {
   if (strict && result.leaks.length) process.exit(2);
 }
 
-function cmdCorpusCommitGenerated() {
+async function cmdCorpusCommitGenerated() {
   const ctx = loadContext();
   const apply = hasFlag("--apply");
   const message = valueFlag("--message") || valueFlag("-m") || "Refresh generated corpus views";
+  if (hasFlag("--published-backlinks")) {
+    const {plan,candidates} = planPublishedBacklinkCommits(ctx, valueFlag("--receipt"), valueFlag("--repo"));
+    if (!apply) return output(plan, JSON.stringify(plan, null, 2));
+    const expected = valueFlag("--plan-sha256");
+    if (!expected || expected!==plan.plan_sha256) throw Error("published_backlink_plan_changed");
+    const result = await applyPublishedBacklinkCommits(ctx,plan,candidates,message);
+    return output(result, JSON.stringify(result,null,2));
+  }
   const result = planGeneratedCommits(ctx, { apply, message });
   if (apply) applyGeneratedCommits(ctx, result, message);
   output(result, formatGeneratedCommitPlan(result));
@@ -12221,6 +12231,113 @@ function isGeneratedPath(repoName, relPath) {
   if (p === `research/${CORPUS_STATUS_FILE}`) return true;
   if (repoName === "JeanHuguesRobert" && p === `research/${DOCUMENTS_FILE}`) return true;
   return false;
+}
+
+// First source-pinned publication increment; ordinary convergence still works
+// over local work in progress. Never infer publication authority from a receipt.
+function planPublishedBacklinkCommits(ctx, receiptName, scope) {
+  if (!receiptName) throw Error("convergence_receipt_required");
+  const receipt = JSON.parse(fs.readFileSync(receiptName, "utf8"));
+  if (receipt.schema !== "cogentia.convergence-receipt/v1" || !Array.isArray(receipt.applied)) throw Error("invalid_convergence_receipt");
+  const attestation = process.env.CORPUS_PUBLIC_ORIGINS_FILE || "/var/lib/cogentia/state/public-corpus/origins.json";
+  const reader = createPublicResourceReader({root:ctx.registryRoot,registryPath:ctx.configPath,admittedOrigins:()=>readPublicOriginAttestation(JSON.parse(fs.readFileSync(attestation,"utf8")))});
+  const admitted = new Map(reader.listRepos().map(r=>[r.name,r]));
+  const sourceCache = new Map();
+  function source(repo,file) {
+    const key=repo+"\\0"+file;
+    if(!sourceCache.has(key)) {
+      const pin=admitted.get(repo);
+      const r=pin&&reader.read(repo,file,pin.revision);
+      sourceCache.set(key,r?.bytes ? {...r,text:r.bytes.toString("utf8")} : null);
+    }
+    return sourceCache.get(key);
+  }
+  function resolveLink(owner,from,href) {
+    const github=parseGithubBlob(href);
+    if(github){
+      const remote=[...admitted.values()].find(r=>r.origin.toLowerCase()===(github.owner+"/"+github.repo).toLowerCase());
+      return remote&&remote.branch===github.branch?{repo:remote.name,file:github.path}:null;
+    }
+    if(/^[a-z]+:|^[/\\\\]/i.test(href))return null;
+    const file=path.posix.normalize(path.posix.join(path.posix.dirname(from),href));
+    return file.startsWith("../")||file===".."||file.startsWith("/")?null:{repo:owner,file};
+  }
+  const files=[],candidates=new Map();
+  const seen=new Set();
+  for(const w of receipt.applied){
+    if(w.type!=="backlinks"||(scope&&w.repo!==scope))continue;
+    const key=w.repo+"\\0"+w.path;
+    if(seen.has(key))continue;seen.add(key);
+    const target=admitted.get(w.repo),repo=ctx.repos.find(r=>r.name===w.repo);
+    if(!target||!repo){files.push({status:"deferred",reason:"target_not_public"});continue;}
+    const row={repo:w.repo,path:w.path,revision:target.revision};
+    try{
+      const base=source(w.repo,w.path);
+      if(!base){files.push({...row,status:"deferred",reason:"target_not_admitted"});continue;}
+      const full=path.resolve(repo.path,w.path);
+      if(!isInside(repo.path,full)||!fs.lstatSync(full).isFile()||fs.realpathSync(full)!==path.resolve(fs.realpathSync(repo.path),w.path)){files.push({...row,status:"deferred",reason:"not_regular_worktree_file"});continue;}
+      const working=fs.readFileSync(full,"utf8");
+      const planned=planBacklinkAddition(base.text,working,({title,href})=>{
+        const link=resolveLink(w.repo,w.path,href);
+        if(!link)return null;
+        const s=source(link.repo,link.file);
+        if(!s)return null;
+        const fm=parseFrontmatter(s.text).data;
+        if(title!==extractTitle(s.text,link.file,fm))return null;
+        if(isGeneratedNavigationDoc({rel:link.file,frontmatter:fm}))return null;
+        const inv=extractMarkdownLinks(s.text).some(l=>{
+          const r=resolveLink(link.repo,link.file,l.url);
+          return r?.repo===w.repo&&r.file===w.path;
+        });
+        if(!inv)return null;
+        return {repo:link.repo,path:link.file,revision:s.revision,blob:s.blob};
+      });
+      const {candidate,...safe}=planned;
+      const item={...row,...safe,base_blob:base.blob};
+      files.push(item);
+      if(item.status==="ready")candidates.set(key,{...item,candidate});
+    }catch{files.push({...row,status:"deferred",reason:"source_or_target_unavailable"});}
+  }
+  const plan={schema:"cogentia.published-backlink-plan/v1",read_only:true,receipt_id:receipt.id,scope:scope||"all",files,
+    summary:{candidates:files.length,ready:files.filter(x=>x.status==="ready").length,deferred:files.filter(x=>x.status==="deferred").length,unchanged:files.filter(x=>x.status==="unchanged").length}};
+  plan.plan_sha256=sha256(JSON.stringify(plan));
+  return {plan,candidates};
+}
+
+async function applyPublishedBacklinkCommits(ctx,plan,candidates,message){
+  // Provider verification is outside the public HTTP request path. Check
+  // all source pins, not merely the target checkout, before any Git effect.
+  const ready=[...candidates.values()];
+  const groups=new Map();
+  const pins=new Map();
+  for(const f of ready){
+    if(!groups.has(f.repo))groups.set(f.repo,[]);
+    groups.get(f.repo).push(f);
+    for(const p of [{repo:f.repo,revision:f.revision},...f.evidence]){
+      if(pins.has(p.repo)&&pins.get(p.repo)!==p.revision)throw Error("inconsistent_published_pins");
+      pins.set(p.repo,p.revision);
+    }
+  }
+  for(const [name,revision] of pins){
+    const repo=ctx.repos.find(r=>r.name===name);
+    const ref="refs/heads/"+repo.branch;
+    const remote=execFileSync("git",["-C",repo.path,"ls-remote","--exit-code","origin",ref],{encoding:"utf8",timeout:15000,stdio:["ignore","pipe","pipe"]}).trim();
+    if(remote!==revision+"\t"+ref)throw Error("published_source_ref_changed:"+name);
+  }
+  const results=[];
+  for(const [name,files] of groups){
+    const repo=ctx.repos.find(r=>r.name===name);
+    try {
+      const r=await commitPinnedBacklinks(repo.path,{branch:repo.branch,revision:files[0].revision,files,
+        message:message+"\n\nPublished backlink plan "+plan.plan_sha256+"; convergence receipt "+plan.receipt_id});
+      results.push({repo:name,ok:true,...r});
+    }catch(error){
+      results.push({repo:name,ok:false,error:String(error.message)});
+      break; // leave any task-owned staging visible; never sweep an index
+    }
+  }
+  return {schema:"cogentia.published-backlink-apply/v1",ok:results.every(r=>r.ok),plan_sha256:plan.plan_sha256,
+    results,summary:{committed_repos:results.filter(r=>r.ok).length,committed_files:results.filter(r=>r.ok).reduce((n,r)=>n+r.files.length,0),deferred:plan.summary.deferred},pushed:false};
 }
 
 function planGeneratedCommits(ctx, options = {}) {
