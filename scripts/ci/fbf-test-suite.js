@@ -5,6 +5,8 @@ import {mkdirSync,writeFileSync,appendFileSync} from 'node:fs';
 import {join} from 'node:path';
 const commands=[
  ['node','--test','scripts/ci/check-fbf-receipt.test.js'],
+ ['node','--test','scripts/lib/agent-plugin-package.test.js'],
+ ['node','scripts/validate-agent-skills.js'],
  ['pnpm','test'],
  ['node','--test','scripts/lib/living-book-factory/projection-selection.test.js','scripts/lib/living-book-factory/living-tract.test.js','scripts/lib/living-book-factory/book-biography.test.js','scripts/lib/living-book-factory/biography-contributive-adapter.test.js'],
  ['pnpm','--filter','@cogentia/personal','build'],

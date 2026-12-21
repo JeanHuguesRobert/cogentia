@@ -1,0 +1,29 @@
+{
+  "schema": "cogentia.agent-plugin-source/v1",
+  "name": "cogentia-qualification",
+  "version": "0.4.0",
+  "description": "Qualifier la connexion OAuth et les capacités du MCP Cogentia en lecture seule.",
+  "author": {"name": "Jean Hugues Robert"},
+  "interface": {
+    "category": "Productivity",
+    "defaultPrompt": "Qualifiez cette connexion Cogentia et distinguez les résultats publics des preuves OAuth.",
+    "developerName": "Jean Hugues Robert",
+    "displayName": "Cogentia Qualification",
+    "longDescription": "Qualifier la connexion OAuth et les capacités du MCP Cogentia en lecture seule.",
+    "shortDescription": "Tests OAuth et MCP"
+  },
+  "skills": ["cogentia-mcp", "qualifier-cogentia"],
+  "onboardingSkill": "qualifier-cogentia",
+  "server": {
+    "url": "https://cogentia.fractavolta.com/mcp",
+    "auth": {
+      "type": "mixed",
+      "authorizationUrl": "https://ndiysuhzmztatpxbkezn.supabase.co/auth/v1/oauth/authorize",
+      "tokenUrl": "https://ndiysuhzmztatpxbkezn.supabase.co/auth/v1/oauth/token",
+      "client": {"mode": "cimd"},
+      "baseScopes": ["openid"],
+      "defaultScopes": ["openid"]
+    }
+  },
+  "qualification": {"oauthClientModeVerified": false, "note": "CIMD selected for qualification; the live Supabase issuer does not advertise CIMD. Do not treat this package as an operational authenticated connection."}
+}
