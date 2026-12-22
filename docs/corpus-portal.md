@@ -129,3 +129,13 @@ The shared navigation renderer now supports a read-only published mode: node scr
 ### Published structural projections (2026-12-21)
 
 Use the existing CLI `corpus commit-generated --published-structure --json` to plan public `research/corpus-status.md` and the registry's `research/documents.md`. It shares the inventory and structural renderers with local convergence, but reads admitted regular Git blobs through a bounded batched snapshot, uses pinned Git history and published producer manifests, and includes only the existence of a private stub. No public document content is sourced from a worktree. The plan includes all source revision pins, candidate hashes and cleanability. After reviewing it, `--apply --plan-sha256 <hash>` commits exact scoped blobs without pushing. The same pinned Git checks as backlink promotion apply. The plan will not create missing status surfaces. Existing authored text outside the six generated status blocks and generated date fields must match exactly; historical templates may omit the concept graph. A dirty catalogue is not automatically disposable merely because it has generator headers. Verify remote publication and served RAW bytes before reconciling local generated files. On registry profiles declaring `public_corpus_portal`, normal Working Corpus convergence skips these two public structural outputs; `--working-structure` explicitly opts into the legacy local preview. The private status remains a local convergence target.
+
+### Published backlink convergence (2026-12-22)
+
+On an enrolled public portal profile, ordinary Working Corpus convergence no longer rewrites public backlink blocks. The explicit local preview flag is --working-backlinks; --create-backlinks remains an explicit local generation request.
+
+Use the existing command:
+
+    node scripts/cogentia.js corpus commit-generated --published-backlinks --json
+
+Without a receipt it computes existing backlink blocks from the admitted pinned public Git graph, including corrected titles, duplicate removal and absent edges, never from worktree source text. It does not create new blocks. Exact authored bytes outside the canonical block remain unchanged. Ambiguous block grammar or unrenderable rows defer the target. An explicit --repo limits target scope; evidence remains cross-repository. The former --receipt mode remains available for recovering historical generated additions. Reviewed --apply --plan-sha256 commits exact blobs without pushing, through the same optimistic publication path as structural projections. Only reconcile clean or already equivalent working copies after verifying the published and served bytes; preserve mixed worktree edits.

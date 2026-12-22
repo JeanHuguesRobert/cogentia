@@ -33,6 +33,40 @@ export function planBacklinkAddition(base,working,prove){
     mixed:base.slice(0,a.start)+base.slice(a.end)!==working.slice(0,b.start)+working.slice(b.end)};
 }
 
+// The caller renders the entire block from an admitted, pinned source graph.
+// Never use worktree rows as publication evidence. Refuse non-generator
+// content and ambiguous boundaries; preserve every byte outside the block.
+export function planBacklinkRefresh(base,working,body){
+  const a=block(base);
+  if(!a||base.split("<!-- BEGIN_AUTO: backlinks -->").length!==2||
+    base.split("<!-- END_AUTO: backlinks -->").length!==2)
+    return {status:"deferred",reason:"noncanonical_or_ambiguous_block"};
+  const header=["### Backlinks","","*These documents link to this file:*"];
+  const old=a.lines.slice(1,-1),fresh=body.split(/\r?\n/);
+  const knownHeader=lines=>header.every((l,i)=>lines[i]===l);
+  const oldRows=old.slice(3),newRows=fresh.slice(3);
+  const empty="- *(No visible backlinks in this view.)*";
+  const linked=l=>/^- \[[^\r\n\]]+\]\([^()\s]+\)$/.test(l);
+  // Older generated blocks may contain plain titles or duplicate rows.
+  if(!knownHeader(old)||!oldRows.length||oldRows.some(l=>!/^-[ \t]+[^\r\n]+$/.test(l)))
+    return {status:"deferred",reason:"noncanonical_generated_rows"};
+  if(!knownHeader(fresh)||!newRows.length||
+     !(newRows.length===1&&newRows[0]===empty)&&!newRows.every(linked))
+    return {status:"deferred",reason:"unrenderable_published_rows"};
+  const nl=a.text.includes("\r\n")?"\r\n":"\n";
+  const replacement=[a.lines[0],...fresh,a.lines.at(-1)].join(nl);
+  const candidate=base.slice(0,a.start)+replacement+base.slice(a.end);
+  if(candidate===base)return {status:"unchanged"};
+  function difference(left,right){
+    const counts=new Map();for(const l of right)counts.set(l,(counts.get(l)||0)+1);
+    return left.filter(l=>{const n=counts.get(l)||0;if(!n)return true;counts.set(l,n-1);return false;});
+  }
+  const added_rows=difference(newRows,oldRows),removed_rows=difference(oldRows,newRows);
+  return {status:"ready",candidate,base_sha256:digest(base),worktree_sha256:digest(working),
+    candidate_sha256:digest(candidate),cleanable:working===base||working===candidate,
+    additions:added_rows.length,removals:removed_rows.length,added_rows,removed_rows};
+}
+
 // Main-first optimistic application. The exact new blob is staged, never the
 // dirty working file. Existing staged work is a boundary, not something to
 // reset. The caller verifies the provider/source pins before this operation.

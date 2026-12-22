@@ -92,7 +92,7 @@ import { checkSemanticMutation, MUTATION_STATUS } from "./lib/semantic-mutation-
 import { runConvergenceLoop } from "./lib/convergence-loop.js";
 import { beginConvergenceReceipt } from "./lib/convergence-receipt.js";
 import { createPublicResourceReader, readPublicOriginAttestation } from "./lib/corpus-file-browser.js";
-import { planBacklinkAddition, commitPinnedBacklinks } from "./lib/published-backlink-promotion.js";
+import { planBacklinkAddition, planBacklinkRefresh, commitPinnedBacklinks } from "./lib/published-backlink-promotion.js";
 import { snapshotChunkEmbeddings, restoreChunkEmbeddings } from "./lib/index-embedding-preservation.js";
 import { storeEmbeddingsSafely, ensureEmbeddingPolicyColumn } from "./lib/embedding-store-safety.js";
 import { QUERY_EMBEDDINGS_TABLE_SCHEMA, storeQueryEmbedding } from "./lib/query-embedding-cache.js";
@@ -1344,7 +1344,7 @@ Repository batch helpers:
                            --relation own|mandate|contributor|unknown --mandate <text>
 
 Agent/publish helpers:
-  corpus commit-generated  Plan generated-only commits. Add --apply to stage and commit.\n                           --published-backlinks --receipt <file> [--repo <name>]: source-pinned block plan. Apply with --apply --plan-sha256 <hash>.
+  corpus commit-generated  Plan generated-only commits. Add --apply to stage and commit.\n                           --published-backlinks [--receipt <file>] [--repo <name>]: source-pinned graph or receipt plan. Apply with --apply --plan-sha256 <hash>.
 
 Sénatoriales IoC evaluation commands:
   senat orient             Deterministically orient questions to local corpus files.
@@ -2621,7 +2621,8 @@ async function cmdCorpusCommitGenerated() {
     return output(result,JSON.stringify(result,null,2));
   }
   if (hasFlag("--published-backlinks")) {
-    const {plan,candidates} = planPublishedBacklinkCommits(ctx, valueFlag("--receipt"), valueFlag("--repo"));
+    const receipt=valueFlag("--receipt"),scope=valueFlag("--repo");
+    const {plan,candidates} = receipt ? planPublishedBacklinkCommits(ctx,receipt,scope) : planPublishedBacklinkRefresh(ctx,scope);
     if (!apply) return output(plan, JSON.stringify(plan, null, 2));
     const expected = valueFlag("--plan-sha256");
     if (!expected || expected!==plan.plan_sha256) throw Error("published_backlink_plan_changed");
@@ -10222,6 +10223,7 @@ function planOptions() {
     backlinks: !hasFlag("--no-backlinks"),
     corpusStatus: !hasFlag("--no-corpus-status"),
     workingStructure: hasFlag("--working-structure"),
+    workingBacklinks: hasFlag("--working-backlinks"),
     documents: !hasFlag("--no-documents"),
     indexes: hasFlag("--indexes"),
     readmes: !hasFlag("--no-readmes"),
@@ -10931,6 +10933,7 @@ function planBacklinks(ctx, inventory, options) {
     if (!target) continue;
     const repo = ctx.repos.find(r => r.name === target.repo);
     if (!repo || !repoSelected(repo, options)) continue;
+    if(ctx.config?.public_corpus_portal&&repoVisibility(repo)==="public"&&!options.workingBacklinks&&!options.createBacklinks)continue;
     const view = viewForRepo(repo, options);
     if (!canSeeDoc(target, view, { includeIgnored: true })) continue;
     const allowed = pathAllowedByScope(repo, target.rel, options);
@@ -10953,7 +10956,7 @@ function planBacklinks(ctx, inventory, options) {
 
 function renderBacklinkBlock(repo, target, sourceDocs, view = PUBLIC_VIEW) {
   const unique = [...new Map(sourceDocs.map(d => [d.full_path, d])).values()]
-    .sort((a, b) => a.repo.localeCompare(b.repo) || a.title.localeCompare(b.title));
+    .sort((a, b) => a.repo.localeCompare(b.repo) || a.title.localeCompare(b.title) || a.rel.localeCompare(b.rel));
   const lines = ["### Backlinks", "", "*These documents link to this file:*"];
   if (!unique.length) {
     lines.push("- *(No visible backlinks in this view.)*");
@@ -10962,7 +10965,7 @@ function renderBacklinkBlock(repo, target, sourceDocs, view = PUBLIC_VIEW) {
   for (const source of unique) {
     const href = source.repo === target.repo
       ? rel(path.dirname(target.full_path), source.full_path)
-      : docHref(source, view);
+      : (repo.publishedFiles ? source.github_url : docHref(source, view));
     lines.push(href ? `- [${source.title}](${href})` : `- ${source.title}`);
   }
   return lines.join("\n");
@@ -12368,6 +12371,49 @@ function planPublishedStructure(original,scope) {
   const plan={schema:"cogentia.published-structure-plan/v1",read_only:true,receipt_id:"published-structure:"+snapshot.registryRevision,
     scope:scope||"all",pins:snapshot.pins,documents:visibleDocs(inventory,PUBLIC_VIEW).length,files:targets,
     summary:{candidates:targets.length,ready:targets.filter(x=>x.status==="ready").length,deferred:targets.filter(x=>x.status==="deferred").length,unchanged:targets.filter(x=>x.status==="unchanged").length,cleanable:targets.filter(x=>x.cleanable&&x.local_diff).length}};
+  plan.plan_sha256=sha256(JSON.stringify(plan));
+  return {plan,candidates};
+}
+
+function planPublishedBacklinkRefresh(original,scope) {
+  const {ctx,snapshot}=publishedStructuralContext(original),inventory=buildInventory(ctx);
+  const pinByName=new Map(snapshot.pins.map(p=>[p.name,p]));
+  const options={scope:scope?"repo:"+scope:"configured"};
+  const byTarget=new Map(),docs=docsByFullPath(inventory);
+  for(const e of inventory.edges){
+    const from=docs.get(path.resolve(e.from)),to=docs.get(path.resolve(e.to));
+    if(!from||!to||!canSeeDoc(from,PUBLIC_VIEW,{includeIgnored:true})||!canSeeDoc(to,PUBLIC_VIEW,{includeIgnored:true}))continue;
+    if(!byTarget.has(to.full_path))byTarget.set(to.full_path,[]);
+    byTarget.get(to.full_path).push(from);
+  }
+  const files=[],candidates=new Map(),evidence=snapshot.pins.map(p=>({repo:p.name,revision:p.revision}));
+  for(const target of inventory.documents){
+    const pin=pinByName.get(target.repo),repo=ctx.repos.find(r=>r.name===target.repo);
+    if(!pin||!repo||!repoSelected(repo,options)||!pathAllowedByScope(repo,target.rel,options)||!canSeeDoc(target,PUBLIC_VIEW,{includeIgnored:true}))continue;
+    const before=repoText(repo,target.full_path);
+    if(!before.includes("<!-- BEGIN_AUTO: backlinks -->"))continue;
+    const row={repo:repo.name,path:target.rel,revision:pin.revision};
+    try {
+      if(!fs.existsSync(target.full_path)||!fs.lstatSync(target.full_path).isFile()||
+         fs.realpathSync(target.full_path)!==path.resolve(fs.realpathSync(repo.path),target.rel)){
+        files.push({...row,status:"deferred",reason:"not_regular_worktree_file"});continue;
+      }
+      const work=fs.readFileSync(target.full_path,"utf8");
+      const planned=planBacklinkRefresh(before,work,renderBacklinkBlock(repo,target,byTarget.get(target.full_path)||[],PUBLIC_VIEW));
+      const {candidate,...safe}=planned;
+      if(safe.status==="unchanged")continue;
+      if(safe.status!=="ready"){files.push({...row,...safe});continue;}
+      const base=snapshot.reader.read(repo.name,target.rel,pin.revision);
+      if(!base?.bytes||base.bytes.toString("utf8")!==before)throw Error("published_target_changed");
+      const item={...row,...safe,base_blob:base.blob};
+      files.push(item);candidates.set(repo.name+"\0"+target.rel,{...item,candidate,evidence});
+    }catch{files.push({...row,status:"deferred",reason:"source_or_target_unavailable"});}
+  }
+  snapshot.verify();
+  const plan={schema:"cogentia.published-backlink-plan/v1",mode:"published_graph",read_only:true,
+    receipt_id:"published-backlinks:"+snapshot.registryRevision,scope:scope||"configured",pins:snapshot.pins,
+    documents:visibleDocs(inventory,PUBLIC_VIEW).length,files,
+    summary:{candidates:files.length,ready:files.filter(x=>x.status==="ready").length,deferred:files.filter(x=>x.status==="deferred").length,unchanged:0}};
   plan.plan_sha256=sha256(JSON.stringify(plan));
   return {plan,candidates};
 }

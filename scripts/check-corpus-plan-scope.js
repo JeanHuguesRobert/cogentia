@@ -149,6 +149,8 @@ try {
   write(publishedRegistry,JSON.stringify(config));
   const statusPath=path.join(repoA,"research/corpus-status.md");
   write(statusPath,status.after);
+  write(path.join(repoA,"research/a.md"),"# A\n\n<!-- BEGIN_AUTO: backlinks -->\n### Backlinks\n\n*These documents link to this file:*\n- [Old title](obsolete.md)\n<!-- END_AUTO: backlinks -->\n");
+
   write(path.join(repoA,"research/internal.md"),"---\nvisibility: private\n---\n# Internal fixture\n");
   function gitAt(dir,args){
     const r=spawnSync("git",args,{cwd:dir,encoding:"utf8"});
@@ -171,17 +173,29 @@ try {
     const r=spawnSync(process.execPath,[cli,"corpus","commit-generated","--published-structure","--repo","repo-a","--json"],{env,encoding:"utf8"});
     assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);
   };
+  const backlinkPlan=()=>{
+    const r=spawnSync(process.execPath,[cli,"corpus","commit-generated","--published-backlinks","--repo","repo-a","--json"],{env,encoding:"utf8"});
+    assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);
+  };
+  const initialBacklinks=backlinkPlan();
+  assert.equal(initialBacklinks.mode,"published_graph");
+  assert.equal(initialBacklinks.summary.ready,1,JSON.stringify(initialBacklinks.summary));
+  assert.equal(initialBacklinks.files[0].path,"research/a.md");
+  assert.equal(initialBacklinks.files[0].additions,1);
+  assert.equal(initialBacklinks.files[0].removals,1);
   const initial=inspect();
   assert.equal(initial.summary.ready,1,JSON.stringify(initial.summary)+JSON.stringify(initial.files));
   write(path.join(repoB,"research/b.md"),"# Unpublished title\n");
   write(path.join(repoB,"research/unpublished.md"),"# Unpublished extra document\n");
   write(path.join(hidden,"research/concepts.md"),"# Concepts\n## Changed private concept\n");
+  const againBacklinks=backlinkPlan();
+  assert.equal(againBacklinks.files[0].candidate_sha256,initialBacklinks.files[0].candidate_sha256);
   const again=inspect();
   assert.equal(again.documents,initial.documents);
   assert.equal(again.files[0].candidate_sha256,initial.files[0].candidate_sha256);
   const working=spawnSync(process.execPath,[cli,"corpus","plan","--repo","repo-a","--json"],{env,encoding:"utf8"});
   assert.equal(working.status,0,working.stderr);
-  assert.ok(!JSON.parse(working.stdout).changes.some(x=>x.type==="corpus-status"||x.type==="documents"));
+  assert.ok(!JSON.parse(working.stdout).changes.some(x=>x.type==="corpus-status"||x.type==="documents"||x.type==="backlinks"));
   console.log("ok - published structural projection ignores worktree and private evidence");
   console.log("ok - repo-scoped plan keeps full-corpus evidence while constraining writes");
 } finally {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planBacklinkAddition} from '../scripts/lib/published-backlink-promotion.js';
+import {planBacklinkAddition,planBacklinkRefresh} from '../scripts/lib/published-backlink-promotion.js';
 const b=rows=>'<!-- BEGIN_AUTO: backlinks -->\n### Backlinks\n\n*These documents link to this file:*\n'+rows.join('\n')+'\n<!-- END_AUTO: backlinks -->';
 const base='original editorial text\n\n'+b(['- [A](a.md)'])+'\n';
 test('promote only a proved addition and preserve published editorial bytes',()=>{
@@ -43,4 +43,17 @@ test('exact blob commit preserves mixed worktree and rejects pre-existing stagin
     assert.equal(fs.readFileSync(path.join(dir,'doc.md'),'utf8'),work);
     assert.equal(fs.readFileSync(path.join(dir,'other.md'),'utf8'),'unrelated WIP\n');
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test("refresh from the published graph preserves editorial bytes, corrects titles and removes stale generated rows",()=>{
+ const old="outside\r\n"+b(["- [Old title](a.md)","- [Old title](a.md)","- Stale title"]).replace(/\n/g,"\r\n")+"\r\n";
+ const work=old.replace("outside","unpublished");
+ const body="### Backlinks\n\n*These documents link to this file:*\n- [New title](a.md)";
+ const p=planBacklinkRefresh(old,work,body);
+ assert.equal(p.status,"ready");assert.equal(p.cleanable,false);
+ assert.equal(p.removals,3);assert.equal(p.additions,1);
+ assert.equal(p.candidate,"outside\r\n"+b(["- [New title](a.md)"]).replace(/\n/g,"\r\n")+"\r\n");
+ assert.equal(planBacklinkRefresh(old,old,body).cleanable,true);
+ assert.equal(planBacklinkRefresh(old,old,body+"\nraw text").status,"deferred");
+ assert.equal(planBacklinkRefresh(old+"<!-- BEGIN_AUTO: backlinks -->",old,body).status,"deferred");
 });
