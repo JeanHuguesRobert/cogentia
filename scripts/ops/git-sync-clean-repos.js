@@ -9,13 +9,13 @@ import {mkdir,rename,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {cleanSyncHealth} from '../lib/repo-sync-health.js';
 
-export function runGit(repo,args,{optional=false,timeout=20000,input}={}) {
+export function runGit(repo,args,{optional=false,timeout=20000,input,raw=false}={}) {
   const p=spawnSync('git',['-C',repo,...args],{encoding:'utf8',maxBuffer:4*1024*1024,timeout,input,env:{...process.env,LC_ALL:'C',GIT_TERMINAL_PROMPT:"0",GCM_INTERACTIVE:"Never",GIT_OPTIONAL_LOCKS:"0"}});
   if(p.error||p.status!==0) {
     if(optional)return null;
     throw Object.assign(Error((p.error?.message||p.stderr?.trim()||'Git exit '+p.status).slice(0,450)),{nonFastForward:!p.error&&/\(non-fast-forward\)/.test(p.stderr||'')});
   }
-  return p.stdout.trim();
+  return raw?p.stdout:p.stdout.trim();
 }
 
 // All advertised branch and tag references, without deleting local references.
