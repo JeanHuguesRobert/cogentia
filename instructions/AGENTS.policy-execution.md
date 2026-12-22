@@ -3,7 +3,7 @@ title: "Autonomous execution and capabilities"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-18'
+last_modified_at: '2026-12-22'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -97,6 +97,10 @@ Apply [shared invariant 4](AGENTS.shared.md#4-net-value-and-minimum-human-attent
 - Make significant decisions, effects and evidence inspectable and corrigible under existing traceability rules. The Principal may review or redirect work without having to supervise every step. Do not require additional monitoring, feedback or reporting rituals merely to measure collaboration.
 
 For a recurring workflow, test whether comparable tasks require less avoidable human attention while preserving outcome quality, control and recoverability; report concrete counterexamples. The implementation objective is to reuse and improve existing continuation/receipt machinery, not to impose a benefit score or new authority gate.
+
+### Evaluate the obligation, not just the outcome (2026-12-22)
+
+Apply the [obligations of means and result distinction](../research/mandate_reasonable_agency.md#obligations-of-means-and-result--architectural-distinction-principal-orientation-2026-12-22) at meaningful mandate, assignment, acceptance and return-contract boundaries. A means obligation requires competent, proportionate diligence, adaptation and an honest evidenced account; an unsuccessful exploration is not by itself a breach. A result obligation requires the accepted observable outcome; effort or a successful tool call is not a substitute. Keep the two obligations composable, including result obligations for verified deliverables within exploratory work. Do not infer a guarantee from an objective, substitute best effort for an accepted result, or retroactively redefine success. Distinguish observed outcome, fulfillment of the actual obligation, blockers and attributable fault; reuse the existing Packet/COP evidence and continuation mechanisms, without a new form for each Act.
 
 ### Lean Mode — constrained resource allocation (Principal decision, 2026-12-12)
 
