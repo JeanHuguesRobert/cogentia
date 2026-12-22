@@ -9,11 +9,11 @@ import {mkdir,rename,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {cleanSyncHealth} from '../lib/repo-sync-health.js';
 
-export function runGit(repo,args,{optional=false,timeout=20000}={}) {
-  const p=spawnSync('git',['-C',repo,...args],{encoding:'utf8',maxBuffer:4*1024*1024,timeout,env:{...process.env,GIT_TERMINAL_PROMPT:"0",GCM_INTERACTIVE:"Never",GIT_OPTIONAL_LOCKS:"0"}});
+export function runGit(repo,args,{optional=false,timeout=20000,input}={}) {
+  const p=spawnSync('git',['-C',repo,...args],{encoding:'utf8',maxBuffer:4*1024*1024,timeout,input,env:{...process.env,LC_ALL:'C',GIT_TERMINAL_PROMPT:"0",GCM_INTERACTIVE:"Never",GIT_OPTIONAL_LOCKS:"0"}});
   if(p.error||p.status!==0) {
     if(optional)return null;
-    throw Error((p.error?.message||p.stderr?.trim()||'Git exit '+p.status).slice(0,450));
+    throw Object.assign(Error((p.error?.message||p.stderr?.trim()||'Git exit '+p.status).slice(0,450)),{nonFastForward:!p.error&&/\(non-fast-forward\)/.test(p.stderr||'')});
   }
   return p.stdout.trim();
 }
@@ -21,9 +21,25 @@ export function runGit(repo,args,{optional=false,timeout=20000}={}) {
 // All advertised branch and tag references, without deleting local references.
 // This is an incremental replica, not an immutable historical backup.
 export function fetchExistingOrigin(repo) {
-  runGit(repo,['fetch','--atomic','--no-prune','--no-prune-tags','--no-tags',
+  const fetch=forceBranches=>runGit(repo,['fetch','--atomic','--no-prune','--no-prune-tags','--no-tags',
     '--no-auto-gc','--no-recurse-submodules','--no-write-fetch-head','--refmap=',
-    'origin','refs/heads/*:refs/remotes/origin/*','refs/tags/*:refs/tags/*'],{timeout:120000});
+    'origin',(forceBranches?'+':'')+'refs/heads/*:refs/remotes/origin/*','refs/tags/*:refs/tags/*'],{timeout:120000});
+  try {fetch(false);return 0;} catch(e){if(!e.nonFastForward)throw e;}
+  // An upstream rewrite is legitimate, but the previously observed history is
+  // not disposable. Pin the old tracking tips by object identity before retry.
+  // Only tracking refs may be force-updated; tags and local branches never are.
+  const tips=[...new Set(runGit(repo,['for-each-ref','--format=%(objectname)','refs/remotes/origin/']).split(/\s+/).filter(Boolean))];
+  const creates=[];
+  for(const oid of tips){
+    if(!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid))throw Error('Invalid tracking tip');
+    const ref='refs/cognitive-backup/retained/'+oid;
+    const old=runGit(repo,['rev-parse','--verify',ref],{optional:true});
+    if(old&&old!==oid)throw Error('Retention reference identity mismatch');
+    if(!old)creates.push('create '+ref+' '+oid);
+  }
+  if(creates.length)runGit(repo,['update-ref','--stdin'],{input:creates.join('\n')+'\n'});
+  fetch(true);
+  return creates.length;
 }
 
 export function syncExistingRepo(repo,{apply=false,beforeMerge,fetchOnly=false,refreshAll=false}={}) {
@@ -33,7 +49,7 @@ export function syncExistingRepo(repo,{apply=false,beforeMerge,fetchOnly=false,r
     if(!origin)return {...result,status:'SKIP_NO_ORIGIN',fetch_status:'NO_ORIGIN'};
     if(fetchOnly||refreshAll){
       if(apply){
-        fetchExistingOrigin(repo);
+        result.retained_tips=fetchExistingOrigin(repo);
         result.fetch_status='FETCHED';
         result.fetched_at=new Date().toISOString();
       } else result.fetch_status='DRY_RUN';
@@ -83,7 +99,7 @@ export async function syncExistingRoot(root,{apply=false,fetchOnly=false}={}) {
     results.push(syncExistingRepo(p,{apply,fetchOnly,refreshAll:true}));
   }
   return {schema:'cogentia.git_clean_repo_sync.v1',root,apply,fetchOnly,results,
-    replication:{inspected:results.length,fetched:results.filter(x=>x.fetch_status==='FETCHED').length,repos:results.map(({repo,fetch_status,fetched_at})=>({repo,status:fetch_status||'UNKNOWN',...(fetched_at?{fetched_at}:{})}))},
+    replication:{inspected:results.length,fetched:results.filter(x=>x.fetch_status==='FETCHED').length,repos:results.map(({repo,fetch_status,fetched_at,retained_tips})=>({repo,...(retained_tips?{retained_tips}:{}),status:fetch_status||'UNKNOWN',...(fetched_at?{fetched_at}:{})}))},
     health:cleanSyncHealth(results),
     summary:Object.fromEntries([...new Set(results.map(x=>x.status))].sort().map(k=>[k,results.filter(x=>x.status===k).length]))};
 }

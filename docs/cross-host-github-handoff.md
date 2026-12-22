@@ -76,7 +76,7 @@ Root-wide sync now fetches advertised branches and tags of existing checkouts be
 node scripts/ops/git-sync-clean-repos.js --root PATH --fetch-only --apply --receipt PRIVATE_RECEIPT_PATH
 ```
 
-Without `--apply`, no network write occurs. Fetch is atomic per repository, with no pruning, tag pruning, automatic maintenance or submodule recursion. The tool does not clone missing repositories, capture LFS payloads or GitHub issues, or preserve every superseded ref after a forced upstream rewrite. A historical backup and a restore test remain separate. Existing credentials and access boundaries apply; receipts remain local to the authorized node. The receipt adds per-repository replication status and successful fetch time for the current pass, distinct from worktree convergence health.
+Without `--apply`, no network write occurs. Fetch is atomic per repository, with no pruning, tag pruning, automatic maintenance or submodule recursion. The tool does not clone missing repositories, capture LFS payloads or GitHub issues, or guarantee an immutable history of every upstream revision. A rejected non-fast-forward fetch pins the previously observed tracking tips in local refs/cognitive-backup/retained/<object-id> before retrying only the remote branch updates; local tags are never forcibly replaced. A historical backup and a restore test remain separate. Existing credentials and access boundaries apply; receipts remain local to the authorized node. The receipt adds per-repository replication status and successful fetch time for the current pass, distinct from worktree convergence health.
 
 ## Operational health receipts for blocked synchronization
 

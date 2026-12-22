@@ -200,10 +200,17 @@ test('fetch-only preserves WIP and deleted remote refs; includes .github, other 
   assert.equal(r.summary.FETCHED,1);assert.equal(r.replication.fetched,1);assert.equal(r.health.status,'ok');
   assert.equal(run(local,'rev-parse','refs/remotes/origin/main'),expected);
   assert.equal(run(local,'rev-parse','refs/remotes/origin/other'),expected);assert.equal(run(local,'rev-parse','refs/tags/v1'),expected);
+  // Upstream rewrite: retain the old object before accepting the new tracking tip.
+  run(source,'branch','-f','other',head);run(source,'push','--force','origin','other');
+  const rewrite=await syncExistingRoot(root,{apply:true,fetchOnly:true});
+  assert.equal(rewrite.summary.FETCHED,1);
+  assert.ok(rewrite.replication.repos[0].retained_tips>=1);
+  assert.equal(run(local,'rev-parse','refs/remotes/origin/other'),head);
+  assert.equal(run(local,'rev-parse','refs/cognitive-backup/retained/'+expected),expected);
   run(local,'config','fetch.prune','true');run(local,'config','fetch.pruneTags','true');
   run(source,'push','origin','--delete','other','v1');
   assert.equal((await syncExistingRoot(root,{apply:true,fetchOnly:true})).summary.FETCHED,1);
-  assert.equal(run(local,'rev-parse','refs/remotes/origin/other'),expected);assert.equal(run(local,'rev-parse','refs/tags/v1'),expected);
+  assert.equal(run(local,'rev-parse','refs/remotes/origin/other'),head);assert.equal(run(local,'rev-parse','refs/tags/v1'),expected);
   assert.equal(run(local,'rev-parse','HEAD'),head);assert.equal(run(local,'status','--porcelain'),status);
   assert.equal(await readFile(path.join(local,'file.md'),'utf8'),'WIP');
  }finally{await rm(base,{recursive:true,force:true})}
