@@ -27,23 +27,16 @@ await import('../lib/cogentia-mcp-standing-mission-runtime.js');
 await import('../lib/cogentia-mcp-judgment-result-runtime.js');
 if(!hasOAuthResultAuthorityGuard())throw Error('native_oauth_guard_missing');
 
-// #330: the app-owned Events bundle is pinned by the archived app commit.
-// Install only inside a fresh Operium staging release; never change a running
-// release or the root node_modules symlink shared with older releases.
-const app=fileURLToPath(new URL('../..',import.meta.url));
-if(existsSync(path.join(app,'REVISION'))){
-  const eventsRoot=path.join(app,'deploy/mcp-events-runtime');
-  if(lstatSync(eventsRoot).isSymbolicLink())throw Error('events_runtime_root_symlink');
-  if(!existsSync(path.join(eventsRoot,'node_modules'))){
-    if(!path.basename(path.dirname(app)).startsWith('.convergence-')||lstatSync(app).isSymbolicLink())
-      throw Error('events_runtime_requires_new_release');
-    execFileSync('npm',['ci','--omit=dev','--ignore-scripts','--no-audit','--no-fund','--fetch-retries=1','--fetch-timeout=10000'],
-      {cwd:eventsRoot,stdio:'inherit',timeout:45000});
-  }
-  const {loadMcpEventsSdk}=await import('../lib/mcp-events-runtime.mjs');
-  loadMcpEventsSdk(eventsRoot);
-  console.log('MCP Events pinned production imports PASS (not enabled)');
-}
+// #330: check the actual installed Events SDK in both an archived candidate
+// and the canonical checkout (Living Code). Dependency preparation belongs
+// to the worker/package manager, not to this import check. A missing
+// installation is an actionable failure, not a reason to skip verification.
+const eventsRoot=fileURLToPath(new URL('../../deploy/mcp-events-runtime',import.meta.url));
+if(lstatSync(eventsRoot).isSymbolicLink())throw Error('events_runtime_root_symlink');
+if(!existsSync(path.join(eventsRoot,'node_modules')))throw Error('events_runtime_not_prepared');
+const {loadMcpEventsSdk}=await import('../lib/mcp-events-runtime.mjs');
+loadMcpEventsSdk(eventsRoot);
+console.log('MCP Events production imports PASS (not enabled)');
 
 // A healthy MCP listener alone does not qualify the sibling consent service.
 await import('./jhn-consent-local-server.js');
