@@ -11,6 +11,7 @@
  */
 
 import fs from "node:fs";
+import { CORE_PUBLIC_VIEWS, DASHBOARD_PUBLIC_VIEWS, publishLocalViews, renderPublicContinuationInventory } from "./lib/local-views-publication.js";
 import {continuationRepository,continuationDatabasePath} from "./lib/continuation-sqlite-repository.mjs";
 import {PUBLIC_INDEX_REENTRY_HANDLER,resumePublicIndexJudgment,verifyPublicIndexReentry} from "./lib/public-index-judgment-reentry.mjs";
 import {livingBookArchitectureEvidence} from "./lib/living-book-factory/document-role-evidence.mjs";
@@ -1310,8 +1311,8 @@ Continuation commands:
 
 Publish commands:
   publish list             List views available for publishing to Views Store.
-  publish push [view|all]  Publish generated views to Views Store (fracta VPS).
-                           Flags: --target <host> --dry-run
+  publish push [view|all]  Regenerate and publish admitted public views to the local Views Store.
+                           Flags: --target local --dry-run
 
 WIP (observational only):
   wip inventory --root <workspace>   Inventory local Git state, branches, stashes and worktrees.
@@ -6833,7 +6834,7 @@ function cmdDashboard(sub) {
   if (["help", "-h", "--help"].includes(sub) || takeFlag("--help") || takeFlag("-h")) {
     return output(
       { usage: "node scripts/cogentia.js dashboard refresh [--dry-run] [--local-only] [--force-publish] [--json]" },
-      "Usage: node scripts/cogentia.js dashboard refresh [--dry-run] [--local-only] [--force-publish] [--json]\nBy default, refresh and publish the public Markdown, JSON and HTML views to Fracta."
+      "Usage: node scripts/cogentia.js dashboard refresh [--dry-run] [--local-only] [--force-publish] [--json]\nBy default, refresh and publish the public Markdown, JSON and HTML views to the local Views Store."
     );
   }
   if (sub !== "refresh") throw new Error(`Unknown dashboard subcommand "${sub}". Use dashboard refresh.`);
@@ -6890,15 +6891,15 @@ function cmdDashboard(sub) {
     if (error.code !== "ENOENT") previousPublish = null;
   }
   const previousArtifactFingerprints = previousPublish?.schema === "cogentia.fix-bugs-first-dashboard-publish.v1"
-    && previousPublish.target === "fracta"
+    && previousPublish.target === "local"
     ? previousPublish.artifact_fingerprints || {}
     : {};
   const viewsToPublish = forcePublish
     ? viewFiles
-    : viewFiles.filter(([viewId, file]) => previousArtifactFingerprints[viewId] !== result.artifact_fingerprints[file]);
+    : viewFiles.filter(([viewId, file]) => previousArtifactFingerprints[viewId] !== result.artifact_fingerprints[file] || !fs.existsSync(path.join(process.env.VIEWS_DIR || "/srv/views",file)) || createHash("sha256").update(fs.readFileSync(path.join(process.env.VIEWS_DIR || "/srv/views",file))).digest("hex") !== result.artifact_fingerprints[file]);
   const shouldPublish = !localOnly && viewsToPublish.length > 0;
   let publication = {
-    target: "fracta",
+    target: "local",
     skipped: localOnly || viewsToPublish.length === 0,
     reason: localOnly ? "local-only" : viewsToPublish.length === 0 ? "artifacts-already-published" : null,
     dry_run: dryRun,
@@ -6909,18 +6910,19 @@ function cmdDashboard(sub) {
   if (shouldPublish) {
     if (dryRun) {
       publication = {
-        target: "fracta",
+        target: "local",
         skipped: false,
         reason: null,
         dry_run: true,
         published: viewsToPublish.length,
         failed: 0,
-        views: viewsToPublish.map(([viewId, file]) => ({ view: viewId, success: true, target: `/srv/views/${file}`, dry_run: true })),
+        views: viewsToPublish.map(([viewId, file]) => ({ view: viewId, success: true, target: path.join(process.env.VIEWS_DIR || "/srv/views",file), dry_run: true })),
       };
     } else {
-      const publishResults = viewsToPublish.map(([viewId]) => publishViews(ctx, { viewId, target: "fracta" }));
+      const entries = Object.fromEntries(viewsToPublish.map(([viewId,file]) => [viewId, fs.readFileSync(path.join(registryRepo.path,file),"utf8")]));
+      const publishResults = [publishLocalViews(entries,{directory:process.env.VIEWS_DIR || "/srv/views"})];
       publication = {
-        target: "fracta",
+        target: "local",
         skipped: false,
         reason: null,
         dry_run: false,
@@ -6936,7 +6938,7 @@ function cmdDashboard(sub) {
     const tempStatePath = `${publishStatePath}.${process.pid}.tmp`;
     fs.writeFileSync(tempStatePath, `${JSON.stringify({
       schema: "cogentia.fix-bugs-first-dashboard-publish.v1",
-      target: "fracta",
+      target: "local",
       source_fingerprint: result.source_fingerprint,
       artifact_fingerprint: artifactFingerprint,
       artifact_fingerprints: Object.fromEntries(viewFiles.map(([viewId, file]) => [viewId, result.artifact_fingerprints[file]])),
@@ -7107,16 +7109,34 @@ function cmdPublish(sub) {
 }
 
 function cmdPublishList(ctx) {
-  const views = listPublishableViews(ctx);
-  output({ ok: true, views }, formatPublishList(views));
+  const views=listPublishableViews(ctx).map(view=>({...view,publication:Object.hasOwn(CORE_PUBLIC_VIEWS,view.id)?"fresh generator":Object.hasOwn(DASHBOARD_PUBLIC_VIEWS,view.id)?"dashboard refresh":"not yet qualified for the restored public publisher"}));
+  output({ok:true,target:"local",views},formatPublishList(views));
 }
 
-function cmdPublishPush(ctx) {
-  const viewId = argv.shift() || "all";
-  const target = valueFlag("--target") || valueFlag("-t") || "fracta";
-  const dryRun = hasFlag("--dry-run") || hasFlag("-n");
-  const result = publishViews(ctx, { viewId, target, dryRun });
-  output(result, formatPublishResult(result));
+async function cmdPublishPush(ctx) {
+  const viewId=optionalPositional("all");
+  const target=valueFlag("--target") || valueFlag("-t") || "local";
+  const dryRun=hasFlag("--dry-run") || hasFlag("-n");
+  if(target!=="local")throw Error("The retired SSH publisher is unsupported; run publication on the Views Store host (local).");
+  if(viewId!=="all"&&!Object.hasOwn(CORE_PUBLIC_VIEWS,viewId))throw Error(Object.hasOwn(DASHBOARD_PUBLIC_VIEWS,viewId)?"Use dashboard refresh to regenerate and publish dashboard views.":`View not admitted for public publication: ${viewId}`);
+  const ids=viewId==="all"?Object.keys(CORE_PUBLIC_VIEWS):[viewId];
+  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),"cogentia-public-views-"));
+  try {
+    const entries={};
+    if(ids.some(id=>id.startsWith("corpus-state"))) {
+      const result=await exportCorpusState(ctx,{skipRemote:true,outputPath:path.join(temporary,"corpus-state.md")});
+      if(!result.ok)throw Error("Corpus state export failed");
+      for(const id of ids.filter(id=>id.startsWith("corpus-state")))entries[id]=fs.readFileSync(path.join(temporary,CORE_PUBLIC_VIEWS[id]),"utf8");
+    }
+    if(ids.includes("current-issues-list")) {
+      const result=exportIssues(ctx,{repoArg:"all",state:"open",write:false,returnContent:true});
+      if(!result.ok||!result.content)throw Error("Public issue export incomplete; existing views retained");
+      entries["current-issues-list"]=result.content;
+    }
+    if(ids.includes("continuations-list"))entries["continuations-list"]=renderPublicContinuationInventory(summarizeContinuationLiveness(loadContinuations(ctx)).by_liveness);
+    const result=publishLocalViews(entries,{directory:process.env.VIEWS_DIR || "/srv/views",dryRun});
+    output(result,formatPublishResult(result));
+  } finally { fs.rmSync(temporary,{recursive:true,force:true}); }
 }
 
 function explorationScope(ctx) {
@@ -7535,7 +7555,7 @@ async function buildViewsSnapshot(ctx, options = {}) {
       kind: "continuations",
       url: `${viewsBase}/views/continuations-list.md`,
       tag: "kind:continuations",
-      role: "open_judgment",
+      role: "continuation_inventory",
     },
     {
       id: "current-issues-list",
@@ -7986,36 +8006,19 @@ function computeLoadV0(input = {}) {
 }
 
 function summarizeOpenIssuesFromExport(ctx) {
-  const registryRepo = ctx.repos.find((r) => r.role === "registry" || r.name === "JeanHuguesRobert");
-  const candidates = [];
-  if (registryRepo) {
-    candidates.push(path.join(registryRepo.path, "current-issues-list.md"));
-    candidates.push(path.join(registryRepo.path, "current-issues.md"));
-  }
-  candidates.push(path.join(ctx.rootPath || "", "current-issues-list.md"));
-
-  for (const file of candidates) {
-    if (!file || !fs.existsSync(file)) continue;
+  const registryRepo=ctx.repos.find(r=>r.role==="registry"||r.name==="JeanHuguesRobert");
+  const candidates=[path.join(process.env.VIEWS_DIR || "/srv/views","current-issues-list.md"), ...(registryRepo?[path.join(registryRepo.path,"current-issues-list.md"),path.join(registryRepo.path,"current-issues.md")]:[]),path.join(ctx.rootPath||"","current-issues-list.md")];
+  const observed=[];
+  for(const file of candidates) {
     try {
-      const head = fs.readFileSync(file, "utf8").slice(0, 4000);
-      const total = head.match(/^total_issues:\s*(\d+)\s*$/m);
-      const generated = head.match(/^generated_at:\s*["']?([^\n"']+)/m);
-      return {
-        source: path.basename(file),
-        total_open: total ? Number(total[1]) : null,
-        generated_at: generated ? generated[1].trim() : null,
-        note: "From local export frontmatter (issues export). Re-run issues export + publish for freshness.",
-      };
-    } catch {
-      /* try next */
-    }
+      const head=fs.readFileSync(file,"utf8").split(/\r?\n---(?:\r?\n|$)/,1)[0];
+      const total=head.match(/^total_issues:\s*(\d+)\s*$/m);
+      const generated=head.match(/^generated_at:\s*["']?([^\n"']+)/m)?.[1]?.trim();
+      if(!total||!Number.isFinite(Date.parse(generated))||!/^visibility: public\s*$/m.test(head))continue;
+      observed.push({source:path.basename(file),total_open:Number(total[1]),generated_at:generated,note:"From freshest valid public issue export frontmatter."});
+    } catch { /* try next */ }
   }
-  return {
-    source: null,
-    total_open: null,
-    generated_at: null,
-    note: "No current-issues-list.md found. Run: issues export && publish push current-issues-list",
-  };
+  return observed.sort((a,b)=>Date.parse(b.generated_at)-Date.parse(a.generated_at))[0] || {source:null,total_open:null,generated_at:null,note:"No valid public issue export found. Run publish push current-issues-list on Views Store host."};
 }
 
 function formatViewsSnapshot(snapshot) {
@@ -17158,7 +17161,7 @@ function listPublishableViews(ctx) {
     { id: "fix-bugs-first-dashboard-json", name: "Fix Bugs First Dashboard (JSON)", file: "fix-bugs-first-dashboard.json", source: "Fix Bugs First generator", scope: "global", kind: "work", repo: "operium" },
     { id: "current-issues-list", name: "Current Issues List", file: "current-issues-list.md", source: "issues export (summary)", scope: "global", kind: "issues" },
     { id: "current-issues", name: "Current Issues (Full)", file: "current-issues.md", source: "issues export (--body --comments)", scope: "global", kind: "issues" },
-    { id: "continuations-list", name: "Alive Continuations List", file: "continuations-list.md", source: "continuation export (alive summary)", scope: "global", kind: "continuations" },
+    { id: "continuations-list", name: "Continuation inventory (aggregate only)", file: "continuations-list.md", source: "public aggregate generator", scope: "global", kind: "continuations" },
     { id: "continuations", name: "Alive Continuations (Full)", file: "continuations.md", source: "continuation export --full (alive)", scope: "global", kind: "continuations" },
     { id: "documents", name: "Documents Index", file: "documents.md", source: "corpus generated", scope: "global", kind: "index" },
     { id: "concepts", name: "Concepts Index", file: "concepts.md", source: "corpus generated", scope: "global", kind: "concepts" },
@@ -17302,89 +17305,13 @@ function listPublishableViews(ctx) {
   return views;
 }
 
-function publishViews(ctx, options = {}) {
-  const viewId = options.viewId || "all";
-  const target = options.target || "fracta";
-  const dryRun = options.dryRun || false;
-
-  const views = listPublishableViews(ctx);
-  const toPublish = viewId === "all" ? views.filter(v => v.exists) : views.filter(v => v.id === viewId && v.exists);
-
-  if (!toPublish.length) {
-    return { ok: false, error: "No views to publish", viewId, available: views.length, results: [] };
-  }
-
-  const registryRepo = ctx.repos.find(r => r.role === "registry" || r.name === "JeanHuguesRobert");
-  const results = [];
-  const publishDir = path.join(registryRepo.path, ".cogentia", "views-publish");
-
-  for (const view of toPublish) {
-    const crossRefs = view.cross_refs || buildViewCrossRefs(ctx, view);
-    let uploadPath;
-
-    if (view.source_path) {
-      // Copy to registry with repo-prefixed name — never mutate source repos
-      const registryCopyPath = path.join(registryRepo.path, view.file);
-      if (!dryRun) {
-        ensureDir(path.dirname(registryCopyPath));
-        let content = fs.readFileSync(view.source_path, "utf8");
-        if (view.redact) content = redactEnvFile(content);
-        content = injectCrossRefsContent(content, crossRefs, view.file);
-        fs.writeFileSync(registryCopyPath, ensureFinalNewline(content), "utf8");
-      }
-      uploadPath = registryCopyPath;
-    } else {
-      const sourcePath = path.join(registryRepo.path, view.file);
-      if (!dryRun && fs.existsSync(sourcePath)) {
-        let content = fs.readFileSync(sourcePath, "utf8");
-        content = injectCrossRefsContent(content, crossRefs, view.file);
-        ensureDir(publishDir);
-        uploadPath = path.join(publishDir, view.file);
-        fs.writeFileSync(uploadPath, ensureFinalNewline(content), "utf8");
-      } else {
-        uploadPath = sourcePath;
-      }
-    }
-
-    const targetPath = target === "fracta" ? `/srv/views/${view.file}` : `${target}/${view.file}`;
-
-    try {
-      if (!dryRun) {
-        const tempTarget = `${target}:/tmp/${view.file}`;
-        execFileSync("scp", [uploadPath.replace(/\\/g, "/"), tempTarget], { encoding: "utf8" });
-        execFileSync("ssh", [target, `sudo mv /tmp/${view.file} ${targetPath}`], { encoding: "utf8" });
-        results.push({ view: view.id, success: true, target: targetPath, cross_refs: crossRefs });
-      } else {
-        results.push({ view: view.id, success: true, target: targetPath, dry_run: true, cross_refs: crossRefs });
-      }
-    } catch (error) {
-      results.push({
-        view: view.id,
-        success: false,
-        target: targetPath,
-        error: error.message || String(error),
-        cross_refs: crossRefs,
-      });
-    }
-  }
-
-  return {
-    ok: results.every(r => r.success),
-    target,
-    dry_run: dryRun,
-    published: results.filter(r => r.success).length,
-    failed: results.filter(r => !r.success).length,
-    results,
-  };
-}
-
 function formatPublishList(views) {
   const lines = ["\nPublishable Views\n"];
   lines.push(`${pad("ID", 16)} ${pad("Name", 24)} ${pad("Size", 8, true)} ${pad("Status", 8)}`);
   lines.push("-".repeat(90));
   for (const view of views) {
     const size = view.exists ? `${Math.round(view.size / 1024)}KB` : "-";
-    const status = view.exists ? "ready" : "missing";
+    const status = view.publication || (view.exists ? "ready" : "missing");
     lines.push(`${pad(view.id, 16)} ${pad(view.name, 24)} ${pad(size, 8, true)} ${pad(status, 8)}`);
   }
   return lines.join("\n");
@@ -18432,17 +18359,9 @@ function exportContinuations(ctx, options = {}) {
     return new Date(b.created_at || 0) - new Date(a.created_at || 0);
   });
 
-  // Determine output path
-  const targetRepo = ctx.repos.find(r => r.role === "registry" || r.name === "JeanHuguesRobert");
-  const baseName = "continuations";
-  const listPath = targetRepo
-    ? path.join(targetRepo.path, `${baseName}-list.md`)
-    : path.join(ctx.rootPath, ".cogentia", `${baseName}-list.md`);
-  const fullPath = targetRepo
-    ? path.join(targetRepo.path, `${baseName}.md`)
-    : path.join(ctx.rootPath, ".cogentia", `${baseName}.md`);
-
-  const targetPath = includeFull ? fullPath : (outputPath || listPath);
+  // Detailed continuation projections are operator-private, not public registry files.
+  const privateDir=path.join(process.env.COGENTIA_DATA_DIR || os.homedir(),".cogentia","private-views");
+  const targetPath=outputPath || path.join(privateDir,includeFull?"continuations.md":"continuations-list.md");
 
   // Group filtered set by status and kind
   const byStatus = new Map();
@@ -18477,6 +18396,7 @@ function exportContinuations(ctx, options = {}) {
   lines.push(`title: "${title}"`);
   lines.push(`last_modified_at: ${today()}`);
   lines.push("generated_by: cogentia.js");
+  lines.push("visibility: private");
   lines.push(`generated_at: ${new Date().toISOString()}`);
   lines.push(`total_continuations: ${continuations.length}`);
   lines.push(`inventory_total: ${allContinuations.length}`);
@@ -18643,8 +18563,8 @@ function exportContinuations(ctx, options = {}) {
 
   // Write to file
   const content = lines.join("\n");
-  ensureDir(path.dirname(targetPath));
-  fs.writeFileSync(targetPath, ensureFinalNewline(content), "utf8");
+  fs.mkdirSync(path.dirname(targetPath),{recursive:true,mode:0o700});
+  fs.writeFileSync(targetPath, ensureFinalNewline(content), {encoding:"utf8",mode:0o600});
 
   const byStatusCounts = Object.fromEntries(statusEntries.map(([s, items]) => [s, items.length]));
 

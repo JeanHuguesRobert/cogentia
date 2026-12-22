@@ -35,11 +35,11 @@ classification_confidence: "medium"
 
 The original Views Store on `fracta:3423` was omitted during the 2026-11-10 public-IP migration, leaving `/api/views` at HTTP 404. The Principal applied the Operium restoration on Fracta2 on 2026-12-22. The systemd service is enabled and running; independent HTTPS probes returned 200 for `/api/health`, `/api/views`, `/views`, the three installed views and `/guide/`. The Cogentia MCP snapshot confirmed `store.ok: true`.
 
-The initial restored public inventory contains `corpus-state.md`, `corpus-state.json` and `current-issues-list.md`. The latter was regenerated from public GitHub Issues and reconciled with the registry. Detailed continuation exports are not currently published; their visibility must be qualified before publication. Do not copy stale or unreviewed projections into the public store.
+The initial restored public inventory contains `corpus-state.md`, `corpus-state.json` and `current-issues-list.md`. The latter was regenerated from public GitHub Issues and reconciled with the registry. The detailed continuation exports are operator-private. The public continuation URL is reserved for an aggregate inventory (liveness counts only); it must not contain individual IDs, titles, questions or references. Do not copy stale or unreviewed projections into the public store.
 
 The Guide remains the root landing page. Use `/views` for the Views Store. The separate La Nasa observer remains an operational projection, not a replacement for the generated Views Store.
 
-The original publisher still targets the legacy `fracta` deployment and requires reconciliation before routine automated publication. The remaining API descriptions describe the service contract, not a guarantee that every historical artifact is installed.
+The local publisher replaces the historical SSH path. The remaining API descriptions describe the service contract, not a guarantee that every historical artifact is installed.
 
 Public HTTP surface for **generated Cogentia views** (issues, continuations, indexes, concepts, env samples, package manifests, …).
 
@@ -253,13 +253,24 @@ Human-readable HTML documentation (this contract, summarized).
 
 ## Publishing views
 
-The current restoration used the canonical generators and an explicit, reviewed public staging set. See [Operium restoration procedure](https://github.com/JeanHuguesRobert/operium/blob/main/scripts/ops/restore-views-store.sh). The historical `publish push` command has not yet been reconciled with the new destination; do not use `publish push all` or publish unqualified continuation exports.
+The current restoration used the canonical generators and an explicit, reviewed public staging set. See [Operium restoration procedure](https://github.com/JeanHuguesRobert/operium/blob/main/scripts/ops/restore-views-store.sh).
+
+On the Views Store host, with the daemon registry and data directory:
+
+```bash
+export COGENTIA_REGISTRY=/srv/cogentia/repos/JeanHuguesRobert/.cogentia.json
+export COGENTIA_DATA_DIR=/var/lib/cogentia
+node scripts/cogentia.js publish push all --dry-run
+node scripts/cogentia.js publish push all
+```
+
+`all` regenerates the four qualified core views (corpus-state Markdown and JSON, public Issues, aggregate continuation inventory) before publishing. The destination is local `/srv/views`; the process requires write access to this dedicated public directory. Each file is replaced atomically. An incomplete Issues export stops the batch before publication. The dashboard's own `dashboard refresh` path publishes its three public artifacts locally. `publish list` retains discovery of historical views but distinguishes the ones not yet qualified for the restored publisher. No old remote destination is used. Detailed continuation exports default to a private directory and carry `visibility: private`.
 
 Related generators:
 
-- `dashboard refresh` → `fix-bugs-first-dashboard.html` (human view), `.md` and `.json` (read-only work projection; Operium backlog and native GitHub links remain authoritative). By default, the command reads current public issues and Operium `main`, writes only changed files, and publishes changed views to Fracta. It records per-view artifact fingerprints in the ignored `.cogentia/cache/` directory of the registry checkout so an unchanged refresh skips transfers. Use `--dry-run` to preview files and publication, `--local-only` to regenerate without publishing, or `--force-publish` to republish all three artifacts.
+- `dashboard refresh` → `fix-bugs-first-dashboard.html` (human view), `.md` and `.json` (read-only work projection; Operium backlog and native GitHub links remain authoritative). By default, the command reads current public issues and Operium `main`, writes only changed files, and publishes changed views to the local Views Store. It records per-view artifact fingerprints in the ignored `.cogentia/cache/` directory of the registry checkout so an unchanged refresh skips transfers. Use `--dry-run` to preview files and publication, `--local-only` to regenerate without publishing, or `--force-publish` to republish all three artifacts.
 - `issues export` → `current-issues-list.md` / `current-issues.md` (open issues focus)
-- `continuation export` → `continuations-list.md` / `continuations.md` (**alive** focus by default)
+- `continuation export` → private `continuations-list.md` / `continuations.md` (**alive** focus by default); public aggregate is generated separately by `publish push continuations-list`
 - `corpus-state export` → `corpus-state.md` / `corpus-state.json` (**metadata only**: local SQLite index + embeddings coverage + optional Supabase inventory — no vectors/bodies)
 - Per-repo index / concepts / package / env views as configured in `publish list`
 
@@ -274,7 +285,7 @@ Local `.cogentia/index/corpus.sqlite` and Supabase `retrieval_chunks` are **larg
 
 Regenerate using `node scripts/cogentia.js corpus-state export` with the daemon registry and data directory. Review the public projection before installation.
 
-Historical transfer used `scp` + remote move to `fracta`; that route is not the verified Fracta2 publisher.
+Historical transfer used `scp` + remote move to `fracta`; it is retired.
 
 ---
 
