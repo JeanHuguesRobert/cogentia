@@ -5,7 +5,7 @@ author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica, France"
 date: "2026-09-19"
 last_modified_at: "2026-12-22"
-version: "0.11"
+version: "0.12"
 status: "working-paper — locality doctrine candidate"
 document_role: "source"
 document_kind: "architecture-principle"
@@ -65,6 +65,7 @@ classification_version: "1"
 classification_rule: "explicit-metadata"
 classification_confidence: "medium"
 changelog:
+  - "v0.12 (2026-12-22) — records reference-first parameter passing and lazy FractaCache resolution as a consequence of generative redirection."
   - "v0.11 (2026-12-22) — records the Principal's observation of reconstruction recipes as generalized redirection."
   - "v0.10 (2026-12-22) — records the Principal's link between content addressing and reconstruction recipes; distinguishes content identity from derivation identity."
   - "v0.9 (2026-12-22) — records the Principal clarification on programmable data-local execution, metered communication and reconstructible cold storage."
@@ -795,6 +796,8 @@ A useful initial storage class is cold, non-authoritative, reconstructible mater
 This complements the existing [COP TraceRef and Artifact distinction](https://github.com/JeanHuguesRobert/inseme/blob/main/research/cop_trace_model.md) and FractaCache's recoverability invariant. Adjacent reusable mechanisms include [Nix derivations and deriving paths](https://nix.dev/manual/nix/2.32/store/derivation/) and [IPFS content identifiers](https://docs.ipfs.tech/concepts/content-addressing/). Prefer reuse of existing manifests and content-addressed artifact contracts over a new universal storage schema. The terminology and automated resolution policy remain candidates, not a deployed capability.
 
 **Generative redirection (Principal observation, 2026-12-22).** A resolver that lacks a materialized object may nevertheless return a useful answer: a locator of an admissible copy, a reference to a reconstruction recipe, or a reference to a capable handler. This generalizes location redirection into resolution by acquisition or computation. The response distinguishes actual bytes, resolution alternatives, and an unresolved request; it does not assert availability merely because a recipe exists, nor authorize its execution. A resolver may offer alternatives with estimated communication, compute, latency and resource costs; the requesting handler selects an admissible path under its mandate and budget. Recursive resolution needs bounded dependencies, cycle detection and final verification against the requested content identity or declared equivalence. HTTP 303 can point to an indirect response such as a manifest (see [RFC 9110 §15.4.4](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.4)); interpreting and executing that manifest belongs to the programmable application layer, not ordinary HTTP redirection semantics. Reuse existing references, FractaCache and handler routing before defining a new protocol.
+
+**Reference-first parameter passing and FractaCache (Principal observation, 2026-12-22).** Generative redirection makes it practical to pass large arguments and results by resolvable reference rather than copying their materialized bytes across a boundary. A reference can denote an existing immutable content identity or an explicit derivation whose output has not yet been materialized. The handler may forward the reference unchanged, resolve only the part needed, or defer resolution until actual use. FractaCache can reuse a verified admissible local materialization, request a bounded projection, locate an existing copy, or reconstruct near the dependencies, according to the actual total cost and mandate. Cache reuse of derivations resembles call-by-need and memoization; it is valid only for the specified input versions, recipe, relevant environment and result equivalence, and must not suppress or replay effects of an impure operation. Results may remain in their execution locality and return by reference as well. This is reference-first transport and lazy materialization, not automatically the aliasing or mutable-variable semantics of conventional pass-by-reference: mutable references need explicit version, freshness, concurrency and write-authority contracts. Reference transport itself grants neither access nor permission to execute a recipe. Prefer existing COP artifact references and handler routing; a cache hit changes cost, not the intended result or applicable control. A useful Reality Test is a reference-only request to process a large locally resident dataset, comparing first resolution, repeated resolution, and eviction/reconstruction with a copy-based baseline, measuring transferred bytes and verified output under the same mandate. No new parameter protocol or cache engine is implied.
 
 > Move code toward data; let only necessary inputs, outputs and receipts cross costly boundaries.
 
