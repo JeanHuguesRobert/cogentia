@@ -19,6 +19,8 @@ import {createCanonicalStandingMissionResolver} from './john-standing-mission-au
 import {createHostCapabilityRouter} from './host-capability-router.js';
 import {createMcpCore} from './cogentia-mcp-core.js';
 import {hostname} from 'node:os';
+import {createTwinCompositeRuntime} from './agent-composite-runtime.js';
+import {runCpsMemberWorkLoop,MCP_CGROUP_OBSERVATION_ACT,MCP_CGROUP_OBSERVATION_PURPOSE,MCP_CGROUP_OBSERVATION_COMPLETION} from './cps-member-work-loop.js';
 import {WebSocket} from 'ws';
 import {createNavigationGateway} from '../ops/navigation-assistant-gateway.js';
 import {request as httpRequest} from 'node:http';
@@ -28,7 +30,7 @@ const now=new Date('2026-11-27T12:00:00Z');
 const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const authClient={auth:{getClaims:fixtureDirectClaims(owner),getUser:async t=>({data:{user:{id:t==='owner-session'?owner:'other',email_confirmed_at:'confirmed',is_anonymous:false}}})}};
 const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:owner}})}}}}}}};
-function fixture(allowed=['host.process.run'],{packetPath=':memory:',rootPath=':memory:',rootSteps=5}={}){
+function fixture(allowed=['host.process.run'],{packetPath=':memory:',rootPath=':memory:',rootSteps=5,requestOverride={}}={}){
  const rootStore=createSqliteCopEventStore(rootPath),packetStore=createSqliteCopEventStore(packetPath);
  const key=generateKeyPairSync('ed25519'),pem=key.publicKey.export({type:'spki',format:'pem'});
  const proposal={kind:ROOT_MANDATE_KIND,mandate_id:REF,version:'v1',principal_ref:'principal:jhn',
@@ -47,7 +49,7 @@ function fixture(allowed=['host.process.run'],{packetPath=':memory:',rootPath=':
    {headers:{authorization:'Bearer fixture'},meta:{'cogentia.actor':'agent:jhn','cogentia.mandate_ref':'mandate:chatgpt-corpus-coding'}});
  const request={work_ref:'https://github.com/example/repo/issues/285',source_issue_id:'fixture-id',
    purpose:'Existing work',completion:'Verified receipt',first_act:{capability:'host.process.run',
-   target:'node:fracta2',provider:'unix-process',execution_mode:'normal',command:'hostname',timeout_ms:10000}};
+   target:'node:fracta2',provider:'unix-process',execution_mode:'normal',command:'hostname',timeout_ms:10000},...requestOverride};
  const plan={request,intent:{submission_key:'github:example:repo:285',request_hash:hashPayload(request),
    principal_ref:'principal:jhn',responsible_agent_ref:'agent:jhn',capability:'host.process.run',
    mandate_ref:REF,mandate_version:'v1',parent_budget_ref:BUDGET,allocation:{max_steps:3}}};
@@ -1438,4 +1440,57 @@ for(const recoveryMode of ['callback','startup','ona-http','typed-ona','durable-
    assert.equal((await finish()).ok,true);assert.equal(ledger.snapshot().settled.max_steps,durable?6:3);assert.equal(ledger.snapshot().reserved.max_steps,0);assert.equal(ledger.snapshot().available.max_steps,rootSteps-(durable?6:3));
    assert(f.rootStore.auditCommitments().ok);assert(f.packetStore.auditCommitments().ok);
  },{realClock:durable})}finally{actionRuntime?.close();runtime?.close();f.close();rmSync(dir,{recursive:true,force:true})}
+});
+
+test('CPS member selects exact commissioned observation natively, sees filtered evidence, and replays without a second effect or inference',async()=>{
+ const f=fixture(['host.process.run'],{requestOverride:{purpose:MCP_CGROUP_OBSERVATION_PURPOSE,completion:MCP_CGROUP_OBSERVATION_COMPLETION,first_act:MCP_CGROUP_OBSERVATION_ACT}});
+ const counters={max:4,oom:0,oom_kill:0};
+ const evidence={active:true,stable:true,current_bytes:8,peak_bytes:10,limit_bytes:20,swap_bytes:0,swap_limit_bytes:4,events:counters,local_events:counters};
+ let calls=0,dispatches=0,allow=true;
+ const runtime=createTwinCompositeRuntime({store:f.rootStore,resolvePublicContext:async()=>({
+   text:'Observe public MCP cgroup counters',source_url:'https://github.com/example/repo/issues/285#issuecomment-1',
+   checkpoint_ref:'private-checkpoint',projection_ref:'projection',public_source_ref:'source',provider_freshness:'last_observed_only'}),
+   router:{chatCompletions:async q=>{
+     calls++;assert(!JSON.stringify(q).includes('private-checkpoint'));assert(!JSON.stringify(q).includes(MCP_CGROUP_OBSERVATION_ACT.command));
+     if(q.tools){
+       assert.deepEqual(q.tools[0].function.parameters,{type:'object',properties:{},additionalProperties:false});
+       return {ok:true,body:{choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{type:'function',function:{name:'cogentia_work_turn',arguments:allow?'{}':'{"command":"unsafe"}'}}]}}]}};
+     }
+     assert(q.messages[1].content.includes(JSON.stringify(evidence)));
+     assert(!JSON.stringify(q).includes('hct_'));
+     return {ok:true,body:{choices:[{message:{content:'Observed counters, stable service; resident coverage not proven.'}}]}};
+   }}});
+ const member='agent:jhn.subagent:worker';
+ const runner=createCommissionedHostWorkRunner({...f,primaryStoreId:'sqlite:fixture-local',now:()=>now});
+ const resolver=createCanonicalStandingMissionResolver({store:f.rootStore,verifyIssuer:f.verifyIssuer,
+   now:()=>now,resolvePacketContext:runner.resolvePacketContext});
+ const router=createHostCapabilityRouter({missionAuthorityResolver:resolver,cacheKey:'cps-member-exact-fixture',
+   providerFactory:async()=>({start:async()=>{},invoke:async(_cap,args)=>{
+     dispatches++;assert.equal(args.command,MCP_CGROUP_OBSERVATION_ACT.command);
+     return {ok:true,exit_code:0,stdout:JSON.stringify(evidence),stderr:'private diagnostic',output_truncated:false};
+   }})});
+ const core=createMcpCore({}, {hostRouter:router});
+ try{
+   assert(runtime.declare({agent_ref:member,profile_ref:'profile:john-worker',member_of:[],declaration_id:'fixture'}).ok);
+   assert(runtime.activate({agent_ref:member,expected_revision:1,operation_id:'ready'}).ok);
+   const commissioned=await f.commissioner.commission(f.input);assert(commissioned.ok,JSON.stringify(commissioned));
+   const args={agent_ref:member,packet_ref:'packet:'+f.plan.request.work_ref,work_ref:commissioned.packet_ref,
+     mission_id:'mission:loop-fixture',prompt:'Resume',resume_local:true,disclosure_class:'public'};
+   const run=(a=args)=>runCpsMemberWorkLoop({runtime,args:a,auth:f.input.auth,
+     describe:input=>runner.describeExactAct(input),
+     describeTool:async ({name})=>core.allTools.find(t=>t.name===name),
+     execute:input=>runner.run({...input,args:{...input.args,work_ref:f.plan.request.work_ref},
+       invoke:(act,ctx)=>core.invokeCommissionedHost(act,ctx,f.input.auth)})});
+   const foreign=await run({...args,packet_ref:'packet:https://github.com/example/repo/issues/999'});
+   assert.equal(foreign.error,'cps_member_reviewed_observation_unavailable');assert.equal(calls,0);
+   const done=await run();assert.equal(done.ok,true,JSON.stringify(done));
+   assert.deepEqual(done.observation,evidence);assert.equal(done.work_complete,false);assert.equal(calls,2);assert.equal(dispatches,1);
+   assert.equal(f.ledger().snapshot().settled.max_steps,3);
+   assert.equal(f.ledger().snapshot().reserved.max_steps,0);
+   const root=f.rootStore.replay(),local=f.packetStore.replay();
+   const replay=await run();assert.equal(replay.ok,true,JSON.stringify(replay));
+   assert.equal(replay.proposal_act_id,done.proposal_act_id);assert.equal(replay.feedback_act_id,done.feedback_act_id);
+   assert.equal(calls,2);assert.equal(dispatches,1);assert.deepEqual(f.rootStore.replay(),root);assert.deepEqual(f.packetStore.replay(),local);
+   const changed=await run({...args,prompt:'Different request'});assert.equal(changed.ok,false);assert.equal(calls,2);assert.equal(dispatches,1);
+ }finally{f.close()}
 });

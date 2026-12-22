@@ -71,3 +71,17 @@ test('host surface binds trusted callbacks rather than accepting them from reque
  assert.deepEqual(await surface.submit({packet_ref:invocation.packet_ref,auth,stage_ref:'s',raw:'{}',mediate:()=>{throw Error('untrusted')}}),
    {packet_ref:invocation.packet_ref,auth,stage_ref:'s',raw:'{}',mediate,invoke,projectFeedback});
 });
+
+test('exact host-reviewed act is selected with a zero-argument native call, never rewritten by model',async()=>{
+ const good=fixture(async q=>{
+   assert.deepEqual(q.tools[0].function.parameters,{type:'object',properties:{},additionalProperties:false});
+   assert(!JSON.stringify(q.tools).includes('hostname'));
+   assert(!JSON.stringify(q.messages).includes(JSON.stringify(args.arguments)));
+   return choice({});
+ });
+ assert.deepEqual(await good.mediate({...invocation,exact_act:args}),{kind:'act',...args});
+ const wrong=fixture(async()=>choice({command:'hostname'}));
+ assert.equal((await wrong.mediate({...invocation,exact_act:args})).code,'refused');
+ const unauthorized=fixture(async()=>{assert.fail('wrong route must not reach model')});
+ assert.equal((await unauthorized.mediate({...invocation,exact_act:{...args,arguments:{...args.arguments,execution_mode:'super'}}})).code,'refused');
+});

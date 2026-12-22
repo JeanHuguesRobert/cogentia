@@ -18,9 +18,14 @@ export function createManualWorkMediator({multimcp,judgment,projectNeed,assessCo
  if(typeof multimcp?.describe!=='function'||typeof judgment!=='function'||
     typeof projectNeed!=='function'||typeof assessCompletion!=='function')
    throw TypeError('trusted_manual_mediation_dependencies_required');
- return async function mediate({candidate,packet_ref,reviewed_routes}={}){
+ return async function mediate({candidate,packet_ref,reviewed_routes,exact_act=null}={}){
    if(!Array.isArray(reviewed_routes)||!reviewed_routes.length||
       !reviewed_routes.every(validNormalWorkRoute))return fail('refused');
+   // An exact reviewed act is selected, never authored, by the model.
+   // The host supplies it from the immutable commission, not from text.
+   if(exact_act!==null&&(!exactKeys(exact_act,['capability','arguments'])||
+      !reviewed_routes.some(r=>r.capability===exact_act.capability&&normalizeWorkAct(r,exact_act.arguments))))
+     return fail('refused');
    const result=candidate?.result;
    if(!obj(result))return fail('invalid_provider_result');
    if(result.packet_status!=='continue'){
@@ -43,8 +48,8 @@ export function createManualWorkMediator({multimcp,judgment,projectNeed,assessCo
    // Strip host-owned identity/turn fields from the source-owned schema.
    // The model proposes an act; it does not choose a packet, identity or ID.
    const tools=[{type:'function',function:{name:toolName,
-     description:'Propose one exact act within the reviewed routes. The host decides admission.',
-     parameters:{type:'object',properties:{
+     description:exact_act?'Select the single host-reviewed observation. No arguments may be supplied. The host decides admission.':'Propose one exact act within the reviewed routes. The host decides admission.',
+     parameters:exact_act?{type:'object',properties:{},additionalProperties:false}:{type:'object',properties:{
        capability:{...schema.capability,enum:capabilities},
        arguments:structuredClone(schema.arguments),
      },required:['capability','arguments'],additionalProperties:false}}}];
@@ -69,6 +74,7 @@ export function createManualWorkMediator({multimcp,judgment,projectNeed,assessCo
       !txt(calls[0].function.arguments,40000))return fail('invalid_provider_result');
    let args;
    try{args=JSON.parse(calls[0].function.arguments)}catch{return fail('invalid_provider_result')}
+   if(exact_act!==null)return exactKeys(args,[])?{kind:'act',...structuredClone(exact_act)}:fail('refused');
    if(!exactKeys(args,['capability','arguments'])||
       !reviewed_routes.some(route=>route.capability===args.capability&&normalizeWorkAct(route,args.arguments)))
      return fail('refused');

@@ -7,6 +7,7 @@ import {executeJohnCanonicalChatgptTurn} from "./john-cop-chatgpt-turn-execution
 import {createChatgptTurnCapability} from "./browser-chatgpt-turn.js";
 import {openExistingJohnCopStore} from "./john-cop-existing-store.js";
 import {openJohnCompositeRuntime} from "./agent-composite-runtime.js";
+import {runCpsMemberWorkLoop} from "./cps-member-work-loop.js";
 import {readHostedInstanceDirectory} from "./hosted-instance-directory.js";
 import {projectAgentToSupabase} from "./agent-supabase-projection.js";
 import {createSqliteCopEventStore} from "../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js";
@@ -1096,8 +1097,8 @@ export const TOOLS = [
   },
   {
     name: "cogentia_agent_member_run",
-    description: "Run one bounded public-text mission using a Magistral handler and John's verified current COP mandate; budget/Act/Trace receipts. Optional resume_local resolves a verified local CPS checkpoint and its explicitly public projection; private checkpoint data is not disclosed. No independent subagent mandate is implied.",
-    inputSchema: {type:"object",properties:{agent_ref:{type:"string"},packet_ref:{type:"string"},mission_id:{type:"string"},prompt:{type:"string",maxLength:4000},disclosure_class:{type:"string",enum:["public"]},resume_local:{type:"boolean"}},required:["agent_ref","packet_ref","mission_id","prompt"],additionalProperties:false},
+    description: "Run one bounded public-text mission using a Magistral handler and John's verified current COP mandate; budget/Act/Trace receipts. Optional resume_local resolves a verified local CPS checkpoint and its explicitly public projection. With an existing exact commissioned work_ref, select and execute one reviewed read-only observation and return its approved public evidence to the member. No independent subagent mandate is implied.",
+    inputSchema: {type:"object",properties:{agent_ref:{type:"string"},packet_ref:{type:"string"},mission_id:{type:"string"},prompt:{type:"string",maxLength:4000},disclosure_class:{type:"string",enum:["public"]},resume_local:{type:"boolean"},work_ref:{type:"string",pattern:"^pkt-mcp-[a-f0-9-]{36}$"}},required:["agent_ref","packet_ref","mission_id","prompt"],additionalProperties:false},
   },
   {
     name: "cogentia_cli_catalog",
@@ -3206,7 +3207,16 @@ export function createMcpCore(env = process.env, extras = {}) {
               }
               return {ok:projections.every(x=>x.ok),projections};
             }
-            case "cogentia_agent_member_run": return await runtime.run(args);
+            case "cogentia_agent_member_run": {
+              if(args.work_ref===undefined)return await runtime.run(args);
+              if(typeof extras.describeCommissionedExactAct!=="function"||
+                 typeof extras.runCommissionedWork!=="function")throw Error("commissioned_work_runtime_not_enabled");
+              return await runCpsMemberWorkLoop({runtime,args,auth,
+                describe:extras.describeCommissionedExactAct,
+                describeTool:async ({provider,name})=>provider==="cogentia"?TOOLS.find(t=>t.name===name):null,
+                execute:input=>extras.runCommissionedWork({...input,
+                  invoke:(act,context)=>callHostCapability(HOST_PROCESS,act,auth,context)})});
+            }
           }
         }finally{close();}
       }

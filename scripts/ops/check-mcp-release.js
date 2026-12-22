@@ -48,7 +48,7 @@ execFileSync(process.execPath,['--test',
  'scripts/lib/mcp-events-http-discovery.test.mjs',
  'scripts/lib/agent-mail-http.test.mjs','scripts/lib/jhn-agent-mail-consent-autocommit.test.js',
  'scripts/lib/john-subwork-commissioning.test.js','scripts/lib/principal-agent-mail-viewer.test.js',
- 'scripts/tests/agent-composite-mcp.test.mjs','scripts/lib/cogentia-mcp-judgment-result-runtime.test.js',
+ 'scripts/tests/agent-composite-mcp.test.mjs','scripts/lib/cps-member-work-loop.test.js','scripts/lib/manual-work-mediator.test.mjs','scripts/lib/cogentia-mcp-judgment-result-runtime.test.js',
  'scripts/lib/cogentia-mcp-judgment-result-host.test.js',
  'scripts/lib/john-step-budget-extension.test.mjs','scripts/lib/john-native-resource-policy.test.mjs',
  'scripts/lib/jhn-canonical-consent-workflow.test.js','scripts/lib/jhn-consent-http-handler.test.js','test/work-notebooks.test.js','test/judgment-notebook.test.js','test/judgment-response.test.js','scripts/lib/continuation-emitter.test.mjs'],{stdio:'inherit',timeout:90000});

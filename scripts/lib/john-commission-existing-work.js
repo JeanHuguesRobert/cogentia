@@ -661,6 +661,17 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
  }
  const api={
    resolvePacketContext,manualPrompt,manualSubmit,
+   // Host-only projection of an independently commissioned exact act.
+   // This does not claim, fund or invoke it; run() rechecks all controls.
+   describeExactAct({auth,source_ref}={}){
+     if(r.turn_policy||r.temporal_window||r.event_condition||source_ref!==r.work_ref||
+        !authorizedAgent(auth)||!verifiedWorkIdentity()||
+        !assessJohnCopAuthority({store:rootStore,auth,verifyIssuer,ledger:parent(),
+          mandate_ref:i.mandate_ref,version_pin:i.mandate_version,capability:i.capability,
+          transport_mandate_label:STANDING_TRANSPORT_LABEL,at_time:now()}).preflight_ok)return null;
+     const {capability,...args}=r.first_act;
+     return {packet_ref,work_ref:r.work_ref,purpose:r.purpose,completion:r.completion,capability,arguments:structuredClone(args)};
+   },
    // A calendar projection contains no executable command or credential.
    describeWake(){
      if(!r.wake_act||!r.temporal_window||!context()||cancelled(packetStore)||wakeReceipt(packetStore)||
@@ -885,6 +896,9 @@ export function createCommissionedWorkDispatcher({packetStore,...options}={}){
      if(!forPacket(packet_ref))return null;
      const p=planFromCreation(packetStore.listTopic('packet:'+packet_ref)[0]?.payload);
      return p?.request?.turn_policy?{semanticSurface:!!p.request.routes}:null;
+   },
+   describeExactAct({work_ref,...input}={}){
+     return forRef(work_ref)?.describeExactAct(input)??null;
    },
    async manualPrompt({packet_ref,...input}={}){
      const runner=forPacket(packet_ref);

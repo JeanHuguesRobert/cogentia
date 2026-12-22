@@ -68,7 +68,7 @@ export function createMcpStandingMissionRuntime(env=process.env,{embeddingBackgr
     const resolveAdmittedRecipe=async input=>await resolveJudgment(input)??await resolveEmbedding(input);
     return {enabled:true,work,extras:{missionAuthorityResolver,resolveAdmittedRecipe,
       issueJohnChildMandate:createCanonicalJohnChildIssuer({store,verifyIssuer}),
-      ...(work?{runCommissionedWork:work.run}:{})},
+      ...(work?{runCommissionedWork:work.run,describeCommissionedExactAct:work.describeExactAct}:{})},
       close(){local?.close();store.close();}};
   }catch(e){local?.close();store.close();throw e;}
 }
