@@ -43,6 +43,7 @@ await import('./jhn-consent-local-server.js');
 
 execFileSync(process.execPath,['--check','scripts/cogentia-mcp-http.js'],{stdio:'inherit'});
 execFileSync(process.execPath,['--test',
+ 'scripts/lib/v3-modules.test.js','scripts/lib/work-observation.test.js',
  'scripts/lib/john-child-mandate.test.js','scripts/lib/mcp-oauth-context.test.js',
  'scripts/lib/mcp-events-runtime.test.mjs',
  'scripts/lib/mcp-events-http-discovery.test.mjs',
