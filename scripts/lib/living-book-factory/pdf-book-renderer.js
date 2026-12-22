@@ -8,20 +8,29 @@ import crypto from 'node:crypto';
 import { SimplePdfDocument } from '../living-book-press/pdf-renderer.js';
 import { addTractPage } from './living-tract.js';
 
-function wrapText(text, maxChars = 85) {
-  const words = text.split(/\s+/);
+// Standard PDF Helvetica / Helvetica-Bold ASCII advance widths (1/1000 em).
+// For accented or other WinAnsi characters use a conservative full-em bound;
+// unsupported characters are rendered as '?' by SimplePdfDocument.
+const asciiWidths = {
+  F1: [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584],
+  F2: [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584]
+};
+export function textWidth(text, size, font = 'F1') {
+  return Array.from(String(text), c => (asciiWidths[font]?.[c.codePointAt(0) - 32] ?? 1000) * size / 1000).reduce((a,b)=>a+b,0);
+}
+export function wrapText(text, maxWidth, size, font = 'F1') {
   const lines = [];
-  let currentLine = '';
-
-  for (const w of words) {
-    if ((currentLine + ' ' + w).trim().length <= maxChars) {
-      currentLine = (currentLine + ' ' + w).trim();
-    } else {
-      if (currentLine) lines.push(currentLine);
-      currentLine = w;
+  let line = '';
+  for (const word of String(text).trim().split(/\s+/).filter(Boolean)) {
+    if (line && textWidth(line + ' ' + word, size, font) <= maxWidth) { line += ' ' + word; continue; }
+    if (line) { lines.push(line); line = ''; }
+    // Long URLs or unbroken tokens must also fit within the page.
+    for (const c of word) {
+      if (line && textWidth(line + c, size, font) > maxWidth) { lines.push(line); line = ''; }
+      line += c;
     }
   }
-  if (currentLine) lines.push(currentLine);
+  if (line) lines.push(line);
   return lines;
 }
 
@@ -39,6 +48,13 @@ export function renderLivingBookPdf(bookMeta, chapters) {
     date = new Date().toISOString().split('T')[0]
   } = bookMeta;
 
+  const bodyWidth = W - 100;
+  const footer = (p, number) => {
+    const label = `Page ${number} | ${title}`;
+    const size = Math.min(8, 8 * bodyWidth / Math.max(1,textWidth(label,8)));
+    doc.addText(p, label, (W - textWidth(label,size))/2, 50, size, 'F1', 0.5);
+  };
+
   // Page 1: Cover Page
   const p1 = doc.addPage();
   doc.drawRect(p1, 30, 30, W - 60, H - 60, true, false, 0.2, 1);
@@ -48,33 +64,30 @@ export function renderLivingBookPdf(bookMeta, chapters) {
   doc.drawRect(p1, 50, H - 85, W - 100, 30, true, true, 0.3, 0.95);
   doc.addText(p1, bookMeta.finalCandidate ? 'LIVRE VIVANT — EDITION '+bookMeta.editionIdentity.edition.toUpperCase() : 'LIVRE VIVANT — PROJECTION DE TRAVAIL (EN PREPARATION)', 65, H - 67, 10, 'F2', 0.2);
 
-  // Title & Subtitle
-  doc.addText(p1, title, 50, H - 150, 22, 'F2', 0);
-  if (subtitle) {
-    const subLines = wrapText(subtitle, 60);
-    let subY = H - 175;
-    for (const sl of subLines) {
-      doc.addText(p1, sl, 50, subY, 11, 'F1', 0.3);
-      subY -= 15;
-    }
-  }
-  doc.drawLine(p1, 50, H - 220, W - 50, H - 220, 0.8, 1);
+  // Title & Subtitle: use measured widths and move subsequent blocks down.
+  const titleLines = wrapText(title, bodyWidth, 22, 'F2');
+  let titleY = H - 150;
+  for (const line of titleLines) { doc.addText(p1,line,50,titleY,22,'F2',0); titleY -= 27; }
+  let subY = titleY - 5;
+  for (const line of wrapText(subtitle, bodyWidth, 11)) { doc.addText(p1,line,50,subY,11,'F1',0.3); subY -= 15; }
+  const coverShift = Math.max(0, (H - 202) - subY);
+  doc.drawLine(p1, 50, H - 220 - coverShift, W - 50, H - 220 - coverShift, 0.8, 1);
 
   // Colophon / Metadata box
-  doc.drawRect(p1, 50, H - 360, W - 100, 110, true, true, 0.5, 0.98);
-  doc.addText(p1, 'CADRE EDITORIAL & PROVENANCE', 65, H - 275, 10, 'F2', 0.2);
-  doc.addText(p1, `Direction editoriale : ${author}`, 65, H - 295, 10, 'F1', 0.1);
-  doc.addText(p1, `Editeur responsable : ${publisher}`, 65, H - 310, 10, 'F1', 0.1);
-  doc.addText(p1, `${bookMeta.finalCandidate ? 'Date d edition' : 'Date de projection'} : ${date} | Langue : ${language}`, 65, H - 325, 9, 'F1', 0.3);
-  doc.addText(p1, 'Licence : Creative Commons CC BY-SA 4.0 (Open Commons Default)', 65, H - 340, 9, 'F1', 0.3);
+  doc.drawRect(p1, 50, H - 360 - coverShift, W - 100, 110, true, true, 0.5, 0.98);
+  doc.addText(p1, 'CADRE EDITORIAL & PROVENANCE', 65, H - 275 - coverShift, 10, 'F2', 0.2);
+  doc.addText(p1, `Direction editoriale : ${author}`, 65, H - 295 - coverShift, 10, 'F1', 0.1);
+  doc.addText(p1, `Editeur responsable : ${publisher}`, 65, H - 310 - coverShift, 10, 'F1', 0.1);
+  doc.addText(p1, `${bookMeta.finalCandidate ? 'Date d edition' : 'Date de projection'} : ${date} | Langue : ${language}`, 65, H - 325 - coverShift, 9, 'F1', 0.3);
+  doc.addText(p1, 'Licence : Creative Commons CC BY-SA 4.0 (Open Commons Default)', 65, H - 340 - coverShift, 9, 'F1', 0.3);
 
   // State Notice
-  doc.drawRect(p1, 50, H - 470, W - 100, 80, true, true, 0.8, 0.96);
-  doc.addText(p1, bookMeta.finalCandidate ? 'EDITION DATEE — DESIGN IN THE OPEN' : 'STATUT : PROJECTION EN PREPARATION — NON GELEE', 65, H - 410, 10, 'F2', 0.1);
-  doc.addText(p1, bookMeta.finalCandidate ? 'Etat intermediaire assume, ouvert a la critique.' : 'Ce document constitue le tirage d\'epreuve du manuscrit courant.', 65, H - 430, 9, 'F1', 0.3);
-  doc.addText(p1, bookMeta.finalCandidate ? 'Les editions suivantes poursuivent la recherche.' : 'Il ne vaut pas edition gelee ni certification.', 65, H - 445, 9, 'F1', 0.3);
+  doc.drawRect(p1, 50, H - 470 - coverShift, W - 100, 80, true, true, 0.8, 0.96);
+  doc.addText(p1, bookMeta.finalCandidate ? 'EDITION DATEE — DESIGN IN THE OPEN' : 'STATUT : PROJECTION EN PREPARATION — NON GELEE', 65, H - 410 - coverShift, 10, 'F2', 0.1);
+  doc.addText(p1, bookMeta.finalCandidate ? 'Etat intermediaire assume, ouvert a la critique.' : 'Ce document constitue le tirage d\'epreuve du manuscrit courant.', 65, H - 430 - coverShift, 9, 'F1', 0.3);
+  doc.addText(p1, bookMeta.finalCandidate ? 'Les editions suivantes poursuivent la recherche.' : 'Il ne vaut pas edition gelee ni certification.', 65, H - 445 - coverShift, 9, 'F1', 0.3);
 
-  if (bookMeta.editionIdentity) doc.addText(p1, "3Code de cette edition : " + bookMeta.editionIdentity.code, 65, H - 485, 10, "F2", 0.1);
+  if (bookMeta.editionIdentity) doc.addText(p1, "3Code de cette edition : " + bookMeta.editionIdentity.code, 65, H - 485 - coverShift, 10, "F2", 0.1);
 
   // Footer on cover
   doc.addText(p1, bookMeta.finalCandidate ? 'Living Book Factory' : 'Living Book Factory • Projection de travail', W / 2 - 80, 50, 8, 'F1', 0.5);
@@ -94,8 +107,8 @@ export function renderLivingBookPdf(bookMeta, chapters) {
   }
   newTocPage();
   chapters.forEach((ch, idx) => {
-    const lines = wrapText(`Chapitre ${idx + 1} : ${ch.title}`, 76);
-    const subtitles = ch.subtitle ? wrapText(ch.subtitle, 86) : [];
+    const lines = wrapText(`Chapitre ${idx + 1} : ${ch.title}`, W - 110, 11, 'F2');
+    const subtitles = ch.subtitle ? wrapText(ch.subtitle, W - 130, 9) : [];
     const need = 14 * lines.length + 12 * subtitles.length + 10;
     if (tocY - need < 75) { finishTocPage(); newTocPage(); }
     for (const line of lines) {
@@ -120,13 +133,19 @@ export function renderLivingBookPdf(bookMeta, chapters) {
 
     // Chapter Header
     doc.addText(curPage, `CHAPITRE ${cIdx + 1}`, 50, H - 65, 10, 'F2', 0.4);
-    doc.addText(curPage, ch.title, 50, H - 85, 14, 'F2', 0);
-    if (ch.subtitle) {
-      doc.addText(curPage, ch.subtitle, 50, H - 100, 10, 'F1', 0.3);
+    let headerY = H - 85;
+    for (const line of wrapText(ch.title,bodyWidth,14,'F2')) {
+      doc.addText(curPage,line,50,headerY,14,'F2',0); headerY -= 18;
     }
-    doc.drawLine(curPage, 50, H - 110, W - 50, H - 110, 0.8, 1);
-
-    let curY = H - 135;
+    for (const line of wrapText(ch.subtitle || '',bodyWidth,10)) {
+      doc.addText(curPage,line,50,headerY,10,'F1',0.3); headerY -= 14;
+    }
+    doc.drawLine(curPage,50,headerY-5,W-50,headerY-5,0.8,1);
+    let curY = headerY - 25;
+    const nextPage = () => {
+      footer(curPage,pageNum++);
+      curPage=doc.addPage(); doc.drawRect(curPage,30,30,W-60,H-60,true,false,0.2,1); curY=H-70;
+    };
 
     // Split text into paragraphs
     const paragraphs = ch.rawBody.split(/\n\s*\n/);
@@ -136,37 +155,28 @@ export function renderLivingBookPdf(bookMeta, chapters) {
       if (!trimmed) continue;
 
       if (trimmed.startsWith('#')) {
-        // Heading
+        // Heading: wrap at the actual font size and leave room for following text.
         const headingText = trimmed.replace(/^#+\s*/, '');
-        if (curY < 120) {
-          doc.addText(curPage, `Page ${pageNum} | ${title}`, W / 2 - 60, 50, 8, 'F1', 0.5);
-          pageNum++;
-          curPage = doc.addPage();
-          doc.drawRect(curPage, 30, 30, W - 60, H - 60, true, false, 0.2, 1);
-          curY = H - 70;
-        }
+        const lines = wrapText(headingText,bodyWidth,12,'F2');
+        if (curY - 10 - 16 * lines.length < 105) nextPage();
         curY -= 10;
-        doc.addText(curPage, headingText, 50, curY, 12, 'F2', 0.1);
-        curY -= 18;
-      } else {
-        // Normal paragraph
-        const lines = wrapText(trimmed.replace(/\n/g, ' '), 82);
         for (const line of lines) {
-          if (curY < 80) {
-            doc.addText(curPage, `Page ${pageNum} | ${title}`, W / 2 - 60, 50, 8, 'F1', 0.5);
-            pageNum++;
-            curPage = doc.addPage();
-            doc.drawRect(curPage, 30, 30, W - 60, H - 60, true, false, 0.2, 1);
-            curY = H - 70;
-          }
-          doc.addText(curPage, line, 50, curY, 10, 'F1', 0.15);
-          curY -= 14;
+          if(curY < 80) nextPage();
+          doc.addText(curPage,line,50,curY,12,'F2',0.1); curY -= 16;
         }
-        curY -= 8; // paragraph spacing
+        curY -= 2;
+      } else {
+        const lines = wrapText(trimmed.replace(/\n/g, ' '),bodyWidth,10);
+        for (let i=0;i<lines.length;i++) {
+          // Avoid sending only the last line of a paragraph to the next page.
+          if (curY < 80 || (i===lines.length-2 && curY-14<80)) nextPage();
+          doc.addText(curPage,lines[i],50,curY,10,'F1',0.15); curY -= 14;
+        }
+        curY -= 8;
       }
     }
 
-    doc.addText(curPage, `Page ${pageNum} | ${title}`, W / 2 - 60, 50, 8, 'F1', 0.5);
+    footer(curPage,pageNum);
     pageNum++;
   }
 

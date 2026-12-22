@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {loadWorkingSelection} from './projection-selection.js';
-import {renderLivingBookPdf} from './pdf-book-renderer.js';
+import {renderLivingBookPdf,wrapText,textWidth} from './pdf-book-renderer.js';
 import {renderLivingBookEpub} from './epub-renderer.js';
 
 test('ordered public selection and registered edition identity', () => {
@@ -161,4 +161,22 @@ test('final candidate is explicit, isolated, dated and does not freeze the regis
     const work=path.join(root,'working');renderLivingBookProjections(project,{out:work,date:'2026-12-21'});assert.match(fs.readFileSync(path.join(work,'site/book.html'),'utf8'),/Projection de travail · En préparation/);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(project,'projections/identity.json'))),identity);
   } finally {fs.rmSync(root,{recursive:true,force:true});}
+});
+
+
+test('PDF long titles, chapter headings and unbroken URLs stay within measured line width',()=>{
+  const title='PrivAI — L’illusion de l’électeur synthétique et la souveraineté humaine';
+  const heading='Observation complémentaire du 22 décembre 2026 — quand un agent ne peut pas lire sa propre plateforme';
+  const url='https://example.org/'+ 'W'.repeat(150);
+  for(const [text,size,font] of [[title,22,'F2'],[heading,14,'F2'],[heading,12,'F2'],[url,10,'F1']]){
+    const lines=wrapText(text,495.28,size,font);
+    assert(lines.length>1);
+    assert(lines.every(line=>textWidth(line,size,font)<=495.28));
+    assert.equal(lines.join('').replace(/\s/g,''),text.replace(/\s/g,''));
+  }
+  const pdf=renderLivingBookPdf({title,date:'2026-12-22'},[{title:heading,subtitle:heading,rawBody:'# '+heading+'\n\n'+url}]).pdfBuffer.toString('latin1');
+  assert.match(pdf,/LIVRE VIVANT/);
+  const lines=wrapText(title,495.28,22,'F2');
+  assert.equal(lines.length,2);
+  assert(!pdf.includes('22.00 Tf 0.00 g 50.00 691.89 Td ('+title));
 });
