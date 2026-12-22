@@ -3,7 +3,7 @@ title: "Evidence, research and communication"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-21'
+last_modified_at: '2026-12-22'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -371,6 +371,8 @@ For consequential reasoning, design or action on a Corpus object:
 **Regression example:** a Living Book's current numbered edition remains in preparation until its authorized freeze. A new theme belongs to that edition; it does not create a successor. Consult the edition register before applying ordinary magazine publication habits. See the [canonical lifecycle rule](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/livre_vivant.md#identité-et-cycle-de-vie-des-éditions--décision-du-4-décembre-2026) and [PrivAI correction](https://github.com/JeanHuguesRobert/barons-Mariani/commit/88184487c250bc6be2a59f1120f3671df8b62ba3).
 
 Atypicality does not establish correctness or require novelty for its own sake. The criterion remains purpose, coherence, evidence and effectivity. This check is an application of Open-Possible and Source Before Projection.
+
+**Conformity as a heuristic, not a conclusion (Principal clarification, 2026-12-22).** Reusing customary solutions is often a rational, low-cost starting point: inherited experience is a resource. The defect is treating their familiarity as sufficient evidence of suitability, optimality or exclusivity. When material anomalies, changed conditions, repeated friction or substantial prospective value justify exploration, deliberately shift from habitual reproduction to [Rational Exploration of the Possible (REP)](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/rational_odysseys_the_possible.md): retain the conventional solution as a baseline, recover the actual purpose and causal constraints, generate materially different candidates through [Explorer](../skills/explorer/SKILL.md), and compare expected value, total cost, evidence and risk; use discriminating Reality Tests where warranted. Return to the ordinary efficient heuristic when further exploration is not worth its cost. Do not equate rationality with conformity or originality, nor require invention in routine work. The research hypothesis that learned cognitive habits may suppress useful novel combinations makes such a targeted shift a candidate [Booster](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/booster_principle.md), not proof of an internal inhibition mechanism. Preserve epistemic standards and actual authority boundaries.
 
 ### Salience before accumulation
 
