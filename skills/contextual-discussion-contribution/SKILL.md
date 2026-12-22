@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 9
+version: 10
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -15,7 +15,7 @@ description: >
   and COP form assistance. Never submit as part of this method.
 author: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-21'
-last_modified_at: '2026-12-21'
+last_modified_at: '2026-12-22'
 license: CC BY-SA 4.0
 language: fr
 document_role: operational
@@ -265,7 +265,23 @@ en charge, signaler le blocage sans élargir la visibilité.
 Conserver séparément le lien de la publication, la référence du Subject et,
 si le Principal l'a choisi, la trace de notre propre contribution. Distinguer
 brouillon retenu et commentaire effectivement publié, dont la conservation
-réutilise l'observation et la réconciliation ci-dessous. Ne pas créer un
+réutilise l'observation et la réconciliation ci-dessous. Pour une contribution
+déjà conservée avec les références explicites `subject_ref` et
+`representation_ref`, reprendre son Interaction Packet actuel, épinglé à
+la révision Git, et la ligne obtenue par recherche ciblée de son slug via
+`cogentia_instances_directory` sous autorité JHN. Réutiliser depuis Inseme
+`node scripts/prepare-documentary-interaction-jhn.js`, entrée JSON
+`{source, instance}`. Le chemin vérifie la garde GitHub, la révision actuelle,
+la visibilité et la preuve de rétention, sans transporter le texte en SQL.
+Si `already_referenced`, aucune nouvelle écriture ; si `ready`, préparer
+avec `--sql` sur le canal opérateur autorisé, appliquer par la route SQL
+administrative admise, puis relire l'annuaire et vérifier le reçu et le rejeu.
+Ne pas ouvrir une identité restreinte ni fusionner une référence en conflit
+pour permettre cet import. Une modification de texte ou un transfert entre
+registres nécessite une réconciliation distincte. Cette voie ne crée pas
+d'identité et ne constitue pas un mandat d'import automatique. Un agent froid
+peut repartir de la recherche ciblée et suivre les locateurs versionnés
+autorisés, sans historique de la conversation. Ne pas créer un
 second annuaire, des profils politiques individuels, des inférences sur les
 convictions ni un dispositif de ciblage. Une correspondance incertaine reste
 un candidat, non une identité fusionnée. L'absence de référence n'empêche pas
