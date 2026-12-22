@@ -6,7 +6,7 @@ canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/c
 last_stamped_at: 2026-06-01T00:00:00.000Z
 title: 'The Sovereign Digital Twin: Cogentia, Cogentigram, Cogentiscope'
 date: '2026-04-19'
-last_modified_at: '2026-12-21'
+last_modified_at: '2026-12-22'
 status: draft — auto-filled (frontmatter cleanup)
 document_role: source
 document_kind: research-paper
@@ -182,6 +182,8 @@ The instrument of inference — the protocol, the measurement process, the analy
 The March 2026 **historical** Cogentiscope prototype submitted a one-shot prompt to the person's habitual AI agent and requested 73 pseudo-percentile judgments. This established an acquisition path but not a permanent ontology or an empirically calibrated population measure. The active design now uses an open [first-class dimension registry](cogentigram_dimensions.json), context-bound qualitative or numerical observations, and a governed capture/projection pipeline (see [migration](cogentigram_migration.md) and [#200](https://github.com/JeanHuguesRobert/cogentia/issues/200)). The habitual agent remains one fallible instrument, not an oracle.
 
 The Cogentiscope is also the concept that generalizes: any structured inference process that produces a Cogentigram from behavioral data is a Cogentiscope, regardless of its technical implementation.
+
+**Preserve singularity through triangulation (Principal clarification, 2026-12-22).** A faithful personal twin should learn the subject's evidenced cognitive singularity, including dispositions unlike the model's majority-behavior priors. Do not equate unusual with erroneous, or atypical with intrinsically desirable. Multiple situated Cogentigrams and complementary Cogentiscopes may increase the resolution of the map by exposing biases and mutually correcting observations; neither agreement nor greater resolution makes the map the territory. See [the methodological rule](Cogentia-and-Cogentigram.md#triangulation-and-preservation-of-singularity-principal-clarification-2026-12-22) and [Triangulation du Réel](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/triangulation_du_reel.md).
 
 ---
 

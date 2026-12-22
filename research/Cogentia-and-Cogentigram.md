@@ -201,11 +201,18 @@ Scoring process:
 
 1. Feature extraction
 2. Axis mapping
-3. Population normalization
+3. Optional population normalization when empirically calibrated
 4. Contextualized measure construction, optionally numerical where warranted
 5. Explicit uncertainty and calibration metadata; validated percentiles only against an empirical reference distribution
 
 Uncertainty reflects sampling variance, model variance, and temporal drift.
+
+#### Triangulation and preservation of singularity (Principal clarification, 2026-12-22)
+
+The Cogentia–Cogentiscope–Cogentigram triptych is a situated application of [Triangulation du Réel](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/triangulation_du_reel.md). Cogentia is the structural signature sought through observation; a Cogentiscope is a fallible instrument of inference; each Cogentigram is a revisable map, never the person or an exhaustive representation of that signature. Multiple complementary maps may increase effective resolution when their evidence, observation contexts, instruments and errors are sufficiently distinct to correct one another. Mere repetition of the same model, corpus or assumption is not independent corroboration. Preserve disagreements, counter-evidence, unresolved residue, temporal variation and the subject's attributed corrections rather than manufacturing consensus.
+
+**Fidelity is not conformity.** Population tendencies and learned model defaults may be useful reference priors, but are not the target of an individual representation. A faithful twin must not silently normalize an unusual but evidenced disposition toward majority behavior, nor manufacture atypicality to satisfy an identity narrative. Compare the instrument's predictions with the subject's actual choices and reasoning on held-out, contextually appropriate cases, including counterexamples; distinguish persistent dispositions, situated Operational Stance, and instrument artifacts. Population calibration is optional and distinct from fidelity. Multiple maps can increase resolution without becoming the territory, and predictive fidelity never grants authority. Reuse the existing [KYS measurement contract](kys_measurement_contract.md), instrument sensitivity, raw observations, provenance and subject annotations; no additional score, mandatory dimension or schema is introduced by this clarification.
+
 
 ---
 
