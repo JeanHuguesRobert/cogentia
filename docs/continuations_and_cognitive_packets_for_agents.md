@@ -162,6 +162,12 @@ The same `packet park`, `packet handoff` and read-only `packet resume` commands 
     node scripts/cogentia.js packet handoff owner/repo#123 --offline --evidence artifact:file:sha256:<digest> --acquired "verified results" --next "successor action" --json
     node scripts/cogentia.js packet resume owner/repo#123 --offline --json
 
+On a minimal node without the full Cogentia CLI dependencies, the same binding has a dependency-light entrypoint using Node built-ins and the local COP store:
+
+    node scripts/cps-offline.js resume owner/repo#123 --json
+
+It also accepts `park` and `handoff` with the same evidence, acquired and next arguments. This is a leaf of the same CPS implementation, not a second checkpoint protocol.
+
 The resolver reconstructs the chain by predecessor references, validates the referenced source observation, manifest, sweep and evidence, and reports the checkpoint, evidence and local control references. A changed provider baseline, missing dependency or divergent checkpoint chain must be reconciled explicitly, not resolved by timestamp or silent replacement. Resume is read-only and does not authorize or execute the next action. Local semantic checkpoints do not create participation declarations; current provider freshness is unknown in offline mode. Existing verified Artifact replication transports the new records and their evidence without a second queue. No automatic upstream publication or reconciliation is implied. See Operium #21 for the operational recovery test.
 
 ### Handler participation observations (#384)
