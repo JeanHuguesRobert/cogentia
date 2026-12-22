@@ -27,6 +27,7 @@ class BundleChecks(unittest.TestCase):
             self.assertIn('issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/fractalog.js',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',trusted['members'])
+            self.assertIn('issuer/repos/inseme/packages/cop-core/src/native-observation.js',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/sqlite-append-only-budget.js',trusted['members'])
             self.assertTrue(install.verify_bundle(a,digest)['ok'])
@@ -45,6 +46,7 @@ class BundleChecks(unittest.TestCase):
                 'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',
                 'issuer/repos/inseme/packages/cop-core/src/sqlite-append-only-budget.js',
                 'issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',
+                'issuer/repos/inseme/packages/cop-core/src/native-observation.js',
                 'issuer/repos/cogentia/scripts/super/root-bounded-mcp-restart.mjs',
                 'issuer/repos/inseme/packages/cop-core/src/fractalog.js',
             ]:

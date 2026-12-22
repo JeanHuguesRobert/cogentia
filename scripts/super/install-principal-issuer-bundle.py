@@ -26,6 +26,7 @@ EXPECTED={
     'issuer/repos/inseme/packages/cop-core/src/cop-event-spool.js',
     'issuer/repos/inseme/packages/cop-core/src/execution-budget.js',
     'issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',
+    'issuer/repos/inseme/packages/cop-core/src/native-observation.js',
     'issuer/repos/inseme/packages/cop-core/src/governed-act.js',
     'issuer/repos/inseme/packages/cop-core/src/measured-risk.js',
     'issuer/repos/inseme/packages/cop-core/src/resource-assessment.js',
@@ -40,6 +41,7 @@ PREVIOUS_EXPECTED=EXPECTED-{
     'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',
     'issuer/repos/inseme/packages/cop-core/src/sqlite-append-only-budget.js',
     'issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',
+    'issuer/repos/inseme/packages/cop-core/src/native-observation.js',
     'issuer/repos/cogentia/scripts/super/root-bounded-mcp-restart.mjs',
     'issuer/repos/inseme/packages/cop-core/src/fractalog.js',
 }

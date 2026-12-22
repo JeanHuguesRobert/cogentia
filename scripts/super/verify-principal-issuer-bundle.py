@@ -16,6 +16,7 @@ FILES = [
     'inseme/packages/cop-core/src/cop-event-spool.js',
     'inseme/packages/cop-core/src/execution-budget.js',
     'inseme/packages/cop-core/src/native-budget-dimension.js',
+    'inseme/packages/cop-core/src/native-observation.js',
     'inseme/packages/cop-core/src/governed-act.js',
     'inseme/packages/cop-core/src/measured-risk.js',
     'inseme/packages/cop-core/src/resource-assessment.js',
