@@ -1,0 +1,255 @@
+---
+title: "Code Vivant (Living Code)"
+subtitle: "De la livraison de versions à la convergence opérationnelle de main"
+author: Jean Hugues Noël Robert, baron Mariani
+affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
+date: '2026-12-22'
+last_modified_at: '2026-12-22'
+version: '0.1'
+status: "working-paper — décision de principe adoptée ; migration à qualifier"
+license: CC BY-SA 4.0
+language: fr
+canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/living_code.md
+document_role: source
+document_kind: method-note
+visibility: public
+lifecycle_state: working
+update_policy: UP-DEFAULT-REVIEWED
+ai_assisted_by:
+  - ChatGPT GPT-6.2
+provenance:
+  origin_type: repository
+  origin_repository: JeanHuguesRobert/cogentia
+  origin_ref: '33076c8750608a3962be4672d098b345d06493bc'
+  origin_date: '2026-12-22'
+  derived_from:
+    - instructions/AGENTS.policy-engineering.md
+    - research/optimistic_mainline_governance.md
+review:
+  status: unreviewed
+  reviewed_by: []
+---
+
+# Code Vivant (Living Code)
+
+> Le logiciel opérationnel est le code de main. Le déploiement est la convergence de ses consommateurs vers ce code.
+
+## 1. Objet et décision
+
+Le 22 décembre 2026, le Principal choisit de généraliser en Mode Super Agile
+le principe Live Code du 4 décembre : exécuter main, et jamais une autre
+version choisie comme logiciel opérationnel. Les autres états du code sont
+réservés aux tests de développement local. Il souligne qu'il est l'unique
+développeur humain de son écosystème : les agents qui coopèrent avec lui
+doivent réduire la complexité de coordination, et non importer les cérémonies
+d'une organisation de grande taille sans besoin constaté.
+
+Le Code Vivant prolonge le [Corpus Vivant](cogentia_commons_living_corpus.md),
+la [gouvernance optimiste de main](optimistic_mainline_governance.md) et
+la sobriété sémantique. La décision normative est déjà inscrite dans
+[la politique Super Agile](../instructions/AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests).
+Ce document en expose le modèle et une proposition d'implémentation progressive ;
+il ne crée pas de nouveau mandat. Les résultats opérationnels restent du ressort
+d'Operium.
+
+## 2. Invariants et conséquences
+
+- Une seule ligne canonique d'évolution par dépôt : main. Un dépôt historique
+  dont la branche canonique s'appelle autrement est une divergence à
+  réconcilier, pas une invitation à renommer à l'aveugle ses interfaces externes.
+- Une seule version opérationnelle désirée par composant : son main courant.
+  L'historique Git permet d'examiner les états antérieurs, non de les maintenir
+  comme menu de versions à déployer.
+- Éditer et tester localement, intégrer par petits commits sur main, propager,
+  observer le résultat, corriger en avançant. Pas de rollback automatique.
+- Exécuter depuis les checkouts canoniques par défaut ; ne construire que les
+  dérivés réellement nécessaires (dépendances installées, compilation,
+  génération, distribution imposée par un environnement).
+- Éliminer la duplication de code et de dépendances, les copies de secours
+  reproductibles, les redémarrages et reconstructions sans effet utile.
+- Préserver les données uniques, les preuves, les travaux en cours et les
+  frontières d'autorité effectivement nécessaires.
+
+La branche main désigne la source désirée, non une promesse que tous les
+processus distribués changent simultanément. Une divergence observée est une
+obligation de convergence ou de correction, non une version alternative
+légitime. Ce régime vaut pour les composants que nous gouvernons ; il ne
+modifie pas unilatéralement les engagements pris auprès de tiers.
+
+## 3. Identités : source, entrées, exécution
+
+Pour un composant C sur un nœud N, distinguer :
+
+| Identité | Signification |
+|---|---|
+| Source désirée | Référence canonique main et SHA observé côté source |
+| Source locale | Branche, HEAD et état réel du checkout |
+| Entrées effectives | Code, dépendances, configuration, ressources et documents effectivement consommés |
+| Exécution observée | Identité chargée par le processus, PID ou équivalent, état de santé et preuve fonctionnelle |
+
+L'identité des entrées peut être représentée par un digest déterministe de
+leur fermeture pertinente, sans inventer un nouveau numéro de version
+choisissable. Un commit documentaire peut changer la source désirée et les
+connaissances accessibles sans changer les entrées chargées au démarrage
+d'un processus. Les Skills, prompts, politiques et données peuvent au
+contraire être des entrées effectives. La classification se fonde sur leur
+consommation, non sur leur extension de fichier.
+
+Un processus ne devient pas automatiquement à jour parce que Git l'est.
+Le contrôle d'identité doit distinguer modules déjà chargés, lectures
+dynamiques et artefacts générés. Les reçus identifient les SHA effectivement
+observés, sans imposer leur conservation sous forme de copies exécutables.
+
+### Le cas des modifications locales
+
+Un checkout modifiable ne garantit pas à lui seul que le code exécuté
+correspond à un commit. Les tests de développement peuvent porter sur du
+code non commité ; le service opérationnel ne doit pas consommer ces
+modifications par accident (imports différés, fichiers relus à chaud).
+Identifier les surfaces d'exécution et de lecture dynamique. Employer
+le contrôle le plus léger qui rende la distinction effective : petits
+commits, séquencement de l'édition et du rechargement, processus de test
+local quand nécessaire, vérification des entrées pertinentes et trace.
+Si une frontière indépendante impose une projection vérifiée de main,
+conserver cette frontière et rendre sa convergence observable ; pas de
+copie historique conservée pour rollback.
+
+## 4. Virtual Monorepo : un écosystème, des dépôts distincts
+
+Cogentia, Inseme, Operium, Inox et les autres composants sous notre
+gouvernance forment un graphe de dépendances. Leur cohérence logique ne
+suppose pas leur fusion physique, ni une nouvelle administration centrale.
+
+Appliquer progressivement One-Version et Live at Head à nos dépendances
+internes : un consommateur ne choisit pas une ancienne version d'un
+composant pour éviter de corriger un contrat. Lorsqu'une évolution change
+un contrat, son auteur contribue aussi à la correction des consommateurs
+concernés. Tester les interfaces réelles et maintenir des changements
+suffisamment petits pour diagnostiquer rapidement leurs effets.
+
+Un vecteur de SHA des dépôts observés ensemble est une trace de cohérence,
+pas une nouvelle branche de release. Pendant la migration, les pins internes
+existants restent des obligations de réconciliation à traiter avec leurs
+consommateurs, pas des versions à pérenniser. Plusieurs dépôts n'offrent
+pas spontanément de commit atomique commun : préparer les évolutions
+transversales par étapes compatibles lorsque nécessaire, puis retirer
+le contrat transitoire dès que ses consommateurs ont convergé.
+
+Les dépendances externes, dont nous ne gouvernons pas main, conservent
+leurs lockfiles, vérifications et mises à jour explicites. Le Code Vivant
+n'est pas une prescription d'installer aveuglément le dernier commit de
+tous les projets tiers.
+
+## 5. Convergence, pas fabrication de releases
+
+Réutiliser le cycle existant Operium Node Agent (ONA), son catalogue,
+ses jobs, ses observations et ses reçus. La NASA projette l'état de
+convergence ; les COP portent les obligations et les jugements de
+réparation. Aucun nouveau scheduler ni registre parallèle.
+
+Boucle cible :
+
+1. Observer source canonique, état local et processus effectif.
+2. Réconcilier les contributions et avancer le checkout sans écraser un WIP.
+3. Déterminer les entrées affectées et les consommateurs correspondants.
+4. Mettre à jour uniquement les ressources dérivées nécessaires, par les
+   outils existants et leurs locks ; effectuer les tests ciblés utiles.
+5. Recharger ou redémarrer seulement les consommateurs dont les entrées
+   chargées ont changé, par la voie autorisée ; réconcilier la documentation
+   lue dynamiquement selon son contrat propre.
+6. Observer l'effet réel (identité chargée, santé, test fonctionnel).
+   En cas de défaut, rendre l'échec visible et corriger sur main.
+7. Retirer les artefacts devenus inutiles après réconciliation des
+   références et des données uniques.
+
+Une indisponibilité du dépôt distant n'autorise pas une sélection de version
+historique : continuer l'état effectif lorsque possible, signaler la fraîcheur
+inconnue et reprendre la convergence. Une modification concurrente ou un
+échec de test entraîne une réconciliation ciblée, pas une prolifération de
+branches, clones ou releases.
+
+## 6. État de départ et migration
+
+Les mesures du 21 décembre 2026 sur Fracta2 (Operium #82) ont identifié
+60 transitions de révision MCP observées, dont 12 limitées à Markdown.
+Elles représentaient environ 295 Mo de sources logiques dans les archives
+complètes, non un gain disque garanti. Après la collecte, 48 releases MCP
+restaient ; 27 étaient hors du graphe conservateur des services actifs.
+D'autres répertoires étaient retenus parce qu'une fraction de leur contenu
+servait de dépendance à un autre. Ces chiffres sont des observations datées.
+
+Le contrôleur de services actuel utilise des chemins de releases indexés par
+SHA et un contrôle d'identité associé ; MCP, JHN Consent et ONA utilisent
+des racines distinctes. Les prétests d'import depuis le checkout Cogentia
+ont réussi le 22 décembre, mais le runtime Events manquait et les dépendances
+internes étaient encore désalignées. Ce sont des problèmes concrets de
+migration, pas des raisons de fabriquer indéfiniment de nouvelles releases.
+
+Proposition ordonnée, à traiter en incréments verticaux :
+
+| Étape | Travail | Preuve de réalisation |
+|---|---|---|
+| M0 — Doctrine | Ce document, lien vers la politique, coordination #87/#82 | Sources publiées, responsabilités explicites |
+| M1 — Fermeture réelle | Inventorier entrées et consommateurs de MCP, état des checkouts et des locks ; réconcilier les travaux locaux et les dépendances utiles | Imports ciblés depuis la racine canonique ; dépendances et identité attestées |
+| M2 — Premier Code Vivant | Adapter la convergence et la voie de gestion autorisée pour MCP ; conserver les contrôles d'identité, de service et d'autorité ; préparer un test local distinct si nécessaire | Racine effective canonique, état chargé observé, santé et vrai appel MCP réussis |
+| M3 — Convergence sélective | Tester une modification documentaire et une modification exécutable ; mesurer les ressources et l'actualisation des connaissances | Documentation à jour sans release ni restart inutile ; code changé effectivement chargé ; échec observable et correction en avant |
+| M4 — Fermeture du cycle | Migrer Consent puis ONA selon leur voie autorisée ; retirer les anciennes directives et les liens entre releases ; extraire les preuves uniques puis collecter les copies | Aucune référence nécessaire perdue ; collecteurs terminalement vérifiés ; espace réellement libéré |
+| M5 — Fractanet | Étendre aux autres services et nœuds, en privilégiant une seconde application réelle avant généralisation | Convergence observée de deux types de composants/nœuds, reprise après interruption, reçus NASA existants |
+
+Les étapes M1–M3 forment le premier incrément utile ; M4 n'attend pas
+une généralisation abstraite pour retirer des copies déjà inutiles.
+Évaluer l'intérêt de hot reload par consommateur, sans en faire un
+prérequis du modèle. La frontière protégée du contrôleur actuel exige sa
+voie propriétaire existante : une décision de méthode ne confère pas
+une nouvelle autorité d'installation.
+
+Le paquet de convergence [Operium #87](https://github.com/JeanHuguesRobert/operium/issues/87)
+est propriétaire de la migration ; le paquet de stockage
+[Operium #82](https://github.com/JeanHuguesRobert/operium/issues/82) porte
+la fermeture du cycle matériel et la réserve de stockage.
+Les changements de mandats et les travaux existants gardent leurs propres
+registres. Aucun nouveau paquet général n'est nécessaire.
+
+## 7. Critères d'effectivité et coût net
+
+Réutiliser les mesures déjà disponibles : délai du commit au Reality Test,
+divergence observée par composant, redémarrages, copies créées et retirées,
+octets réellement alloués ou libérés, CPU/I/O, santé fonctionnelle et
+interventions humaines nécessaires. Ne pas instituer de score composite.
+Une transition documentaire ne doit plus créer de release exécutable
+lorsqu'aucune entrée chargée ne change ; une transition exécutable doit
+être réellement appliquée. Les erreurs, états inconnus et retards
+sont distingués du succès.
+
+La réussite n'est pas la conformité à un organigramme de déploiement :
+c'est moins d'états à maintenir et davantage de capacité effective à
+corriger le système, tout en préservant ses connaissances et ses données.
+
+## 8. Travaux voisins et coopération
+
+Sources primaires consultées le 22 décembre 2026 :
+
+- DORA, [Trunk-based development](https://dora.dev/capabilities/trunk-based-development/) :
+  intégration par petits lots sur une ligne commune. Le Code Vivant
+  applique cette simplification à l'exécution, sans imposer une chaîne
+  de releases distincte.
+- Titus Winters, *Software Engineering at Google* (2020),
+  [Version Control and Branch Management](https://abseil.io/resources/swe-book/html/ch16.html) :
+  One-Version et virtual monorepo. Réutiliser la réduction de la diversité
+  des versions internes sans fusionner les dépôts.
+- Titus Winters, [Dependency Management](https://abseil.io/resources/swe-book/html/ch21.html) :
+  Live at Head, extension de l'intégration sur trunk aux dépendances.
+  Réutiliser la responsabilité envers les consommateurs et les tests
+  transversaux ; distinguer dépendances internes et tierces.
+- [OpenGitOps](https://opengitops.dev/) : état désiré versionné,
+  récupération automatique et réconciliation continue. ONA est notre
+  point de réutilisation de cette boucle, non un second système GitOps.
+- Danilo Sato, [Parallel Change](https://martinfowler.com/bliki/ParallelChange.html)
+  (2014) : extension, migration, contraction d'un contrat. Utile pour
+  traverser les modifications multi-dépôts et les migrations de données
+  sans maintenir durablement des versions concurrentes.
+
+Ces travaux sont des ressources et des pistes de coopération, pas
+des concurrents ni des prescriptions à adopter en bloc. Le modèle doit
+rester proportionné à notre situation : un développeur humain, des
+agents coopérants et un écosystème en évolution rapide.

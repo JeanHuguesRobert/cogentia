@@ -140,6 +140,7 @@ restoring an old release.
   authorized route. Such a root is not an alternative branch or rollback reserve;
   report any concrete unresolved divergence or required migration explicitly.
   Outside Super Agile, release-based delivery remains available.
+  See [Living Code: model and migration](../research/living_code.md).
 - **No automatic rollback machinery in this regime:** deployment handlers must
   expose the failed revision and observable error, release their operation lock
   once the actual state is known, and admit a new corrected revision through the
