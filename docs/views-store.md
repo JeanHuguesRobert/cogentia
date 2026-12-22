@@ -22,7 +22,7 @@ review:
   status: unreviewed
   reviewed_by: []
 generated_by: human+agent
-last_modified_at: '2026-10-05'
+last_modified_at: '2026-12-22'
 classification_source: "cogentia.js"
 classification_version: "1"
 classification_rule: "explicit-metadata"
@@ -31,47 +31,27 @@ classification_confidence: "medium"
 
 # Views Store
 
-## Availability correction — 2026-11-16
+## Availability — restored 2026-12-22
 
-**The live URLs in the historical table below no longer describe a
-running Views Store.** The original HTTP service on `fracta:3423`
-was not moved when the public IP and publication services migrated to
-`fracta2` on 2026-11-10. The Cogentia public Guide and MCP endpoints
-are healthy, but `https://cogentia.fractavolta.com/api/views`
-currently returns **404 (unassigned route)**. Absence of a listener at
-`fracta2:3423` was therefore expected, not evidence that the new
-Cogentia daemon was unhealthy.
+The original Views Store on `fracta:3423` was omitted during the 2026-11-10 public-IP migration, leaving `/api/views` at HTTP 404. The Principal applied the Operium restoration on Fracta2 on 2026-12-22. The systemd service is enabled and running; independent HTTPS probes returned 200 for `/api/health`, `/api/views`, `/views`, the three installed views and `/guide/`. The Cogentia MCP snapshot confirmed `store.ok: true`.
 
-A distinct, working **La Nasa** observer is provided on the
-Fractanet/Tailscale interface of the Fracta2 Operium Node Agent,
-at `http://fracta2:8794/`. La Nasa is a projection of node
-observations, not a replacement for the generated Views Store.
-Its remote kiosk on `rpi3-view` must be diagnosed separately.
+The initial restored public inventory contains `corpus-state.md`, `corpus-state.json` and `current-issues-list.md`. The latter was regenerated from public GitHub Issues and reconciled with the registry. Detailed continuation exports are not currently published; their visibility must be qualified before publication. Do not copy stale or unreviewed projections into the public store.
 
-Source exports such as `corpus-state.md` and
-`continuations-list.md` exist in the corpus registry, but several
-retain older generation timestamps. Do **not** republish these
-as if they represented current state. A restoration must regenerate
-source projections, review public/private visibility and freshness,
-choose a new local serving destination, test it, then explicitly
-configure any intended public route. Never silently make
-private operator projections publicly accessible.
+The Guide remains the root landing page. Use `/views` for the Views Store. The separate La Nasa observer remains an operational projection, not a replacement for the generated Views Store.
 
-The API descriptions below remain the **legacy service contract**,
-not a statement of verified current availability.
-
+The original publisher still targets the legacy `fracta` deployment and requires reconciliation before routine automated publication. The remaining API descriptions describe the service contract, not a guarantee that every historical artifact is installed.
 
 Public HTTP surface for **generated Cogentia views** (issues, continuations, indexes, concepts, env samples, package manifests, …).
 
 | | |
 |--|--|
-| **UI** | https://cogentia.fractavolta.com/ |
+| **UI** | https://cogentia.fractavolta.com/views |
 | **API** | https://cogentia.fractavolta.com/api/views |
 | **Docs (live)** | https://cogentia.fractavolta.com/docs |
 | **Health** | https://cogentia.fractavolta.com/api/health |
-| **Host** | `fracta` · systemd `views-store` · port `3423` behind Caddy |
+| **Host** | `fracta2` · systemd `views-store` · loopback port `3423` behind Caddy |
 | **Storage** | Flat directory `/srv/views` (not a Git tree of views) |
-| **Server code** | `cogentia/deploy/views-server/` → `/srv/views-server/views-server.js` |
+| **Server code** | `cogentia/deploy/views-server/views-server.js` in the canonical checkout |
 | **Publisher** | `cogentia.js publish list` / `publish push` |
 | **Cross-refs** | Each view links **View** ↔ **GitHub source** ↔ optional **site** (`cross_refs` in API + frontmatter) |
 
@@ -273,18 +253,7 @@ Human-readable HTML documentation (this contract, summarized).
 
 ## Publishing views
 
-From a workstation with the corpus registry:
-
-```bash
-export COGENTIA_REGISTRY=/c/tweesic/JeanHuguesRobert   # or equivalent
-
-# List publishable views
-node cogentia/scripts/cogentia.js publish list
-
-# Push one or all to fracta:/srv/views
-node cogentia/scripts/cogentia.js publish push continuations-list
-node cogentia/scripts/cogentia.js publish push all
-```
+The current restoration used the canonical generators and an explicit, reviewed public staging set. See [Operium restoration procedure](https://github.com/JeanHuguesRobert/operium/blob/main/scripts/ops/restore-views-store.sh). The historical `publish push` command has not yet been reconciled with the new destination; do not use `publish push all` or publish unqualified continuation exports.
 
 Related generators:
 
@@ -303,27 +272,19 @@ Local `.cogentia/index/corpus.sqlite` and Supabase `retrieval_chunks` are **larg
 - optional Supabase row counts / hash alignment when credentials exist
 - explicit **health signals** for ops and agents
 
-Regenerate: `node scripts/cogentia.js corpus-state export` then `publish push corpus-state`.
+Regenerate using `node scripts/cogentia.js corpus-state export` with the daemon registry and data directory. Review the public projection before installation.
 
-Transfer uses `scp` + remote move (Windows-friendly). Target host alias: `fracta`.
+Historical transfer used `scp` + remote move to `fracta`; that route is not the verified Fracta2 publisher.
 
 ---
 
-## Operations (fracta)
+## Operations (Fracta2)
+
+The live unit and scoped Caddy route are owned by Operium. See its [systemd profile](https://github.com/JeanHuguesRobert/operium/blob/main/profiles/systemd/views-store.service) and [edge template](https://github.com/JeanHuguesRobert/operium/blob/main/templates/fracta2-public-edge/cogentia.caddy). The service runs as `ubuntu`, reads only `/srv/views`, and binds to loopback.
 
 ```bash
 systemctl status views-store
-systemctl restart views-store
-# Unit: WorkingDirectory=/srv/views-server
-# ExecStart=/usr/bin/node /srv/views-server/views-server.js
-# Environment: PORT=3423 VIEWS_DIR=/srv/views
-```
-
-Deploy server code from the repo:
-
-```bash
-scp cogentia/deploy/views-server/views-server.js fracta:/tmp/
-ssh fracta 'sudo cp /tmp/views-server.js /srv/views-server/ && sudo systemctl restart views-store'
+curl -fsS https://cogentia.fractavolta.com/api/views
 ```
 
 See also:
