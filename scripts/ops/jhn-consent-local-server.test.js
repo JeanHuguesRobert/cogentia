@@ -52,3 +52,15 @@ test('health is read-only and restricted to loopback host',async()=>{
   assert.equal((await http(port,'POST',{},'','/health')).status,404);
  });
 });
+
+test('canonical consent health reports startup source observation without changing admission',async()=>{
+ const sourceAtStartup={cogentia:{branch:'main',revision:'a'.repeat(40),dirty:false}};
+ const server=createLocalConsentServer({workflow,origin,sourceAtStartup});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ try{
+  const port=server.address().port;
+  const r=await http(port,'GET',{},'','/health');
+  assert.equal(r.status,200);assert.deepEqual(r.body.source_at_startup,sourceAtStartup);
+  assert.equal((await http(port,'GET',{host:'browser.fractavolta.com'},'','/health')).status,404);
+ }finally{await new Promise(resolve=>server.close(resolve));}
+});

@@ -30,6 +30,9 @@ import {createConfiguredStandingIssuerVerifier} from '../lib/cogentia-mcp-standi
 import {createSupabaseClient} from '../../../inseme/apps/platform/scripts/lib/config.js';
 import {createJhnVaultSecretLease} from '../../../inseme/apps/platform/scripts/lib/vault-secret-lease.js';
 import {createNativePoolResident} from '../lib/native-pool-resident.mjs';
+import {observeMcpSources,MCP_CANONICAL_ROOT} from '../lib/mcp-source-observation.js';
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
 
 const CONFIGURED_CANONICAL='/var/lib/cogentia/cop/john-root-v1.sqlite';
 function makeOptions(env) {
@@ -44,7 +47,7 @@ function makeOptions(env) {
    enableAgentMailApply:env.COGENTIA_JHN_CONSENT_ENABLE_AGENT_MAIL_APPLY==='1'};
 }
 
-export function createLocalConsentServer({workflow,origin,enableDecision=false,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
+export function createLocalConsentServer({workflow,origin,sourceAtStartup=null,enableDecision=false,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
   exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
   exactStandingAmendmentPlan,exactNativeResourcePlan,exactStepBudgetPlan,workCommissioner=null,workObservation=null,judgmentRespond=null}={}) {
  const api=createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
@@ -54,7 +57,7 @@ export function createLocalConsentServer({workflow,origin,enableDecision=false,e
  return createServer(async(req,res)=>{
    const response=(status,body)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(body));};
    if(req.method==='GET'&&req.url==='/health'&&req.headers.host==='127.0.0.1:'+req.socket.localPort)
-     return response(200,{ok:true,service:'cogentia-jhn-consent'});
+     return response(200,{ok:true,service:'cogentia-jhn-consent',...(sourceAtStartup?{source_at_startup:sourceAtStartup}:{})});
    if(!req.url||!req.url.startsWith('/api/cop/principal-consent/')||req.headers.host!==expectedHost){
      return response(404,{ok:false,error:'consent_route_not_found'});
    }
@@ -101,6 +104,8 @@ export function startLocalNativePool({env=process.env,store,adminClient,report=(
 }
 
 async function main(){
+ const sourceAtStartup=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..')===MCP_CANONICAL_ROOT
+   ?observeMcpSources(undefined,undefined,{publishedOnly:true}):null;
  const opts=makeOptions(process.env);
  // Explicitly opening a verified *existing* SQLite file, never a fixture or
  // automatically synthesized authority store on a new path.
@@ -111,7 +116,7 @@ async function main(){
  const workflow=createJhnCanonicalConsentWorkflow({store,adminClient,authClient:adminClient});
  const work=createLocalWorkCommissionRuntime({store,workflow});
  const nativePool=startLocalNativePool({store,adminClient,report:r=>console.log(JSON.stringify({schema:'cogentia.native_pool_resident/v1',...r}))});
- const server=createLocalConsentServer({...opts,workflow,workCommissioner:work.commissioner,
+ const server=createLocalConsentServer({...opts,workflow,sourceAtStartup,workCommissioner:work.commissioner,
    workObservation:({packet_ref,principal_ref,notebook,identity_ref})=>observeWork({workPath:process.env.COGENTIA_JHN_WORK_COMMISSION_STORE,rootPath:opts.path,continuationsPath:judgmentStorePath(),packet_ref,principal_ref,notebook,identity_ref,limit:12},{lockers:{private:{read:true}}}),
    judgmentRespond:(response,identity)=>respondJudgment({continuationsPath:judgmentStorePath(),registryRoot:judgmentRegistryRoot(),
       principal_ref:identity.principal_ref,identity_ref:identity.principal_ref,response},
