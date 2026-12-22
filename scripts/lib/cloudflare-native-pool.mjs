@@ -1,12 +1,13 @@
 /** Shared native Cloudflare pool adapter for already admitted host operations.
  * Uses the existing durable COP budget ledger, never creates a grant.
- * Bind one attempt, one account scope, one exact pre-authorized upper bound.
- * Only the actual inference POST reserves capacity, not GET preflights.
+ * Bind one attempt and one account scope. A ratified observation grant
+ * records actual native usage; explicit allocations keep reserve/settle.
  */
 import {createHash} from 'node:crypto';
 import {nativeBudgetDimension,parseNativeBudgetDimension,encodeNativeBudgetQuantity} from '../../../inseme/packages/cop-core/src/native-budget-dimension.js';
 import {assessCloudflareUsage} from '../../../inseme/packages/magistral/src/router.js';
 import {createProviderQueue} from '../../../inseme/packages/magistral/src/provider-queue.js';
+import {OBSERVED_SERIAL} from '../../../inseme/packages/cop-core/src/native-observation.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 
 export const cloudflarePoolScope=account=>'cf-'+createHash('sha256').update(account.toLowerCase()).digest('hex');
@@ -87,7 +88,7 @@ export async function resolveCloudflareDailyPool({store,account,verifyGrant,veri
    const grant_ref=await inspect();
    if(!grant_ref)return fail('refused','canonical_daily_pool_not_funded_or_verified');
    return {ok:true,budget_id,dimension,grant_ref,
-     context:{store,ledger,dimension,now,
+     context:{store,ledger,dimension,now,accountingMode:ledger.snapshot().accounting_mode,
        verifyAdmission:async input=>{
          if(input.budget_id!==budget_id||input.dimension!==dimension||
            cloudflareDailyPoolRef(account,now()).budget_id!==budget_id||
@@ -110,8 +111,12 @@ function update(ledger,method,input,headroom=null){
  }
  return {ok:false,error:'budget_version_conflict'};
 }
-export function createCloudflareNativePoolGate({store,ledger,dimension,demand,reserveQuantity,reserveAvailable=false,attempt_ref,packet_ref,consumer,verifyAdmission,fetchImpl=fetch,now=Date.now,minRemaining=0,signal}={}){
+export function createCloudflareNativePoolGate({store,ledger,dimension,demand,reserveQuantity,reserveAvailable=false,attempt_ref,packet_ref,consumer,verifyAdmission,fetchImpl=fetch,now=Date.now,minRemaining=0,signal,accountingMode}={}){
  const spec=parseNativeBudgetDimension(dimension);
+ if(accountingMode!==undefined&&accountingMode!==OBSERVED_SERIAL)throw TypeError('invalid_native_pool_accounting_mode');
+ // A deliberate foreground headroom is a genuine allocation, not an
+ // estimated response ceiling. Preserve the existing background contract.
+ const observed=accountingMode===OBSERVED_SERIAL&&minRemaining===0;
  // The independently admitted Free Judgment may use the available daily
  // allowance, not a fictional maximum-token forecast. Keep the reservation
  // exclusive until measured settlement; never authorize beyond the grant.
@@ -122,7 +127,7 @@ export function createCloudflareNativePoolGate({store,ledger,dimension,demand,re
     spec.start%DAY!==0||spec.end-spec.start!==DAY||store?.kind!=='sqlite'||typeof store.eventByIdempotency!=='function'||
     typeof attempt_ref!=='string'||!attempt_ref||typeof packet_ref!=='string'||!packet_ref||
     !Object.hasOwn(routes,consumer)||(signal!==undefined&&!(signal instanceof AbortSignal))||typeof verifyAdmission!=='function'||typeof ledger?.markUsageUnknown!=='function'||
-    (!reserveAvailable&&(!Number.isSafeInteger(demand)||demand<=0))||typeof fetchImpl!=='function')
+    (!observed&&!reserveAvailable&&(!Number.isSafeInteger(demand)||demand<=0))||typeof fetchImpl!=='function')
    throw TypeError('native_pool_context_required');
  const ceiling=encodeNativeBudgetQuantity(dimension,cloudflareQuantity(10000));
  if(demand>ceiling)throw TypeError('native_pool_demand_exceeds_free_ceiling');
@@ -167,41 +172,46 @@ export function createCloudflareNativePoolGate({store,ledger,dimension,demand,re
        expired();
        snapshot=ledger.snapshot();
        if(!snapshot.has_grant||Object.keys(snapshot.limits).length!==1||!Object.hasOwn(snapshot.limits,dimension)||
-          snapshot.limits[dimension]>ceiling||now()<spec.start||now()>=spec.end){
+          snapshot.limits[dimension]>ceiling||snapshot.accounting_mode!==accountingMode||now()<spec.start||now()>=spec.end){
          disposition=fail('refused','native_pool_not_funded');throw fault(disposition.code,'COP_NATIVE_POOL_REFUSED');
        }
        const available=snapshot.limits[dimension]-(snapshot.settled[dimension]??0)-(snapshot.reserved[dimension]??0)-minRemaining;
-       const amount=reserveAvailable?available:demand;
-       if(!Number.isSafeInteger(amount)||amount<=0||amount>available){
+       const amount=observed?undefined:reserveAvailable?available:demand;
+       if(observed&&snapshot.pending_observation){
+         disposition=fail('uncertain','native_observation_pending');throw fault(disposition.code,'COP_NATIVE_POOL_UNCERTAIN');
+       }
+       if(observed?snapshot.reserved[dimension]!==0||available<=0:!Number.isSafeInteger(amount)||amount<=0||amount>available){
          const code=minRemaining?'foreground_headroom':'budget_exhausted';
          disposition=fail(minRemaining?'refused':'daily_quota_exhausted',code);
          throw fault(code,minRemaining?'COP_NATIVE_POOL_REFUSED':'COP_NATIVE_POOL_EXHAUSTED');
        }
        let authorized=false;
-       try{authorized=await verifyAdmission({budget_id:snapshot.budget_id,dimension,demand:amount,packet_ref,attempt_ref,consumer,
+       try{authorized=await verifyAdmission({budget_id:snapshot.budget_id,dimension,...(observed?{accounting_mode:OBSERVED_SERIAL}:{demand:amount}),packet_ref,attempt_ref,consumer,
          request_hash,max_billable_usd:'0'});}catch{}
        expired();
        if(authorized!==true){
          disposition=fail('refused','native_pool_admission_refused');throw fault(disposition.code,'COP_NATIVE_POOL_REFUSED');
        }
-       r=ledger.reserve({idempotency_key:key,demand:{[dimension]:amount},expected_version:snapshot.version});
+       r=observed?ledger.startObservation({idempotency_key:key,request_hash:'sha256:'+request_hash,expected_version:snapshot.version}):
+         ledger.reserve({idempotency_key:key,demand:{[dimension]:amount},expected_version:snapshot.version});
        if(r.ok||r.error!=='budget_version_conflict')break;
      }
      if(!r.ok||r.duplicate){
        disposition=fail(r.duplicate?'uncertain':r.error==='budget_exhausted'?'daily_quota_exhausted':'refused',
-         r.duplicate?'native_attempt_already_reserved':r.error);
+         r.duplicate?(observed?'native_attempt_already_observed':'native_attempt_already_reserved'):r.error);
        throw fault(disposition.code,r.duplicate?'COP_NATIVE_POOL_UNCERTAIN':
          r.error==='budget_exhausted'?'COP_NATIVE_POOL_EXHAUSTED':'COP_NATIVE_POOL_REFUSED');
      }
-     const reservation_id=r.reservation.reservation_id;
-     const event=store.eventByIdempotency('execution-budget:reserve:'+snapshot.budget_id+':'+key);
+     const reservation_id=r.reservation?.reservation_id;
+     const observation_id=r.observation_id;
+     const event=store.eventByIdempotency('execution-budget:'+(observed?'observe-start:':'reserve:')+snapshot.budget_id+':'+key);
      if(!event?.event_id){
        disposition=fail('uncertain','native_reservation_unconfirmed');throw fault(disposition.code,'COP_NATIVE_POOL_UNCERTAIN');
      }
      const evidence_ref='cop:event:'+event.event_id;
      // Mark unknown before dispatch, not after: a crash must not allow release
      // or replay of an in-flight external effect.
-     const mark=update(ledger,'markUsageUnknown',{reservation_id,evidence_ref});
+     const mark=observed?{ok:true}:update(ledger,'markUsageUnknown',{reservation_id,evidence_ref});
      if(!mark.ok){
        disposition=fail('uncertain','native_reconciliation_unconfirmed');throw fault(disposition.code,'COP_NATIVE_POOL_UNCERTAIN');
      }
@@ -218,7 +228,7 @@ export function createCloudflareNativePoolGate({store,ledger,dimension,demand,re
          accounting_quantity=ceilCloudflareMeasuredQuantity(dimension,measurement.quantity);
          amount=encodeNativeBudgetQuantity(dimension,accounting_quantity);
        }catch{unknown();throw Error('native_usage_not_representable');}
-       const settled=update(ledger,'settle',{reservation_id,usage:{[dimension]:amount},
+       const settled=update(ledger,observed?'recordObservation':'settle',{...(observed?{observation_id}:{reservation_id}),usage:{[dimension]:amount},
          evidence:{evidence_ref,measurement,accounting_quantity,accounting_rounding:'ceiling_at_grant_scale',
            http_status:response.status,observation_hash:refHash({request_hash,measurement,accounting_quantity,status:response.status})}});
        if(!settled.ok){
@@ -226,7 +236,12 @@ export function createCloudflareNativePoolGate({store,ledger,dimension,demand,re
            usage:Object.fromEntries(Object.entries(usage??{}).filter(([k,v])=>['neurons','total_tokens','prompt_tokens','completion_tokens'].includes(k)&&typeof v==='number'&&Number.isFinite(v)&&v>=0))};
          throw Error(disposition.code);
        }
-       disposition={ok:true,reservation_id,measurement};
+       if(observed&&settled.snapshot.available[dimension]<0){
+         disposition={...fail('uncertain','native_budget_overrun_observed'),observation_id,measurement,
+           usage:Object.fromEntries(Object.entries(usage??{}).filter(([k,v])=>['neurons','total_tokens','prompt_tokens','completion_tokens'].includes(k)&&typeof v==='number'&&Number.isFinite(v)&&v>=0))};
+         throw Error(disposition.code);
+       }
+       disposition={ok:true,...(observed?{observation_id}:{reservation_id}),measurement};
        return response;
      }catch(err){
        if(!disposition)unknown();

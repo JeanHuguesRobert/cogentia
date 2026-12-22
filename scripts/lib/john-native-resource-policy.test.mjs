@@ -102,3 +102,67 @@ test('pinned nonterminal work stops ratification; terminal work does not',()=>{
  audit=false;assert.equal(nativeResourceAmendmentWorkClear(work,'v8'),false);
  assert.equal(nativeResourceAmendmentWorkClear(null,'v8'),false);
 });
+
+test('authenticated v13 observation amendment preserves existing grant and selects new mode at next UTC day',async()=>{
+ const {JOHN_NATIVE_RESOURCE_POLICY,JOHN_NATIVE_OBSERVATION_POLICY}=await import('./john-native-resource-scope.mjs');
+ const {createCloudflareNativePoolGate}=await import('./cloudflare-native-pool.mjs');
+ const {runCloudflareFreeChat}=await import('../../../inseme/packages/magistral/src/cloudflare-free-chat.js');
+ const store=createSqliteCopEventStore(':memory:');
+ let time=Date.parse('2026-12-22T08:00:00Z'),posts=0,mode='success';const now=()=>time;
+ try{
+  const scope={allowed_actions:['host.process.run','vault.secret.use'],forbidden_actions:['financial.commit','private.disclose'],budget_ceiling:{max_steps:8192},vault_policy:{agent_visible_values:false},
+   standing_operations:[{profile:'host.process-general/v1',capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'}],native_resource_allowance:JOHN_NATIVE_RESOURCE_POLICY};
+  recordMandateDeclaration(store,{mandate_id:ref,version:'v13',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',valid_from:'2026-11-06T00:00:00Z',valid_until:'2027-11-06T00:00:00Z',scope});
+  const verifyIssuer=()=>({verified:true,principal_ref:'principal:jhn',mandate_ref:ref});
+  const vault={withSecret:async(r,fn)=>fn(r.endsWith('api_key')?'fixture-token':'a'.repeat(32))};
+  const fund=createJohnDailyNativePoolIssuer({store,verifyIssuer,vault,now});
+  const get=()=>resolveJohnDailyNativePool({store,verifyIssuer,vault,now,verifyAdmission:async a=>a.packet_ref==='fixture-observation'});
+  const prior=await fund();assert.equal(prior.ok,true,JSON.stringify(prior));
+  const original=await get();assert.equal(original.context.accountingMode,undefined);
+  const oldLedger=original.context.ledger;
+  const old=oldLedger.reserve({idempotency_key:'historical',expected_version:oldLedger.snapshot().version,demand:{[prior.dimension]:500000}});assert.equal(old.ok,true);
+  assert.equal(oldLedger.settle({reservation_id:old.reservation.reservation_id,expected_version:oldLedger.snapshot().version,usage:{[prior.dimension]:310000}}).ok,true);
+  const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:owner}})}}}}}}};
+  const authClient={auth:{getClaims:fixtureDirectClaims(owner),getUser:async token=>({data:{user:token==='owner-session'?{id:owner,email_confirmed_at:'2026-11-15T12:00:00Z',is_anonymous:false}:null}})}};
+  const workflow=createJhnCanonicalConsentWorkflow({store,adminClient,authClient,clock:()=>new Date(now())});
+  const origin='https://jhn.baronsmariani.org';
+  const exact=options=>johnNativeResourcePlan({store,verifyIssuer,now,...options});
+  const handler=createJhnConsentHttpHandler({workflow,origin,exactNativeResourcePlan:exact});
+  const post=(body,token='owner-session')=>handler(new Request(origin+'/api/cop/principal-consent/native-resource-apply',{method:'POST',headers:{origin,authorization:'Bearer '+token},body:JSON.stringify(body)}));
+  const body={accounting_mode:'observed-serial/v1',expected_version:'v13'};
+  assert.equal((await post(body,'bad')).status,403);
+  assert.equal((await post({...body,expected_version:'v12'})).status,409);
+  assert.equal((await post({...body,ceiling:20000})).status,400);
+  assert.equal(resolveMandate(store,ref).version,'v13');
+  const plan=exact({observation:true,expected_version:'v13'});assert.equal(plan.next_version,'v14');
+  assert.deepEqual(plan.mandate.scope,{...scope,native_resource_allowance:JOHN_NATIVE_OBSERVATION_POLICY});
+  const response=await post(body);assert.equal(response.status,200,await response.clone().text());
+  assert.equal((await response.json()).mandate_version,'v14');
+  assert.deepEqual(resolveMandate(store,ref).scope,plan.mandate.scope);
+  const count=store.replay().length;
+  assert.equal((await (await post(body)).json()).already_authorized_in_scope,true);
+  assert.equal(store.replay().length,count);
+  const same=await fund();assert.equal(same.ok,true,JSON.stringify(same));assert.equal(same.grant_ref,prior.grant_ref);
+  const current=await get();assert.equal(current.ok,true,JSON.stringify(current));assert.equal(current.context.accountingMode,undefined);
+  assert.equal(current.context.ledger.snapshot().settled[prior.dimension],310000);
+  assert.equal(store.replay().filter(e=>e.event_type==='ExecutionBudgetGrant').length,1);
+  time+=86400000;
+  const fresh=await fund();assert.equal(fresh.ok,true,JSON.stringify(fresh));assert.notEqual(fresh.budget_id,prior.budget_id);
+  const observed=await get();assert.equal(observed.ok,true,JSON.stringify(observed));assert.equal(observed.context.accountingMode,'observed-serial/v1');
+  const ledger=observed.context.ledger,dimension=observed.dimension;
+  const transport=async(url,opts)=>{
+   if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
+   posts++;assert.equal(ledger.snapshot().reserved[dimension],0);assert.ok(ledger.snapshot().pending_observation);
+   if(mode==='timeout')throw Error('fixture transport lost');
+   return Response.json({choices:[{finish_reason:'stop',message:{content:'fixture'}}],usage:{neurons:31.25,total_tokens:1200}});
+  };
+  const run=async id=>{const gate=createCloudflareNativePoolGate({...observed.context,packet_ref:'fixture-observation',attempt_ref:id,consumer:'judgment',reserveAvailable:true,fetchImpl:transport});return gate.result(await runCloudflareFreeChat({vault,request:{messages:[{role:'user',content:'Synthetic public judgment'}],tools:[{type:'function',function:{name:'observe',description:'Observation',parameters:{type:'object'}}}],tool_choice:'auto'},fetchImpl:gate.fetch}));};
+  const a=await run('first');assert.equal(a.ok,true,JSON.stringify(a));assert.equal(ledger.snapshot().settled[dimension],312500);assert.equal(ledger.snapshot().reserved[dimension],0);
+  assert.equal((await run('first')).ok,false);assert.equal(posts,1);
+  mode='timeout';assert.equal((await run('unknown')).ok,false);assert.equal(posts,2);
+  assert.equal(ledger.snapshot().reserved[dimension],0);assert.ok(ledger.snapshot().pending_observation);
+  assert.equal((await run('following')).ok,false);assert.equal(posts,2);
+  assert.equal(store.listTopic('execution-budget:'+fresh.budget_id).filter(e=>e.event_type==='ExecutionBudgetReservation').length,0);
+  assert.equal(store.auditCommitments().ok,true);
+ }finally{store.close()}
+});

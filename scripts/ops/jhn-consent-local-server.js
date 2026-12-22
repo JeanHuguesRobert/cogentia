@@ -133,10 +133,10 @@ async function main(){
        finally{opened.close();}
      }catch{return {ok:false,error:'step_budget_plan_unavailable'}}
    },
-   exactNativeResourcePlan:()=>{
+   exactNativeResourcePlan:(options={})=>{
      try{
        const verifyIssuer=createConfiguredStandingIssuerVerifier(process.env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS);
-       const plan=johnNativeResourcePlan({store,verifyIssuer});
+       const plan=johnNativeResourcePlan({store,verifyIssuer,...options});
        if(!plan.ok||plan.already_authorized_in_scope)return plan;
        const path=process.env.COGENTIA_JHN_WORK_COMMISSION_STORE;
        if(path!=='/var/lib/cogentia/cop/work-fracta2-v1.sqlite')

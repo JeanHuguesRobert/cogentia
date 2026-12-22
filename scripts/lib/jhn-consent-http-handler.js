@@ -147,9 +147,17 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     if(isNativeResourceApply){
       if(typeof exactNativeResourcePlan!=='function'||typeof workflow.applyAuthenticated!=='function')
         return denied(403,'native_resource_apply_not_enabled');
-      if(url.search||await request.text().catch(()=>null)!=='{}')
-        return denied(400,'request_body_must_be_empty_object');
-      const plan=exactNativeResourcePlan();
+      if(url.search)return denied(400,'invalid_native_resource_request');
+      const raw=await request.text().catch(()=>null);
+      let options={};
+      if(raw!=='{}'){
+        let body;try{body=JSON.parse(raw)}catch{return denied(400,'invalid_native_resource_request');}
+        if(!body||Object.keys(body).sort().join(',')!=='accounting_mode,expected_version'||
+           body.accounting_mode!=='observed-serial/v1'||!/^v[1-9]\d*$/.test(body.expected_version||''))
+          return denied(400,'exact_native_observation_version_required');
+        options={observation:true,expected_version:body.expected_version};
+      }
+      const plan=exactNativeResourcePlan(options);
       if(!plan?.ok)return denied(409,plan?.error||'native_resource_plan_unavailable');
       if(plan.already_authorized_in_scope)
         return reply(200,{ok:true,already_authorized_in_scope:true,mandate_ref:plan.mandate_ref,
@@ -157,7 +165,7 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
       if(!plan.ready_for_issuance||plan.requires_owner_consent!==true||!plan.mandate)
         return denied(409,'native_resource_plan_not_ready');
       const applied=await workflow.applyAuthenticated({session,mandate:plan.mandate,
-        beforeApply:proposal=>matchesExactMandatePlan(proposal,exactNativeResourcePlan())});
+        beforeApply:proposal=>matchesExactMandatePlan(proposal,exactNativeResourcePlan(options))});
       return applied?.ok?reply(200,applied):denied(409,applied?.error||'native_resource_apply_failed');
     }
     if(isDirectStandingApply){

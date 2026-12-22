@@ -7,7 +7,7 @@ import {resolveMandate,evaluateMandate} from '../../../inseme/packages/cop-core/
 import {recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {encodeNativeBudgetQuantity} from '../../../inseme/packages/cop-core/src/native-budget-dimension.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
-import {JOHN_NATIVE_RESOURCE_POLICY as POLICY} from './john-native-resource-scope.mjs';
+import {JOHN_NATIVE_RESOURCE_POLICY as POLICY,JOHN_NATIVE_OBSERVATION_POLICY as OBSERVED_POLICY,matchesJohnNativeResourcePolicy} from './john-native-resource-scope.mjs';
 import {cloudflareDailyPoolRef,cloudflareQuantity,resolveCloudflareDailyPool} from './cloudflare-native-pool.mjs';
 import {STANDING_MANDATE_REF,STANDING_GENERAL_HOST_PROFILE} from './john-standing-mission-authority.js';
 import {onlyStepCeilingIncrease} from './john-step-budget-extension.mjs';
@@ -51,10 +51,24 @@ export function nativeResourceAmendmentWorkClear(workStore,version){
    return true;
  }catch{return false}
 }
-export function johnNativeResourcePlan({store,verifyIssuer,now=Date.now}={}){
+export function johnNativeResourcePlan({store,verifyIssuer,now=Date.now,observation=false,expected_version}={}){
  const m=checkedMandate(store,verifyIssuer,now);
  if(!m)return deny('root_authority_unverified');
- if(equal(m.scope.native_resource_allowance,POLICY))
+ if(observation){
+   if(equal(m.scope.native_resource_allowance,OBSERVED_POLICY))
+     return {ok:true,already_authorized_in_scope:true,mandate_ref:REF,version:m.version,mandate_amended:false};
+   if(expected_version!==m.version||!equal(m.scope.native_resource_allowance,POLICY))
+     return deny('native_observation_plan_version_or_scope_changed');
+   const scope={...structuredClone(m.scope),native_resource_allowance:structuredClone(OBSERVED_POLICY)};
+   return {ok:true,ready_for_issuance:true,requires_owner_consent:true,
+     mandate_ref:REF,previous_version:m.version,next_version:'v'+(Number(m.version.slice(1))+1),
+     added_capabilities:[],budget_ceiling_unchanged:true,forbidden_actions_unchanged:true,
+     mandate:{mandate_ref:REF,principal_ref:m.principal_ref,expected_version:m.version,scope,
+       valid_from:m.valid_from,valid_until:m.valid_until,
+       reason:'Comptabilisation des Neurons Cloudflare Free sur observation du coût réel, engagement durable exclusif sans montant prévisionnel pour les travaux directs non alloués. Quota journalier 10000, zéro USD, données publiques, admission indépendante et allocations explicites conservés ; aucune création ni réinitialisation de crédit.'},
+     mandate_amended:false};
+ }
+ if(matchesJohnNativeResourcePolicy(m.scope))
    return {ok:true,already_authorized_in_scope:true,mandate_ref:REF,version:m.version,mandate_amended:false};
  if(m.version!=='v8'||m.scope.native_resource_allowance!==undefined)
    return deny('native_resource_scope_requires_review');
@@ -70,41 +84,50 @@ export function johnNativeResourcePlan({store,verifyIssuer,now=Date.now}={}){
 
 // Shared by the protected issuer and the read-only grant resolver. Only
 // the account selected by the trusted Vault lease is eligible.
+// The exact native accounting change is compatible with an existing daily
+// grant: it does not change its amount or reinterpret its historical mode.
+function onlyNativeObservationChange(before,after){
+ return before?.mandate_id===REF&&after?.mandate_id===REF&&
+   before.principal_ref===after.principal_ref&&before.logical_agent_ref===after.logical_agent_ref&&
+   before.status==='active'&&after.status==='active'&&before.valid_from===after.valid_from&&before.valid_until===after.valid_until&&
+   equal(before.scope?.native_resource_allowance,POLICY)&&equal(after.scope?.native_resource_allowance,OBSERVED_POLICY)&&
+   equal({...before.scope,native_resource_allowance:OBSERVED_POLICY},after.scope);
+}
 function poolExpectation({store,verifyIssuer,account,now}){
  const current=()=>{const m=checkedMandate(store,verifyIssuer,now);
-   return m&&equal(m.scope.native_resource_allowance,POLICY)?m:null};
+   return m&&matchesJohnNativeResourcePolicy(m.scope)?m:null};
  const m=current();if(!m)return null;
+ const policy=m.scope.native_resource_allowance;
  const {budget_id,dimension}=cloudflareDailyPoolRef(account,now());
  const version=Number(m.version.slice(1));
- const limits={[dimension]:encodeNativeBudgetQuantity(dimension,cloudflareQuantity(Number(POLICY.ceiling)))};
- const reasonFor=v=>'derived-native-policy:'+hashPayload({mandate_ref:REF,version:v,policy:POLICY,budget_id});
- const reason=reasonFor(m.version);
- // An already-funded daily pool remains the SAME pool across a verified
- // Step-ceiling-only amendment. No native grant is recreated or enlarged.
- // The current issuer proof verifies the uninterrupted signed lineage;
- // any other amendment terminates this narrow compatibility chain.
- const compatible=new Set([version]);
+ const limits={[dimension]:encodeNativeBudgetQuantity(dimension,cloudflareQuantity(Number(policy.ceiling)))};
+ const reasonFor=(v,p)=>'derived-native-policy:'+hashPayload({mandate_ref:REF,version:v,policy:p,budget_id});
+ const reason=reasonFor(m.version,policy);
+ const compatible=new Map([[version,policy]]);
  const declarations=store.listTopic('mandate:'+REF).filter(e=>e.payload?.kind==='MandateDeclaration').map(e=>e.payload);
  if(declarations.at(-1)?.version!==m.version)return null;
  for(let i=declarations.length-1;i>0;i--){
   const prior=declarations[i-1],next=declarations[i];
-  if(!onlyStepCeilingIncrease(prior,next)||!equal(prior.scope.native_resource_allowance,POLICY)||
+  if((!onlyStepCeilingIncrease(prior,next)&&!onlyNativeObservationChange(prior,next))||!matchesJohnNativeResourcePolicy(prior.scope)||
      Number(next.version.slice(1))!==Number(prior.version.slice(1))+1)break;
-  compatible.add(Number(prior.version.slice(1)));
+  compatible.set(Number(prior.version.slice(1)),prior.scope.native_resource_allowance);
  }
  const stillCurrent=()=>current()?.version===m.version&&cloudflareDailyPoolRef(account,now()).budget_id===budget_id;
- const verifyGrant=({grant,snapshot})=>stillCurrent()&&
-   grant.actor_ref===m.principal_ref&&grant.payload?.principal_ref===m.principal_ref&&
-   grant.payload?.mandate_ref===REF&&compatible.has(grant.payload?.authority_version)&&
-   grant.payload?.reason===reasonFor('v'+grant.payload.authority_version)&&equal(grant.payload?.limits,limits)&&equal(snapshot.limits,limits);
- return {budget_id,dimension,version,limits,reason,principal_ref:m.principal_ref,stillCurrent,verifyGrant};
+ const verifyGrant=({grant,snapshot})=>{
+   const original=compatible.get(grant.payload?.authority_version);
+   return !!original&&stillCurrent()&&grant.actor_ref===m.principal_ref&&grant.payload?.principal_ref===m.principal_ref&&
+     grant.payload?.mandate_ref===REF&&grant.payload?.reason===reasonFor('v'+grant.payload.authority_version,original)&&
+     grant.payload?.accounting_mode===original.accounting_mode&&snapshot.accounting_mode===original.accounting_mode&&
+     equal(grant.payload?.limits,limits)&&equal(snapshot.limits,limits);
+ };
+ return {budget_id,dimension,version,limits,reason,accounting_mode:policy.accounting_mode,principal_ref:m.principal_ref,stillCurrent,verifyGrant};
 }
 export async function resolveJohnDailyNativePool({store,verifyIssuer,vault,verifyAdmission,now=Date.now}={}){
  if(store?.kind!=='sqlite'||typeof verifyIssuer!=='function'||
     typeof vault?.withSecret!=='function'||typeof verifyAdmission!=='function')
    return deny('canonical_native_pool_context_required');
  const m=checkedMandate(store,verifyIssuer,now);
- if(!m||!equal(m.scope.native_resource_allowance,POLICY))return deny('native_resource_policy_not_ratified');
+ if(!m||!matchesJohnNativeResourcePolicy(m.scope))return deny('native_resource_policy_not_ratified');
  try{
    return await vault.withSecret(POLICY.account_ref,async account=>{
      const expected=poolExpectation({store,verifyIssuer,account,now});
@@ -124,13 +147,13 @@ export function createJohnDailyNativePoolIssuer({store,verifyIssuer,vault,now=Da
    throw TypeError('protected_native_pool_issuer_required');
  return async function fundDailyPool(){
    const current=()=>{const m=checkedMandate(store,verifyIssuer,now);
-     return m&&equal(m.scope.native_resource_allowance,POLICY)?m:null};
+     return m&&matchesJohnNativeResourcePolicy(m.scope)?m:null};
    if(!current())return deny('native_resource_policy_not_ratified');
    try{
      return await vault.withSecret(POLICY.account_ref,async account=>{
        const expected=poolExpectation({store,verifyIssuer,account,now});
        if(!expected)return deny('native_resource_policy_not_ratified');
-       const {budget_id,dimension,version,limits,reason,verifyGrant,stillCurrent,principal_ref}=expected;
+       const {budget_id,dimension,version,limits,reason,accounting_mode,verifyGrant,stillCurrent,principal_ref}=expected;
        const topic='execution-budget:'+budget_id;
        const existing=store.listTopic(topic);
        if(!existing.length){
@@ -140,7 +163,7 @@ export function createJohnDailyNativePoolIssuer({store,verifyIssuer,vault,now=Da
          if(!stillCurrent())
            return deny('native_resource_authority_changed');
          try{recordExecutionBudgetGrant(store,{budget_id,mandate_ref:REF,
-           principal_ref,limits,authority_version:version,reason});}
+           principal_ref,limits,authority_version:version,reason,...(accounting_mode?{accounting_mode}:{})});}
          catch{if(!store.listTopic(topic).length)return deny('native_pool_grant_unconfirmed');}
        }
        const resolved=await resolveCloudflareDailyPool({store,account,verifyGrant,

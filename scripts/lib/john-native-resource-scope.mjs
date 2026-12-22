@@ -15,4 +15,15 @@ export const JOHN_NATIVE_RESOURCE_POLICY=Object.freeze({
  require_independent_admission:true,
  require_durable_reservation_and_settlement:true,
 });
-export const matchesJohnNativeResourcePolicy=scope=>hashPayload(scope?.native_resource_allowance)===hashPayload(JOHN_NATIVE_RESOURCE_POLICY);
+// v1 remains the historical policy. v2 permits observed accounting for
+// direct unallocated work, not the removal of genuine delegated allocations.
+export const JOHN_NATIVE_OBSERVATION_POLICY=Object.freeze({
+ ...JOHN_NATIVE_RESOURCE_POLICY,
+ kind:'cop.native-resource-allowance/v2',
+ require_durable_reservation_and_settlement:false,
+ require_durable_admission_and_observation:true,
+ accounting_mode:'observed-serial/v1',
+ preserve_explicit_allocations:true,
+});
+export const matchesJohnNativeResourcePolicy=scope=>[JOHN_NATIVE_RESOURCE_POLICY,JOHN_NATIVE_OBSERVATION_POLICY]
+ .some(policy=>hashPayload(scope?.native_resource_allowance)===hashPayload(policy));

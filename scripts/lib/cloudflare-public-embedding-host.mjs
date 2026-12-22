@@ -125,7 +125,7 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
       const result=gate.result(await work(gate));
       const accounting=gate.accounting();
       return {...result,...profile,attempt_ref,accounting:accounting?.ok===true?
-        {reservation_id:accounting.reservation_id,measurement:accounting.measurement}:accounting};
+        {...(accounting.observation_id?{observation_id:accounting.observation_id}:{reservation_id:accounting.reservation_id}),measurement:accounting.measurement}:accounting};
     }
     // Per-lot process CPU (excludes ssh-keygen child CPU), elapsed wall
     // and synchronous SQL persistence. No credentials or input text.
