@@ -299,6 +299,8 @@ Necessary Means Principle:
     admissible, proportionate path rather than silently abandoning the goal.
 ```
 
+**Finality continuity, method agility:** apply [shared invariant 3](AGENTS.shared.md#3-mandated-continuity). At each material replan or handoff, preserve the governing objective, accepted obligations and material acceptance conditions in the existing Packet/return contract; distinguish them from the current plan and next action. When a chosen route fails, try a proportionate admissible alternative if one is available. If no such route remains, report the actual boundary, partial results and smallest actionable remainder; do not silently replace the goal or treat a blocked method as a completed objective. Record authorized changes of finality or obligations explicitly, rather than inventing a new mandatory record for each routine plan adjustment.
+
 Do not duplicate retrievable repository context merely to make the Issue long.
 Carry decisions, constraints, uncertainty, routing, and next action; reference
 stable bulk context. When refactoring an older Issue, preserve historical
