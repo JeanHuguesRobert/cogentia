@@ -5,6 +5,7 @@ import {openExistingJohnCopStore} from '../lib/john-cop-existing-store.js';
 import {createConfiguredStandingIssuerVerifier} from '../lib/cogentia-mcp-standing-mission-runtime.js';
 import {evaluateMandate,resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
+import {matchesStandingAdministrativePolicy,STANDING_ADMIN_PROFILE} from '../lib/john-standing-host-policy.js';
 const REF='mandate:jhn:john-root', TOPIC='mandate:'+REF;
 const fail=error=>({ok:false,error,grants_authority:false});
 export function inspectStandingAuthority({store,verifyIssuer,now=new Date()}={}){
@@ -40,7 +41,9 @@ export function inspectStandingAuthority({store,verifyIssuer,now=new Date()}={})
   // New control topics may appear independently of the declaration topic.
   const currentControls=store.replay().filter(e=>e.payload?.kind==='MandateControl'&&(e.payload.mandate_ref===REF||e.mandate_ref===REF));
   if(hashPayload(currentControls.map(e=>e.event_id))!==hashPayload(controls.map(e=>e.event_id)))return fail('controls_changed_during_read');
-  return {ok:true,schema:'cogentia.standing-authority-review/v1',mandate_ref:REF,version:mandate.version,valid_from:mandate.valid_from,valid_until:mandate.valid_until,principal_ref:mandate.principal_ref,actor_ref:mandate.logical_agent_ref,scope_sha256:hashPayload(mandate.scope),mandate_topic_head:head,lineage,controls,host_process_admitted_by_normal_mandate:verdict.granted===true,administrative_policy:mandate.scope.administrative_policy,standing_operations:mandate.scope.standing_operations,independent_root_custody_verified:false,grants_authority:false};
+  // A ratified scope is not a protected custody check or effect admission.
+  const adminScope=matchesStandingAdministrativePolicy(mandate,{...STANDING_ADMIN_PROFILE,mandate_version:mandate.version});
+  return {ok:true,schema:'cogentia.standing-authority-review/v1',mandate_ref:REF,version:mandate.version,valid_from:mandate.valid_from,valid_until:mandate.valid_until,principal_ref:mandate.principal_ref,actor_ref:mandate.logical_agent_ref,scope_sha256:hashPayload(mandate.scope),mandate_topic_head:head,lineage,controls,host_process_admitted_by_normal_mandate:verdict.granted===true,administrative_policy:mandate.scope.administrative_policy,standing_operations:mandate.scope.standing_operations,administrative_scope_matches_ratified_policy:adminScope,administrative_mandate_active_in_reviewed_store:adminScope&&verdict.granted===true,independent_root_custody_verified:false,independent_root_custody_status:'not_checked_by_this_report',effect_admission_status:'not_requested',grants_authority:false};
  }catch(e){return fail(['evidence_topic_unverified','consent_evidence_missing'].includes(e?.message)?e.message:'authority_review_unavailable');}
 }
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
