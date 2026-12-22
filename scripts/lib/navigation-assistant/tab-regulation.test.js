@@ -51,3 +51,14 @@ test('unverified candidates cause no effect and screening stays bounded',async()
  const r=await regulateOnce({session:{async call(method){if(method==='tabs.list')return {tabs:Array.from({length:10},(_,i)=>({...ai,id:i+1}))};evaluated++;throw Error('missing evidence');}},browserInstanceId:'fixture',pressure:()=>.95,apply:true,park:()=>assert.fail('unexpected effect')});
  assert.equal(r.decision,'no_quiescent_tab_in_batch');assert.equal(evaluated,3);
 });
+
+
+test('successive minute slots cover all candidate batches, including the final partial batch',async()=>{
+ const checked=[];
+ const session={async call(method,params){if(method==='tabs.list')return {tabs:Array.from({length:7},(_,i)=>({...ai,id:i+1}))};checked.push(params.tabId);return {value:{ok:false}};}};
+ for(let batchIndex=0;batchIndex<3;batchIndex++){
+  const r=await regulateOnce({session,browserInstanceId:'fixture',pressure:()=>.95,batchIndex,apply:true,park:()=>assert.fail('unexpected effect')});
+  assert.equal(r.batch,batchIndex);assert.equal(r.batches,3);
+ }
+ assert.deepEqual(checked,[1,2,3,4,5,6,7]);
+});

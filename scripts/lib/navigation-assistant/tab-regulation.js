@@ -29,7 +29,7 @@ export async function conversationQuiescent(tab,peer,browserInstanceId){
    v.generating===false&&v.stable_composer===true&&v.send_failure_visible===false;
  }catch{return false}
 }
-export async function regulateOnce({session,registry,browserInstanceId,pressure,park,apply=false}){
+export async function regulateOnce({session,registry,browserInstanceId,pressure,park,apply=false,batchIndex=0}){
  const before=pressure();
  if(!Number.isFinite(before)||before<0)throw Error('regulation_pressure_unknown');
  if(before<START_RATIO)return {decision:'reserve_sufficient',ratio:before};
@@ -39,16 +39,19 @@ export async function regulateOnce({session,registry,browserInstanceId,pressure,
  if(!candidates.length)return {decision:'no_eligible_tab',ratio:before};
  // Screen a bounded batch without effects. A busy or unverified conversation
  // must not prevent a different quiescent candidate from being considered.
+ if(!Number.isSafeInteger(batchIndex)||batchIndex<0)throw Error('regulation_batch_invalid');
+ const batches=Math.ceil(candidates.length/MAX_SCREENED_TABS);
+ const batch=batchIndex%batches;
  let c=null, screened=0;
- for(const candidate of candidates.slice(0,MAX_SCREENED_TABS)){
+ for(const candidate of candidates.slice(batch*MAX_SCREENED_TABS,(batch+1)*MAX_SCREENED_TABS)){
   screened++;
   if(candidate.kind==='document'||await conversationQuiescent({id:candidate.tabId,url:candidate.expectedUrl},session,browserInstanceId)){
    c=candidate;break;
   }
  }
- if(!c)return {decision:'no_quiescent_tab_in_batch',ratio:before,screened};
+ if(!c)return {decision:'no_quiescent_tab_in_batch',ratio:before,screened,batch,batches};
  const view={tab_id:c.tabId,origin:c.origin,kind:c.kind,last_accessed_known:c.lastAccessed!==null};
- if(!apply)return {decision:'review_only',ratio:before,candidate:view};
+ if(!apply)return {decision:'review_only',ratio:before,candidate:view,batch,batches};
  const current=pressure();
  if(!Number.isFinite(current)||current<0)throw Error('regulation_pressure_unknown');
  if(current<START_RATIO)return {decision:'reserve_sufficient',ratio:current};

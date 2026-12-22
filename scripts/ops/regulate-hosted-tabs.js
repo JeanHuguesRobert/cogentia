@@ -20,7 +20,7 @@ try{
  else{
   session=await createGatewaySession('ws://127.0.0.1:8776/assistant',{timeoutMs:3000});
   console.log(JSON.stringify(await regulateOnce({session,registry:apply?createParkRegistry('/srv/cogentia/state'):null,
-   browserInstanceId:'fracta2-hosted',pressure,park:parkTab,apply})));
+   browserInstanceId:'fracta2-hosted',pressure,park:parkTab,apply,batchIndex:Math.floor(Date.now()/60000)})));
  }
 }catch(e){console.error(JSON.stringify({ok:false,error:e.message}));process.exitCode=1}
 finally{session?.close()}
