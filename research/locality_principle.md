@@ -4,8 +4,8 @@ subtitle: "Smallest sufficient locality, explicit crossing, and global reference
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica, France"
 date: "2026-09-19"
-last_modified_at: "2026-12-18"
-version: "0.8"
+last_modified_at: "2026-12-22"
+version: "0.9"
 status: "working-paper — locality doctrine candidate"
 document_role: "source"
 document_kind: "architecture-principle"
@@ -65,6 +65,7 @@ classification_version: "1"
 classification_rule: "explicit-metadata"
 classification_confidence: "medium"
 changelog:
+  - "v0.9 (2026-12-22) — records the Principal clarification on programmable data-local execution, metered communication and reconstructible cold storage."
   - "v0.8 (2026-12-18) — records the Principal clarification on reconstructible FractaNodes, durable locality, FractaCache and proportionate Damage Control."
   - "v0.7 (2026-11-26) — applies source locality to administrative Acts, delegated budgets and node receipts; separates pre-T accounting experiments from future strict continuity."
   - "v0.6 (2026-10-17) — adds bounded operational continuity under coordinator loss, grounded in FractaX RT-1 deterministic evidence; separates cached reachability from authority and records retry/reconciliation as a Locality Closure consequence."
@@ -778,6 +779,16 @@ Preserve useful evidence and real obligations; establish explicit epoch
 boundaries and correct forward accounting at the budget's natural locality.
 See [COP FractaLog Profile](https://github.com/JeanHuguesRobert/inseme/blob/main/research/cop_fractalog_profile.md#41-administrative-acts-three-source-localities-2026-11-26)
 and [Instant Zéro](https://github.com/JeanHuguesRobert/inseme/blob/main/docs/cop-accounting-instant-zero.md).
+
+### 13.2 Programmability and data-local execution (Principal clarification, 2026-12-22)
+
+The Principal explicitly prefers bringing code to data, where feasible, rather than bringing bulk data to a predetermined execution node. Programmability makes the execution site a selectable parameter: a coordinating FractaNode may dispatch a bounded program or program reference, mandate, inputs and return contract to a capable node in the data's physical locality. Only the necessary external inputs, useful outputs and receipts need cross the locality boundary; bulky resident datasets and intermediate materializations stay local unless a concrete need justifies transfer.
+
+The relevant locality may be an entire local network, not just one machine: computation on a workstation may use storage on a neighboring mobile node over the LAN, while a remote server coordinates the work. Select placement using actual capability, authority, available compute/storage, bandwidth, metered transfer budgets, latency and reconstruction costs. Account for both directions of metered traffic; mere remote reachability does not imply a mandate to transfer data. Avoid automatic replication or polling when an explicit on-demand operation suffices.
+
+A useful initial storage class is cold, non-authoritative, reconstructible material (retained copies of obtainable data or reproducible outputs) on unbacked nodes. Preserve reconstruction references or recipes durably elsewhere; loss of that materialization must not destroy unique state. Storage capacity, durability, compute capacity and communication budget are distinct resources. This is a situated application of FractaCache and Minimum Sufficient Locality, not a new protocol or a claim that automatic scheduling is deployed.
+
+> Move code toward data; let only necessary inputs, outputs and receipts cross costly boundaries.
 
 ---
 
