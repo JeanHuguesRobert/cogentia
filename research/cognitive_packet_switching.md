@@ -2,7 +2,7 @@
 title: Cognitive Packet Switching
 subtitle: A Protocol Layer for Routable Ideas, Continuations, and Agent Orchestration
 version: '1.3'
-status: published
+status: stable — published
 date: '2026-06-01'
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
@@ -58,7 +58,7 @@ derived_products_planned:
   - TCP/IP des idées — French public note
   - Agent orchestration by cognitive packets — technical explainer
 canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/cognitive_packet_switching.md
-last_modified_at: '2026-12-03'
+last_modified_at: '2026-12-22'
 last_stamped_at: 2026-09-05T00:00:00.000Z
 corpus_role: source
 document_role: source
@@ -322,6 +322,23 @@ profile), use explicit verified handoffs across localities, and retain
 canonical Cognitive Packet/COP histories in their own appropriate substrate.
 A global scheduler, global database, universal COP mandate or universal
 claim lock is not a precondition for ordinary CPS progress.
+
+**Generalized operational use of CPS — Principal orientation, 2026-12-22.**
+Prefer the existing [Store, Process & Forward model](cogentia_continuation_packet_routing.md#31-store-process--forward--principal-decision-2026-12-03)
+as the general decoupling mechanism for resumable work, including deterministic
+computations and ordinary infrastructure operations. A queue is a projection
+of the eligible work frontier where canonical packet state already exists,
+not a second authority over its lifecycle. FIFO is one selection policy;
+capability, dependencies, priority, age, deadlines and available resources
+can refine it. Preserve fair selection and explicit custody. Buffering and
+bounded concurrent admission allow processing capacity to vary with demand
+and memory pressure; resident, shared and ephemeral executors are alternative
+placements, not different work semantics. Reuse existing schedulers, claims
+and receipts. Do not packetize every local function call or mandate every
+pure computation: materialize at useful temporal, locality or effect
+boundaries. See [Living Code, continuity of work](living_code.md#52-continuité-du-travail-et-disponibilité-des-processus--orientation-du-principal-2026-12-22)
+and the existing operational work in [Operium #82](https://github.com/JeanHuguesRobert/operium/issues/82)
+and [#87](https://github.com/JeanHuguesRobert/operium/issues/87).
 
 See [Locality Principle](locality_principle.md),
 [Packet/Continuation Machine](packet_continuation_machine.md) and
