@@ -4,9 +4,9 @@ subtitle: KISS, Small is beautiful, Worse is better — éthique de l'action con
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-06-01'
-status: working-paper — note méthodologique v0.8 (Occam Procédural, sobriété sémantique et Boot cognitif)
+status: working-paper — note méthodologique v0.9 (Occam Procédural, sobriété sémantique, Boot cognitif et Janus)
 language: fr
-version: '0.8'
+version: '0.9'
 last_modified_at: '2026-12-22'
 license: CC BY-SA 4.0
 ai_assisted_by:
@@ -186,6 +186,8 @@ La différenciation enrichit les connaissances et révèle de nouveaux cas ; l'i
 **Boot cognitif — orientation du Principal, 22 décembre 2026.** Le Boot informatique part d'un substrat élémentaire pour construire des niveaux d'abstraction successifs. Le Boot cognitif suit, du point de vue des instructions explicites, le mouvement inverse : au début, il faut expliquer les conduites en détail, comme à un enfant ; à mesure que le destinataire acquiert une capacité d'abstraction et de raisonnement suffisante, de grands principes peuvent suffire à déduire ce qu'il convient de faire. Cette progression ne diminue pas nécessairement les connaissances conservées : elle réduit la complexité des prescriptions nécessaires à leur mobilisation.
 
 L'abstraction acquise lors de l'apprentissage (des cas vers les principes) permet ensuite une reconstruction située (des principes et des faits vers l'action). La capacité effective de retrouver les conséquences pertinentes est le critère de cette maturation ; les obligations non déductibles, les faits contingents et les frontières de jugement restent explicites. Le rapprochement avec le Boot informatique éclaire la FractaCognition et la sobriété sémantique : construire des niveaux d'abstraction pour ne plus devoir expliciter ou matérialiser en permanence leurs conséquences. Il n'ajoute aucune règle ni autorité opérationnelle.
+
+**Correspondance Janus — orientation du Principal, 22 décembre 2026.** Le double cheminement du simple vers le complexe et du particulier vers le général est structurellement isomorphe à la double orientation du Principe Janus : vers le passé, les réalisations et leurs traces permettent de reconstruire les invariants et d'en abstraire des principes ; vers l'avenir, ces principes et les capacités élémentaires permettent de construire des réalisations nouvelles. Le présent articule ces deux mouvements. Les réalisations nouvelles, confrontées au Réel, deviennent à leur tour des cas susceptibles d'enrichir ou de corriger les principes. Cette correspondance est une analogie structurelle, non une identité formelle ni une confusion des régimes de preuve : voir le [profil Janus des Livres Vivants](living_book_factory.md#8-the-janus-profile) et la [note fondatrice du Musée Janus](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/musee-mariani/musee_janus_note_fondatrice.md). Le [pattern COP Janus](janus_cognitive_gatekeeper.md) propose une instrumentation expérimentale du retour des preuves futures vers les assertions prospectives.
 
 **Application :** [mandat de sobriété sémantique](../instructions/AGENTS.policy-epistemics.md#metacognitive-initiative--reason-about-the-reasoning), adopté le même jour.
 
