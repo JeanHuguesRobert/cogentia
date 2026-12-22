@@ -529,6 +529,8 @@ Open continuations:
 ### Backlinks
 
 *These documents link to this file:*
+- [Cognitive Packet Switching](cognitive_packet_switching.md)
+- [Cognitive Packets and continuations](../instructions/AGENTS.policy-continuations.md)
 - [Research Index — Cogentia](index.md)
 - [Resumable GitHub Issues — Cognitive Packets by Reference](../docs/resumable_github_issues.md)
 - [Simplicité d'action](simplicite_action.md)

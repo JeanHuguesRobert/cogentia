@@ -233,7 +233,9 @@ continuation:
 - [Calculette of the Mind — A Fractal Instrument for Cognitive Economy](calculette_of_the_mind.md)
 - [Cogentia Context Gateway](../docs/cogentia-context-gateway.md)
 - [Conceptual Gravity — Governed Conceptual Routing for a Self-Orienting Reactive Corpus](conceptual_gravity.md)
+- [Evidence, research and communication](../instructions/AGENTS.policy-epistemics.md)
 - [FractaCognition — Prudence, Humility, Occam, Hanlon, Talleyrand, Bounded Assertion, Friends Before Competitors, and Locality](fractacognition_principles.md)
 - [Packet/Continuation Machine — distributed branching computation model](packet_continuation_machine.md)
 - [Research Index — Cogentia](index.md)
+- [SOLENT — recherche du document historique style.h (Perform / Sage)](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/interaction_packets/readable/2026/2026-12-21-solent-style-h.md)
 <!-- END_AUTO: backlinks -->

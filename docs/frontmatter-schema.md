@@ -254,7 +254,7 @@ The objective is for ingestion to become increasingly mechanical where semantics
 
 *These documents link to this file:*
 - [Calculette of the Mind — A Fractal Instrument for Cognitive Economy](../research/calculette_of_the_mind.md)
-- [Cogentia Shared Agent Instructions](../instructions/AGENTS.shared.md)
+- [Evidence, research and communication](../instructions/AGENTS.policy-epistemics.md)
 - [FractaCognition — Prudence, Humility, Occam, Hanlon, Talleyrand, Bounded Assertion, Friends Before Competitors, and Locality](../research/fractacognition_principles.md)
 - [FractaXXXX — A Generative Grammar of Possibilities](../research/fractaxxxx.md)
 - [Frontmatter Migration — v0.1](frontmatter-migration-v0.1.md)

@@ -294,10 +294,12 @@ This document is a position paper, not a product announcement. It is published i
 - [Individual and Collective Digital Twins](individual_and_collective_digital_twins.md)
 - [Research Index — Cogentia](index.md)
 - [Trail: From Method to Machine](trails/from_method_to_machine.md)
-- Agent John
-- Agent John
-- Agent John — confidentialité et conditions
-- Agent John — privacy and terms
+- [Agent John](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/docs/fr/john.md)
+- [Agent John](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/docs/john.md)
+- [Agent John — confidentialité et conditions](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/docs/fr/legal/agent-john.md)
+- [Agent John — privacy and terms](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/docs/legal/agent-john.md)
 - [Operational Formulas — Representation Primitives](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/research/operational_formulas.md)
 - [Project Context — Jean Hugues Noël Robert, baron Mariani](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/CONTEXT.md)
+- [L’Ère des Robots](https://github.com/JeanHuguesRobert/ubikia/blob/main/publications/2026-12-21-ere-des-robots.substack.md)
+- [L’Ère des Robots — description du document-source](https://github.com/JeanHuguesRobert/ubikia/blob/main/publications/2026-12-21-ere-des-robots.source.md)
 <!-- END_AUTO: backlinks -->

@@ -402,9 +402,9 @@ Robert, J. H. (2026c). *Infrastructure Is All You Need: Toward a structural theo
 - [Cogentia Workflows](cogentia_workflows.md)
 - [Concept Index — cogentia](concepts.md)
 - [Research Index — Cogentia](index.md)
-- For researchers
-- FractaVolta
-- Methodology
+- [For researchers](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/docs/for-researchers.md)
+- [FractaVolta](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/docs/index.md)
+- [Methodology](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/docs/methodology.md)
 - [Research Index — FractaVolta](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/research/index.md)
 - [Research Index — MareNostrum](https://github.com/JeanHuguesRobert/marenostrum/blob/main/research/index.md)
 <!-- END_AUTO: backlinks -->

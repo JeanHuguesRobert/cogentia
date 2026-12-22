@@ -293,9 +293,12 @@ continuation:
 ### Backlinks
 
 *These documents link to this file:*
+- [Agents, travaux, Turns et observation — continuité cognitive gouvernée](agent_work_turn_metacognition.md)
 - [Cogentigraphic Distillation](cogentigraphic_distillation.md)
 - [Cognitive Impedance, Relatogram, and Cognitive Interpreter](cognitive_impedance_relatogram_interpreter.md)
 - [From Biometrics and Psychometrics to Structural Signatures](structural_signatures.md)
+- [IA pour tous, IA pour chacun](ia_pour_tous_ia_pour_chacun.md)
+- [Première offre Cogentia Personal Digital Twin — Noël 2026](../docs/first-personal-twin-offer-2026-12-25.md)
 - [Research Index — Cogentia](index.md)
 - [Operational Formulas — Representation Primitives](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/research/operational_formulas.md)
 <!-- END_AUTO: backlinks -->

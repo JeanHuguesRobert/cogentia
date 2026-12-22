@@ -1324,6 +1324,7 @@ The event substrate gives causality.
 - [Agent Navigation Guide (Context Server)](../docs/agent_context_server.md)
 - [Agents, travaux, Turns et observation — continuité cognitive gouvernée](agent_work_turn_metacognition.md)
 - [Capability and Authority as Orthogonal Data and Control Planes](capability_authority_control_data_planes_2026-11-10.md)
+- [Code Vivant (Living Code)](living_code.md)
 - [Cogentia](../COGENTIA.md)
 - [Cogentia](../README.md)
 - [Concept Index — cogentia](concepts.md)
@@ -1336,11 +1337,13 @@ The event substrate gives causality.
 - [Packet/Continuation Machine — distributed branching computation model](packet_continuation_machine.md)
 - [Research Index — Cogentia](index.md)
 - [The Cogentia Commons Living Corpus](cogentia_commons_living_corpus.md)
-- For researchers
+- [For researchers](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/docs/for-researchers.md)
 - [Fractanet — Generalized Control Planes for Heterogeneous Packet Networks](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/research/fractanet.md)
 - [COOP — Tutorial and Near-Specification](https://github.com/JeanHuguesRobert/inseme/blob/main/research/coop_tutorial.md)
 - [COP Zero Draft — Mission-Bearing Cognitive Packet Kernel](https://github.com/JeanHuguesRobert/inseme/blob/main/research/cop_zero_draft.md)
-- COP/Accounting — Resource, Budget, Mandate, and Ledger Semantics
+- [COP/Accounting — Resource, Budget, Mandate, and Ledger Semantics](https://github.com/JeanHuguesRobert/inseme/blob/main/packages/cop-core/COP_ACCOUNTING.md)
 - [Corpus Start Here — Carte globale du Corpus](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/research/corpus-map.md)
 - [Jean Hugues Noël Robert, baron Mariani](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/README.md)
+- [L’Ère des Robots](https://github.com/JeanHuguesRobert/ubikia/blob/main/publications/2026-12-21-ere-des-robots.substack.md)
+- [L’Ère des Robots — description du document-source](https://github.com/JeanHuguesRobert/ubikia/blob/main/publications/2026-12-21-ere-des-robots.source.md)
 <!-- END_AUTO: backlinks -->

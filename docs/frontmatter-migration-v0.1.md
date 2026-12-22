@@ -373,5 +373,5 @@ Immediate continuations:
 ### Backlinks
 
 *These documents link to this file:*
-- [Frontmatter Schema — v0.1 (Corpus)](frontmatter-schema.md)
+- *(No visible backlinks in this view.)*
 <!-- END_AUTO: backlinks -->

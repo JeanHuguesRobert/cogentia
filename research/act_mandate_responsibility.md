@@ -211,5 +211,5 @@ Open continuations:
 - [Mandate — Reasonable Agency, Judgment, and Accountable Delegation](mandate_reasonable_agency.md)
 - [Principal Instrumental Freedom](principal_instrumental_freedom.md)
 - [Research Index — Cogentia](index.md)
-- COP/Accounting — Resource, Budget, Mandate, and Ledger Semantics
+- [COP/Accounting — Resource, Budget, Mandate, and Ledger Semantics](https://github.com/JeanHuguesRobert/inseme/blob/main/packages/cop-core/COP_ACCOUNTING.md)
 <!-- END_AUTO: backlinks -->

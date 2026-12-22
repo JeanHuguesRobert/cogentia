@@ -418,7 +418,10 @@ continuation:
 ### Backlinks
 
 *These documents link to this file:*
+- [Engineering and publication operations](../instructions/AGENTS.policy-engineering.md)
+- [FractaCognition — Prudence, Humility, Occam, Hanlon, Talleyrand, Bounded Assertion, Friends Before Competitors, and Locality](fractacognition_principles.md)
 - [Research Index — Cogentia](index.md)
 - [The Cogentia Commons Living Corpus](cogentia_commons_living_corpus.md)
 - [Agent Brief — Representing Jean Hugues Noël Robert](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/research/agent_brief.md)
+- [L’Ère des Robots — description du document-source](https://github.com/JeanHuguesRobert/ubikia/blob/main/publications/2026-12-21-ere-des-robots.source.md)
 <!-- END_AUTO: backlinks -->

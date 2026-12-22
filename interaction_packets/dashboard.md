@@ -191,10 +191,5 @@ Les corrections doivent rester visibles lorsqu’elles sont importantes.
 ### Backlinks
 
 *These documents link to this file:*
-- [Extract Interaction Packet](prompts/extract_interaction_packet.md)
-- [Interaction Packets](README.md)
-- [Interaction Packets — public-use package](PACKAGE.md)
-- [Interaction Packets — readable overview](overview.md)
-- [Mail Trace Pipeline](mail_trace_pipeline.md)
-- [Mail Trace Register](mail_trace.md)
+- *(No visible backlinks in this view.)*
 <!-- END_AUTO: backlinks -->
