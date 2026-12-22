@@ -84,6 +84,11 @@ import {
 } from "./lib/public-guide-profiles.js";
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+// Report the source state observed during startup, not the current HEAD on
+// every request. The worker must separately qualify dependencies and health.
+const sourceAtStartup=path.dirname(moduleDir)==='/srv/cogentia/repos/cogentia'
+  ? (await import('./lib/mcp-source-observation.js')).observeMcpSources(undefined,undefined,{publishedOnly:true})
+  : null;
 const fractanetDashboardPath = path.join(moduleDir, "ops", "fractanet-dashboard.html");
 const guideDashboardPath = path.join(moduleDir, "ops", "guide-ui.html");
 
@@ -634,7 +639,7 @@ async function handleCopHealthGet(_req, res) {
 
 async function health() {
   const daemon = await core.callTool("cogentia_health", {});
-  return { ok: true, mcp: SERVER_NAME, version: SERVER_VERSION, daemon };
+  return { ok: true, mcp: SERVER_NAME, version: SERVER_VERSION, daemon, ...(sourceAtStartup?{source_at_startup:sourceAtStartup}:{}) };
 }
 
 async function guideHealth() {
