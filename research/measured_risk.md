@@ -4,7 +4,7 @@ subtitle: "Govern for bounded value creation, learning, and recovery rather than
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica, France"
 date: "2026-08-26"
-last_modified_at: "2026-11-01"
+last_modified_at: "2026-12-22"
 version: "0.5"
 status: "working-paper"
 license: "CC BY-SA 4.0"
@@ -554,6 +554,13 @@ exceptional damage-control authority
 ```
 
 Human Attention Budget is therefore part of risk architecture, not merely interface design.
+
+### Ordinary and extraordinary management acts (Principal clarification, 2026-12-22)
+
+Measured Risk informs the design of the mandate's ordinary operating envelope and the conditions under which an act requires explicit commissioning. Ordinary management uses that already authorized envelope, with proportionate observation, accounting and recovery; extraordinary management requires the specific commission when the effective mandate expressly imposes that condition. An act outside the permissible envelope is not made lawful by a favorable risk judgment or a commission alone. Assess the actual consequences, uncertainty, cumulative Exposure and recovery, rather than the tool name, privilege level or size of the task. Reassess when Reality changes. The cost of repetitive approval, delay and lost human attention belongs in the risk assessment itself.
+
+The existing [A/B/C control projection](../docs/cop-proportionate-risk-implementation.md#7-novembre-2026--jugement-continu-projection-discrète) illustrates increasing scrutiny; it is not an authority classification or an automatic mapping to commissioning. A is a candidate for ordinary mandated autonomy; B/C recommend stronger controls according to the situated assessment. The effective mandate determines the actual authorization and commissioning conditions; independent rights and provider controls remain binding. See the [canonical commissioning rule](../instructions/AGENTS.policy-authority.md#ordinary-and-extraordinary-management-acts--commissioning-only-when-required-principal-decision-2026-12-22).
+
 
 ---
 
