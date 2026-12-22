@@ -155,6 +155,15 @@ successor acknowledgement are distinct. Issue-comment writes remain GitHub
 effects subject to their existing authorization plane. For a cold-handler
 readiness audit, use existing issues handoff-preflight independently.
 
+### Offline CPS artifact binding (2026-12-22)
+
+The same `packet park`, `packet handoff` and read-only `packet resume` commands support explicit `--offline`. The owning Issue reference remains the packet locator; COP ArtifactStore supplies the last committed provider observation, and append-only local checkpoint artifacts carry the existing CPS receipt, its observed provider baseline, predecessor and verified evidence references. They are **not GitHub comments**, nor a new packet identity or a COP grant. The existing private Cognitive Backup archive is the default binding; `--archive-root` may select another existing authorized archive. Requires the compatible local COP source workspace, not a provider request.
+
+    node scripts/cogentia.js packet handoff owner/repo#123 --offline --evidence artifact:file:sha256:<digest> --acquired "verified results" --next "successor action" --json
+    node scripts/cogentia.js packet resume owner/repo#123 --offline --json
+
+The resolver reconstructs the chain by predecessor references, validates the referenced source observation, manifest, sweep and evidence, and reports the checkpoint, evidence and local control references. A changed provider baseline, missing dependency or divergent checkpoint chain must be reconciled explicitly, not resolved by timestamp or silent replacement. Resume is read-only and does not authorize or execute the next action. Local semantic checkpoints do not create participation declarations; current provider freshness is unknown in offline mode. Existing verified Artifact replication transports the new records and their evidence without a second queue. No automatic upstream publication or reconciliation is implied. See Operium #21 for the operational recovery test.
+
 ### Handler participation observations (#384)
 
 Use the read-only `packet resume` or `work inspect` before incompatible

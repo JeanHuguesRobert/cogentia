@@ -2140,7 +2140,7 @@ function cmdPacketRelateOrCapsule() {
   ].join('\n'));
 }
 
-function cmdPacketWorkControl() {
+async function cmdPacketWorkControl() {
   const op = argv.shift();
   const rawRef = argv.shift();
   if (!rawRef) throw new Error("Usage: cogentia packet park|handoff|resume <owner/repo#N> [--acquired TEXT --next TEXT] [--json]");
@@ -2155,6 +2155,17 @@ function cmdPacketWorkControl() {
   const signalRef=valueFlag("--signal-id");
   if (hasFlag("--execute") || hasFlag("--claim") || hasFlag("--grant"))
     throw new Error("CPS participation action does not dispatch or grant effects");
+  const offline = takeFlag("--offline");
+  const archiveRoot = valueFlag("--archive-root");
+  const evidenceRef = valueFlag("--evidence");
+  if (!offline && (archiveRoot || evidenceRef)) throw Error("--archive-root and --evidence require --offline");
+  if (offline) {
+    const {openCpsArchive,offlineCpsWorkControl} = await import("./lib/cps-artifact-source.js");
+    const archive=await openCpsArchive(archiveRoot?path.resolve(archiveRoot):undefined,{readOnly:op==="resume"});
+    const result=offlineCpsWorkControl(archive,{op,ref:rawRef,acquired,next,blocker,handler,handlerInstanceRef,scope,participate,signalRef,evidenceRef});
+    if (!result.ok) process.exitCode=2;
+    return output(result, `CPS offline ${op}: ${target.url}\nNext: ${result.next_action || result.receipt?.next_action || result.continuity}\nCheckpoint: ${result.local_checkpoint || "none"}`);
+  }
   // The Issue (not a per-conversation file) remains the canonical journal.
   // Read only the requested Issue and its own comments.
   const issue = ghJson(["issue", "view", String(target.number), "--repo", target.repo,
