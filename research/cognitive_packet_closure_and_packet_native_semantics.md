@@ -4,8 +4,8 @@ subtitle: "Granularity, causal continuity, placement, effects, and the requireme
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica, France"
 date: "2026-08-25"
-last_modified_at: "2026-10-24"
-version: "0.6"
+last_modified_at: "2026-12-22"
+version: "0.7"
 status: "working-paper — working source note"
 license: "CC BY-SA 4.0"
 language: "en"
@@ -63,6 +63,7 @@ changelog:
   - "v0.3 (2026-09-05) — Integrates VM native closures vs serialized closures (l8) and deterministic replay substitution of serialized state (side.js), linked to master architectural sources (Issue #55)."
   - "v0.5 (2026-09-23) — records bounded cross-provider evidence from inseme#91: a GitHub Issue plus repository references materialized sufficient state for active Codex resume and later terminal Grok resume without predecessor-private session state; no new Packet primitive is inferred."
   - "v0.6 (2026-10-24) — clarifies that l8 and l9 decompose work within one process address space; portable cross-process continuation is a later generalization."
+  - "v0.7 (2026-12-22) — preserves the Principal's cognitive coagulation intuition, accounting analogy and bounded Cognitive Backup reality-test conclusions; candidate research, not a new normative protocol."
 classification_source: "cogentia.js"
 classification_version: "1"
 classification_rule: "explicit-metadata"
@@ -1079,6 +1080,24 @@ packet hypothesis
 
 The burden of implementing Cognitive Packet Switching is therefore also an experimental instrument: failures of the runtime can reveal missing concepts in the model of distributed cognition itself.
 
+
+## Cognitive coagulation and Cognitive Backup (2026-12-22; working synthesis)
+
+The Principal introduced **coagulation cognitive** (cognitive coagulation) in a discussion about the future proliferation of packets: smaller, more detailed packets may be absorbed into a larger, less detailed packet, while an append-only history remains available for an audit, by analogy with an accounting or tax audit. This is a candidate process within the existing assimilation, lifecycle, locality and Corpus Sleep Cycle concepts, not a new wire kind or an instruction to merge packets indiscriminately.
+
+Three dimensions must remain distinct: the number of retained packets, the complexity of their relations, and the attention required to mobilize them. An absorbed packet can cease to claim ordinary operational attention without losing its identity, provenance, evidential history or unresolved obligations. A consolidated representation retains the references needed to recover detail when a question, contradiction or audit warrants deconsolidation. The accounting analogy is source evidence → attributable entry → local journal → consolidation → derived balance → audit. The discipline is traceability, completeness, reconciliation and non-duplication, not artificial numerical valuation of ideas. **Every consolidation should be able to account for what it absorbed.** Operational memory may omit details that evidential memory can recover. Replay reconstructs recorded documentary states, not unrecorded private model reasoning. See [Sleep Cycle §7](memory_and_corpus_sleep_cycle.md#7-consolidation-is-not-compression-alone), [Locality §13.1](locality_principle.md#131-administrative-acts-and-delegated-accounting-2026-11-26), [COP Accounting](https://github.com/JeanHuguesRobert/inseme/blob/main/packages/cop-core/COP_ACCOUNTING.md), and [FractaLog](https://github.com/JeanHuguesRobert/inseme/blob/main/research/cop_fractalog_profile.md). A balanced ledger is not by itself proof of exhaustive or truthful observations. The previously declared definitive accounting Instant T remains distinct from experimental epochs.
+
+Implementation restraint: the Principal judged the present packet population manageable. The observed 22 December registry count was 850 GitHub Issues across 21 repositories (659 open, 191 closed), not a count of all cognitive packets or active work. Preserve the abstraction and relevant evidence now; implement additional coagulation machinery only on measured attention, latency or graph-management pressure. Existing packet lifecycle and projection mechanisms have priority over new infrastructure.
+
+### Cognitive Backup and situated packet representations
+
+A Cognitive Backup is a pre-existing, independently recoverable and tested preservation of the substrate of cognitive capability, rather than a mere export of files or conversations. Distinguish voluntary portability, resilience against sudden loss of access, and succession after the death of a Principal. These share a preservation substrate, but succession does not automatically transfer authority or personal identity. The literary intuition is already explicit in the Principal's 2025 [Backup — Virtual, almost Real, Virteal](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/backup_blogpost.md). The loss-of-access scenario comes first; recovery time and actual lost capacities matter. See the [PrivAI Migration-Tested candidate](https://github.com/acorsica/privai/blob/main/conformance/migration_tested_v0.1.md) and [article working draft](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/publications/2026-12-22-pouvez-vous-quitter-votre-ia-substack-draft.md).
+
+A GitHub Issue, an amended document, an email thread or another interaction surface may represent the same packet. The packet's logical identity, content, state, relations and purpose are distinct from both its interaction surface and its physical persistence. Contributions must retain attribution and provenance across representations; an Issue locator is not the entirety of the packet. This is a practical application of the map/territory distinction and surface symmetry.
+
+The bounded [Operium #21 Reality Tests](https://github.com/JeanHuguesRobert/operium/issues/21#issuecomment-7944033842) demonstrate incremental Git replication, content-addressed Issue observation archives, shared COP ArtifactStore bindings, and provider-independent CPS checkpoint readback and cold process resume on three FractaNodes. The actual work on #82 produced a local diagnostic, an evidence-linked checkpoint and a next action, recoverable by packet identifier. The observed local readback is not yet a full Migration-Tested qualification. The common backup abstraction is content identity, evidence and manifests, not a universal payload format. Git may retain its native mechanisms; COP provides the logical artifact contract. Store-and-forward reconciles verified missing objects without a second queue. Replication alone is not protection against every common failure or future mutation.
+
+The next discriminating test is changing the handler, not merely the node: John resolves the packet and admissible context, Magistral supplies reasoning, and COP accounts for actual acts under mandate. A first Worker probe correctly reported missing local perception; context hydration was implemented and locally verified, but successful inference with restored context and separately governed tool execution remain unqualified at this writing. See [operational checkpoint](https://github.com/JeanHuguesRobert/operium/issues/21#issuecomment-7944777268). The public projection is distinct from the private checkpoint and its evidence. Bidirectional contribution transport, reconciliation of divergent continuations and full recovery of capabilities remain further tests, not established guarantees. The current producer can be reassigned; no automatic producer election is claimed.
 
 ## Evolutionary cognition research crosswalk (2026-10-24; non-normative)
 
