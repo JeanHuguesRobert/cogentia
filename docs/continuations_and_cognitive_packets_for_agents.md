@@ -271,9 +271,15 @@ node scripts/cogentia.js continuation resolve <id> step_result.json
 
 ## Durable terminal trace
 
-Continuation records are runtime queue state and may be excluded from Git. A
-terminal decision must therefore also be recorded in the registry repository's
-tracked `.cogentia/audit.jsonl`.
+Continuation records are runtime queue state. A terminal decision must also
+be recorded in the owner-local append-only journal alongside the operational
+SQLite store (database filename plus .audit.jsonl, mode 0600). The journal
+contains unredacted subjects and reasons, not a public projection.
+The historical registry .cogentia/audit.jsonl remains readable for deduplication
+but receives no new continuation terminal events. Preserve the journal through
+the Principal's private durable custody and backup process; only reviewed,
+appropriately minimized projections belong in a public Git repository.
+This change does not erase historical Git objects or alter earlier events.
 
 `continuation resolve` and `continuation cancel` append one typed
 `cogentia.continuation.audit.v1` event. The event records the continuation id,

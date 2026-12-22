@@ -11,7 +11,7 @@
  */
 
 import fs from "node:fs";
-import {continuationRepository} from "./lib/continuation-sqlite-repository.mjs";
+import {continuationRepository,continuationDatabasePath} from "./lib/continuation-sqlite-repository.mjs";
 import {PUBLIC_INDEX_REENTRY_HANDLER,resumePublicIndexJudgment,verifyPublicIndexReentry} from "./lib/public-index-judgment-reentry.mjs";
 import {livingBookArchitectureEvidence} from "./lib/living-book-factory/document-role-evidence.mjs";
 import {resourceDiscoveryEvidence,exploratoryDocument,exploratoryKey,writeExploratoryProjection,hasExploratoryProjection,verifyExploratoryProjection,publicLocalDiscoveryEvidence,readExploratorySource} from "./lib/living-book-factory/exploratory-resource-index.mjs";
@@ -12890,8 +12890,11 @@ function saveContinuation(ctx, continuation) {
   invalidateContinuationsCache();
 }
 
-function continuationAuditPath(ctx) {
+function legacyContinuationAuditPath(ctx) {
   return path.join(ctx.registryRoot || path.dirname(ctx.configPath), ".cogentia", "audit.jsonl");
+}
+function continuationAuditPath(ctx) {
+  return continuationDatabasePath(ctx.registryRoot || path.dirname(ctx.configPath)) + ".audit.jsonl";
 }
 
 function continuationAuditEvent(continuation, action) {
@@ -12912,17 +12915,18 @@ function continuationAuditEvent(continuation, action) {
 }
 
 function continuationAuditKeys(ctx) {
-  const auditPath = continuationAuditPath(ctx);
-  if (!fs.existsSync(auditPath)) return new Set();
   const keys = new Set();
-  for (const line of fs.readFileSync(auditPath, "utf8").split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    try {
-      const event = JSON.parse(line);
-      if (event.protocol !== "cogentia.continuation.audit.v1") continue;
-      keys.add(`${event.continuation_id}|${event.status}|${event.terminal_at}`);
-    } catch {
-      // A pre-existing malformed audit line must not erase valid prior events.
+  for (const auditPath of new Set([legacyContinuationAuditPath(ctx), continuationAuditPath(ctx)])) {
+    if (!fs.existsSync(auditPath)) continue;
+    for (const line of fs.readFileSync(auditPath, "utf8").split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      try {
+        const event = JSON.parse(line);
+        if (event.protocol !== "cogentia.continuation.audit.v1") continue;
+        keys.add([event.continuation_id,event.status,event.terminal_at].join("|"));
+      } catch {
+        // Preserve valid historical events even if a legacy line is malformed.
+      }
     }
   }
   return keys;
@@ -12930,11 +12934,17 @@ function continuationAuditKeys(ctx) {
 
 function appendContinuationAudit(ctx, continuation, action) {
   const event = continuationAuditEvent(continuation, action);
-  const key = `${event.continuation_id}|${event.status}|${event.terminal_at}`;
+  const key = [event.continuation_id,event.status,event.terminal_at].join("|");
   if (continuationAuditKeys(ctx).has(key)) return false;
   const auditPath = continuationAuditPath(ctx);
-  ensureDir(path.dirname(auditPath));
-  fs.appendFileSync(auditPath, `${JSON.stringify({ at: new Date().toISOString(), ...event })}\n`, "utf8");
+  fs.mkdirSync(path.dirname(auditPath), {recursive:true,mode:0o700});
+  const fd=fs.openSync(auditPath,fs.constants.O_APPEND|fs.constants.O_CREAT|fs.constants.O_WRONLY|fs.constants.O_NOFOLLOW,0o600);
+  try {
+    const st=fs.fstatSync(fd);
+    if(!st.isFile()||(st.mode&0o077)!==0)throw Error("continuation_audit_requires_private_file");
+    fs.writeFileSync(fd,JSON.stringify({at:new Date().toISOString(),...event})+"\n","utf8");
+    fs.fsyncSync(fd);
+  } finally {fs.closeSync(fd);}
   return true;
 }
 

@@ -40,7 +40,9 @@ test("continuation terminal states receive one durable audit event and can be ba
     store.close();
 
     run(["continuation", "resolve", "ctn_deadbeef", "--decision", "source", "--reason", "fixture", "--json"], registry);
-    const auditPath = path.join(root, ".cogentia", "audit.jsonl");
+    const auditPath = path.join(root, "fixture.sqlite.audit.jsonl");
+    assert.equal(fs.statSync(auditPath).mode&0o777,0o600);
+    assert.equal(fs.existsSync(path.join(root,".cogentia","audit.jsonl")),false);
     const first = fs.readFileSync(auditPath, "utf8").trim().split("\n").map(JSON.parse);
     assert.equal(first.length, 1);
     assert.equal(first[0].event, "continuation.resolved");
@@ -52,6 +54,19 @@ test("continuation terminal states receive one durable audit event and can be ba
     assert.deepEqual(backfill.written, ["ctn_cafebabe"]);
     const repeated = run(["continuation", "audit-backfill", "ctn_cafebabe", "--json"], registry);
     assert.deepEqual(repeated.written, []);
+    // Historical tracked events remain readable for idempotent backfill,
+    // but terminal actions never append to that public checkout.
+    const prior=continuation("ctn_1e9ac001","resolved");
+    const legacyStore=createContinuationSqliteRepository({registryRoot:root,dbPath:path.join(root,"fixture.sqlite")});
+    legacyStore.save(prior);legacyStore.close();
+    const legacyPath=path.join(root,".cogentia","audit.jsonl");
+    fs.mkdirSync(path.dirname(legacyPath),{recursive:true});
+    const legacy=JSON.stringify({protocol:"cogentia.continuation.audit.v1",continuation_id:prior.id,status:"resolved",terminal_at:prior.resolution.resolved_at})+"\n";
+    fs.writeFileSync(legacyPath,legacy);
+    assert.deepEqual(run(["continuation","audit-backfill",prior.id,"--json"],registry).written,[]);
+    assert.equal(fs.readFileSync(legacyPath,"utf8"),legacy);
+    assert.equal(fs.readFileSync(auditPath,"utf8").trim().split("\n").length,2);
+
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

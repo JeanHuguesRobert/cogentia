@@ -39,15 +39,12 @@ by reading it from disk. A `git rm`'d file no longer exists on disk, so `propose
 If the deletion is isolated, modifications can go through `cogentia.js` separately and the
 deletion through a direct commit.
 
-## `.cogentia/audit.jsonl` cannot go through propose/apply
+## Historical continuation audit churn — corrected 2026-12-22
 
-Every `cogentia.js` invocation — including `propose` and `apply` themselves — appends to
-`JeanHuguesRobert/.cogentia/audit.jsonl` (the tracked source-of-truth trace). This means the SHA
-recorded at `propose` time is already stale by the time `apply` runs, even with zero human action
-between the two calls: the stale-guard correctly detects a mid-flight modification, but that
-modification is the tool's own eager write, not a real conflict.
-
-**Workaround:** exclude `.cogentia/audit.jsonl` from any `commit propose --files` batch that
-touches the registry repo; commit it directly with `git add .cogentia/audit.jsonl && git commit
-&& git push`. The same constraint would apply to any other file `cogentia.js` writes during its
-own ordinary operation; `audit.jsonl` is currently the only known case.
+The old continuation terminal writer appended into the tracked registry
+.cogentia/audit.jsonl. That created Git WIP and could mix private subjects with
+public repository history. New terminal events use the owner-local SQLite
+store's adjacent .audit.jsonl file. The legacy trace remains a deduplication
+input, not an output. Do not publish an unreviewed legacy delta. Archive exact
+events in the authorized private register before reconciling its old worktree
+copy. Public projection and private trace custody remain separate.

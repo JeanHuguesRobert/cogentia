@@ -41,7 +41,7 @@ try {
   const cancel=cli('cancel',c.id,'--reason','Obsolete alert, fixture observation');assert.equal(cancel.status,0,cancel.stderr);
   assert.equal(repo.load(c.id).status,'cancelled');assert.equal(repo.load(c.id).message,c.message);
   assert.equal(repo.load('ctn_other').status,'dormant');
-  const audit=readFileSync(join(dir,'.cogentia','audit.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+  const audit=readFileSync(dbPath+'.audit.jsonl','utf8').trim().split('\n').map(JSON.parse);
   assert.equal(audit.length,1);assert.equal(audit[0].continuation_id,c.id);assert.equal(audit[0].status,'cancelled');
   assert.equal(cli('cancel',c.id,'--reason','duplicate').status,1);
   assert.equal(JSON.parse(cli('review','--observation-file',input).stdout).candidates.length,0);
