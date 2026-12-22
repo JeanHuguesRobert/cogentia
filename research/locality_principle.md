@@ -5,7 +5,7 @@ author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica, France"
 date: "2026-09-19"
 last_modified_at: "2026-12-22"
-version: "0.10"
+version: "0.11"
 status: "working-paper — locality doctrine candidate"
 document_role: "source"
 document_kind: "architecture-principle"
@@ -65,6 +65,7 @@ classification_version: "1"
 classification_rule: "explicit-metadata"
 classification_confidence: "medium"
 changelog:
+  - "v0.11 (2026-12-22) — records the Principal's observation of reconstruction recipes as generalized redirection."
   - "v0.10 (2026-12-22) — records the Principal's link between content addressing and reconstruction recipes; distinguishes content identity from derivation identity."
   - "v0.9 (2026-12-22) — records the Principal clarification on programmable data-local execution, metered communication and reconstructible cold storage."
   - "v0.8 (2026-12-18) — records the Principal clarification on reconstructible FractaNodes, durable locality, FractaCache and proportionate Damage Control."
@@ -792,6 +793,8 @@ A useful initial storage class is cold, non-authoritative, reconstructible mater
 **Derivation-addressing refinement (Principal observation, 2026-12-22).** The Principal relates a durable reconstruction recipe or manifest to the extension of content addressing. Distinguish location (where a materialization is), content identity (which exact bytes are sought, verifiable by digest), and derivation (how to obtain or regenerate the intended object from explicit dependencies). A digest does not guarantee availability; a recipe does not guarantee bit-identical output unless the relevant inputs, code, environment and nondeterminism are sufficiently controlled. A versioned recipe can itself be content-addressed. Keep a derivation identity distinct from the digest of its observed output, and distinguish byte-exact reconstruction from explicitly declared functional equivalence. Given an authorized need, reuse a verified local copy, locate another admissible copy or reconstruct where inputs and computation are already available, selecting by actual total cost and communication budget. No automatic reconstruction or eviction follows merely from recording a recipe.
 
 This complements the existing [COP TraceRef and Artifact distinction](https://github.com/JeanHuguesRobert/inseme/blob/main/research/cop_trace_model.md) and FractaCache's recoverability invariant. Adjacent reusable mechanisms include [Nix derivations and deriving paths](https://nix.dev/manual/nix/2.32/store/derivation/) and [IPFS content identifiers](https://docs.ipfs.tech/concepts/content-addressing/). Prefer reuse of existing manifests and content-addressed artifact contracts over a new universal storage schema. The terminology and automated resolution policy remain candidates, not a deployed capability.
+
+**Generative redirection (Principal observation, 2026-12-22).** A resolver that lacks a materialized object may nevertheless return a useful answer: a locator of an admissible copy, a reference to a reconstruction recipe, or a reference to a capable handler. This generalizes location redirection into resolution by acquisition or computation. The response distinguishes actual bytes, resolution alternatives, and an unresolved request; it does not assert availability merely because a recipe exists, nor authorize its execution. A resolver may offer alternatives with estimated communication, compute, latency and resource costs; the requesting handler selects an admissible path under its mandate and budget. Recursive resolution needs bounded dependencies, cycle detection and final verification against the requested content identity or declared equivalence. HTTP 303 can point to an indirect response such as a manifest (see [RFC 9110 §15.4.4](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.4)); interpreting and executing that manifest belongs to the programmable application layer, not ordinary HTTP redirection semantics. Reuse existing references, FractaCache and handler routing before defining a new protocol.
 
 > Move code toward data; let only necessary inputs, outputs and receipts cross costly boundaries.
 
