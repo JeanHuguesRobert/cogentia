@@ -69,3 +69,6 @@ scripts/plugin_api_test.js
 **/agent-jhn-whatsapp/env.local
 
 sandbox/mcp-2026-cognitive-packet/.traces/
+
+# Generated Python bytecode
+__pycache__/

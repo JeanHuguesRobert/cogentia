@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.cogentia-mcp
-version: 1
+version: 2
 status: "working-paper — experimental"
 author: unknown
 affiliation: unknown
@@ -57,3 +57,19 @@ This Skill is a method, not a mandate. Use the Cogentia server selected for this
 3. When authenticated identity is relevant, use `cogentia_identity` if exposed and the user wishes to authenticate. Distinguish authenticated Principal, client registration, logical agent, Twin, destination context, effective mandate and budget. A client name, OAuth scope, Skill or tool listing does not grant authority. Do not request tokens or invent a missing identity. Report any unknown or missing evidence.
 4. For a continuation, load `continuation-handling` and inspect the durable work reference, eligibility, assignment, mandate, budget and claim. Use the actual exposed signatures. Prepare a candidate result without claiming authority. Only an admitted, explicitly commissioned worker submits a result through the existing claim-fenced path; a receipt proves observation, not acceptance, resolution or delivery. Do not emit, claim, resolve, delegate or execute an act during a read-only qualification.
 5. Report separately: transport and tool discovery, public read, authenticated identity, admissible mandate and budget, performed effect, durable receipt, and remaining blocker. An auth challenge, stale catalogue and COP refusal are different diagnoses. Never report success beyond the observed evidence.
+
+
+## Personal browser capability discovery
+
+For an authorized personal browser task:
+
+- Load the hosted-browser-fracta Skill.
+- Discover registered instances through
+  cogentia_john_run using browser.navigation.instances.
+- Inspect the selected instance and tab through
+  browser.hosted.inspect.
+- Distinguish transport limitations, provider availability,
+  authenticated identity and effective mandate.
+- Do not infer global incapacity from the limitations
+  of a single connector.
+- Do not widen authority or bypass provider controls.
