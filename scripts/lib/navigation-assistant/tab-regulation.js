@@ -29,10 +29,31 @@ export async function conversationQuiescent(tab,peer,browserInstanceId){
    v.generating===false&&v.stable_composer===true&&v.send_failure_visible===false;
  }catch{return false}
 }
-export async function regulateOnce({session,registry,browserInstanceId,pressure,park,apply=false,batchIndex=0}){
+// Explicit owner-local pilot. Reuse durable park receipts for the rate bound;
+// no new scheduler, authority, or independent counter to reconcile.
+export function pilotParkDecision(records, browserInstanceId, nowMs, untilMs) {
+ const hour=3600000, cooldown=300000;
+ if(!Number.isFinite(nowMs)||!Number.isFinite(untilMs)||untilMs-nowMs>hour)return 'pilot_window_invalid';
+ if(nowMs>=untilMs)return 'pilot_expired';
+ const relevant=records.filter(r=>r.browser_instance_id===browserInstanceId);
+ if(relevant.some(r=>['prepared','close_unknown','wake_prepared','wake_unknown'].includes(r.state)))return 'pilot_receipt_unresolved';
+ const timestamps=relevant.map(r=>Date.parse(r.created_at));
+ if(timestamps.some(t=>!Number.isFinite(t)||t>nowMs))return 'pilot_receipt_time_invalid';
+ const recent=timestamps.filter(t=>nowMs-t<hour);
+ if(recent.length>=3)return 'pilot_hourly_limit';
+ if(recent.some(t=>nowMs-t<cooldown))return 'pilot_cooldown';
+ return 'admitted';
+}
+export async function regulateOnce({session,registry,browserInstanceId,pressure,park,apply=false,batchIndex=0,pilotUntilMs=null,now=Date.now}){
  const before=pressure();
  if(!Number.isFinite(before)||before<0)throw Error('regulation_pressure_unknown');
  if(before<START_RATIO)return {decision:'reserve_sufficient',ratio:before};
+ const pilotDecision=()=>pilotParkDecision(registry.list(),browserInstanceId,now(),pilotUntilMs);
+ if(pilotUntilMs!==null){
+  if(!apply)throw Error('pilot_requires_apply');
+  const decision=pilotDecision();
+  if(decision!=='admitted')return {decision,ratio:before};
+ }
  const inventory=await session.call('tabs.list',{browser_instance_id:browserInstanceId});
  if(!Array.isArray(inventory?.tabs))throw Error('regulation_inventory_unavailable');
  const candidates=rankedTabs(inventory.tabs);
@@ -58,6 +79,7 @@ export async function regulateOnce({session,registry,browserInstanceId,pressure,
  // Revalidate eligibility and activity under the existing tab lease. Never
  // proceed to another candidate after a park attempt with unknown outcome.
  const guard=async(tab,peer)=>{
+  if(pilotUntilMs!==null&&pilotDecision()!=='admitted')return false;
   const live=chooseTab([tab]);
   if(!live||live.tabId!==c.tabId||live.expectedUrl!==c.expectedUrl||live.kind!==c.kind)return false;
   return c.kind==='document'||conversationQuiescent(tab,peer,browserInstanceId);

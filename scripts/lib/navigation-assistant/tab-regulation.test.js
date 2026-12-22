@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chooseTab,regulateOnce,conversationQuiescent} from './tab-regulation.js';
+import {chooseTab,regulateOnce,conversationQuiescent,pilotParkDecision} from './tab-regulation.js';
 const doc={id:3,url:'https://capable.acorsica.org/',active:false};
 const ai={id:4,url:'https://chatgpt.com/c/fixture',active:false};
 test('prioritize known documents; protect foreground and transient sessions',()=>{
@@ -61,4 +61,31 @@ test('successive minute slots cover all candidate batches, including the final p
   assert.equal(r.batch,batchIndex);assert.equal(r.batches,3);
  }
  assert.deepEqual(checked,[1,2,3,4,5,6,7]);
+});
+
+
+test('pilot expires, limits effects, respects unresolved receipts and counts only local browser',()=>{
+ const now=Date.parse('2026-12-22T15:00:00Z'),id='fixture';
+ const receipt=(minutes,state='closed',browser_instance_id=id)=>({browser_instance_id,state,created_at:new Date(now-minutes*60000).toISOString()});
+ const decide=(records,until=now+3600000)=>pilotParkDecision(records,id,now,until);
+ assert.equal(decide([]),'admitted');
+ assert.equal(decide([],now),'pilot_expired');
+ assert.equal(decide([],now+3600001),'pilot_window_invalid');
+ assert.equal(decide([receipt(2)]),'pilot_cooldown');
+ assert.equal(decide([receipt(6),receipt(20),receipt(40)]),'pilot_hourly_limit');
+ assert.equal(decide([receipt(70,'close_unknown')]),'pilot_receipt_unresolved');
+ assert.equal(decide([receipt(1,'closed','other')]),'admitted');
+ assert.equal(decide([receipt(-1)]),'pilot_receipt_time_invalid');
+});
+test('pilot checks durable bounds before observation and again under lease',async()=>{
+ const now=Date.parse('2026-12-22T15:00:00Z');let records=[],parks=0;
+ const options={session:{async call(){return {tabs:[doc]}}},registry:{list:()=>records},browserInstanceId:'fixture',pressure:()=>.95,apply:true,pilotUntilMs:now+3600000,now:()=>now,park:async(_s,_r,t)=>{
+  parks++;records=[{browser_instance_id:'fixture',state:'closed',created_at:new Date(now).toISOString()}];
+  assert.equal(await t.guard(doc,{}),false);throw Error('preparation rejected');
+ }};
+ await assert.rejects(regulateOnce(options),/preparation rejected/);
+ assert.equal(parks,1);
+ assert.equal((await regulateOnce(options)).decision,'pilot_cooldown');
+ assert.equal((await regulateOnce({...options,pilotUntilMs:now})).decision,'pilot_expired');
+ assert.equal(parks,1);
 });
