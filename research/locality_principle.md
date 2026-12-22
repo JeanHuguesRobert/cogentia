@@ -5,7 +5,7 @@ author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica, France"
 date: "2026-09-19"
 last_modified_at: "2026-12-22"
-version: "0.9"
+version: "0.10"
 status: "working-paper — locality doctrine candidate"
 document_role: "source"
 document_kind: "architecture-principle"
@@ -65,6 +65,7 @@ classification_version: "1"
 classification_rule: "explicit-metadata"
 classification_confidence: "medium"
 changelog:
+  - "v0.10 (2026-12-22) — records the Principal's link between content addressing and reconstruction recipes; distinguishes content identity from derivation identity."
   - "v0.9 (2026-12-22) — records the Principal clarification on programmable data-local execution, metered communication and reconstructible cold storage."
   - "v0.8 (2026-12-18) — records the Principal clarification on reconstructible FractaNodes, durable locality, FractaCache and proportionate Damage Control."
   - "v0.7 (2026-11-26) — applies source locality to administrative Acts, delegated budgets and node receipts; separates pre-T accounting experiments from future strict continuity."
@@ -787,6 +788,10 @@ The Principal explicitly prefers bringing code to data, where feasible, rather t
 The relevant locality may be an entire local network, not just one machine: computation on a workstation may use storage on a neighboring mobile node over the LAN, while a remote server coordinates the work. Select placement using actual capability, authority, available compute/storage, bandwidth, metered transfer budgets, latency and reconstruction costs. Account for both directions of metered traffic; mere remote reachability does not imply a mandate to transfer data. Avoid automatic replication or polling when an explicit on-demand operation suffices.
 
 A useful initial storage class is cold, non-authoritative, reconstructible material (retained copies of obtainable data or reproducible outputs) on unbacked nodes. Preserve reconstruction references or recipes durably elsewhere; loss of that materialization must not destroy unique state. Storage capacity, durability, compute capacity and communication budget are distinct resources. This is a situated application of FractaCache and Minimum Sufficient Locality, not a new protocol or a claim that automatic scheduling is deployed.
+
+**Derivation-addressing refinement (Principal observation, 2026-12-22).** The Principal relates a durable reconstruction recipe or manifest to the extension of content addressing. Distinguish location (where a materialization is), content identity (which exact bytes are sought, verifiable by digest), and derivation (how to obtain or regenerate the intended object from explicit dependencies). A digest does not guarantee availability; a recipe does not guarantee bit-identical output unless the relevant inputs, code, environment and nondeterminism are sufficiently controlled. A versioned recipe can itself be content-addressed. Keep a derivation identity distinct from the digest of its observed output, and distinguish byte-exact reconstruction from explicitly declared functional equivalence. Given an authorized need, reuse a verified local copy, locate another admissible copy or reconstruct where inputs and computation are already available, selecting by actual total cost and communication budget. No automatic reconstruction or eviction follows merely from recording a recipe.
+
+This complements the existing [COP TraceRef and Artifact distinction](https://github.com/JeanHuguesRobert/inseme/blob/main/research/cop_trace_model.md) and FractaCache's recoverability invariant. Adjacent reusable mechanisms include [Nix derivations and deriving paths](https://nix.dev/manual/nix/2.32/store/derivation/) and [IPFS content identifiers](https://docs.ipfs.tech/concepts/content-addressing/). Prefer reuse of existing manifests and content-addressed artifact contracts over a new universal storage schema. The terminology and automated resolution policy remain candidates, not a deployed capability.
 
 > Move code toward data; let only necessary inputs, outputs and receipts cross costly boundaries.
 
