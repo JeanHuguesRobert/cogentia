@@ -34,3 +34,20 @@ test('conversation guard refuses drafts, generation, errors and missing evidence
  }
  assert.equal(await conversationQuiescent(ai,{call:async()=>{throw Error('timeout')}},'fixture'),false);
 });
+
+
+test('bounded screening skips nonquiescent conversations and rechecks under lease',async()=>{
+ const good={ok:true,composer_present:true,composer_blank:true,generating:false,stable_composer:true,send_failure_visible:false};
+ const busy={...ai,id:1}, quiet={...ai,id:2};
+ const seen=[];let parks=0;
+ const session={async call(method,params){if(method==='tabs.list')return {tabs:[busy,quiet]};seen.push(params.tabId);return {value:params.tabId===2?good:{...good,generating:true}};}};
+ const result=await regulateOnce({session,browserInstanceId:'fixture',pressure:()=>.95,apply:true,park:async(_s,_r,t)=>{
+  parks++;assert.equal(t.tabId,2);assert.equal(await t.guard({...quiet,pinned:true},session),false);assert.equal(await t.guard(quiet,session),true);return {id:'record'};
+ }});
+ assert.equal(result.decision,'parked');assert.equal(parks,1);assert.deepEqual(seen,[1,2,2]);
+});
+test('unverified candidates cause no effect and screening stays bounded',async()=>{
+ let evaluated=0;
+ const r=await regulateOnce({session:{async call(method){if(method==='tabs.list')return {tabs:Array.from({length:10},(_,i)=>({...ai,id:i+1}))};evaluated++;throw Error('missing evidence');}},browserInstanceId:'fixture',pressure:()=>.95,apply:true,park:()=>assert.fail('unexpected effect')});
+ assert.equal(r.decision,'no_quiescent_tab_in_batch');assert.equal(evaluated,3);
+});

@@ -2,7 +2,8 @@ import {statusCode} from '../browser-chatgpt-turn.js';
 // Provisional one-action regulator. Missing lastAccessed is not evidence of age.
 const docs=new Set(['https://riseandfall.baronsmariani.org','https://capable.acorsica.org']);
 export const START_RATIO=0.8;
-export function chooseTab(tabs){
+const MAX_SCREENED_TABS=3;
+function rankedTabs(tabs){
  const candidates=[];
  for(const t of tabs){
   if(t.active!==false||t.pinned===true||t.audible===true||t.discarded===true||
@@ -16,8 +17,9 @@ export function chooseTab(tabs){
  }
  candidates.sort((a,b)=>(a.kind==='document'?0:1)-(b.kind==='document'?0:1)||
    (a.lastAccessed??Infinity)-(b.lastAccessed??Infinity)||a.tabId-b.tabId);
- return candidates[0]??null;
+ return candidates;
 }
+export function chooseTab(tabs){return rankedTabs(tabs)[0]??null;}
 export async function conversationQuiescent(tab,peer,browserInstanceId){
  try{
   const result=await peer.call('page.evaluate',{browser_instance_id:browserInstanceId,
@@ -33,14 +35,30 @@ export async function regulateOnce({session,registry,browserInstanceId,pressure,
  if(before<START_RATIO)return {decision:'reserve_sufficient',ratio:before};
  const inventory=await session.call('tabs.list',{browser_instance_id:browserInstanceId});
  if(!Array.isArray(inventory?.tabs))throw Error('regulation_inventory_unavailable');
- const c=chooseTab(inventory.tabs);
- if(!c)return {decision:'no_eligible_tab',ratio:before};
+ const candidates=rankedTabs(inventory.tabs);
+ if(!candidates.length)return {decision:'no_eligible_tab',ratio:before};
+ // Screen a bounded batch without effects. A busy or unverified conversation
+ // must not prevent a different quiescent candidate from being considered.
+ let c=null, screened=0;
+ for(const candidate of candidates.slice(0,MAX_SCREENED_TABS)){
+  screened++;
+  if(candidate.kind==='document'||await conversationQuiescent({id:candidate.tabId,url:candidate.expectedUrl},session,browserInstanceId)){
+   c=candidate;break;
+  }
+ }
+ if(!c)return {decision:'no_quiescent_tab_in_batch',ratio:before,screened};
  const view={tab_id:c.tabId,origin:c.origin,kind:c.kind,last_accessed_known:c.lastAccessed!==null};
  if(!apply)return {decision:'review_only',ratio:before,candidate:view};
  const current=pressure();
  if(!Number.isFinite(current)||current<0)throw Error('regulation_pressure_unknown');
  if(current<START_RATIO)return {decision:'reserve_sufficient',ratio:current};
- const guard=c.kind==='saved-conversation'?(tab,peer)=>conversationQuiescent(tab,peer,browserInstanceId):undefined;
+ // Revalidate eligibility and activity under the existing tab lease. Never
+ // proceed to another candidate after a park attempt with unknown outcome.
+ const guard=async(tab,peer)=>{
+  const live=chooseTab([tab]);
+  if(!live||live.tabId!==c.tabId||live.expectedUrl!==c.expectedUrl||live.kind!==c.kind)return false;
+  return c.kind==='document'||conversationQuiescent(tab,peer,browserInstanceId);
+ };
  const r=await park(session,registry,{browserInstanceId,tabId:c.tabId,expectedUrl:c.expectedUrl,guard,reason:'cooperative-memory-reserve'});
  return {decision:'parked',ratio_before:current,ratio_after:pressure(),candidate:view,record_id:r.id,snapshot_due:r.snapshot_due};
 }
