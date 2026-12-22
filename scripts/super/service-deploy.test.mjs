@@ -521,3 +521,43 @@ test('same Living Code restart contract for Consent and ONA, with separate owner
   assert.deepEqual(f.calls,['restart']);
  }
 });
+
+test('collection accepts a fixed canonical root without selecting a historical revision',async()=>{
+ for(const service of [SERVICE,ONA_SERVICE]){
+  const d=serviceDescriptor(service),root='/srv/cogentia/repos/'+d.repo;
+  const r={op:'service.collect',service,request_id:(service===ONA_SERVICE?'ona-self-gc-':'ona-gc-')+'main-1797066000000'};
+  assert.equal(validateCollectionRequest(r),true);
+  const f=fixture({oldHardened:true,service}),inspect=f.adapter.inspect;
+  const old=d.base+'/'+a+'/'+d.repo;
+  f.adapter.inspect=()=>({...inspect(),WorkingDirectory:root,ExecStart:inspect().ExecStart.replace(old,root),ExecStartEx:inspect().ExecStartEx.replace(old,root)});
+  f.adapter.canonicalValid=()=>true;
+  f.adapter.readConfig=()=>deploymentConfig('main',service);
+  f.adapter.releaseValid=()=>{throw Error('no historical root lookup');};
+  f.adapter.collect=async(id,hooks)=>{await hooks.onReady();return {gone:true,terminated:true,code:0,result:{ok:true,state:'current',active:'main',complete:true,removed:0}};};
+  assert.equal((await executeReleaseCollection(r,{...f.adapter,authorized:()=>false})).error,'owner_collection_delegation_required');
+  assert.equal((await executeReleaseCollection(r,{...f.adapter,readConfig:()=>''})).error,'collection_active_revision_changed');
+  const done=await executeReleaseCollection(r,f.adapter);
+  assert.equal(done.ok,true);assert.equal(done.revision,'main');assert.equal(f.locked(),false);
+  assert.deepEqual(f.calls,[]);
+ }
+});
+
+test('canonical collection verifies actual retirement and can reconcile its interrupted receipt',async()=>{
+ const service=SERVICE,d=serviceDescriptor(service),root='/srv/cogentia/repos/'+d.repo;
+ const id='ona-gc-main-1797066000001',r={op:'service.collect',service,request_id:id};
+ const f=fixture({oldHardened:true}),inspect=f.adapter.inspect;
+ const old=d.base+'/'+a+'/'+d.repo;
+ f.adapter.inspect=()=>({...inspect(),WorkingDirectory:root,ExecStart:inspect().ExecStart.replace(old,root),ExecStartEx:inspect().ExecStartEx.replace(old,root)});
+ f.adapter.canonicalValid=()=>true;
+ f.adapter.readConfig=()=>deploymentConfig('main',service);
+ f.adapter.releaseValid=()=>{throw Error('unexpected release lookup');};
+ const hash='e'.repeat(64);
+ f.adapter.collect=async(id,hooks)=>{await hooks.onReady();await hooks.onIntent(hash);return {gone:true,terminated:true,code:0,result:{ok:true,state:'verified',active:'main',complete:false,removed:1,reclaimed_bytes:100,receipt:'/srv/cogentia/state/maintenance/mcp-gc-20261222T080000Z-123.jsonl'}};};
+ const done=await executeReleaseCollection(r,f.adapter);
+ assert.equal(done.ok,true);assert.equal(done.removed,1);assert.equal(f.locked(),false);
+ const interrupted={...done,ok:false,state:'attention_required',phase:'deletion_authorized'};
+ assert.equal(f.adapter.lock(),true);
+ assert.equal(await reconcileInterruptedCollection(interrupted,{...f.adapter,idle:()=>true,observe:()=>({schema:'operium.atomic-retirement-observation/v1',request_id:id,plan_sha256:hash,target:'mcp-cogentia',counts:{intact:0,detached:0,absent:1},health:{8765:true,8791:true,8794:true,8796:true}})}),true);
+ assert.equal(f.locked(),false);
+ assert.deepEqual(f.calls,[]);
+});

@@ -108,7 +108,7 @@ export async function executeServiceRestart(r,a){
 export function validateCollectionRequest(r){
  return !!r&&typeof r==='object'&&!Array.isArray(r)&&r.op==='service.collect'&&[SERVICE,ONA_SERVICE].includes(r.service)&&
   Object.keys(r).every(k=>['op','service','request_id'].includes(k))&&
-  typeof r.request_id==='string'&&(r.service===ONA_SERVICE?/^ona-self-gc-[a-f0-9]{40}-[0-9]{13}$/:/^ona-gc-[a-f0-9]{40}-[0-9]{13}$/).test(r.request_id);
+  typeof r.request_id==='string'&&(r.service===ONA_SERVICE?/^ona-self-gc-(?:main|[a-f0-9]{40})-[0-9]{13}$/:/^ona-gc-(?:main|[a-f0-9]{40})-[0-9]{13}$/).test(r.request_id);
 }
 export async function executeReleaseCollection(r,a){
  if(!validateCollectionRequest(r))return fail('invalid_collection_request');
@@ -119,7 +119,7 @@ export async function executeReleaseCollection(r,a){
  if(!await a.lock(r.request_id))return fail('deployment_busy_or_reconciliation_required');
  let retain=false,dispatched=false,ready=false,effectGranted=false;
  const prefix=r.service===ONA_SERVICE?'ona-self-gc-':'ona-gc-';
- const revision=r.request_id.slice(prefix.length,prefix.length+40);
+ const revision=r.request_id.slice(prefix.length,-14);
  const receiptPattern=r.service===ONA_SERVICE?/^\/srv\/cogentia\/state\/maintenance\/ona-self-gc-[0-9TZ-]+\.jsonl$/:/^\/srv\/cogentia\/state\/maintenance\/mcp-gc-[0-9TZ-]+\.jsonl$/;
  let receipt={schema:'cogentia.release-collection.receipt/v1',request_id:r.request_id,service:r.service,revision,
   authority:'node-owner-local-role',at:new Date().toISOString(),state:'prepared',ok:false,executed:false};
@@ -128,7 +128,8 @@ export async function executeReleaseCollection(r,a){
   if(existing)return match(existing)?{...existing,duplicate:true}:fail('collection_request_id_conflict');
   const before=await a.inspect();
   if(!safeUnit(before,revision,{hardened:true,service:r.service})||before.ActiveState!=='active'||
-   !await a.releaseValid(revision)||!await a.failureStateKnown(before,revision))
+   !(revision==='main'?await a.canonicalValid():await a.releaseValid(revision))||
+   (revision==='main'&&await a.readConfig()!==deploymentConfig('main',r.service))||!await a.failureStateKnown(before,revision))
    return fail('collection_active_revision_changed');
   if(!await a.authorized())return fail('owner_collection_delegation_required');
   receipt={...receipt,state:'executing',executed:true,phase:'awaiting_ready',protocol:'atomic-retirement/v1',previous_pid:before.MainPID};
@@ -143,6 +144,13 @@ export async function executeReleaseCollection(r,a){
    onIntent:async hash=>{
     if(!ready||effectGranted||!/^([a-f0-9]{64})$/.test(hash))throw Error('unexpected_collection_intent');
     if(!await a.authorized())throw Error('owner_collection_delegation_required');
+    if(revision==='main'){
+     const observed=await a.inspect();
+     if(!safeUnit(observed,revision,{hardened:true,service:r.service})||
+        observed.MainPID!==before.MainPID||!await a.canonicalValid()||
+        await a.readConfig()!==deploymentConfig('main',r.service)||
+        !await a.failureStateKnown(observed,revision))throw Error('collection_active_root_changed');
+    }
     // Set the uncertainty boundary before persisting, and never acknowledge
     // deletion until the protected receipt is durable.
     effectGranted=true;
@@ -471,7 +479,8 @@ export async function reconcileInterruptedCollection(receipt,a){
  const known=async()=>{
   const state=await a.inspect();
   return safeUnit(state,revision,{hardened:true,service})&&state.ActiveState==='active'&&
-   state.MainPID===receipt.previous_pid&&await a.releaseValid(revision)&&
+   state.MainPID===receipt.previous_pid&&(revision==='main'?await a.canonicalValid():await a.releaseValid(revision))&&
+   (revision!=='main'||await a.readConfig()===deploymentConfig('main',service))&&
    await a.failureStateKnown(state,revision);
  };
  if(!await known())return false;
@@ -577,7 +586,7 @@ async function deployFromProtectedBrokerSerial(r){
           const old=adapter.readReceipt(id),oldD=serviceDescriptor(oldService);
           const recovered=await reconcileInterruptedCollection(old,{
             authorized:()=>authorized(oldD,oldService,false,true),idle:()=>collectionProcessesGone(null),
-            inspect:()=>inspect(oldService),releaseValid:rev=>releaseValid(rev,oldD),
+            inspect:()=>inspect(oldService),releaseValid:rev=>releaseValid(rev,oldD),canonicalValid:()=>canonicalRuntimeValid(oldD),readConfig:()=>fs.readFileSync(oldD.drop,'utf8'),
             failureStateKnown:(state,rev)=>{
               try{return fs.realpathSync('/proc/'+state.MainPID+'/cwd')===cwd(rev,oldD)&&
                 runtimeHardened(fs.readFileSync('/proc/'+state.MainPID+'/status','utf8'),uid);}

@@ -17,6 +17,9 @@ class CollectionReconciliation(unittest.TestCase):
             'state':'attention_required','executed':True,'ok':False,'error':'collection_outcome_uncertain'}
     def test_exact_collection(self):
         self.assertEqual(m.classify(self.rid,self.r,self.rev)[-1],self.at)
+    def test_canonical_identity(self):
+        rid='ona-gc-main-'+str(int(self.at.timestamp()*1000))
+        self.assertEqual(m.classify(rid,{**self.r,'request_id':rid,'revision':'main'},'main')[-1],self.at)
     def test_no_deployment_or_running_collection(self):
         for changed in [{'schema':'cogentia.service-deploy.receipt/v1'},{'state':'executing'},
                         {'revision':'b'*40},{'service':'cogentia-jhn-consent.service'},

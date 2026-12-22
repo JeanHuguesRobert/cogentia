@@ -56,7 +56,7 @@ def classify(lock_id, receipt, revision):
     service = receipt.get('service')
     require(service in TARGETS, 'not a supported collection target')
     prefix, journal, folder, app = TARGETS[service]
-    match = re.fullmatch(re.escape(prefix)+r'([a-f0-9]{40})-([0-9]{13})', lock_id)
+    match = re.fullmatch(re.escape(prefix)+r'(main|[a-f0-9]{40})-([0-9]{13})', lock_id)
     require(match and match.group(1) == revision, 'unexpected collection lock identity')
     require(receipt.get('schema') == 'cogentia.release-collection.receipt/v1' and
             receipt.get('request_id') == lock_id and receipt.get('revision') == revision and
@@ -100,7 +100,7 @@ def idle_broker():
 
 
 def observe(service, folder, app, revision):
-    expected = Path('/srv/cogentia/releases')/folder/revision/app
+    expected = Path('/srv/cogentia/repos')/app if revision=='main' else Path('/srv/cogentia/releases')/folder/revision/app
     s = show(service, 'MainPID', 'ActiveState', 'WorkingDirectory', 'User',
              'NoNewPrivileges', 'CapabilityBoundingSet')
     pid = int(s['MainPID'])
@@ -109,7 +109,7 @@ def observe(service, folder, app, revision):
             s['CapabilityBoundingSet'] == '', 'active unit differs')
     require(
             (Path('/proc')/str(pid)/'cwd').resolve(strict=True) == expected and
-            (expected/'REVISION').read_bytes() == (revision+'\n').encode(), 'active process differs')
+            (revision=='main' or (expected/'REVISION').read_bytes() == (revision+'\n').encode()), 'active process differs')
     status = dict(line.split(':', 1) for line in (Path('/proc')/str(pid)/'status').read_text().splitlines() if ':' in line)
     uid = str(pwd.getpwnam('ubuntu').pw_uid)
     require(status.get('Uid','').split() == [uid]*4 and status.get('NoNewPrivs','').strip() == '1' and
@@ -138,7 +138,7 @@ def reconcile(args):
         print(json.dumps({'state':'no_active_lock','applied':False}));return
     raw,identity=read_private(lock)
     rid=raw.decode().strip()
-    require(re.fullmatch(r'ona-(?:self-)?gc-[a-f0-9]{40}-[0-9]{13}',rid) is not None and
+    require(re.fullmatch(r'ona-(?:self-)?gc-(?:main|[a-f0-9]{40})-[0-9]{13}',rid) is not None and
             raw==(rid+'\n').encode(),'not a collection lock')
     rp=STATE/(rid+'.json')
     receipt_bytes,_=read_private(rp)
