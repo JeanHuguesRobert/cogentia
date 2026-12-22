@@ -3,7 +3,7 @@ title: "Authority and mandate"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-11-20'
+last_modified_at: '2026-12-22'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -49,6 +49,12 @@ Apply this rule alongside [Mandate — Reasonable Agency](../research/mandate_re
 [Optimistic Mainline Governance](../research/optimistic_mainline_governance.md).
 It is a **design and behavior rule**, not a claim that today's telemetry, COP enforcement,
 GitHub integration, or agent-neutralization infrastructure is complete.
+
+## Ordinary and extraordinary management acts — commissioning only when required (Principal decision, 2026-12-22)
+
+**Commissioning is not a universal prerequisite for action.** The Principal distinguishes ordinary management acts, extraordinary management acts and prohibited or out-of-scope acts by the effective mandate, not by the size of the task or the existence of a Cognitive Packet. An ordinary act already permitted by the current standing mandate is admitted and accounted for automatically under that mandate and its existing budget; do not require a separate Principal commission, signature or per-act work order. A work packet, internal assignment or allocation may organize ordinary work without introducing an additional human approval requirement. An extraordinary act is one for which the mandate expressly makes execution conditional on a specific commission: obtain that commission from the competent authority, observe its exact scope and any additional precautions required. A prohibited or out-of-scope act is not made lawful merely by commissioning it; a genuine authority extension requires the applicable authorized mandate procedure. Independent provider, third-party and rights boundaries remain applicable.
+
+**Separate control from organization and evidence.** Every governed act remains attributable, admitted, budgeted, traced and verified; the granularity of the accounting is not the granularity of human authorization. Use the existing standing admission path for ordinary supervised Worker acts. Reuse an existing funded work allocation when the work is actually bound to it; never silently fall back to the root budget after a failed packet-bound admission. Optional explicit work orders and their funding/assignment contracts remain useful; they are not a mandatory ceremony for routine acts. This policy clarifies the Principal's design and operational rule, not a change to the signed mandate or external authority. Treat an unnecessary runtime requirement for commissioning an otherwise authorized ordinary act as an FBF integration defect. Acceptance: demonstrate a locally resumed CPS Worker ordinary observation with real receipts and bounded root accounting without a new human commission; demonstrate that acts expressly subject to commissioning cannot proceed without the required commission, and that prohibited acts remain refused. See [Operium #21](https://github.com/JeanHuguesRobert/operium/issues/21) for the concrete regression and [#82](https://github.com/JeanHuguesRobert/operium/issues/82) for the already commissioned test, which remains valid.
 
 ## Capability, mandate, and effect authority are separate (COP invariant)
 
