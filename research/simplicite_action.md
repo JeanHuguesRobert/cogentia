@@ -4,10 +4,10 @@ subtitle: KISS, Small is beautiful, Worse is better — éthique de l'action con
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-06-01'
-status: working-paper — note méthodologique v0.7 (Occam Procédural et sobriété sémantique)
+status: working-paper — note méthodologique v0.8 (Occam Procédural, sobriété sémantique et Boot cognitif)
 language: fr
-version: '0.7'
-last_modified_at: '2026-12-21'
+version: '0.8'
+last_modified_at: '2026-12-22'
 license: CC BY-SA 4.0
 ai_assisted_by:
   - Claude — articulation, 2026-05-30 ; absorption insight anti-capture (2026-06-01)
@@ -182,6 +182,10 @@ Ce travail de FractaCognition approfondit la règle de minimalité des instructi
 > Un système mûrit cognitivement lorsque l'accroissement de ses connaissances s'accompagne d'une diminution de la complexité nécessaire à leur mobilisation.
 
 La différenciation enrichit les connaissances et révèle de nouveaux cas ; l'intégration abstrait les invariants et accroît le pouvoir génératif des principes. Leur alternance permet au système de croître en connaissance sans croître proportionnellement en complexité de mobilisation. Cette proposition descriptive constitue un critère qualitatif de réussite de la FractaCognition, et non une exigence de réduction permanente ni une mesure exhaustive de la maturité. L'histoire Git du Corpus peut fournir des cas observables de cette maturation, à apprécier par la couverture des exigences et les capacités effectivement préservées ou acquises, plutôt que par le seul nombre de mots ou de règles.
+
+**Boot cognitif — orientation du Principal, 22 décembre 2026.** Le Boot informatique part d'un substrat élémentaire pour construire des niveaux d'abstraction successifs. Le Boot cognitif suit, du point de vue des instructions explicites, le mouvement inverse : au début, il faut expliquer les conduites en détail, comme à un enfant ; à mesure que le destinataire acquiert une capacité d'abstraction et de raisonnement suffisante, de grands principes peuvent suffire à déduire ce qu'il convient de faire. Cette progression ne diminue pas nécessairement les connaissances conservées : elle réduit la complexité des prescriptions nécessaires à leur mobilisation.
+
+L'abstraction acquise lors de l'apprentissage (des cas vers les principes) permet ensuite une reconstruction située (des principes et des faits vers l'action). La capacité effective de retrouver les conséquences pertinentes est le critère de cette maturation ; les obligations non déductibles, les faits contingents et les frontières de jugement restent explicites. Le rapprochement avec le Boot informatique éclaire la FractaCognition et la sobriété sémantique : construire des niveaux d'abstraction pour ne plus devoir expliciter ou matérialiser en permanence leurs conséquences. Il n'ajoute aucune règle ni autorité opérationnelle.
 
 **Application :** [mandat de sobriété sémantique](../instructions/AGENTS.policy-epistemics.md#metacognitive-initiative--reason-about-the-reasoning), adopté le même jour.
 
