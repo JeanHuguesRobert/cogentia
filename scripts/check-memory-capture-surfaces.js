@@ -6,7 +6,7 @@ import net from "node:net";
 import { test, mock } from "node:test";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { createMcpCore, transportFromHttpRequest } from "./lib/cogentia-mcp-core.js";
+import { createMcpCore, transportFromHttpRequest, MCP_META, PROTOCOL_VERSION_MODERN } from "./lib/cogentia-mcp-core.js";
 import { ingestAgentAcquiredContext } from "./lib/agent-acquired-context-ingest.js";
 import { MEMORY_CAPTURE_MAX_BYTES, readMemoryCaptureStdin } from "./lib/memory-capture-surface.js";
 
@@ -82,8 +82,10 @@ test("attested JHN requests work on a public server; wrong token and actor fail"
     if (ok) {
       assert.deepEqual(response.result.structuredContent.data, ingestAgentAcquiredContext(rich));
       assert.equal(response.result.structuredContent.view, "full");
-      const listed = await core.handleJsonRpc({ jsonrpc: "2.0", id: 5, method: "tools/list" },
-        { ...http({ authorization: `Bearer ${token}`, "x-cogentia-actor": actor }), protocolVersionHeader: "2026-07-28" });
+      const listed = await core.handleJsonRpc({ jsonrpc: "2.0", id: 5, method: "tools/list",
+        params: { _meta: { [MCP_META.protocolVersion]: PROTOCOL_VERSION_MODERN,
+          [MCP_META.clientCapabilities]: {} } } },
+        { ...http({ authorization: `Bearer ${token}`, "x-cogentia-actor": actor }), protocolVersionHeader: PROTOCOL_VERSION_MODERN });
       assert.equal(listed.result.cacheScope, "private");
       assert.equal(listed.result.tools.some((tool) => tool.name === "cogentia_memory_capture"), true);
     } else {

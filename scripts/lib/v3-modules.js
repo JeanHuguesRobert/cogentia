@@ -17,7 +17,10 @@
  * @property {string} id - unique module id, e.g. "corpus.locate"
  * @property {string} kind - e.g. "capability_provider"
  * @property {{capabilities: string[]}} provides
- * @property {(input: object) => Promise<object>|object} run
+ * @property {(input: object) => Promise<object>|object} [run]
+ * @property {() => Promise<Function>|Function} [load] - alternative to run;
+ *   loads only the implementation, without caller inputs or authority.
+ *   Concurrent first calls share one initialization.
  * @property {object} [governance]
  * @property {AccessRequirement[] | ((input: object) => AccessRequirement[])} [governance.requires]
  *   Static list, or a function of the call's own input (e.g. a target repo),
@@ -29,19 +32,41 @@
 
 const registry = new Map();
 
+function lazyRun(load) {
+  let implementation;
+  return async input => {
+    if (!implementation) {
+      implementation = Promise.resolve().then(() => load()).then(run => {
+        if (typeof run !== "function") throw new Error("module.load must return a function");
+        return run;
+      }).catch(error => {
+        // Do not keep a rejected initialization promise. A provider whose
+        // loader can recover may be mobilized again by a subsequent call.
+        implementation = undefined;
+        throw error;
+      });
+    }
+    const run = await implementation;
+    return run(input);
+  };
+}
+
 export function registerModule(descriptor) {
   if (!descriptor || typeof descriptor !== "object") {
     throw new Error("registerModule: descriptor object required");
   }
   if (!descriptor.id) throw new Error("registerModule: descriptor.id required");
-  if (typeof descriptor.run !== "function") {
-    throw new Error(`registerModule(${descriptor.id}): descriptor.run must be a function`);
+  const lazy = descriptor.load !== undefined;
+  if (lazy ? (typeof descriptor.load !== "function" || descriptor.run !== undefined)
+           : typeof descriptor.run !== "function") {
+    throw new Error(`registerModule(${descriptor.id}): descriptor.run must be a function, or provide a single load function instead`);
   }
   if (!descriptor.provides?.capabilities?.length) {
     throw new Error(`registerModule(${descriptor.id}): provides.capabilities (non-empty array) required`);
   }
-  registry.set(descriptor.id, descriptor);
-  return descriptor;
+  const registered = lazy ? { ...descriptor, run: lazyRun(descriptor.load) } : descriptor;
+  registry.set(descriptor.id, registered);
+  return registered;
 }
 
 export function listModules() {

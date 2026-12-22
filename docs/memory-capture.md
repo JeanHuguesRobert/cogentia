@@ -115,6 +115,19 @@ the subsequent [completion receipt](https://github.com/JeanHuguesRobert/cogentia
 records #281's authorized closure and its verification.
 Preserve concurrent unrelated work, including `apps/personal` edits.
 
+## On-demand implementation loading
+
+The shared v3 module registry accepts a lightweight descriptor with a
+`load` function instead of `run`. Discovery and access requirements remain
+available before initialization. The first admitted invocation loads the
+implementation; concurrent calls share its initialization promise, but
+each invocation retains its own input and resolved authority. The
+`memory.capture.kys-ami` provider uses this path for the ingestion engine.
+CLI and MCP need no transport-specific loader. A failed initialization
+rejects its current waiters and releases the registry's promise for a
+subsequent attempt; it is not an implicit replay of an effect or a
+durable COP continuation. Node's own module cache remains independent.
+
 ## CLI and MCP surfaces (#282)
 
 [MEMSYNC-SURFACES #282](https://github.com/JeanHuguesRobert/cogentia/issues/282)
