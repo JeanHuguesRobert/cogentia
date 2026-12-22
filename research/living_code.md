@@ -203,6 +203,23 @@ mesurer la reprise des travaux et des effets. Le chantier opérationnel
 [Operium #87](https://github.com/JeanHuguesRobert/operium/issues/87) reste propriétaire
 de la mise en œuvre.
 
+### 5.2. Continuité du travail et disponibilité des processus — orientation du Principal, 2026-12-22
+
+Le Principal rapproche cette reprise de la généralisation de
+[Store, Process & Forward](cogentia_continuation_packet_routing.md#31-store-process--forward--principal-decision-2026-12-03).
+Une interruption brève d'un service peut devenir un simple délai de
+traitement, si le paquet et la responsabilité de sa reprise ont été
+durablement conservés. Le travail doit survivre au processus qui l'exécute.
+La réception durable précède son acquittement ; les étapes et résultats
+validés sont récupérables, les effets incertains réconciliés avant rejeu.
+Le routage reprend lorsque le consommateur redevient disponible.
+Ce modèle favorise la mutualisation de fonctions et l'exécution à la
+demande plutôt que la multiplication des processus résidents. Il ne rend
+pas automatiquement récupérables les appels synchrones non admis
+durablement, ni ne garantit les échéances : distinguer continuité du
+travail, disponibilité instantanée et délai de service. Mesurer les
+interruptions et la reprise effective dans les Reality Tests existants.
+
 ## 6. État de départ et migration
 
 Les mesures du 21 décembre 2026 sur Fracta2 (Operium #82) ont identifié
