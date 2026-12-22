@@ -3,7 +3,7 @@ title: "Engineering and publication operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-13'
+last_modified_at: '2026-12-22'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -66,7 +66,7 @@ author as proof of a conflict with another agent.
 
 **A separate branch/worktree is exceptional.** Require a concrete reason such as an actually incompatible concurrent edit of the same files, a long-running destructive experiment that cannot safely share the checked-out tree, or an explicit review/isolation requirement. State the reason, ownership, merge/closure condition and expected lifetime; reuse an existing exceptional worktree when possible. Close it promptly when its need ends. Do not treat security isolation as equivalent to Git worktree isolation.
 
-**Deployment rule:** the production service must load an explicitly identified code revision from the canonical mainline. In Super Agile, deploy the current main revision as soon as Judgment expects it to work; stabilization is not a prerequisite. Treat unintended divergence from main as an operational defect and fix forward. A development checkout temporarily switched to a feature branch is not a deployment strategy. Before suggesting `git pull && systemctl restart`, verify which branch and `HEAD` the service actually loads and whether local modifications affect the deployed code; do not infer that `Already up to date` means `main` or that a service restart applied the intended commit. Prefer deployment directly from a verified canonical revision rather than creating more long-lived branches or worktrees merely to satisfy a ritual. A production runtime boundary can be independent of Git branching; justify any separate checkout by its actual operational need.
+**Deployment rule:** the production service must load an explicitly identified code revision from the canonical mainline. In Super Agile, apply Living Code below: converge to main as soon as Judgment expects it to work; stabilization is not a prerequisite. Treat unintended divergence from main as an operational defect and fix forward. A development checkout temporarily switched to a feature branch is not a deployment strategy. Before suggesting `git pull && systemctl restart`, verify which branch and `HEAD` the service actually loads and whether local modifications affect the deployed code; do not infer that `Already up to date` means `main` or that a service restart applied the intended commit. Prefer deployment directly from a verified canonical revision rather than creating more long-lived branches or worktrees merely to satisfy a ritual. A production runtime boundary can be independent of Git branching; justify any separate checkout by its actual operational need.
 
 Existing branches/worktrees are **cleanup candidates**, not reasons to add new ones. Inventory first; classify each as genuinely active, merged, obsolete, or holding unique uncommitted work; integrate useful work into `main` with optimistic reconciliation, then delete only after confirming that no unique work would be lost. Never mass-delete blindly.
 
@@ -83,7 +83,7 @@ Accept bounded technical breakage in exchange for faster learning and useful
 progress. Do not silently switch to mature-product precautionary practices
 because a service is live, or because an agent feels more comfortable with them.
 
-**Default loop: edit the canonical mainline checkout → reload or restart when needed → live Reality Test → repair immediately → publish significant results and reconcile concurrent contributions.** The Principal's clarification of 2026-12-04 is
+**Default loop: edit and test locally → reconcile and commit on canonical main → publish promptly → converge the operational consumer, reload or restart when needed → live Reality Test → repair immediately.** The Principal's clarification of 2026-12-04 is
 **test early, repair quickly**: minimize time to Reality, time to discovery,
 and time to effective repair. Execute new capabilities from the canonical mainline checkouts
 as soon as Judgment expects them to work, accepting bounded intermediate breakage.
@@ -119,19 +119,27 @@ restoring an old release.
   Git history and compact deployment/test receipts are sufficient for historical
   inspection of reproducible code. A versioned runtime directory is legitimate
   when it is the actual execution root, not as an automatic rollback reserve.
-- **Live code by default (Principal decision, 2026-12-04):** in Super Agile,
-  develop and execute from the same canonical checkout whenever the actual
-  runtime and authority permit. No mandatory release, archive, composite release
-  identifier, staging build or GitHub round trip between a local edit and its
-  Reality Test. Prefer hot reload, otherwise targeted restart. Record the actual
-  execution identity (repository revisions and relevant uncommitted changes or
-  content digests), including dependency state; never equate a dirty checkout
-  with its HEAD. Publish meaningful results promptly and reconcile remote changes
-  optimistically, preserving concurrent work. Separate immutable runtime roots
-  remain justified only by a concrete operational or independent authority
-  requirement; retire them when that requirement disappears. A runtime boundary
-  that protects a privileged control plane must not be weakened to implement this
-  preference. Outside Super Agile, release-based delivery remains available.
+- **Living Code (Code Vivant — Principal decision, 2026-12-22; extends
+  Live code by default, 2026-12-04):** in Super Agile, the canonical `main`
+  is the sole source of operational code. Ordinary services execute directly
+  from its canonical checkout; no separate release is the default unit of
+  deployment. Uncommitted or non-main code is for local development tests only,
+  never a distinct operational version. Reconcile and commit intended changes
+  on main, publish promptly, converge consumers to main and reload or restart
+  only when their actual execution inputs require it. A local development
+  Reality Test need not wait for GitHub. Do not equate an edited checkout, its
+  HEAD, the published main tip and the code loaded by a running process.
+  Observe and report these identities and dependency state separately.
+  An advance of main is a convergence obligation, not a reason to create a
+  release or restart every consumer. Dependency installations and necessary
+  build outputs are derived resources, not independently selectable historical
+  software versions. Retire obsolete copies once their actual consumers have
+  converged; correct failures forward on main.
+  Where an independent authority boundary requires a verified execution root,
+  keep that boundary and converge its approved projection of main through the
+  authorized route. Such a root is not an alternative branch or rollback reserve;
+  report any concrete unresolved divergence or required migration explicitly.
+  Outside Super Agile, release-based delivery remains available.
 - **No automatic rollback machinery in this regime:** deployment handlers must
   expose the failed revision and observable error, release their operation lock
   once the actual state is known, and admit a new corrected revision through the
