@@ -44,7 +44,7 @@ const hooks=['ExecCondition','ExecStartPre','ExecStartPost','ExecReload','ExecSt
 const properties=['User','Group','SupplementaryGroups','NoNewPrivileges','CapabilityBoundingSet','AmbientCapabilities','WorkingDirectory','ExecStart','ExecStartEx','MainPID','ActiveState',...hooks,...hooks.map(k=>k+'Ex')];
 const fail=error=>({ok:false,error,executed:false});
 // The owner, not an incoming request, selects the fixed canonical root.
-const canonicalRoot=d=>d===descriptors[SERVICE]?'/srv/cogentia/repos/cogentia':null;
+const canonicalRoot=d=>'/srv/cogentia/repos/'+d.repo;
 const cwd=(revision,d)=>revision==='main'&&canonicalRoot(d)?canonicalRoot(d):d.base+'/'+revision+'/'+d.repo;
 const legacyConfig=(revision,d)=>'[Service]\nWorkingDirectory='+cwd(revision,d)+'\nExecStart=\nExecStart='+NODE+' '+cwd(revision,d)+'/'+d.entry+'\n';
 export const deploymentConfig=(revision,service=SERVICE)=>legacyConfig(revision,serviceDescriptor(service))+'NoNewPrivileges=yes\nCapabilityBoundingSet=\nAmbientCapabilities=\n';

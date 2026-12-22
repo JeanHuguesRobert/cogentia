@@ -181,7 +181,7 @@ test('ONA refuses mutable checkout or unhardened initial baseline; owner migrati
   for(const options of [{oldHardened:false},{oldHardened:true,checkoutBaseline:true}]){
     const f=fixture({...options,service:ONA_SERVICE});
     const r=await executeServiceDeploy(onaRequest(),f.adapter);
-    assert.equal(r.error,'unexpected_service_configuration');
+    assert.equal(r.error,options.checkoutBaseline?'living_code_uses_restart':'unexpected_service_configuration');
     assert.deepEqual(f.calls,[]);
   }
 });
@@ -493,5 +493,31 @@ test('Living Code never accepts caller paths or an unapproved unit/configuration
   assert.equal((await executeServiceRestart({...r,path:root},f.adapter)).ok,false);
   assert.equal((await executeServiceRestart(r,f.adapter)).ok,false,defect);
   assert.deepEqual(f.calls,[],defect);
+ }
+});
+
+test('same Living Code restart contract for Consent and ONA, with separate owner authority',async()=>{
+ const {executeServiceRestart,CONSENT_SERVICE}=await import('./service-deploy.mjs');
+ for(const service of [CONSENT_SERVICE,ONA_SERVICE]){
+  const d=serviceDescriptor(service),root='/srv/cogentia/repos/'+d.repo;
+  const f=fixture({oldHardened:true,service}),before=f.adapter.inspect;
+  const old=d.base+'/'+a+'/'+d.repo;
+  f.adapter.inspect=()=>({...before(),WorkingDirectory:root,
+   ExecStart:before().ExecStart.replace(old,root),ExecStartEx:before().ExecStartEx.replace(old,root)});
+  f.adapter.readConfig=()=>deploymentConfig('main',service);
+  f.adapter.canonicalValid=()=>true;
+  f.adapter.releaseValid=()=>{throw Error('release lookup forbidden');};
+  f.adapter.verify=directory=>{assert.equal(directory,root);return true;};
+  const r={op:'service.restart',service,request_id:'living-sibling-01'};
+  f.adapter.authorized=()=>false;
+  assert.equal((await executeServiceRestart(r,f.adapter)).error,'owner_restart_delegation_required');
+  assert.deepEqual(f.calls,[]);
+  f.adapter.authorized=()=>true;
+  const result=await executeServiceRestart(r,f.adapter);
+  assert.equal(result.ok,true);assert.equal(result.runtime_mode,'living_code');
+  assert.equal(result.directory,root);assert.equal(result.service,service);
+  assert.deepEqual(f.calls,['restart']);
+  assert.equal((await executeServiceDeploy({...request(),service},f.adapter)).error,'living_code_uses_restart');
+  assert.deepEqual(f.calls,['restart']);
  }
 });
