@@ -226,6 +226,38 @@ The client is `scripts/super/service-restart-client.mjs SERVICE REQUEST_ID`.
 This checkpoint does not install the root-owned module, enable any policy,
 or perform a live restart. Those remain distinct owner-controlled operations.
 
+### Living Code: fixed MCP execution root (2026-12-22, source checkpoint)
+
+The Principal decided that SHA identifies observations, not the software
+version selected for execution. See [Living Code](../research/living_code.md).
+Once the owner has migrated the existing MCP unit to its exact hardened
+configuration rooted at `/srv/cogentia/repos/cogentia`, the existing
+`service.restart` request is sufficient. No SHA, client-selected path,
+release preparation or systemd rewrite is involved in that request.
+A subsequent `service.deploy` request for that unit is refused with
+`living_code_uses_restart`; other, not-yet-migrated units retain their
+existing contract until their own migration.
+
+The owner-controlled policy and installation route are unchanged.
+The protected controller checks the fixed directory and entrypoint,
+the exact root-owned drop-in, existing restart delegation, unprivileged
+UID and confinement, absence of hooks, changed PID, health and durable
+receipt. It never imports checkout code or runs Git as root. The
+unprivileged convergence worker remains responsible for source and
+dependency qualification; a successful restart receipt is not a proof
+of the loaded Git revision. In the source helper, the internal
+`main` discriminator identifies a fixed directory, not an accepted
+deployment revision.
+
+Do not switch the live unit before its canonical inputs are qualified
+and its ONA convergence worker is ready for that mode. The existing
+release worker rejects a non-release working directory before preparation;
+it must not be made to manufacture releases merely to refresh main.
+Install the reviewed controller via the existing owner module updater
+below, then reconcile the fixed unit and verify a real MCP call through
+the owner-approved route. This source checkpoint performs no owner
+installation, policy grant, restart or live unit change.
+
 ### MCP sibling release lock (2026-12-09)
 
 The existing service deployment contract identifies a release by the

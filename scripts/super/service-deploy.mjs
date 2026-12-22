@@ -43,7 +43,9 @@ const ID=/^[a-zA-Z0-9_-]{8,100}$/;
 const hooks=['ExecCondition','ExecStartPre','ExecStartPost','ExecReload','ExecStop','ExecStopPost'];
 const properties=['User','Group','SupplementaryGroups','NoNewPrivileges','CapabilityBoundingSet','AmbientCapabilities','WorkingDirectory','ExecStart','ExecStartEx','MainPID','ActiveState',...hooks,...hooks.map(k=>k+'Ex')];
 const fail=error=>({ok:false,error,executed:false});
-const cwd=(revision,d)=>d.base+'/'+revision+'/'+d.repo;
+// The owner, not an incoming request, selects the fixed canonical root.
+const canonicalRoot=d=>d===descriptors[SERVICE]?'/srv/cogentia/repos/cogentia':null;
+const cwd=(revision,d)=>revision==='main'&&canonicalRoot(d)?canonicalRoot(d):d.base+'/'+revision+'/'+d.repo;
 const legacyConfig=(revision,d)=>'[Service]\nWorkingDirectory='+cwd(revision,d)+'\nExecStart=\nExecStart='+NODE+' '+cwd(revision,d)+'/'+d.entry+'\n';
 export const deploymentConfig=(revision,service=SERVICE)=>legacyConfig(revision,serviceDescriptor(service))+'NoNewPrivileges=yes\nCapabilityBoundingSet=\nAmbientCapabilities=\n';
 
@@ -57,7 +59,7 @@ export function validateRestartRequest(r){
 export function restartUnitIdentity(state,service){
   const d=serviceDescriptor(service);if(!d)return null;
   const dir=state?.WorkingDirectory;
-  const revision=revisionOf(dir,d);
+  const revision=dir===canonicalRoot(d)&&canonicalRoot(d)?'main':revisionOf(dir,d);
   if(revision&&safeUnit(state,revision,{hardened:true,service}))return dir;
   return null;
 }
@@ -76,11 +78,13 @@ export async function executeServiceRestart(r,a){
     if(existing)return match(existing)?{...existing,duplicate:true}:fail('restart_request_id_conflict');
     const before=await a.inspect(),directory=restartUnitIdentity(before,r.service);
     if(!directory)return fail('unexpected_service_configuration');
-    const revision=revisionOf(directory,serviceDescriptor(r.service));
-    if(!await a.releaseValid(revision))return fail('release_not_prepared');
+    const d=serviceDescriptor(r.service),living=directory===canonicalRoot(d);
+    const revision=living?'main':revisionOf(directory,d);
+    if(living?!await a.canonicalValid():!await a.releaseValid(revision))
+      return fail(living?'canonical_runtime_not_prepared':'release_not_prepared');
     if(await a.readConfig()!==deploymentConfig(revision,r.service))return fail('unexpected_release_dropin');
     if(!await a.authorized())return fail('owner_restart_delegation_required');
-    receipt={...receipt,directory,previous_pid:before.MainPID,state:'executing',executed:true};
+    receipt={...receipt,directory,...(living?{runtime_mode:'living_code'}:{}),previous_pid:before.MainPID,state:'executing',executed:true};
     await a.saveReceipt(receipt);dispatched=true;
     await a.restart();
     const verified=await a.verify(directory);
@@ -238,6 +242,8 @@ export async function executeServiceDeploy(r,a){
     if(committed)return committed.revision===r.revision&&committed.service===r.service
       ? {...committed,duplicate:true}:fail('deployment_request_id_conflict');
     const before=await a.inspect();
+    if(canonicalRoot(d)&&before.WorkingDirectory===canonicalRoot(d))
+      return fail('living_code_uses_restart');
     previous=revisionOf(before.WorkingDirectory,d);
     if(!previous||!safeUnit(before,previous,{service,hardened:d.requireHardenedBaseline}))return fail('unexpected_service_configuration');
     if(!await a.releaseValid(previous)||!await a.releaseValid(r.revision))return fail('release_not_prepared');
@@ -329,6 +335,17 @@ export function releaseValid(revision,d){
       if(!s.isFile()||s.size!==41)return false;
       const b=Buffer.alloc(41);return fs.readSync(fd,b,0,41,0)===41&&b.toString()===revision+'\n';
     }finally{fs.closeSync(fd);}
+  }catch{return false;}
+}
+// Root never executes Git or imports checkout code. The owner-approved unit
+// must be exact; source convergence and dependency qualification are the
+// unprivileged worker's responsibility. No path is accepted from a caller.
+export function canonicalRuntimeValid(d){
+  const directory=canonicalRoot(d);if(!directory)return false;
+  try{
+    const entry=directory+'/'+d.entry;
+    return fs.realpathSync(directory)===directory&&fs.lstatSync(directory).isDirectory()&&
+      fs.realpathSync(entry)===entry&&fs.lstatSync(entry).isFile();
   }catch{return false;}
 }
 function authorized(d,service,restart=false,collection=false){
@@ -496,7 +513,7 @@ async function deployFromProtectedBrokerSerial(r){
   const receiptPath=id=>path.join(RECEIPTS,id+'.json');
   const lock=path.join(RECEIPTS,'active.lock');
   const adapter={
-    authorized:()=>authorized(d,service,restart,collection),collect:(id,hooks)=>runCollectionWorker(lock,id,service,hooks),inspect:()=>inspect(service),releaseValid:revision=>releaseValid(revision,d),
+    authorized:()=>authorized(d,service,restart,collection),collect:(id,hooks)=>runCollectionWorker(lock,id,service,hooks),inspect:()=>inspect(service),releaseValid:revision=>releaseValid(revision,d),canonicalValid:()=>canonicalRuntimeValid(d),
     readConfig:()=>fs.readFileSync(d.drop,'utf8'),
     writeConfig:content=>atomic(d.drop,content,0o644),
     reload:()=>systemctl('daemon-reload'),restart:()=>systemctl('restart',service),
@@ -512,7 +529,7 @@ async function deployFromProtectedBrokerSerial(r){
       }catch{return false;}
     },
     async verify(value){
-      const revision=restart?revisionOf(value,d):value;
+      const revision=restart?(canonicalRoot(d)&&value===canonicalRoot(d)?'main':revisionOf(value,d)):value;
       if(!revision)return false;
       for(let i=0;i<20;i++){
         try{

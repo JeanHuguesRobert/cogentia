@@ -456,3 +456,42 @@ test('already verified receipt survives reconciliation of a crash before unlock 
  assert.equal(await reconcileInterruptedCollection(x.receipt,x.adapter),true);
  assert.equal(x.f.receipts.get(x.id).state,'verified');assert.equal(x.f.receipts.get(x.id).removed,1);
 });
+
+test('owner-configured Living Code MCP restart requires no release SHA or config write',async()=>{
+ const {executeServiceRestart}=await import('./service-deploy.mjs');
+ const f=fixture({oldHardened:true}),root='/srv/cogentia/repos/cogentia';
+ const config=deploymentConfig('main',SERVICE),before=f.adapter.inspect;
+ f.adapter.inspect=()=>({...before(),WorkingDirectory:root,
+  ExecStart:before().ExecStart.replace(dir(a),root),
+  ExecStartEx:before().ExecStartEx.replace(dir(a),root)});
+ f.adapter.readConfig=()=>config;
+ f.adapter.canonicalValid=()=>true;
+ f.adapter.releaseValid=()=>{throw Error('release lookup forbidden in Living Code');};
+ f.adapter.verify=directory=>{assert.equal(directory,root);return true;};
+ const r={op:'service.restart',service:SERVICE,request_id:'living-restart-01'};
+ const result=await executeServiceRestart(r,f.adapter);
+ assert.equal(result.ok,true);assert.equal(result.runtime_mode,'living_code');
+ assert.equal(result.directory,root);assert.equal(result.new_pid,'124');
+ assert.deepEqual(f.calls,['restart']);
+ assert.equal((await executeServiceRestart(r,f.adapter)).duplicate,true);
+ assert.equal(validateDeployRequest({...request(),revision:'main'}),false);
+ assert.equal((await executeServiceDeploy(request(),f.adapter)).error,'living_code_uses_restart');
+ assert.deepEqual(f.calls,['restart']);
+});
+
+test('Living Code never accepts caller paths or an unapproved unit/configuration',async()=>{
+ const {executeServiceRestart}=await import('./service-deploy.mjs');
+ for(const defect of ['missing','config','unsafe','unauthorized','path','hook']){
+  const f=fixture({oldHardened:true}),root='/srv/cogentia/repos/cogentia',before=f.adapter.inspect;
+  f.adapter.inspect=()=>({...before(),WorkingDirectory:defect==='path'?root+'-other':root,
+   ExecStart:before().ExecStart.replace(dir(a),root),ExecStartEx:before().ExecStartEx.replace(dir(a),root),
+   ...(defect==='unsafe'?{User:'root'}:defect==='hook'?{ExecStartPre:'unexpected'}:{})});
+  f.adapter.readConfig=()=>defect==='config'?'unexpected':deploymentConfig('main',SERVICE);
+  f.adapter.canonicalValid=()=>defect!=='missing';
+  f.adapter.authorized=()=>defect!=='unauthorized';
+  const r={op:'service.restart',service:SERVICE,request_id:'living-denied-01'};
+  assert.equal((await executeServiceRestart({...r,path:root},f.adapter)).ok,false);
+  assert.equal((await executeServiceRestart(r,f.adapter)).ok,false,defect);
+  assert.deepEqual(f.calls,[],defect);
+ }
+});
