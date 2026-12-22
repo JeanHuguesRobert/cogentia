@@ -18,6 +18,7 @@ import { marked } from "marked";
 marked.setOptions({ gfm: true, breaks: true });
 
 const PORT = parseInt(process.env.PORT || "3423", 10);
+const HOST = process.env.VIEWS_BIND_HOST || "127.0.0.1";
 const VIEWS_DIR = process.env.VIEWS_DIR || "/srv/views";
 /** Display name for the corpus owner (GitHub user / org). */
 const VIEWS_OWNER = process.env.VIEWS_OWNER || "JeanHuguesRobert";
@@ -1321,7 +1322,7 @@ function generateExplorerHtml(views) {
   <div class="app">
     <div class="topbar">
       <h1><a class="owner-link" href="${escapeHtml(GITHUB_OWNER_URL)}" target="_blank" rel="noopener" title="GitHub profile">${escapeHtml(VIEWS_OWNER)}</a></h1>
-      <span class="sub"><a href="/">Views Store</a> · tag browser · soft hierarchy by name</span>
+      <span class="sub"><a href="/views">Views Store</a> · tag browser · soft hierarchy by name</span>
     </div>
 
     <div class="layout">
@@ -1926,7 +1927,7 @@ function generateViewHtml(viewName, content, ext, crossRefs) {
       <h1>${escapeHtml(viewName)}</h1>
       <div class="doc-actions">
         <a class="owner-link" href="${escapeHtml(GITHUB_OWNER_URL)}" target="_blank" rel="noopener" title="GitHub profile">${escapeHtml(VIEWS_OWNER)}</a>
-        <a href="/">← All views</a>
+        <a href="/views">← All views</a>
         <a href="/views/${encodeURIComponent(viewName)}?raw">Raw file</a>
         <a href="/views/${encodeURIComponent(viewName)}?download">Download</a>
       </div>
@@ -2189,7 +2190,7 @@ function generateDocsHtml() {
   <div class="app">
     <div class="topbar">
       <h1><a class="owner-link" href="${escapeHtml(GITHUB_OWNER_URL)}" target="_blank" rel="noopener" title="GitHub profile">${escapeHtml(VIEWS_OWNER)}</a></h1>
-      <span class="sub"><a href="/">Views Store</a> · docs v${escapeHtml(c.version)} · <a href="/api/docs">JSON contract</a></span>
+      <span class="sub"><a href="/views">Views Store</a> · docs v${escapeHtml(c.version)} · <a href="/api/docs">JSON contract</a></span>
     </div>
     <article class="doc">
       <p>Public surface for generated Cogentia views. <strong>Tag browser</strong> (Gmail-style), not a folder tree.
@@ -2312,9 +2313,9 @@ function sendNotFoundHtml(res, pathname) {
     `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Not found · ${escapeHtml(VIEWS_OWNER)}</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>${SHARED_CSS}</style></head>
 <body><div class="app"><div class="topbar"><h1><a class="owner-link" href="${escapeHtml(GITHUB_OWNER_URL)}" target="_blank" rel="noopener" title="GitHub profile">${escapeHtml(VIEWS_OWNER)}</a></h1>
-<span class="sub"><a href="/">Views Store</a></span></div>
+<span class="sub"><a href="/views">Views Store</a></span></div>
 <p class="empty">No view at <code>${escapeHtml(pathname)}</code>.</p>
-<p style="text-align:center"><a href="/">← Browse all views</a> · <a href="/docs">Docs</a></p>
+<p style="text-align:center"><a href="/views">← Browse all views</a> · <a href="/docs">Docs</a></p>
 </div></body></html>`,
     404
   );
@@ -2397,7 +2398,7 @@ const server = http.createServer((req, res) => {
 
     // /index.html → explorer (Caddy and browsers often hit this)
     if (url.pathname === "/index.html" || url.pathname === "/index.htm") {
-      res.writeHead(302, { Location: "/" + (url.search || "") });
+      res.writeHead(302, { Location: "/views" + (url.search || "") });
       return res.end();
     }
 
@@ -2450,8 +2451,8 @@ const server = http.createServer((req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`Views Store tag browser on http://0.0.0.0:${PORT}`);
+server.listen(PORT, HOST, () => {
+  console.log(`Views Store tag browser on http://${HOST}:${PORT}`);
   console.log(`Serving views from: ${VIEWS_DIR}`);
   console.log(`Owner display: ${VIEWS_OWNER}`);
 });

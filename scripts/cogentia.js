@@ -7547,7 +7547,7 @@ async function buildViewsSnapshot(ctx, options = {}) {
     {
       id: "views-home",
       kind: "store",
-      url: `${viewsBase}/`,
+      url: `${viewsBase}/views`,
       tag: null,
       role: "browser",
     },
@@ -7703,7 +7703,7 @@ async function buildViewsSnapshot(ctx, options = {}) {
     store,
     next_actions,
     how_to_use: {
-      human: `${viewsBase}/`,
+      human: `${viewsBase}/views`,
       agent_first_call: "cogentia_views_snapshot (MCP) or: node scripts/cogentia.js --json views snapshot",
       then: [
         "Read load.level / load.mode_recommendation before dispatching batch work.",
@@ -8383,7 +8383,15 @@ async function exportCorpusState(ctx, options = {}) {
     : path.join(baseDir, mdName);
   const jsonPath = mdPath.replace(/\.md$/i, ".json");
 
-  const md = formatCorpusStateMarkdown(report);
+  // Only public repositories may be named in the published breakdowns.
+  const publicRepoNames = new Set(ctx.repos.filter(repo => repoVisibility(repo) === "public").map(repo => repo.name));
+  const publicReport = JSON.parse(JSON.stringify(report));
+  publicReport.local_sqlite.chunks_by_repo = (publicReport.local_sqlite.chunks_by_repo || []).filter(row => publicRepoNames.has(row.repo));
+  publicReport.local_embeddings.embeddings_by_repo = (publicReport.local_embeddings.embeddings_by_repo || []).filter(row => publicRepoNames.has(row.repo));
+  if (Array.isArray(publicReport.local_embeddings.repos)) publicReport.local_embeddings.repos = publicReport.local_embeddings.repos.filter(name => publicRepoNames.has(name));
+  if (publicReport.local_sqlite) delete publicReport.local_sqlite.path;
+  if (publicReport.local_embeddings) delete publicReport.local_embeddings.path;
+  const md = formatCorpusStateMarkdown(publicReport);
   const preflight_failed = preflightWritableTargets([
     { repo: registryRepo?.name || "local", path: mdPath, full_path: mdPath },
     { repo: registryRepo?.name || "local", path: jsonPath, full_path: jsonPath },
@@ -8393,10 +8401,6 @@ async function exportCorpusState(ctx, options = {}) {
   }
   ensureDir(path.dirname(mdPath));
   fs.writeFileSync(mdPath, ensureFinalNewline(md), "utf8");
-  // Public JSON: strip any residual absolute paths
-  const publicReport = JSON.parse(JSON.stringify(report));
-  if (publicReport.local_sqlite) delete publicReport.local_sqlite.path;
-  if (publicReport.local_embeddings) delete publicReport.local_embeddings.path;
   fs.writeFileSync(jsonPath, ensureFinalNewline(JSON.stringify(publicReport, null, 2)), "utf8");
 
   return {

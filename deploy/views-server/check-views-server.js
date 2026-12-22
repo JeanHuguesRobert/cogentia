@@ -21,6 +21,14 @@ const child = spawn(process.execPath, [path.join(here, "views-server.js")], {
 try {
   await waitForHealth(`${baseUrl}/api/health`);
 
+  const explorer = await fetch(`${baseUrl}/views`);
+  assert.equal(explorer.status, 200);
+  const list = await fetch(`${baseUrl}/api/views`);
+  assert.equal(list.status, 200);
+  assert.equal((await list.json()).total, 1);
+  const indexRedirect = await fetch(`${baseUrl}/index.html`, { redirect: "manual" });
+  assert.equal(indexRedirect.headers.get("location"), "/views");
+
   const getHealth = await fetch(`${baseUrl}/api/health`);
   const headHealth = await fetch(`${baseUrl}/api/health`, { method: "HEAD" });
   assert.equal(headHealth.status, getHealth.status);
