@@ -38,6 +38,13 @@ function observedReceipts(issue,target){
   return (issue?.comments||[]).map(comment=>({comment,receipt:parseReceipt(comment.body)}))
     .filter(x=>x.receipt&&x.receipt.packet_ref===target.url);
 }
+function latestSemanticCheckpoint(receipts) {
+  return receipts.filter(c=>c.operation!=="resume").at(-1)||null;
+}
+// Shared read-only selector for every consumer of the owning Issue journal.
+export function latestCpsCheckpoint({ref,issue}) {
+  return latestSemanticCheckpoint(observedReceipts(issue,parseIssueRef(ref)).map(x=>x.receipt));
+}
 // The Issue's durable declarations are observations of statements, not live
 // process detection or COP authority. Legacy receipts do not identify instances.
 export function projectCpsParticipation({ref,issue,now=new Date()}={}){
@@ -77,7 +84,7 @@ export function cpsWorkControl({op,ref,acquired="",next="",blocker="",handler="c
   const target = parseIssueRef(ref);
   if (!issue || String(issue.state).toUpperCase() === "CLOSED") throw new Error("Packet Issue unavailable or closed");
   const comments=observedReceipts(issue,target).map(x=>x.receipt);
-  const latest=comments.filter(c=>c.operation!=="resume").at(-1)||null;
+  const latest=latestSemanticCheckpoint(comments);
   const explicitInstance=handlerInstanceRef!==null;
   if(participate&&op!=="resume")throw new Error("--participate applies to resume only");
   if((participate||explicitInstance||scope)&&(!instancePattern.test(handlerInstanceRef)||!clip(scope,300)))

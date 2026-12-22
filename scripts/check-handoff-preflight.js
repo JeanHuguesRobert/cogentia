@@ -6,6 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { preflightHandoff } from "./lib/handoff-preflight.js";
+import { cpsWorkControl } from "./lib/cps-work-control.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureDir = path.join(root, "scripts", "fixtures", "handoff-preflight");
@@ -125,6 +126,33 @@ assert.equal(impossible.closure.status, "BLOCKED");
 assert.equal(impossible.closure.blocked_is_impossible, false);
 assert.ok(impossible.closure.reasons.includes("impossible_under_current_regime"));
 assert.equal(impossible.necessary_means.paths.length, 0);
+
+// The live CPS journal supersedes historical Markdown next steps.
+const cpsIssue = {
+  repository: "JeanHuguesRobert/Inox", number: 42, state: "OPEN",
+  title: "Runtime convergence",
+  url: "https://github.com/JeanHuguesRobert/Inox/issues/42",
+  body: "## Agent-resumable Next Action\n1. Read `lib/obsolete.nox`.\n",
+  comments: [],
+};
+const cpsRef = "JeanHuguesRobert/Inox#42";
+const writeCheckpoint = (ref, body) => cpsIssue.comments.push({body});
+cpsWorkControl({op:"handoff",ref:cpsRef,issue:cpsIssue,writeComment:writeCheckpoint,
+  acquired:"First completed",next:"Read `lib/first.nox`."});
+cpsWorkControl({op:"handoff",ref:cpsRef,issue:cpsIssue,writeComment:writeCheckpoint,
+  acquired:"Second completed",next:"Fix `lib/inox.ts` with a focused probe."});
+cpsWorkControl({op:"resume",participate:true,handlerInstanceRef:"handler:00000000-0000-4000-8000-000000000001",
+  scope:"read",ref:cpsRef,issue:cpsIssue,writeComment:writeCheckpoint});
+const resume = cpsWorkControl({op:"resume",ref:cpsRef,issue:cpsIssue});
+const latest = preflightHandoff(cpsIssue,{fileExists:ref=>ref==="lib/inox.ts"});
+assert.equal(latest.first_step.text,resume.next_action);
+assert.equal(latest.first_step.receipt_id,resume.latest_receipt.receipt_id);
+assert.equal(latest.closure.status,"PASS");
+assert.deepEqual(latest.dependencies.map(x=>x.ref),["lib/inox.ts"]);
+const unavailableLatest=preflightHandoff(cpsIssue,{fileExists:()=>false});
+assert.equal(unavailableLatest.closure.status,"BLOCKED");
+const foreign={...cpsIssue,number:43,url:"https://github.com/JeanHuguesRobert/Inox/issues/43"};
+assert.match(preflightHandoff(foreign,{fileExists:()=>true}).first_step.text,/obsolete/);
 
 const cli = spawnSync(process.execPath, [
   "scripts/cogentia.js",

@@ -7,6 +7,8 @@
  * handler's repository. A file the producer can see is not retrievable unless
  * the target handler's channel can retrieve it.
  */
+import { latestCpsCheckpoint } from "./cps-work-control.js";
+
 export const HANDOFF_PREFLIGHT_SCHEMA = "cogentia.handoff-preflight/v1";
 
 export const PREFLIGHT_EXIT = {
@@ -62,8 +64,22 @@ export function preflightHandoff(issue, options = {}) {
   const fileExists = typeof options.fileExists === "function" ? options.fileExists : null;
   const sections = parseSections(issueText(issue));
   const next = latestSection(sections, NEXT_HEADINGS);
-  const firstStep = firstActionableStep((next?.lines || []).join("\n"));
-  const dependencies = collectDependencies(sections, firstStep, fileExists);
+  const ref = issue?.repository && Number(issue?.number)>0
+    ? issue.repository+"#"+issue.number : null;
+  const checkpoint = ref ? latestCpsCheckpoint({ref,issue}) : null;
+  const firstStep = checkpoint
+    ? { text: String(checkpoint.next_action || "").trim(),
+        missing: !String(checkpoint.next_action || "").trim(),
+        source: "cps_checkpoint", receipt_id: checkpoint.receipt_id }
+    : firstActionableStep((next?.lines || []).join("\n"));
+  // Historical actions are not dependencies of a superseding checkpoint.
+  // Retain explicit required-input and mandate sections of the Issue body.
+  const currentSections = checkpoint
+    ? [{heading:"current cps checkpoint",lines:[firstStep.text]},
+       ...parseSections(issue?.body || "").filter(s=>
+         headingMatches(s.heading,["required inputs",...MANDATE_HEADINGS]))]
+    : sections;
+  const dependencies = collectDependencies(currentSections, firstStep, fileExists);
   const mandate = readMandate(sections);
   const baseline = readBaseline(sections, options.baseline);
   const necessary = necessaryMeans(dependencies, mandate);
@@ -100,6 +116,7 @@ export function renderHandoffPreflight(result) {
   const lines = [
     `handoff preflight: ${result.closure.status}`,
     `first step: ${result.first_step.text || "(missing)"}`,
+    ...(result.first_step.receipt_id ? [`CPS checkpoint: ${result.first_step.receipt_id}`] : []),
     "dependencies:",
   ];
   for (const dep of result.dependencies) {
