@@ -47,6 +47,21 @@ test('one owner approval extends the existing ledger atomically, retaining nativ
  const n=store.replay().length;
  const failed=await workflow.applyAuthenticated({session:{accessToken:'owner'},mandate:plan.mandate,afterApply:()=>{throw Error('fixture');}});
  assert.equal(failed.ok,false);assert.equal(store.replay().length,n);assert.equal(resolveMandate(store,ref).version,'v12');
+ // Migration invariant: even a failure AFTER the real funding callback must
+ // roll back all three normative records and preserve outstanding accounting.
+ const beforeFunding=ledger.snapshot();
+ const afterFundingFailure=await workflow.applyAuthenticated({session:{accessToken:'owner'},mandate:plan.mandate,
+   afterApply:(tx,proposal,result)=>{
+     const funded=fundConsentedStepExtension(tx,proposal,result,plan);
+     assert.equal(funded.budget.limits.max_steps,8192);
+     assert.equal(funded.budget.reserved.max_steps,26);
+     throw Error('fixture_after_funding');
+   }});
+ assert.equal(afterFundingFailure.ok,false);
+ assert.equal(resolveMandate(store,ref).version,'v12');
+ assert.equal(store.replay().length,n);
+ assert.deepEqual(ledger.snapshot(),beforeFunding);
+ assert.equal(store.auditCommitments().ok,true);
  const response=await post();assert.equal(response.status,200,await response.clone().text());
  const result=await response.json();assert.equal(result.mandate_version,'v13');assert.equal(result.budget.available.max_steps,6144);
  assert.equal(result.budget.reserved.max_steps,26);assert.equal(result.budget.settled.max_steps,2022);

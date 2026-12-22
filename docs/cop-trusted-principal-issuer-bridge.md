@@ -3,8 +3,8 @@ title: "COP — Pont de confiance Principal, signature et émission privilégié
 author: "Institut Mariani / C.O.R.S.I.C.A."
 affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: "2026-11-07"
-last_modified_at: "2026-12-09"
-version: "0.4"
+last_modified_at: "2026-12-22"
+version: "0.5"
 status: "working-paper"
 language: "fr"
 license: "CC BY-SA 4.0"
@@ -262,3 +262,59 @@ non de supposer qu'un jeton Supabase de service disponible à ubuntu suffit.
 Aucune nouvelle autorité, migration, configuration ou permission de
 production n'est créée par cette tranche. Les modifications d'autorité
 restent sous contrôle indépendant du Principal.
+
+
+### Tranche 5 — frontière transactionnelle à préserver (22 décembre)
+
+Le mandat permanent v14 comporte toujours la politique administrative ratifiée,
+avec vérification indépendante et sans signature humaine par acte conforme.
+Le rapport d'autorité confirme la portée dans le registre examiné, mais ne
+constitue ni une preuve de garde protégée ni une admission privilégiée.
+
+Inventaire du 22 décembre : le service de consentement est actif, mais son
+code, son compte et le journal opérationnel demeurent dans le périmètre du
+mandataire. Le registre commun contient 6 443 événements de comptabilité,
+343 de continuation et 18 dans les topics de mandat ; 41 fichiers sous
+`scripts` référencent son chemin. Ces nombres sont une observation datée,
+non une spécification de schéma ni un inventaire exhaustif des écrivains.
+Le listener compose actuellement consentement, commissionnement, observation,
+réponse aux Jugements et financement natif.
+
+**Invariant de migration :** une décision authentifiée, l'amendement normatif
+correspondant et le financement qu'il autorise restent atomiques. Le callback
+`fundConsentedStepExtension` applique aujourd'hui cette propriété dans la
+transaction de `applyAuthenticated`. Une panne après l'écriture du financement
+ne doit laisser ni consentement orphelin, ni version partielle, ni augmentation
+de crédit, ni perte des réservations existantes. La recette couvre désormais
+explicitement ce cas, sur un registre de test.
+
+**Proposition de séquencement, sans activation :**
+
+1. Définir la frontière logique de garde : déclarations, contrôles, décisions
+   authentifiées et octrois normatifs sous contrôle indépendant du Principal ;
+   réservations, règlements et Paquets restent des écritures de gestion selon
+   leurs localités. Le mandataire n'acquiert pas de droit d'auto-ratification.
+2. Cartographier les lecteurs et écrivains effectifs et les transactions qui
+   traversent cette frontière. Préserver en premier lieu l'unité transactionnelle
+   consentement/amendement/financement dans le service existant ; ne pas déplacer
+   séparément les topics sur la seule foi de leur préfixe. Si la séparation
+   physique exige une coordination, spécifier et tester sa reprise avant la
+   migration ; une duplication asynchrone ne fournit pas cette garantie.
+3. Choisir avec le Principal la garde indépendante effective de cette unité,
+   comprenant code chargé, configuration, identité, déploiement, journal et
+   contrôle de révocation. Préférer la réutilisation du service de consentement
+   et des interfaces sémantiques COP existantes à un nouveau registre normatif.
+   Une vue agent n'est jamais une seconde source d'autorité ; une projection
+   historique ne doit pas servir de preuve sans provenance indépendante.
+4. Qualifier en environnement de recette la continuité des mandats et budgets,
+   les amendements concurrents, les échecs transactionnels, la révocation, la
+   restauration et le refus des écritures normatives non autorisées. Vérifier
+   aussi la continuité des consommateurs ordinaires et du commissionnement.
+5. Seulement après validation indépendante de la garde et qualification du
+   raccordement existant, réaliser la recette d'administration privilégiée
+   réelle et vérifier l'effet, son reçu, son règlement et la révocabilité.
+
+Cette tranche ne déplace aucune donnée de production, n'installe aucun code
+privilégié, n'accorde aucun droit et ne change ni mandat ni broker. Le choix de
+la garde reste une décision d'organisation distincte de l'exercice des droits
+déjà ratifiés. Le budget attentionnel interdit d'en faire une cérémonie par acte.
