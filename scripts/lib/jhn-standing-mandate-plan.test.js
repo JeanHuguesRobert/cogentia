@@ -291,6 +291,40 @@ test('native daily grants do not replace or duplicate the root Step budget',asyn
    assert.equal(closePlan.requires_owner_consent,true);
    assert.equal((await f.workflow.applyAuthenticated({session:{accessToken:'owner-session'},mandate:closePlan.mandate})).ok,true);
    const v10=f.plan(); assert.equal(v10.version,'v10'); assert.equal(v10.already_authorized_in_scope,true); assert.equal(v10.mandate_amended,false);
+   const v10Scope=structuredClone(resolveMandate(f.store,ref).scope);
+   // Later version numbers are fixture declarations only; the planner must
+   // recognize unchanged ratified scope without issuing anything.
+   for(const version of ['v11','v12','v13','v14']) {
+     assert.equal(recordMandateDeclaration(f.store,{mandate_id:ref,version,
+       principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
+       valid_from:'2026-11-06T00:00:00Z',valid_until:'2027-11-06T00:00:00Z',
+       scope:structuredClone(v10Scope)}).ok,true);
+     const count=f.store.replay().length, observed=f.plan();
+     assert.equal(observed.version,version);
+     assert.equal(observed.already_authorized_in_scope,true);
+     assert.equal(observed.mandate_amended,false);
+     assert.equal(observed.mandate,undefined);
+     assert.equal(f.store.replay().length,count);
+   }
+   // A later version must not mask a changed administrative policy or missing
+   // capability, and an unknown future version must not be auto-accepted.
+   for(const [version,mutate,error] of [
+     ['v14',s=>{s.administrative_policy.authority.protected_issuer=false},'standing_v8_administration_scope_untrusted'],
+     ['v14',s=>{s.allowed_actions=s.allowed_actions.filter(x=>x!=='host.process.run')},'standing_v8_administration_scope_untrusted'],
+     ['v14',s=>{s.chatgpt_turn_policy.operations=s.chatgpt_turn_policy.operations.filter(x=>x!=='close_owned_tab')},'standing_v10_lineage_untrusted'],
+     ['v15',s=>{},'standing_plan_version_unsupported'],
+   ]) {
+     const negative=fixture();
+     try {
+       const scope=structuredClone(v10Scope); mutate(scope);
+       assert.equal(recordMandateDeclaration(negative.store,{mandate_id:ref,version,
+         principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
+         valid_from:'2026-11-06T00:00:00Z',valid_until:'2027-11-06T00:00:00Z',scope}).ok,true);
+       const count=negative.store.replay().length;
+       assert.equal(negative.plan().error,error);
+       assert.equal(negative.store.replay().length,count);
+     } finally {negative.store.close()}
+   }
    const before=f.store.replay().length;
    assert.equal((await f.http('/api/cop/principal-consent/standing-apply','owner-session',{})).status,200);
    assert.equal(f.store.replay().length,before);

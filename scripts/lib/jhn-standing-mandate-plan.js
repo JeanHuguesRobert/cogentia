@@ -180,13 +180,14 @@ export function johnStandingMandatePlan({store,at_time=new Date()}={}) {
         valid_until:existing.valid_until,reason:ADMIN_REASON},
       mandate_amended:false};
   }
-  if(existing.version==="v8"||existing.version==="v9"||existing.version==="v10"){
-    // v10 is the independently consented ChatGPT owned-tab close amendment.
-    // The administrative policy must remain exactly the ratified v8 policy.
+  if(["v8","v9","v10","v11","v12","v13","v14"].includes(existing.version)){
+    // v10 introduced owned-tab close; later observed revisions retain it.
+    // This branch only reports an already-authorized scope, never issues a grant.
+    // Keep all existing scope checks for the ratified v8 administrative policy.
     if(existing.version!=="v8"&&!matchesJohnNativeResourcePolicy(existing.scope))
       return fail("standing_v9_native_scope_untrusted");
     const scope=existing.scope;
-    if(existing.version==="v10"&&(!scope.allowed_actions.includes("browser.chatgpt.turn")||
+    if(!["v8","v9"].includes(existing.version)&&(!scope.allowed_actions.includes("browser.chatgpt.turn")||
        !Array.isArray(scope.chatgpt_turn_policy?.operations)||
        !scope.chatgpt_turn_policy.operations.includes("close_owned_tab")))
       return fail("standing_v10_lineage_untrusted");
