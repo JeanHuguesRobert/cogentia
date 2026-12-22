@@ -3616,7 +3616,7 @@ async function cmdAgentMembers(sub) {
     } else if(sub==="run") {
       result=await runtime.run({agent_ref:valueFlag("--agent-ref"),
         packet_ref:valueFlag("--packet-ref"),mission_id:valueFlag("--mission-id"),
-        prompt:valueFlag("--prompt"),disclosure_class:"public"});
+        prompt:valueFlag("--prompt"),disclosure_class:"public",resume_local:takeFlag("--resume-local")});
     } else throw Error("Unknown agent members command: "+sub);
     if((sub==="declare"||sub==="activate")&&result?.ok){
       const projection=await projectAgentToSupabase({

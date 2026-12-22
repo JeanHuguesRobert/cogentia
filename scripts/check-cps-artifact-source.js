@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {resolvePublicCpsContext} from './lib/cps-public-context.js';
 import {createHash} from 'node:crypto';
 import {offlineCpsWorkControl,resolveCpsArtifactSource,CPS_ARTIFACT_BINDING} from './lib/cps-artifact-source.js';
 const target='fixture/repo#82',url='https://github.com/fixture/repo/issues/82';
@@ -9,6 +10,11 @@ const source=capture('work','2026-12-22T00:00:00Z'),evidence=put(objects,{observ
 const args={op:'handoff',ref:target,acquired:'Measured actual state',next:'Next local task',evidenceRef:evidence};
 const first=offlineCpsWorkControl(archive,args);assert(first.ok&&first.persisted&&first.local_checkpoint);assert.equal(first.source_observation,source);const n=refs.keys().length;assert.equal(offlineCpsWorkControl(archive,args).deduplicated,true);assert.equal(refs.keys().length,n);
 const resume=offlineCpsWorkControl(archive,{op:'resume',ref:target});assert.equal(resume.next_action,args.next);assert.equal(resume.local_checkpoint,first.local_checkpoint);assert.deepEqual(resume.evidence_refs,[evidence]);assert.equal(resume.github_mutation,false);assert.equal(resume.authority_granted,false);assert.equal(refs.keys().length,n);
+const packetRef='packet:'+url;
+assert.throws(()=>resolvePublicCpsContext(archive,packetRef),/explicit_public_checkpoint_projection_required/);
+const publicSource=put(objects,{schema:'cogentia.public-github-comment-observation/v1',access:'unauthenticated',observed_at:'2026-12-22T00:01:00Z',comment:{html_url:'https://github.com/fixture/repo/issues/1#issuecomment-2',body:'Public next task.'}});
+put(refs,{schema:'cogentia.cps-public-context/v1',packet_ref:url,checkpoint_ref:first.local_checkpoint,visibility:'public',public_source_ref:publicSource,excerpt:'Public next task.'});
+const publicContext=resolvePublicCpsContext(archive,packetRef);assert.equal(publicContext.text,'Public next task.');assert.equal(publicContext.checkpoint_ref,first.local_checkpoint);assert(!JSON.stringify(publicContext).includes(args.acquired));
 const second=offlineCpsWorkControl(archive,{...args,acquired:'Another observation',next:'Second task'});assert.equal(offlineCpsWorkControl(archive,{op:'resume',ref:target}).next_action,'Second task');assert.equal(resolveCpsArtifactSource(archive,target).chain.length,2);
 const branch=JSON.parse(refs.get(second.local_checkpoint).body);put(refs,{...branch,recorded_at:'2026-12-22T01:00:00Z'});assert.throws(()=>resolveCpsArtifactSource(archive,target),/fork_requires_reconciliation/);
 const freshRefs=store(),freshObjects=store();const fresh={refs:freshRefs,objects:freshObjects,listRefs:freshRefs.keys};for(const r of refs.keys().slice(0,-1))freshRefs.put(refs.get(r).body);for(const r of objects.keys())freshObjects.put(objects.get(r).body);const newer='2026-12-23T00:00:00Z';const nextObs=put(freshObjects,{repository:'fixture/repo',issue:{number:82,id:1,state:'open',title:'changed upstream',updated_at:newer},comments:[]});const nextM=put(freshRefs,{schema:'cop.github-issue-observation-manifest/v1',repository:'fixture/repo',completed_at:newer,issues:[{number:82,id:1,state:'open',comments:0,sha256:hash(nextObs)}]});put(freshRefs,{schema:'cop.github-issue-backup-sweep/v1',completed_at:newer,repositories:[{repository:'fixture/repo',manifest:hash(nextM)}]});assert.equal(offlineCpsWorkControl(fresh,{op:'resume',ref:target}).continuity,'provider_baseline_changed_requires_reconciliation');

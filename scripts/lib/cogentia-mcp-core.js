@@ -1096,8 +1096,8 @@ export const TOOLS = [
   },
   {
     name: "cogentia_agent_member_run",
-    description: "Run one bounded public-text mission using a Magistral handler and John's verified current COP mandate; budget/Act/Trace receipts. No independent subagent mandate is implied.",
-    inputSchema: {type:"object",properties:{agent_ref:{type:"string"},packet_ref:{type:"string"},mission_id:{type:"string"},prompt:{type:"string",maxLength:4000},disclosure_class:{type:"string",enum:["public"]}},required:["agent_ref","packet_ref","mission_id","prompt"],additionalProperties:false},
+    description: "Run one bounded public-text mission using a Magistral handler and John's verified current COP mandate; budget/Act/Trace receipts. Optional resume_local resolves a verified local CPS checkpoint and its explicitly public projection; private checkpoint data is not disclosed. No independent subagent mandate is implied.",
+    inputSchema: {type:"object",properties:{agent_ref:{type:"string"},packet_ref:{type:"string"},mission_id:{type:"string"},prompt:{type:"string",maxLength:4000},disclosure_class:{type:"string",enum:["public"]},resume_local:{type:"boolean"}},required:["agent_ref","packet_ref","mission_id","prompt"],additionalProperties:false},
   },
   {
     name: "cogentia_cli_catalog",

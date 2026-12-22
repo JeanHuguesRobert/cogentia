@@ -170,6 +170,10 @@ It also accepts `park` and `handoff` with the same evidence, acquired and next a
 
 The resolver reconstructs the chain by predecessor references, validates the referenced source observation, manifest, sweep and evidence, and reports the checkpoint, evidence and local control references. A changed provider baseline, missing dependency or divergent checkpoint chain must be reconciled explicitly, not resolved by timestamp or silent replacement. Resume is read-only and does not authorize or execute the next action. Local semantic checkpoints do not create participation declarations; current provider freshness is unknown in offline mode. Existing verified Artifact replication transports the new records and their evidence without a second queue. No automatic upstream publication or reconciliation is implied. See Operium #21 for the operational recovery test.
 
+### Hosted member hydration (public-text profile)
+
+The existing John supervised-member mission runtime accepts `resume_local: true` (`agent members run --resume-local`). It resolves the existing local CPS checkpoint under John's checked mandate before inference, without requesting GitHub. The public-text handler receives **only an explicit public projection**, not the private checkpoint or its evidence. A projection in the existing archive references the current checkpoint, an independently retained public comment observation and a verbatim excerpt; missing, ambiguous or stale projections refuse dispatch. The owner-side observer retains public publication evidence separately; an unauthenticated observation is evidence of visibility at that time, not a signature or a grant. The governed invocation records the actual transmitted prompt and local provenance references. This is bounded hydration and reasoning, not autonomous tool execution or an automatic public release of private artifacts. See Operium #21 for the qualification.
+
 ### Handler participation observations (#384)
 
 Use the read-only `packet resume` or `work inspect` before incompatible

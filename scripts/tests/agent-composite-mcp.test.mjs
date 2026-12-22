@@ -134,3 +134,17 @@ test('legacy member declaration retries retain their immutable metadata',()=>{
     assert.equal(runtime.inspect({agent_ref:fresh.agent_ref}).metadata.managed_as,'supervised_member');
   }finally{store.close();}
 });
+
+
+test('offline public hydration preserves private checkpoint boundary and accounts one admitted mission',async()=>{
+ const store=createSqliteCopEventStore(':memory:');
+ try{
+  recordMandateDeclaration(store,{mandate_id:'mandate:jhn:john-root',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',scope:{allowed_actions:['host.process.run']}});
+  recordExecutionBudgetGrant(store,{budget_id:'budget:mandate:jhn:john-root',mandate_ref:'mandate:jhn:john-root',principal_ref:'principal:jhn',limits:{max_steps:5}});
+  let calls=0,allow=false;
+  const runtime=createTwinCompositeRuntime({store,resolvePublicContext:async()=>{if(!allow)throw Error('explicit_public_checkpoint_projection_required');return {text:'Public next task',source_url:'https://github.com/fixture/repo/issues/1#issuecomment-2',checkpoint_ref:'private-checkpoint-ref',projection_ref:'projection-ref',public_source_ref:'source-ref',provider_freshness:'last_observed_only'};},router:{chatCompletions:async q=>{calls++;assert(q.messages[1].content.includes('Public next task'));assert(!JSON.stringify(q).includes('private-checkpoint-ref'));return {ok:true,body:{choices:[{message:{content:'Public plan'}}]}};}}});
+  const agent_ref='agent:jhn.subagent:worker';assert(runtime.declare({agent_ref,profile_ref:'profile:john-worker',member_of:[],declaration_id:'fixture-worker'}).ok);assert(runtime.activate({agent_ref,expected_revision:1,operation_id:'ready'}).ok);
+  const args={agent_ref,packet_ref:'packet:https://github.com/fixture/repo/issues/82',mission_id:'mission:hydrate-fixture',prompt:'Resume',resume_local:true};
+  assert.equal((await runtime.run(args)).error,'explicit_public_checkpoint_projection_required');assert.equal(calls,0);allow=true;const r=await runtime.run(args);assert(r.ok);assert.equal(calls,1);assert.equal(r.local_context.checkpoint_ref,'private-checkpoint-ref');assert(store.auditCommitments().ok);
+ }finally{store.close();}
+});
