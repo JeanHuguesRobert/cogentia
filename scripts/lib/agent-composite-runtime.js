@@ -181,8 +181,10 @@ export function createTwinCompositeRuntime({
     }
     const handler={
       id:handlerId,
-      async invoke(){
-        const result=await router.chatCompletions(request);
+      durableDispatch:replaySafe,
+      async invoke(_input,dispatch){
+        const result=await router.chatCompletions(dispatch?.dispatch_ref
+          ? {...request,_client_request_id:dispatch.dispatch_ref} : request);
         if(!result.ok){
           const status=Number.isInteger(result.status)&&result.status>=100&&result.status<=599
             ? '_http_'+result.status : '';
@@ -215,18 +217,15 @@ export function createTwinCompositeRuntime({
           usage_observation:result.body?.usage||null};
       },
     };
-    // Existing ledger admission is the concurrency fence. In the replay-safe
-    // stages, a duplicate reservation never permits another provider call.
-    const admittedLedger=replaySafe?{...ledger,reserve:args=>{
-      const r=ledger.reserve(args);
-      return r.duplicate?{ok:false,error:'member_mission_reconciliation_required'}:r;
-    }}:ledger;
+    // The COP durable dispatch journal distinguishes undispatched preparation,
+    // uncertain dispatch and a persisted observation. Legacy reservations
+    // without such evidence remain fenced; no blind provider retry.
     const result=await dispatchLogicalAgentMission({store,agent_ref,packet_ref,
       mission_id,commissioned_by_agent_ref:cfg.coordinator_ref,
       identity:{principal_ref:cfg.principal_ref,
         mandate_ref:cfg.mandate_ref,
         logical_agent_ref:cfg.coordinator_ref,version_pin:check.version},
-      capability:'host.process.run',handler,ledger:admittedLedger,demand:{max_steps:1},
+      capability:'host.process.run',handler,ledger,demand:{max_steps:1},
       input,
     });
     return output(result);
