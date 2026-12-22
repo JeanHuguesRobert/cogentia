@@ -447,6 +447,11 @@ test('native OAuth returns only its commissioned COP result with authenticated t
  const list=(await rpc('tools/list',{})).result;
  assert.equal(list._cogentia.allowMutate,false);
  assert.deepEqual(list.tools.find(t=>t.name===tool).securitySchemes,[{type:'oauth2',scopes:['openid']}]);
+ const optionalCore=createMcpCore(config,{mcpOAuthContinuationResultHost:factory(),mcpOAuthCpsOfferPickup:()=>{throw Error('catalogue must not accept an offer');}});
+ const optionalList=(await optionalCore.handleJsonRpc({jsonrpc:'2.0',id:10,method:'tools/list',params:{}},{headers:{}})).result.tools;
+ const inspect=optionalList.find(t=>t.name==='cogentia_continuation_inspect');
+ assert.deepEqual(inspect.securitySchemes,[{type:'noauth'},{type:'oauth2',scopes:['openid']}]);
+ assert.deepEqual(inspect._meta.securitySchemes,inspect.securitySchemes);
  for(const name of ['cogentia_host_process_run','cogentia_memory_capture','cogentia_continuation_resolve'])
   assert.equal(list.tools.some(t=>t.name===name),false);
  await assert.rejects(dyn.callTool('cogentia_host_process_run',{}, {oauthIdentityToken:a,oauthIdentityAdmission:aa}),/tier_forbidden/);
@@ -606,6 +611,7 @@ test('OAuth discovery mirrors securitySchemes without changing admission',async(
  const tool=list.tools.find(t=>t.name==='cogentia_identity');
  assert.deepEqual(tool.securitySchemes,[{type:'oauth2',scopes:['openid']}]);
  assert.deepEqual(tool._meta.securitySchemes,tool.securitySchemes);
+ for(const t of list.tools.filter(t=>t.name!=='cogentia_identity')){assert.deepEqual(t.securitySchemes,[{type:'noauth'}],t.name);assert.deepEqual(t._meta.securitySchemes,t.securitySchemes);}
  assert.equal(list.tools.some(t=>t.name==='cogentia_host_process_run'),false);
  assert.equal((await identity({headers:{}})).grants_authority,false);
  const legacy=createMcpCore({...env,COGENTIA_MCP_OAUTH_PROFILE:'legacy'});

@@ -127,7 +127,7 @@ const profileResults = [];
 for (const fixture of [
   { name: "bare", core, exposed: [], absent: ["multimcp_search", "cogentia_work_observe"] },
   { name: "registry/public", core: createRegistryAwareMcpCore({COGENTIA_MCP_VIEW:"public"}),
-    exposed: REGISTRY_TOOLS.map(t=>t.name), absent: ["multimcp_search", "cogentia_work_observe"] },
+    exposed: REGISTRY_TOOLS.filter(t=>!t.name.startsWith("cogentia_jhn_interactions_")).map(t=>t.name), absent: ["multimcp_search", "cogentia_work_observe", "cogentia_jhn_interactions_list", "cogentia_jhn_interactions_get"] },
   { name: "registry/legacy-oauth", core: createRegistryAwareMcpCore({...configuredEnv,COGENTIA_MCP_OAUTH_ISSUER:"https://fixture.invalid"}),
     exposed: ["cogentia_agent_mail_provision"], absent: ["operium_calendar_schedule"] },
   { name: "program/no-task-adapter", core: createRegistryAwareMcpCore(configuredEnv,{mcpProgramSurface:program}),

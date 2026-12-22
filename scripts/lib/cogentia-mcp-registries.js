@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { createMcpCore } from "./cogentia-mcp-core.js";
-import { wrapToolResult, wrapToolError, extractCorrelation } from "./cogentia-mcp-envelope.js";
 import { resolveRepoRoot } from "./cogentia-agent-skills.js";
 
 const JHN_INTERACTION_TOOLS = new Set([
@@ -102,41 +101,7 @@ async function fetchJson(url, timeoutMs = 60000) {
   }
 }
 
-function mcpResult(toolName, data, message, view) {
-  const wrapped = wrapToolResult(toolName, data, {
-    protocolEra: "legacy",
-    view,
-    correlation: extractCorrelation(message?.params?._meta || message?._meta || {}),
-  });
-  return {
-    jsonrpc: "2.0",
-    id: message.id ?? null,
-    result: {
-      content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-      structuredContent: wrapped,
-    },
-  };
-}
-
-function mcpError(toolName, error, message, view) {
-  const wrapped = wrapToolError(toolName, error, {
-    protocolEra: "legacy",
-    view,
-    correlation: extractCorrelation(message?.params?._meta || message?._meta || {}),
-  });
-  return {
-    jsonrpc: "2.0",
-    id: message.id ?? null,
-    result: {
-      isError: true,
-      content: [{ type: "text", text: String(error?.message || error) }],
-      structuredContent: wrapped,
-    },
-  };
-}
-
 export function createRegistryAwareMcpCore(env = process.env, extras = {}) {
-  const base = createMcpCore(env, { ...extras, registryTools: REGISTRY_TOOLS });
   const daemonUrl = String(env.COGENTIA_DAEMON_URL || "http://127.0.0.1:8790");
   const timeoutMs = Math.max(1000, Math.min(120000, Number(env.COGENTIA_MCP_TIMEOUT_MS || 60000)));
 
@@ -189,29 +154,12 @@ export function createRegistryAwareMcpCore(env = process.env, extras = {}) {
     if (name === "cogentia_registries_check") return fetchJson(buildUrl(daemonUrl, "/api/registries/check"), timeoutMs);
     if (name === "cogentia_registry_show") return fetchJson(buildUrl(daemonUrl, "/api/registries/show", { id: args.id }), timeoutMs);
     if (name === "cogentia_registry_related") return fetchJson(buildUrl(daemonUrl, "/api/registries/related", { id: args.id, direction: args.direction || "both" }), timeoutMs);
-    if (JHN_INTERACTION_TOOLS.has(name)) return queryJhnInteractionsLocal(name, args);
+    if (JHN_INTERACTION_TOOLS.has(name)) return (extras.queryJhnInteractions || queryJhnInteractionsLocal)(name, args);
     return null;
   }
 
-  return {
-    ...base,
-    async callTool(name, args = {}, options = {}) {
-      if (REGISTRY_TOOLS.some(tool => tool.name === name)) return callRegistryTool(name, args);
-      return base.callTool(name, args, options);
-    },
-    async handleJsonRpc(message, transport = {}) {
-      if (message?.method === "tools/call" && REGISTRY_TOOLS.some(tool => tool.name === message?.params?.name)) {
-        const name = message.params.name;
-        try {
-          const data = await callRegistryTool(name, message.params.arguments || {});
-          return mcpResult(name, data, message, base.view || "public");
-        } catch (error) {
-          return mcpError(name, error, message, base.view || "public");
-        }
-      }
-      return base.handleJsonRpc(message, transport);
-    },
-  };
+  // All transports share the Core's discovery, admission and result envelope.
+  return createMcpCore(env, { ...extras, registryTools: REGISTRY_TOOLS, callRegistryTool });
 }
 
 export { REGISTRY_TOOLS };

@@ -135,6 +135,8 @@ export const MUTATE_TOOLS = new Set([
  */
 export const PRIVATE_READ_TOOLS = new Set([
   "cogentia_memory_capture",
+  "cogentia_jhn_interactions_list",
+  "cogentia_jhn_interactions_get",
   "cogentia_work_observe",
   "cogentia_config_hygiene_audit",
   "cogentia_cop_consent_review",
@@ -1712,6 +1714,9 @@ export function createMcpCore(env = process.env, extras = {}) {
     };
   }
 
+  const registryTools = extras.registryTools || [];
+  const privateRegistryTool = name => PRIVATE_READ_TOOLS.has(name) && registryTools.some(t => t.name === name);
+  const strictPrivateRead = name => name === "cogentia_memory_capture" || privateRegistryTool(name);
   function toolsForAuth(auth) {
     const allow = auth?.allowMutate === true;
     const allowPrivateRead = view === "full" || auth?.auth === "jhn";
@@ -1736,7 +1741,6 @@ export function createMcpCore(env = process.env, extras = {}) {
         throw new Error('MCP App tool conflicts with existing core tool: '+t.name);
     }
     const optInProgramTools = extras.mcpProgramSurface?.tools || [];
-    const registryTools = extras.registryTools || [];
     const activeProgramTools = optInProgramTools.filter(tool =>
       tool.name !== "multimcp_program_execute" || isMcpTasksAdapterReady(extras.mcpTasksAdapter));
     const visibleTools = [
@@ -1765,13 +1769,28 @@ export function createMcpCore(env = process.env, extras = {}) {
     }));
     // Registry tools formerly appended by the transport wrapper: preserve
     // their exact read-only annotations and discovery order.
-    callerTools.push(...registryTools.map(tool => ({
+    callerTools.push(...registryTools.filter(tool => !privateRegistryTool(tool.name) ||
+      (auth?.memoryCaptureRead ?? auth?.lockers?.private?.read) === true).map(tool => ({
       ...tool, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     })));
     // Keep the protocol descriptor and the host compatibility mirror identical.
     // This is discovery metadata only: it neither grants authority nor changes
     // tool visibility or the dispatch admission checks.
     for (const tool of callerTools) {
+      // Public tools must not inherit the server's mixed/OAuth default.
+      // Do not infer OAuth authority for historical private transports.
+      if (oauthDiscoveryEnabled && !tool.securitySchemes &&
+          !PRIVATE_READ_TOOLS.has(tool.name) && !MUTATE_TOOLS.has(tool.name) &&
+          (tool.annotations?.readOnlyHint === true || tool.name === "cogentia_continuation_inspect") &&
+          !tool._meta?.securitySchemes) {
+        // Inspection is anonymous; accepting an assigned offer is separately
+        // admitted by the OAuth/COP branch of that same tool.
+        tool.securitySchemes = [{type:"noauth"}];
+        if (nativeOAuth && tool.name === "cogentia_continuation_inspect" &&
+            oauthResultConfigured && typeof extras.mcpOAuthCpsOfferPickup === "function") {
+          tool.securitySchemes.push({type:"oauth2",scopes:["openid"]});
+        }
+      }
       if (Array.isArray(tool.securitySchemes)) {
         tool._meta = { ...tool._meta, securitySchemes: tool.securitySchemes };
       }
@@ -1851,8 +1870,8 @@ export function createMcpCore(env = process.env, extras = {}) {
     const meta = (paramsMeta && typeof paramsMeta === "object" ? paramsMeta : null)
       || (topMeta && typeof topMeta === "object" ? topMeta : null)
       || {};
-    if (message?.params?.name === "cogentia_memory_capture" || message?.method === "tools/list") {
-      // This private capture must not inherit an HTTP server's static admin
+    if (strictPrivateRead(message?.params?.name) || message?.method === "tools/list") {
+      // These private reads must not inherit an HTTP server's static admin
       // grant. HTTP needs a verified per-request credential; stdio is local.
       let captureAuth;
       if (transport.headers) {
@@ -1868,8 +1887,8 @@ export function createMcpCore(env = process.env, extras = {}) {
       } else {
         captureAuth = resolveCallerAuth(env, { meta, headers: {}, view, staticAllowMutate });
       }
-      if (message?.params?.name === "cogentia_memory_capture") return captureAuth;
-      // Keep legacy catalogue authorization intact; only filter capture.
+      if (strictPrivateRead(message?.params?.name)) return captureAuth;
+      // Keep legacy catalogue authorization intact; filter verified private reads.
       const legacy = resolveCallerAuth(env, { meta, headers: transport.headers || {}, view, staticAllowMutate });
       return { ...legacy, memoryCaptureRead: captureAuth.lockers.private.read };
     }
@@ -2241,6 +2260,12 @@ export function createMcpCore(env = process.env, extras = {}) {
       oauthResultConfigured && readAdmittedMcpOAuthContext(callOpts.oauthIdentityAdmission,callOpts.oauthIdentityToken);
     if (MUTATE_TOOLS.has(name) && !oauthResultCaller) requireMutate(name, auth);
     if (PRIVATE_READ_TOOLS.has(name)) requirePrivateRead(name, auth);
+    if (registryTools.some(t => t.name === name)) {
+      if (privateRegistryTool(name) && auth?.lockers?.private?.read !== true)
+        throw Object.assign(Error("tier_forbidden: interaction registry requires private.read"), {error_class:"tier_forbidden"});
+      if (typeof extras.callRegistryTool !== "function") throw Error("registry_runtime_not_enabled");
+      return extras.callRegistryTool(name,args);
+    }
     const registeredApp = callRegisteredMcpAppTool(name,args,{env});
     if(registeredApp)return registeredApp;
     if (!activeTools.some((t) => t.name === name)) {
@@ -3533,6 +3558,7 @@ export function createMcpCore(env = process.env, extras = {}) {
     resolveRequestProtocol,
     handleJsonRpc,
     describeMcpSurface,
+    requiresVerifiedPrivateRead: strictPrivateRead,
     // In-process only. The standing resolver independently checks the exact
     // commissioned claim and reserves the canonical Step before the effect.
     invokeCommissionedHost: (act,context,auth)=>callHostCapability(HOST_PROCESS,act,auth,context),

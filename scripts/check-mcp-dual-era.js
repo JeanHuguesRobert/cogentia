@@ -258,7 +258,7 @@ for (const name of MUTATE_TOOLS) {
   assert.ok(jhnNames.includes(name), `JHN tools/list must include ${name}`);
 }
 for (const name of PRIVATE_READ_TOOLS) {
-  if (name === "cogentia_work_observe") {
+  if (["cogentia_work_observe", "cogentia_jhn_interactions_list", "cogentia_jhn_interactions_get"].includes(name)) {
     assert.ok(!jhnNames.includes(name), "unconfigured or root-only tool must not be exposed: " + name);
     continue;
   }
@@ -289,7 +289,7 @@ for (const name of MUTATE_TOOLS) {
   assert.ok(fullNames.includes(name), `full+mutate tools/list must include ${name}`);
 }
 for (const name of PRIVATE_READ_TOOLS) {
-  if (name === "cogentia_work_observe") {
+  if (["cogentia_work_observe", "cogentia_jhn_interactions_list", "cogentia_jhn_interactions_get"].includes(name)) {
     assert.ok(!fullNames.includes(name), "unconfigured or root-only tool must not be exposed: " + name);
     continue;
   }

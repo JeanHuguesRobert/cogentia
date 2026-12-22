@@ -939,9 +939,9 @@ async function handleMcpPost(req, res) {
 
 async function handleToolPost(req, res) {
   const name = decodeURIComponent(String(req.url || "").slice("/tools/".length));
-  if (name === "cogentia_memory_capture") {
+  if (core.requiresVerifiedPrivateRead(name)) {
     // The legacy shortcut does not resolve caller authorization. Private
-    // captures must use /mcp, whose request credentials are verified.
+    // reads with this requirement must use /mcp, whose request credentials are verified.
     return sendJson(res, 403, { ok: false, error_class: "tier_forbidden", error: "Use authenticated POST /mcp" });
   }
   let args;

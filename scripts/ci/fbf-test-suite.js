@@ -12,6 +12,8 @@ const commands=[
  ['pnpm','--filter','@cogentia/personal','build'],
  ['bash','scripts/check-kys-personal-preview.sh'],
  ['node','scripts/check-mcp-apps-demo.js'],
+ ['node','scripts/check-mcp-registries.js'],
+ ['node','scripts/check-capability-inventory.js'],
  ['node','--test','scripts/lib/mcp-apps/fractatest-ui-protocol.test.mjs'],
  ['node','--test','scripts/lib/proportionate-risk.test.js'],
  ['node','--test','scripts/lib/browser-element-target.test.js','scripts/lib/browser-frame-bidi-evaluate.test.js','scripts/lib/browser-bidi-native.test.js','scripts/lib/browser-file-upload.test.js','scripts/lib/john-cop-upload-execution.test.js','scripts/lib/navigation-assistant/bidi-provider.test.js','scripts/lib/john-cop-form-execution.test.js','scripts/lib/john-read-argument-gate.test.js'],
