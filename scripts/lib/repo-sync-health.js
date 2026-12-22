@@ -1,6 +1,6 @@
 // Safe, intentionally redacted reconciliation health for operational receipts.
 // Never include filenames, Git stderr/stdout, remote URLs or secret values.
-const healthy = new Set(['CURRENT', 'FAST_FORWARDED', 'DRY_RUN']);
+const healthy = new Set(['CURRENT', 'FAST_FORWARDED', 'DRY_RUN', 'FETCHED']);
 const nonBlocking = new Set(['SKIP_PRIVATE', 'SKIP_NO_ORIGIN']);
 export function cleanSyncHealth(results) {
   const blocked = results.filter(x => !healthy.has(x.status) && !nonBlocking.has(x.status));

@@ -45,6 +45,8 @@ test('sync advances only a clean, non-diverged canonical checkout; never overwri
   assert.ok(['FAST_FORWARDED','CURRENT'].includes(
     applied.results.find(x=>x.repo==='clean-alias').status));
   assert.equal(applied.results.find(x=>x.repo==='dirty').status,'SKIP_DIRTY');
+  assert.equal(applied.results.find(x=>x.repo==='dirty').fetch_status,'FETCHED');
+  assert.equal(run(dirty,'rev-parse','refs/remotes/origin/main'),run(source,'rev-parse','HEAD'));
   assert.equal(applied.results.find(x=>x.repo==='ahead').status,'SKIP_DIVERGED');
   assert.equal(applied.health.status,'attention_required');
   assert.ok(applied.health.blocked.some(x=>x.repo==='dirty'&&x.status==='SKIP_DIRTY'));
@@ -174,4 +176,35 @@ test('checkout sync can preserve the endpoint across published fast-forward',asy
   assert.equal(sync().status,'SKIP_PROTECTED_PATH_CHANGED');
   assert.equal(await readFile(path.join(local,'browser-extension','endpoint.json'),'utf8'),'owner configuration');
  }finally{await rm(base,{recursive:true,force:true});}
+});
+
+
+test('fetch-only preserves WIP and deleted remote refs; includes .github, other branches and tags',async()=>{
+ const base=await mkdtemp(path.join(tmpdir(),'cogentia-fetch-'));
+ try {
+  const origin=path.join(base,'origin.git'),source=path.join(base,'source'),root=path.join(base,'repos'),local=path.join(root,'.github');
+  await mkdir(root);
+  run(base,'init','--bare',origin);run(base,'clone',origin,source);
+  run(source,'config','user.name','Fixture');run(source,'config','user.email','fixture@example.invalid');
+  run(source,'checkout','-b','main');await writeFile(path.join(source,'file.md'),'initial');
+  run(source,'add','file.md');run(source,'commit','-m','initial');run(source,'push','-u','origin','main');
+  run(root,'clone','-b','main',origin,local);run(local,'checkout','-b','local-work');
+  await writeFile(path.join(local,'file.md'),'WIP');
+  const head=run(local,'rev-parse','HEAD'),status=run(local,'status','--porcelain');
+  await writeFile(path.join(source,'file.md'),'next');run(source,'add','file.md');run(source,'commit','-m','next');
+  run(source,'branch','other');run(source,'tag','v1');run(source,'push','origin','main','other','v1');
+  const expected=run(source,'rev-parse','HEAD');
+  assert.equal((await syncExistingRoot(root,{fetchOnly:true})).summary.DRY_RUN,1);
+  assert.notEqual(run(local,'rev-parse','refs/remotes/origin/main'),expected);
+  const r=await syncExistingRoot(root,{apply:true,fetchOnly:true});
+  assert.equal(r.summary.FETCHED,1);assert.equal(r.replication.fetched,1);assert.equal(r.health.status,'ok');
+  assert.equal(run(local,'rev-parse','refs/remotes/origin/main'),expected);
+  assert.equal(run(local,'rev-parse','refs/remotes/origin/other'),expected);assert.equal(run(local,'rev-parse','refs/tags/v1'),expected);
+  run(local,'config','fetch.prune','true');run(local,'config','fetch.pruneTags','true');
+  run(source,'push','origin','--delete','other','v1');
+  assert.equal((await syncExistingRoot(root,{apply:true,fetchOnly:true})).summary.FETCHED,1);
+  assert.equal(run(local,'rev-parse','refs/remotes/origin/other'),expected);assert.equal(run(local,'rev-parse','refs/tags/v1'),expected);
+  assert.equal(run(local,'rev-parse','HEAD'),head);assert.equal(run(local,'status','--porcelain'),status);
+  assert.equal(await readFile(path.join(local,'file.md'),'utf8'),'WIP');
+ }finally{await rm(base,{recursive:true,force:true})}
 });

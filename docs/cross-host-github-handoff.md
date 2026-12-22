@@ -1,3 +1,29 @@
+---
+title: GitHub-first WIP handoff — ThinkPad / Fracta2
+author: unknown
+affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
+date: 2026-11-13
+last_modified_at: 2026-12-22
+status: working-paper
+license: CC BY-SA 4.0
+language: en
+document_role: operational
+document_kind: runbook
+visibility: public
+lifecycle_state: active
+update_policy: UP-DEFAULT-REVIEWED
+canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/docs/cross-host-github-handoff.md
+provenance:
+  origin_type: repository
+  origin_repository: JeanHuguesRobert/cogentia
+  origin_ref: "f47684815286854e74904015f400c7be53291645"
+  origin_date: 2026-11-13
+  derived_from: []
+review:
+  status: unreviewed
+  reviewed_by: []
+---
+
 # GitHub-first WIP handoff — ThinkPad / Fracta2
 
 **Status:** operational convention, 2026-11-13. This extends [Optimistic Mainline Governance](../research/optimistic_mainline_governance.md); it does not grant publication, disclosure or deployment authority.
@@ -41,6 +67,16 @@ On 2026-11-13 the unique, non-sending Ubikia document-package WIP was checkpoint
 Fracta2 already runs cogentia-sleep-cycle.timer every two hours and its repo_sync phase invokes the established cogentia.js repos sync. Read its phase receipts instead of installing a second timer. A fetched_dirty_skip_pull status is a protective skip, not a successful synchronization.
 
 For Windows ThinkPad use node scripts/ops/git-sync-clean-repos.js --root C:/tweesic --apply (without --apply it is observational). This scans existing immediate Git repositories only. Each fast-forward requires the canonical main/master branch, a clean tracked/untracked working tree, zero locally unpushed commits and no divergence. It fetches before deciding and checks HEAD and local edits again. No cloning, branch switching, stash, commit, push, hard reset or force option. Errors and dirtiness remain explicit skips. A Windows scheduled task may invoke the same script while the workstation is online and the authenticated user can fetch; this never removes the need for a cognitive packet and reviewed WIP checkpoint.
+
+### Incremental Cognitive Backup (2026-12-22)
+
+Root-wide sync now fetches advertised branches and tags of existing checkouts before inspecting WIP or branch status. The existing safe fast-forward remains separately qualified; it requires a fresh named-branch fetch. To replicate without changing any worktree, use the same tool on Linux, Windows or Termux:
+
+```sh
+node scripts/ops/git-sync-clean-repos.js --root PATH --fetch-only --apply --receipt PRIVATE_RECEIPT_PATH
+```
+
+Without `--apply`, no network write occurs. Fetch is atomic per repository, with no pruning, tag pruning, automatic maintenance or submodule recursion. The tool does not clone missing repositories, capture LFS payloads or GitHub issues, or preserve every superseded ref after a forced upstream rewrite. A historical backup and a restore test remain separate. Existing credentials and access boundaries apply; receipts remain local to the authorized node. The receipt adds per-repository replication status and successful fetch time for the current pass, distinct from worktree convergence health.
 
 ## Operational health receipts for blocked synchronization
 
