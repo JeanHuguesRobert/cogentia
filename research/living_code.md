@@ -220,6 +220,45 @@ durablement, ni ne garantit les échéances : distinguer continuité du
 travail, disponibilité instantanée et délai de service. Mesurer les
 interruptions et la reprise effective dans les Reality Tests existants.
 
+### 5.3. La maintenance du Code Vivant comme travail paquetisé — orientation du Principal, 2026-12-22
+
+Appliquer récursivement la [Commutation de Paquets Cognitifs](cognitive_packet_switching.md)
+à la maintenance de son propre substrat. Une divergence observée entre
+main et un consommateur, un défaut fonctionnel ou une pression sur les
+ressources constitue un besoin de travail, non la prescription d'un
+script particulier. Réutiliser les obligations COP, continuations,
+événements et reçus existants ; ONA reste le superviseur et le point
+de mobilisation des capacités. Ne pas ajouter de file ou de scheduler
+indépendant.
+
+Le travail de convergence porte sur une cible logique et son état
+désiré courant, et non sur la livraison successive de chaque SHA.
+Une nouvelle observation peut actualiser le besoin encore ouvert,
+regrouper les convergences compatibles et invalider les calculs
+devenus obsolètes, sans perdre les résultats acquis, les contributions
+uniques, les actes déjà engagés ni leurs reçus. Une étape dont l'effet
+est incertain doit être réconciliée avant toute répétition. FBF donne
+priorité aux défauts constatés, sous les contraintes d'éligibilité
+et de ressources existantes.
+
+Chaque étape dépose ses preuves et la continuation utile avant
+de libérer son exécuteur. La vérification finale porte sur l'état
+effectif et la capacité fonctionnelle, pas seulement sur l'exécution
+d'une commande. L'admission et l'observation de la reprise doivent
+survivre au service à actualiser. La maintenance utilise ainsi la
+même résilience que le travail ordinaire, avec mutualisation et
+exécution à la demande lorsque les contraintes le permettent.
+
+Premier cas à qualifier dans Operium #87, en coordination avec #82 :
+une obligation de convergence MCP survit à la disparition du client
+et au redémarrage du MCP, est reprise via ONA et les voies déjà
+autorisées, puis clôturée sur preuve de l'identité chargée et d'un
+appel fonctionnel. Mesurer aussi la mémoire de pointe et le délai
+de reprise ; comparer au chemin synchrone actuel. Ne pas confondre
+cette cible expérimentale avec une capacité déjà déployée. Le passage
+au checkout canonique et les corrections des frontières d'autorité
+déjà recensées dans #87 conservent leurs préconditions.
+
 ## 6. État de départ et migration
 
 Les mesures du 21 décembre 2026 sur Fracta2 (Operium #82) ont identifié
