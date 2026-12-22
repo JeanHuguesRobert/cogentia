@@ -168,6 +168,41 @@ inconnue et reprendre la convergence. Une modification concurrente ou un
 échec de test entraîne une réconciliation ciblée, pas une prolifération de
 branches, clones ou releases.
 
+### 5.1. Le déploiement comme interruption volontaire — orientation du Principal, 2026-12-22
+
+Le Principal explicite son inspiration Erlang/OTP : puisque le système doit
+savoir redémarrer après un crash, une actualisation du code peut se matérialiser
+par une interruption volontaire suivie du même mécanisme de reprise.
+Le déploiement devient ainsi un exercice ordinaire de résilience.
+
+Distinguer la cause et l'intention de l'interruption (panne ou actualisation
+autorisée), non multiplier les mécanismes de reconstruction. Un arrêt normal
+peut faciliter la continuité, mais la sûreté de la reprise ne doit pas dépendre
+de son achèvement. Les informations nécessaires au redémarrage appartiennent
+aux états durables canoniques, non à la seule mémoire du processus. Les COP,
+continuations, reçus, transactions et protections contre les rejeux doivent
+permettre de retrouver le travail engagé sans réémettre aveuglément ses effets.
+
+Le superviseur doit rester capable d'observer et de réparer le composant
+interrompu. Réutiliser ONA et systemd ; conserver les frontières d'autorité,
+la qualification des entrées effectivement consommées, les protections contre
+les boucles de redémarrage et la vérification fonctionnelle après reprise.
+Le redémarrage ne devient nécessaire que lorsque les entrées chargées changent
+ou qu'une réparation le justifie. Une reprise ne garantit pas à elle seule une
+disponibilité sans interruption. La mutualisation des services logiques et
+l'isolation des travaux ou des superviseurs répondent à des besoins différents.
+
+Cette orientation prolonge le [Reality Test de mort de processus du résident
+Inox](../docs/resident-inox-continuation-pull.md#process-death-reality-test-and-otp-style-supervision).
+Voir les [principes de supervision Erlang/OTP](https://www.erlang.org/doc/system/sup_princ.html)
+et Candea & Fox, [Crash-Only Software](https://static.usenix.org/events/hotos03/tech/full_papers/candea/candea_html/),
+HotOS 2003, comme ressources voisines. Elle n'implique ni autorisation de
+provoquer une panne en production ni obligation d'employer SIGKILL pour un
+déploiement. Qualifier les arrêts brutaux par des Reality Tests bornés, puis
+mesurer la reprise des travaux et des effets. Le chantier opérationnel
+[Operium #87](https://github.com/JeanHuguesRobert/operium/issues/87) reste propriétaire
+de la mise en œuvre.
+
 ## 6. État de départ et migration
 
 Les mesures du 21 décembre 2026 sur Fracta2 (Operium #82) ont identifié
