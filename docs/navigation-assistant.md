@@ -1502,3 +1502,46 @@ register another browser. This checkpoint does not reload the operator's actual
 extension. Qualify usability on a small set of real work references before
 adding genuine CPS/COP readiness projections or parent-work drill-down. Firefox
 packaging is not qualified by this Chromium fixture. See #341 and #349.
+
+
+### Cognitive Resume (extension 1.0.26)
+
+The local Cognitive Switch now accepts an explicitly imported bounded resume
+brief. The agent can emit this JSON as an additional return artifact, using
+its actual latest checkpoint or evidence reference; the operator selects
+`Reprise` on the associated work and pastes it. The exact work reference must
+match. The timestamp is source-provided, not an attestation of live freshness.
+Older and same-time conflicting imports are refused. No state transition,
+automatic dispatch or new task is inferred from a brief. Existing 1.0.25
+associations need no migration.
+
+```json
+{
+  "schema": "cogentia.resume-brief/v1",
+  "work_ref": "https://github.com/fixture/project/issues/341",
+  "as_of": "2026-12-23T12:00:00Z",
+  "source_ref": "https://github.com/fixture/project/issues/341#issuecomment-1",
+  "summary": "Completed and verified increment",
+  "next": "Exact next useful action",
+  "blocker": ""
+}
+```
+
+This is a fictional example. Summary, next action and blocker are bounded to
+1200, 600 and 500 characters, respectively. Supported evidence references are
+GitHub Issue, Issue comment, commit, continuation or host trace references.
+The cache is keyed by exact work reference, shared by its local associated
+tabs; the active and next ready work show the next action without opening the
+brief. Detailed text and source are accessible via `Reprise`. GitHub source
+links open only on an explicit click. A brief can be removed separately;
+removing a tab association does not erase the brief. The cache is private to
+the extension profile, not a synchronized or authoritative work database.
+The popup does not fetch private records, inspect provider pages, or send
+briefs through the existing bridge. The operator's deliberate import is the
+transfer boundary until an already governed CPS/COP return surface is bound.
+The reference and date are declared provenance, not a signature.
+
+Run `node --test browser-extension/cognitive-resume.test.js` and the existing
+isolated `node scripts/check-cognitive-switch-browser.js`. The latter now
+also qualifies real popup import, wrong-reference refusal, persistence,
+preview and removal. Neither test operates on the personal browser.

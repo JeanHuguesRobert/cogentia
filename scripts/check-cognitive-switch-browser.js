@@ -48,7 +48,22 @@ try{
  if((await targets()).some(t=>t.targetId===p.target.targetId))await closePopup(p);
  // Reopening retains both user-authored states, with no change to unrelated third tab.
  p=await popup();assert.equal(await p.evalPopup("document.querySelector('[aria-label=\"État : Work 1\"]').value"),'ready');assert.equal(await p.evalPopup("document.querySelector('[aria-label=\"État : Work 2\"]').value"),'ready');assert.equal(await sw(`chrome.tabs.get(${third.id}).then(t=>t.url)`),url(3));
- console.log('PASS: isolated Chromium popup, persisted associations, waiting skipped, explicit ready, real tab activation, rotation, unrelated tab unchanged');
+ // Cognitive Resume: explicitly import a synthetic brief for Work 1.
+ const sample={schema:'cogentia.resume-brief/v1',work_ref:'https://github.com/fixture/project/issues/1',as_of:'2026-12-23T12:00:00Z',source_ref:'https://github.com/fixture/project/issues/1#issuecomment-1',summary:'Fixture checkpoint',next:'Verify the next step',blocker:'Waiting for fixture review'};
+ await p.evalPopup("[...document.querySelectorAll('.entry')].find(x=>x.querySelector('strong').textContent==='Work 1').querySelectorAll('button')[1].click();true");
+ await p.evalPopup(`document.getElementById('resume-input').value=${JSON.stringify(JSON.stringify(sample))};document.getElementById('resume-import').requestSubmit();true`);
+ await until(async()=>await p.evalPopup("document.getElementById('status').textContent.includes('importé')"),'brief import');
+ assert.match(await p.evalPopup("document.getElementById('resume-content').textContent"),/Fixture checkpoint/);
+ assert.match(await p.evalPopup("document.getElementById('resume-preview').textContent"),/Verify the next step/);
+ assert.equal(await p.evalPopup("document.getElementById('resume-source').href"),sample.source_ref);
+ await p.evalPopup(`document.getElementById('resume-input').value=${JSON.stringify(JSON.stringify({...sample,work_ref:'https://github.com/fixture/project/issues/2'}))};document.getElementById('resume-import').requestSubmit();true`);
+ await until(async()=>await p.evalPopup("document.getElementById('status').textContent.includes('resume_work_mismatch')"),'brief mismatch refused');
+ await closePopup(p);p=await popup();assert.match(await p.evalPopup("document.getElementById('resume-preview').textContent"),/Verify the next step/);
+ await p.evalPopup("[...document.querySelectorAll('.entry')].find(x=>x.querySelector('strong').textContent==='Work 1').querySelectorAll('button')[1].click();true");
+ assert.match(await p.evalPopup("document.getElementById('resume-content').textContent"),/Waiting for fixture review/);
+ await p.evalPopup("document.getElementById('resume-delete').click();true");await until(async()=>await p.evalPopup("document.getElementById('resume-content').textContent.includes('Aucun bref')"),'brief removal');
+ assert.equal((await active()).id,first.id);assert.equal(await sw(`chrome.tabs.get(${third.id}).then(t=>t.url)`),url(3));
+ console.log('PASS: isolated Chromium popup, persisted associations, waiting skipped, explicit ready, real tab activation, rotation, unrelated tab unchanged, resume import/mismatch/persistence/removal');
 }finally{
  if(ws)ws.close();if(child&&child.exitCode===null){child.kill();await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(1500)]);if(child.exitCode===null)child.kill('SIGKILL');}
  if(server)server.close();await fs.rm(stage,{recursive:true,force:true,maxRetries:5,retryDelay:100});
