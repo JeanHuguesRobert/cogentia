@@ -4,7 +4,7 @@ author: "Institut Mariani / C.O.R.S.I.C.A."
 affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: "2026-11-07"
 last_modified_at: "2026-12-23"
-version: "0.7"
+version: "0.8"
 status: "working-paper"
 language: "fr"
 license: "CC BY-SA 4.0"
@@ -388,3 +388,18 @@ Le cas est aussi un exemple de REP : une pratique courante a été promue
 de candidate à nécessité avant comparaison, puis a créé ses propres
 sous-problèmes. Voir [FractaCognition](../research/fractacognition_principles.md)
 et la clarification du 22 décembre dans AGENTS.policy-epistemics.md.
+
+
+### Tranche 8 — nettoyage Super Agile (23 décembre 2026)
+
+La composition expérimentale de garde COP n'a aucun consommateur actif :
+son seul import est son propre test, et aucun usage n'a été trouvé dans
+les checkouts Cogentia, Inseme et Operium. Retirer le module et son test
+spécifique du code courant ; conserver le résultat de l'expérience et les
+sources reproductibles dans [0724ae47](https://github.com/JeanHuguesRobert/cogentia/commit/0724ae47862d4d7cc7f6dd3f2c1c26333af99682)
+et le [reçu de recette](https://github.com/JeanHuguesRobert/cogentia/issues/285#issuecomment-7987219217).
+La recette de vérification indépendante des preuves et de comptabilité
+locale reste active (574192ed), ainsi que les tests d'admission, de
+révocation et d'exécution existants. Ne pas conserver une interface de
+compatibilité pour un prototype jamais déployé. Ce retrait ne modifie
+aucun contrôle actif ni aucune preuve de consentement.
