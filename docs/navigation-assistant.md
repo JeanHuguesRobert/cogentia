@@ -1873,3 +1873,33 @@ their next admitted turns. Existing paused conversations do not execute
 merely because the Corpus changes. The Principal's direct observation of
 the UI is evidence of visibility, not evidence that every agent has
 contributed. Use `brief all` to measure actual adoption.
+
+### Compact pense-bête and explicit liaison — 2026-12-23 (#341)
+
+The Principal asks to return to concrete utility rather than repeat the
+conceptual rationale. Observed baseline: 99 tabs, 48 ChatGPT-site tabs,
+one contributed memory; the local Judgment notebook has zero explicitly
+addressed items and incomplete coverage. Do not rank unknown work as
+ready or require bulk manual enrollment of all tabs.
+
+The authenticated Navigator page now puts a compact pense-bête above the
+collapsible full inventory: each contributed cell shows its declared
+state, summary, next action, author, timestamp and revision, with an
+explicit Reprendre button using the existing activation contract. This
+is a projection, not a second store or computed urgency score.
+
+When an agent lacks an exact binding, expand the chosen tab's memory and
+use Copier la liaison. It prepares a short instruction containing the
+explicit browser and cell reference, read/patch procedure and the
+existing authority boundary. Clipboard use is a user gesture, with a
+selectable-text fallback; the Principal chooses where to paste it during
+an ordinary resumed conversation. No transcript retrieval, automated
+submission, tab-content injection or background agent activation.
+Neither bearer nor raw page URL is included. This is an optional
+one-time handoff for that tab, not a task to perform on every open tab.
+The normal cooperative method remains available for agents that already
+know their exact identity.
+
+The isolated Chromium Reality Test verifies compact current notes,
+prepared liaison, independent subsequent write reflected in the view,
+and Reprendre activating the exact fixture tab. No extension changes.

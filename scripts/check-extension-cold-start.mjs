@@ -60,12 +60,16 @@ async function checkNavigatorUi(base,token,target,writeNext){
   await evalUi("document.getElementById('query').value='Fixture B';document.getElementById('query').dispatchEvent(new Event('input'));true");
   await eventually(()=>evalUi("document.querySelectorAll('.tab').length===1 && document.querySelector('.tab').textContent==='Fixture B'"),'search rendered');
   await eventually(()=>evalUi("document.querySelector('.memory summary')?.textContent.includes('Fixture Agent A')"),'initial memory author');
+  await eventually(()=>evalUi("document.querySelector('#memo .memo-card')?.textContent.includes('initial note')"),'compact working note');
+  await evalUi("document.querySelector('.memory').open=true;document.querySelector('.memory .bind').click();true");
+  await eventually(()=>evalUi("document.getElementById('binding-text').value.includes('node scripts/ops/tab-memory.mjs read isolated-cold-reality ') && !document.getElementById('binding').hidden"),'explicit binding prepared');
+  await evalUi("document.getElementById('binding-close').click();true");
   await evalUi("document.querySelector('.memory').open=true;true");
   await eventually(()=>evalUi("document.querySelector('.memory pre')?.textContent.includes('initial note')"),'memory content rendered');
   writeNext();
   await evalUi("document.getElementById('refresh').click();true");
-  await eventually(()=>evalUi("document.querySelector('.memory summary')?.textContent.includes('Fixture Agent B') && document.querySelector('.memory pre')?.textContent.includes('updated note') && document.querySelector('.memory').textContent.includes('Fixture Agent A') && document.getElementById('recent').textContent.includes('Fixture Agent B')"),'fresh state and both contributions');
-  await evalUi("document.querySelector('.tab').click();true");
+  await eventually(()=>evalUi("document.querySelector('.memory summary')?.textContent.includes('Fixture Agent B') && document.querySelector('.memory pre')?.textContent.includes('updated note') && document.querySelector('.memory').textContent.includes('Fixture Agent A') && document.getElementById('recent').textContent.includes('Fixture Agent B') && document.querySelector('#memo .memo-card')?.textContent.includes('updated note')"),'fresh state and both contributions');
+  await evalUi("document.querySelector('#memo .resume').click();true");
   await eventually(async()=>{const x=await session.call('tabs.list',{browser_instance_id:id});return x.tabs.find(t=>t.id===target.id)?.active;},'native selection from UI');
  }finally{ws.close();}
 }
@@ -130,7 +134,7 @@ try{
   await checkNavigatorUi(base,token,b,()=>createTabMemoryStore(memoryRoot).patch(ref,{revision:1,patch:{summary:'updated note'},declared_author:'Fixture Agent B',source_ref:'fixture:B'}));
   for(const [f,bytes] of Object.entries(published))assert((await readFile(join(installedDir,f))).equals(bytes),'extension file unchanged: '+f);
   assert.equal(browser.pid,pid);assert.equal(browser.exitCode,null);const live=await observed(p=>p?.extension_version===result.installed_version);assert.equal(live.reload_pending,undefined);
-  console.log(JSON.stringify({phase:'server_navigator_verified',extension_version:live.extension_version,unchanged_runtime_files:Object.keys(published).length,browser_pid_unchanged:true,server_projections:['windows','sites','search'],native_activation_verified:true,actual_ui_verified:true,tab_memory_history_ui_verified:true}));
+  console.log(JSON.stringify({phase:'server_navigator_verified',extension_version:live.extension_version,unchanged_runtime_files:Object.keys(published).length,browser_pid_unchanged:true,server_projections:['windows','sites','search'],native_activation_verified:true,actual_ui_verified:true,tab_memory_history_ui_verified:true,compact_memo_and_binding_ui_verified:true}));
  }
 }finally{
  await stop();
