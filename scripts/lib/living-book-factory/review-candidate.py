@@ -128,7 +128,7 @@ def review(root, expected_code=None, expected_text=(), expected_manifest=None):
               'receipt_sha256': digest(receipt_path), 'checks': {}, 'errors': [],
               'grants_authority': False, 'visual_judgment': 'not_performed',
               'content_parity': 'chapter_inventory_and_requested_markers_only',
-              'validators': {x: version(x) for x in ('pypdfium2', 'zxing-cpp', 'Pillow', 'pypdf')}}
+              'validators': {x: version(x) for x in ('pypdfium2', 'zxing-cpp', 'pypdf')}}
     def check(name, passed, detail=None):
         report['checks'][name] = {'ok': bool(passed), 'detail': detail}
         if not passed:
@@ -196,10 +196,14 @@ def review(root, expected_code=None, expected_text=(), expected_manifest=None):
         expected = model.get('contribution_url')
         detached = pdfium.PdfDocument(checked_file(tracts,'tract.pdf'))
         def decode(page):
-            im=page.render(scale=3).to_pil()
-            codes=[x.text for x in zxingcpp.read_barcodes(im, formats=zxingcpp.BarcodeFormat.QRCode)]
-            page.close()
-            return codes
+            bitmap=page.render(scale=3, grayscale=True)
+            try:
+                im=zxingcpp.ImageView(memoryview(bitmap.buffer).cast("B"), bitmap.width, bitmap.height,
+                                      zxingcpp.ImageFormat.Lum, bitmap.stride, 1)
+                return [x.text for x in zxingcpp.read_barcodes(im, formats=zxingcpp.BarcodeFormat.QRCode)]
+            finally:
+                bitmap.close()
+                page.close()
         qr={'fourth_cover':decode(pdf[len(pdf)-1]),'detached_tract':decode(detached[0])}
         check('qr_decoded', isinstance(expected,str) and expected.startswith('https://') and len(detached)==1 and all(v==[expected] for v in qr.values()), {'expected':expected,'decoded':qr})
         check('tract_pdf_identity', isinstance(code,str) and code in texts[-1] and code in normalized(PdfReader(checked_file(tracts,'tract.pdf')).pages[0].extract_text() or ''))

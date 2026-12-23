@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pypdf import PdfReader, PdfWriter
@@ -40,6 +41,16 @@ class ReviewTest(unittest.TestCase):
         write_json(project/'projections/identity.json',identity)
         write_json(project/'projections/working.yml',{'status':'working','frozen':False,'chapters':['chapter.md'],'edition_identity':'projections/identity.json'})
         (project/'chapter.md').write_text('---\ntitle: Fixture chapter\nvisibility: public\n---\n\n'+MARKER+'.\n')
+        cls.project = project
+        def git(*args):
+            return subprocess.check_output(['git','-C',str(project),*args],stderr=subprocess.PIPE).decode().strip()
+        git('init','-q'); git('add','.'); git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','Fixture sources')
+        cls.source_commit = git('rev-parse','HEAD')
+        (project/'chapter.md').write_text('Divergent fixture source')
+        git('add','chapter.md'); git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','Divergent source')
+        cls.divergent_commit = git('rev-parse','HEAD')
+        git('checkout','-q',cls.source_commit)
+        cls.factory_commit = subprocess.check_output(['git','-C',str(REPO),'rev-parse','HEAD']).decode().strip()
         cls.candidate = cls.root/'candidate'
         subprocess.run(['node',str(REPO/'scripts/living-book.js'),'render',str(project),'--out',str(cls.candidate),'--date','2026-12-23','--final-candidate','--json'],cwd=REPO,check=True,capture_output=True)
 
@@ -66,6 +77,47 @@ class ReviewTest(unittest.TestCase):
         from pypdf.generic import DecodedStreamObject, NameObject
         w=PdfWriter(clone_from=pdf); page=w.pages[0]; stream=DecodedStreamObject(); stream.set_data(page.get_contents().get_data()+b'\nBT /F1 12 Tf 540 500 Td (Outside margin) Tj ET\n'); page[NameObject('/Contents')]=w._add_object(stream); target=p/'replacement.pdf'; w.write(target); target.replace(pdf); receipt=json.loads((p/'receipt.json').read_text()); receipt['files']['book.pdf']=rehash(pdf); write_json(p/'receipt.json',receipt)
         r=review.review(p); self.assertEqual(r['status'],'FAIL'); self.assertIn('pdf_page_geometry',r['errors'])
+
+    def prepare(self, candidate, evidence, out, commit=None):
+        path = self.root/(out.name+'-review.json')
+        write_json(path,evidence)
+        result = subprocess.run([sys.executable,str(HERE/'prepare-freeze.py'),str(candidate),
+            '--review',str(path),'--source-repo',str(self.project),
+            '--source-commit',commit or self.source_commit,'--factory-commit',self.factory_commit,
+            '--out',str(out)],capture_output=True,text=True)
+        return result.returncode,json.loads(result.stdout)
+
+    def test_prepare_repeatable_and_archive_review(self):
+        evidence=review.review(self.candidate,CODE,[MARKER]); self.assertEqual(evidence['status'],'PASS')
+        a,b=self.root/'package-a',self.root/'package-b'
+        for out in (a,b):
+            rc,result=self.prepare(self.candidate,evidence,out)
+            self.assertEqual(rc,0,result); self.assertEqual(result['status'],'PREPARED_NOT_FROZEN'); self.assertFalse(result['grants_authority'])
+            self.assertEqual(result['manifest_sha256'],rehash(out/'freeze-manifest.json')['sha256'])
+            manifest=json.loads((out/'freeze-manifest.json').read_text())
+            self.assertFalse(manifest['frozen']); self.assertFalse(manifest['grants_authority'])
+            r=review.review(out,CODE,[MARKER],result['manifest_sha256']); self.assertEqual(r['status'],'PASS',r['errors'])
+        self.assertEqual({p.name:rehash(p) for p in a.iterdir()},{p.name:rehash(p) for p in b.iterdir()})
+        before={p.name:rehash(p) for p in a.iterdir()}
+        rc,result=self.prepare(self.candidate,evidence,a)
+        self.assertNotEqual(rc,0); self.assertEqual(result['status'],'FAIL'); self.assertIn('new directory',result['error'])
+        self.assertEqual(before,{p.name:rehash(p) for p in a.iterdir()})
+
+    def test_prepare_refusals_leave_no_output(self):
+        evidence=review.review(self.candidate,CODE,[MARKER]); self.assertEqual(evidence['status'],'PASS')
+        import copy
+        failed=copy.deepcopy(evidence); failed['status']='FAIL'
+        incomplete=copy.deepcopy(evidence); del incomplete['checks']['qr_decoded']
+        stale=self.copy('stale-preparation'); (stale/'site/book.html').write_bytes(b'changed after review')
+        cases=[('failed',self.candidate,failed,None,'passing review'),
+               ('incomplete',self.candidate,incomplete,None,'checks missing'),
+               ('changed',stale,evidence,None,'artifact changed'),
+               ('source',self.candidate,evidence,self.divergent_commit,'source commit differs')]
+        for name,candidate,receipt,commit,error in cases:
+            with self.subTest(name=name):
+                out=self.root/('refused-'+name)
+                rc,result=self.prepare(candidate,receipt,out,commit)
+                self.assertNotEqual(rc,0); self.assertEqual(result['status'],'FAIL'); self.assertFalse(result['grants_authority']); self.assertIn(error,result['error']); self.assertFalse(out.exists())
 
 
 if __name__=='__main__':

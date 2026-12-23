@@ -50,7 +50,7 @@ Versioned sources, tags, small manifests and release asset SHA-256 records enabl
 
 ### Independent mechanical candidate review (2026-12-23)
 
-The Factory provides a read-only `review` command for isolated `render --final-candidate` output, or a flat frozen release archive. The optional independent review environment is separate from the renderer and production runtime. Install the pinned review requirements in a dedicated Python virtual environment (do not change system Python or the Factory's Node dependency closure):
+The Factory provides a read-only `review` command for isolated `render --final-candidate` output, or a flat frozen release archive. The optional independent review environment is separate from the renderer and production runtime. QR decoding uses a grayscale PDFium bitmap directly in ZXing (with explicit row stride); Pillow is not required. Install the pinned review requirements in a dedicated Python virtual environment (do not change system Python or the Factory's Node dependency closure):
 
 ```bash
 python3 -m venv "$HOME/.local/venvs/living-book-review"
@@ -76,7 +76,7 @@ node scripts/living-book.js prepare-freeze /path/to/candidate \
 
 The source commit is checked against every declared input digest. The Factory commit must exist locally; its declaration is not execution attestation. The review receipt must identify the exact render receipt and the reviewed artifact bytes. The assembler captures and verifies those bytes without rerendering, includes the two receipts, and derives the release tag from the existing edition identity and date. It exclusively creates the destination and checks the written bytes. The new manifest has `status: candidate-reviewed`, `frozen: false` and `grants_authority: false`. No publication or registry transition occurs. Mechanical PASS does not substitute for visual or editorial judgment. The review receipt is trusted local evidence, not a signed attestation.
 
-First Reality Test: the historical PrivAI candidate yielded ten files and 24 verified source inputs, without modifying its frozen archive. Negative-path qualification and independent package re-review remain pending in [#274](https://github.com/JeanHuguesRobert/cogentia/issues/274#issuecomment-7993011867).
+Qualification ([#274](https://github.com/JeanHuguesRobert/cogentia/issues/274), 2026-12-23): the historical PrivAI candidate yielded ten files and 24 verified source inputs. Independent review of the prepared package and the original frozen archive passed against their respective expected manifest digests without modifying either. A Git-backed synthetic candidate verifies byte-identical repeated preparations, independent flat-package review, refusal of an existing destination without changing it, and refusal without output for failed or incomplete review evidence, changed artifact bytes, or a divergent source commit. The tests run with `python -B scripts/lib/living-book-factory/test-review-candidate.py -v`. This qualifies preparation, not release or publication.
 
 ## Edition identity across preparation and freeze (2026-12-04)
 
