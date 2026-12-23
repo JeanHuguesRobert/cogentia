@@ -1,7 +1,20 @@
 ---
 title: "Living Book Factory — Build artifacts and frozen releases"
 date: "2026-10-27"
-status: "active operational contract"
+status: "working-paper — active operational contract"
+author: unknown
+affiliation: unknown
+last_modified_at: "2026-12-23"
+update_policy: UP-DEFAULT-REVIEWED
+provenance:
+  origin_type: repository
+  origin_repository: JeanHuguesRobert/cogentia
+  origin_ref: 7a99a6a6b79bd158f7eec88e2e64226c5d432e70
+  origin_date: "2026-10-27"
+  derived_from: []
+review:
+  status: unreviewed
+  reviewed_by: []
 document_role: "operational"
 document_kind: "build-and-release-policy"
 language: "en"
@@ -34,6 +47,20 @@ A freeze is a separately authorized editorial act, not a side effect of `render`
 5. No routine working build and no `git push` may automatically create a final release. Creating a public release is an external publication boundary requiring the applicable explicit authority.
 
 Versioned sources, tags, small manifests and release asset SHA-256 records enable a later migration off GitHub without new storage now.
+
+### Independent mechanical candidate review (2026-12-23)
+
+The Factory provides a read-only `review` command for isolated `render --final-candidate` output, or a flat frozen release archive. The optional independent review environment is separate from the renderer and production runtime. Install the pinned review requirements in a dedicated Python virtual environment (do not change system Python or the Factory's Node dependency closure):
+
+```bash
+python3 -m venv "$HOME/.local/venvs/living-book-review"
+. "$HOME/.local/venvs/living-book-review/bin/activate"
+python -m pip install --only-binary=:all: -r scripts/lib/living-book-factory/review-requirements.txt
+node scripts/living-book.js review /path/to/candidate --expect-code 3D9-8AJ-AYZ --expect-text 'a decisive content marker'
+python -B scripts/lib/living-book-factory/test-review-candidate.py -v
+```
+
+For a flat archive also supply `--expect-manifest-sha256` from independent registry evidence. The command emits a JSON receipt and a nonzero exit on failure. It checks hashes/sizes, dated edition identity, chapter inventory across the three formats, EPUB ZIP/spine, PDF glyph geometry and nonempty text pages, selected repeatable content markers, tract model and both QR codes decoded from rendered PDFs. It does not assert exhaustive semantic parity, complete visual review, archive provenance when no external hash is supplied, editorial acceptance or authority to freeze. It does not mutate the inputs, registry, release or public site. Review the actual pages and the source selection separately. The [PrivAI n1 Reality Test](https://github.com/JeanHuguesRobert/cogentia/issues/274#issuecomment-7989549078) motivated this capability.
 
 ## Edition identity across preparation and freeze (2026-12-04)
 

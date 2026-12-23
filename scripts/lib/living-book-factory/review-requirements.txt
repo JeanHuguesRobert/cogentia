@@ -1,0 +1,5 @@
+# Independent optional review environment; never installed by the renderer.
+pypdfium2==4.30.0
+zxing-cpp==3.0.0
+Pillow==13.0.0
+pypdf==6.1.3

@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import * as jsYaml from 'js-yaml';
 import { loadManifest, validateManifest } from './lib/living-book-factory/manifest.js';
 import { inspectLivingBook, formatInspectReport } from './lib/living-book-factory/inspector.js';
@@ -42,6 +42,9 @@ Commands:
   render-resources <dir> --out <new_dir> [--selection <local_yaml>]
                                      Build selected public resource pages and receipt.
   render <manifest_or_dir>          Generate working projections in preparation (HTML, PDF, EPUB).
+  review <candidate_or_archive>     Independent mechanical review (optional Python review environment).
+                                     --expect-code CODE --expect-text TEXT (repeatable)
+                                     --expect-manifest-sha256 SHA256 (flat archive).
   render-tract <project_dir> --out <new_dir>
                                      Generate a non-singularized contribution tract.
   render-site <project_dir>         Generate declared site surfaces (Python 3 + PyYAML).
@@ -81,6 +84,14 @@ function parseArgs(args) {
 }
 
 async function main() {
+  // Preserve repeatable review flags and the independent reviewer's exit status.
+  if (process.argv[2] === 'review') {
+    const script = fileURLToPath(new URL('./lib/living-book-factory/review-candidate.py', import.meta.url));
+    const result = spawnSync('python3', ['-B', script, ...process.argv.slice(3)], {stdio:'inherit'});
+    if (result.error) console.error(result.error.message);
+    process.exitCode = result.status ?? 1;
+    return;
+  }
   const { positional, flags } = parseArgs(process.argv.slice(2));
   const command = positional[0];
 
