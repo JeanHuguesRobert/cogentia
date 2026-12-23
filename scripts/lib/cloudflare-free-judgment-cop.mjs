@@ -28,7 +28,8 @@ const assessment=(name,unit,value)=>{
  * neither: it reuses the verified native pool and actual usage receipt.
  */
 export const cloudflareJudgmentResourceAssessments=result=>[
-  assessment('compute/cloudflare_neurons','neurons',result?.usage?.neurons),
+  {...assessment('compute/cloudflare_neurons','neurons',result?.usage?.neurons),
+    ...(/^cop:event:[a-f0-9-]{36}$/.test(result?.native_receipt_ref||'')?{evidence_ref:result.native_receipt_ref}:{})},
   assessment('compute/llm_tokens','tokens',result?.usage?.total_tokens),
 ];
 export async function runAdmittedCloudflareNativeJudgment({nativePool,packet_id,attempt_ref,request,vault,fetchImpl=fetch,signal,authority}={}){

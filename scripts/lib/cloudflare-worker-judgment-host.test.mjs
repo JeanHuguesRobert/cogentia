@@ -12,7 +12,9 @@ import {createTwinCompositeRuntime} from './agent-composite-runtime.js';
 import {runCpsMemberWorkLoop,MCP_CGROUP_OBSERVATION_ACT,MCP_CGROUP_OBSERVATION_PURPOSE,MCP_CGROUP_OBSERVATION_COMPLETION} from './cps-member-work-loop.js';
 import {canonicalPayloadHash} from './side-effect-authorization.js';
 
-for(const policy of [JOHN_NATIVE_RESOURCE_POLICY,JOHN_NATIVE_OBSERVATION_POLICY])test('reconciled Worker loop with actual governed native transport: '+policy.kind,async()=>{
+for(const policy of [JOHN_NATIVE_RESOURCE_POLICY,JOHN_NATIVE_OBSERVATION_POLICY])
+for(const variant of ['accepted','output_limit','finish_reason_conflict','multiple_calls','missing_call'])
+test('reconciled Worker loop with actual governed native transport: '+policy.kind+' / '+variant,async()=>{
  const store=createSqliteCopEventStore(':memory:');
  const verifyIssuer=()=>({verified:true,principal_ref:'principal:jhn',mandate_ref:STANDING_MANDATE_REF});
  const vault={withSecret:async(ref,fn)=>fn(ref.endsWith('account_id')?'a'.repeat(32):'fixture-secret')};
@@ -38,7 +40,10 @@ for(const policy of [JOHN_NATIVE_RESOURCE_POLICY,JOHN_NATIVE_OBSERVATION_POLICY]
     assert.equal(body.tools[0].function.name,'cogentia_work_turn');assert.deepEqual(body.tools[0].function.parameters,{type:'object',properties:{},additionalProperties:false});
     assert(!opts.body.includes('private-checkpoint'));assert(!opts.body.includes(MCP_CGROUP_OBSERVATION_ACT.command));assert(!opts.body.includes(work_ref));
     assert.equal(root.snapshot().settled.max_steps,1);assert.equal(root.snapshot().reserved.max_steps,1);
-    return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'fixture',type:'function',function:{name:'cogentia_work_turn',arguments:'{}'}}]}}],usage:{prompt_tokens:200,completion_tokens:100,total_tokens:300,neurons:5}});
+    const call={id:'fixture',type:'function',function:{name:'cogentia_work_turn',arguments:'{}'}};
+    const choice={finish_reason:variant==='output_limit'?'length':variant==='finish_reason_conflict'?'stop':'tool_calls',
+      message:{content:null,...(variant==='output_limit'?{}:{tool_calls:variant==='missing_call'?[]:variant==='multiple_calls'?[call,{...call,id:'fixture-2'}]:[call]})}};
+    return Response.json({choices:[choice],usage:{prompt_tokens:200,completion_tokens:100,total_tokens:300,neurons:5}});
   }});
   const port=host(auth);const args={agent_ref,packet_ref,mission_id,work_ref,prompt:'Resume exact observation',resume_local:true,disclosure_class:'public'};
   const nativeJudgment={...port,async chatCompletions(q,ctx){
@@ -64,7 +69,27 @@ for(const policy of [JOHN_NATIVE_RESOURCE_POLICY,JOHN_NATIVE_OBSERVATION_POLICY]
   assert(root.settle({reservation_id:reserved.reservation.reservation_id,expected_version:root.snapshot().version,idempotency_key:base+':settle',usage:{max_steps:1},evidence:{kind:'historical_provider_consumption_reconciliation',proposal_outcome:'text_only_not_native_tool_proposal',reservation_event_ref:prior.event_id,evidence_ref:'sha256:'+'1'.repeat(64),provider_log_sha256:'2'.repeat(64),request_ref:'req_fixture',observed_usage:{max_steps:1}}}).ok);
   assert.equal((await host({}).preflight({},{})).ok,false);assert.equal((await port.chatCompletions({},{})).ok,false);assert.equal(leases,0);
   allowWork=false;assert.equal((await run()).error,'cps_member_reviewed_observation_unavailable');allowWork=true;
-  const done=await run();assert(done.ok,JSON.stringify(done));assert.deepEqual(done.observation,evidence);assert.equal(posts,1);assert.equal(executions,1);assert.equal(feedbacks,1);
+  const done=await run();
+  if(variant!=='accepted'){
+   assert.equal(done.ok,false);assert.equal(done.error,'cps_member_proposal_not_admitted');
+   assert.equal(done.proposal.error,'magistral_invalid_tool_choice_'+variant);
+   assert.equal(done.proposal.receipt.outcome,'failed');
+   assert.equal(posts,1);assert.equal(executions,0);assert.equal(feedbacks,0);
+   assert.equal(root.snapshot().settled.max_steps,2);assert.equal(root.snapshot().reserved.max_steps,0);
+   const trace=store.listTopic(packet_ref).find(e=>e.payload?.kind==='Trace'&&e.payload.act_id===done.proposal.act_id);
+   assert.equal(trace.payload.effect.execution_budget_settlement.mode,'observed');
+   assert.deepEqual(trace.payload.effect.execution_usage,{max_steps:1});
+   const measured=trace.payload.effect.resource_assessments.find(a=>a.resource_type==='compute/cloudflare_neurons');
+   assert.equal(measured.status,'measured');assert(measured.evidence_ref.startsWith('cop:event:'));
+   const receipt=store.eventById(measured.evidence_ref.slice('cop:event:'.length));
+   assert.equal(receipt.event_type,policy.accounting_mode?'ExecutionBudgetObservationRecorded':'ExecutionBudgetSettlement');
+   assert.equal(receipt.payload.usage[funded.dimension],50000);
+   assert.equal(pool.snapshot().settled[funded.dimension],50000);assert.equal(pool.snapshot().reserved[funded.dimension],0);
+   const before=store.replay();const replay=await run();assert.equal(replay.ok,false);assert.equal(posts,1);
+   assert.equal(executions,0);assert.equal(feedbacks,0);assert.deepEqual(store.replay(),before);assert(store.auditCommitments().ok);
+   return;
+  }
+  assert(done.ok,JSON.stringify(done));assert.deepEqual(done.observation,evidence);assert.equal(posts,1);assert.equal(executions,1);assert.equal(feedbacks,1);
   assert.equal(root.snapshot().settled.max_steps,3);assert.equal(root.snapshot().reserved.max_steps,0);
   assert.equal(pool.snapshot().settled[funded.dimension],50000);assert.equal(pool.snapshot().reserved[funded.dimension],0);
   const trace=store.listTopic(packet_ref).find(e=>e.payload?.kind==='Trace'&&e.payload.act_id===done.proposal_act_id);assert(trace?.payload?.effect?.native_receipt_ref);

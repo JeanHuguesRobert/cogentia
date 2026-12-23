@@ -21,6 +21,21 @@ import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envel
 const REF=/^[A-Za-z0-9][A-Za-z0-9_.:/@-]{2,255}$/;
 const valid=x=>typeof x==='string'&&REF.test(x);
 const refuse=error=>({ok:false,error});
+// A provider response is an observation even when its native proposal is
+// unusable. Use bounded diagnostics, never the model's untrusted prose.
+function nativeChoiceRejection(raw){
+  const reason=raw?.finish_reason,calls=raw?.message?.tool_calls;
+  if(reason==='length')return 'output_limit';
+  if(!['stop','tool_calls'].includes(reason))return 'finish_reason_invalid';
+  if(reason==='stop')return calls?.length?'finish_reason_conflict':null;
+  if(!Array.isArray(calls)||!calls.length)return 'missing_call';
+  if(calls.length!==1)return 'multiple_calls';
+  const call=calls[0];
+  if(call?.type!=='function'||typeof call?.function?.name!=='string'||
+     typeof call?.function?.arguments!=='string'||call.function.arguments.length>4000)
+    return 'malformed_call';
+  return null;
+}
 export const JHN_COMPOSITE_DEFAULTS=Object.freeze({
   db:'/var/lib/cogentia/cop/john-root-v1.sqlite',
   principal_ref:'principal:jhn',coordinator_ref:'agent:jhn',
@@ -226,17 +241,24 @@ export function createTwinCompositeRuntime({
           // Preserve the actual bounded function proposal, never interpret
           // ordinary model prose as an executed or authorized tool call.
           const calls=raw?.message?.tool_calls;
-          if(!['stop','tool_calls'].includes(raw?.finish_reason)||
-             (raw.finish_reason==='tool_calls'&&(!Array.isArray(calls)||calls.length!==1||
-               calls[0]?.type!=='function'||typeof calls[0]?.function?.name!=='string'||
-               typeof calls[0]?.function?.arguments!=='string'||calls[0].function.arguments.length>4000))||
-             (raw.finish_reason==='stop'&&calls?.length))
-            throw Error('magistral_invalid_tool_choice');
+          const rejected=nativeChoiceRejection(raw);
+          const receiptVerified=successor&&/^cop:event:[a-f0-9-]{36}$/.test(result.native_receipt_ref||'');
+          if(rejected){
+            const err=Error('magistral_invalid_tool_choice'+(successor?'_'+rejected:''));
+            // The independently admitted native port returned a measured
+            // receipt. Keep the existing Core failure-effect accounting
+            // fields even though no native function proposal is accepted.
+            if(receiptVerified){
+              err.execution_usage={max_steps:1};
+              err.resource_assessments=result.resource_assessments||[];
+            }
+            throw err;
+          }
           const choice={finish_reason:raw.finish_reason,message:{
             content:typeof text==='string'?text.slice(0,4000):null,
             ...(raw.finish_reason==='tool_calls'?{tool_calls:[{type:'function',
               function:{name:calls[0].function.name,arguments:calls[0].function.arguments}}]}:{})}};
-          if(successor&&!/^cop:event:[a-f0-9-]{36}$/.test(result.native_receipt_ref||''))
+          if(successor&&!receiptVerified)
             throw Error('native_usage_receipt_unconfirmed');
           return {choice,text:choice.message.content,model:selectedModel,
             execution_usage:{max_steps:1},usage_observation:result.body?.usage||null,
