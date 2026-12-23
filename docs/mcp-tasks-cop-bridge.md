@@ -485,6 +485,32 @@ facilite les opérations sans devenir une nouvelle source d'autorité.
 Suivi : [Cogentia #336](https://github.com/JeanHuguesRobert/cogentia/issues/336).
 
 
+## 2026-12-23 — Stable ordinary Task submission (#108)
+
+An authenticated caller of the already enabled pattern-list Tasks pilot or
+MultiMCP program adapter may now supply an optional
+`params._meta["cogentia.submission_key"]` (1–128 ASCII letters, digits,
+underscore, dot, colon or hyphen). Choose and retain the key **before**
+sending the request. Repeat the same tool, arguments and key under the same
+verified caller identity after an uncertain transport outcome; the existing
+deterministic Task identity and atomic COP creation transaction return the
+same Task, not a second invocation. Changed arguments under the same key
+are rejected. JSON-RPC request ids remain transport correlation only.
+The key is not a credential, mandate or assignment. It cannot replace
+host-admitted commissioned work. Ordinary requests without a key retain
+their existing behavior. An explicit key on an unsupported or unauthorized
+path fails rather than falling back to synchronous execution.
+
+This is a Cogentia extension of the existing modern Tasks surface, not
+an assertion of support by every MCP client. The caller still needs the
+existing Tasks protocol negotiation and the actual enabled adapter.
+The isolated HTTP crash test re-submits the same key after SIGKILL between
+COP commit and scheduling, with the original response lost; it verifies
+the same task id, one claim, one completion, and no replay after another
+restart. MultiMCP composition tests check identical and conflicting
+submissions, and replay after reopening the journal. No second registry
+or work store is introduced.
+
 ## 2026-11-26 — Explicit logical assignment and stable submission (#342)
 
 The existing Tasks pilot accepts an optional **host-side** `prepareCreation`

@@ -2128,6 +2128,9 @@ export function createMcpCore(env = process.env, extras = {}) {
         };
         try {
           const taskAdapter=extras.mcpTasksAdapter;
+          const submissionKey=resolved.meta?.["cogentia.submission_key"];
+          if(submissionKey!==undefined&&(typeof submissionKey!=="string"||!/^[A-Za-z0-9_.:-]{1,128}$/.test(submissionKey)))
+            return jsonRpcError(message.id,-32602,"Invalid task submission key");
           // Preserve the existing MCP tool visibility/authority boundary
           // before a task adapter can intercept the call. Task creation is
           // NEVER a back door into private/mutating or unknown capabilities.
@@ -2149,9 +2152,12 @@ export function createMcpCore(env = process.env, extras = {}) {
             // work. Never reissue a tool call if the creation outcome is lost.
             let handled;
             try{
-              handled=await taskAdapter.shouldCreate({name,args,auth,correlation});
+              if(submissionKey!==undefined&&taskAdapter.supportsStableSubmission!==true)
+                return jsonRpcError(message.id,-32602,"Stable task submission unsupported");
+              const context={name,args,auth,correlation,submissionKey};
+              handled=await taskAdapter.shouldCreate(context);
               if(handled){
-                const created=await taskAdapter.create({name,args,auth,correlation});
+                const created=await taskAdapter.create(context);
                 if(!validateMcpTaskId(created?.taskId))
                   throw Error('missing_durable_task_id');
                 // A CreateTaskResult MUST NOT be returned before tasks/get
@@ -2162,11 +2168,15 @@ export function createMcpCore(env = process.env, extras = {}) {
                 return jsonRpcResult(message.id,
                   attachModernMeta(taskResult,resolved.protocolVersion));
               }
-            }catch{
+            }catch(error){
+              if(error?.message==="task_submission_conflict")
+                return jsonRpcError(message.id,-32602,"Task submission key conflicts with existing work");
               return jsonRpcError(message.id,-32603,
                 "Task creation outcome uncertain: reconciliation required");
             }
           }
+          // An explicit durable submission must never fall back to a synchronous act.
+          if(submissionKey!==undefined)return jsonRpcError(message.id,-32602,"Stable task submission unsupported or not authorized");
           const programSurface = extras.mcpProgramSurface;
           if (programSurface?.tools?.some(tool => tool.name === name)) {
             // Execution is never silently downgraded to a synchronous tool

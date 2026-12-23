@@ -77,7 +77,7 @@ export function createMcpCopTasksRuntime(env = process.env, { coreAccessor } = {
   const store = createSqliteCopEventStore(filename);
   try {
     const pilot = createCopMcpTasksPilot({
-      store, toolName: TOOL,
+      store, toolName: TOOL, allowStableSubmission:true,
       ownerInstanceRef, primaryStoreId,
       handler: async args => {
         const core = coreAccessor();

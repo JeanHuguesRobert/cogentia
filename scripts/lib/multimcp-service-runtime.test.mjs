@@ -90,13 +90,20 @@ test("existing pattern-list and MultiMCP Tasks coexist in one local committed CO
       name:"cogentia_pattern_list",arguments:{},
     }));
     assert.equal(oldCreated.result?.resultType,"task");
-    const multiCreated=await core.handleJsonRpc(request("tools/call",{
+    const multiRequest=request("tools/call",{
       name:"multimcp_program_execute",
       arguments:{
         language:"javascript",
         code:"return await tools.ritornu.ritornu_boundaries({});",
       },
-    }));
+    });
+    multiRequest.params._meta={...META,"cogentia.submission_key":"fixture-program"};
+    const multiCreated=await core.handleJsonRpc(multiRequest);
+    const duplicate=await core.handleJsonRpc({...multiRequest,id:2});
+    assert.equal(duplicate.result?.taskId,multiCreated.result?.taskId);
+    const conflicting=structuredClone(multiRequest);
+    conflicting.params.arguments.code="return 42;";
+    assert.equal((await core.handleJsonRpc(conflicting)).error?.code,-32602);
     assert.equal(multiCreated.result?.resultType,"task");
     const ids=[oldCreated.result.taskId,multiCreated.result.taskId];
     for(const taskId of ids){
@@ -108,6 +115,7 @@ test("existing pattern-list and MultiMCP Tasks coexist in one local committed CO
     }
     stop();
     await start();
+    assert.equal((await core.handleJsonRpc(multiRequest)).result?.taskId,ids[1]);
     for(const taskId of ids){
       const resumed=await core.handleJsonRpc(request("tasks/get",{taskId}));
       assert.equal(resumed.result?.status,"completed");

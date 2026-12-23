@@ -86,16 +86,16 @@ registerHooks({load(url,c,next){
    await child.exit;child=null;
   }
   let sequence=0;
-  async function rpc(method,params,authorized=true){
+  async function rpc(method,params,authorized=true,submissionKey){
    const name=params.name||params.taskId;
    const response=await fetch(base+'/mcp',{method:'POST',signal:AbortSignal.timeout(5000),
     headers:{'Content-Type':'application/json','MCP-Protocol-Version':version,'Mcp-Method':method,
      ...(name?{'Mcp-Name':name}:{}),...(authorized?{'x-cogentia-jhn-token':token}:{})},
-    body:JSON.stringify({jsonrpc:'2.0',id:++sequence,method,params:{...params,_meta:authorized?meta:{
+    body:JSON.stringify({jsonrpc:'2.0',id:++sequence,method,params:{...params,_meta:authorized?{...meta,...(submissionKey!==undefined?{'cogentia.submission_key':submissionKey}:{})}:{
      'io.modelcontextprotocol/protocolVersion':version,'io.modelcontextprotocol/clientCapabilities':meta['io.modelcontextprotocol/clientCapabilities']}}})});
    assert.equal(response.status,200);return response.json();
   }
-  const submit=()=>rpc('tools/call',{name:'cogentia_pattern_list',arguments:{}});
+  const submit=key=>rpc('tools/call',{name:'cogentia_pattern_list',arguments:{}},true,key);
   const get=taskId=>rpc('tasks/get',{taskId});
   const completed=taskId=>until(async()=>{
    const r=await get(taskId);assert(!r.error,JSON.stringify(r.error));
@@ -116,7 +116,8 @@ registerHooks({load(url,c,next){
   assert.deepEqual(new Set(first.loads()),new Set(watched.slice(0,2)));
   const warmRss=rss(first.pid);
   // The HTTP response is intentionally lost after durable admission.
-  await assert.rejects(submit());
+  const key='fixture-pending-work';
+  await assert.rejects(submit(key));
   const dead=await child.exit;assert.deepEqual(dead,[null,'SIGKILL']);child=null;
   const lost=JSON.parse(readFileSync(marker,'utf8')).taskId;
   assert.notEqual(lost,accepted.result.taskId);
@@ -128,7 +129,9 @@ registerHooks({load(url,c,next){
   const restartStarted=performance.now();
   const second=await start('second');assert.notEqual(second.pid,first.pid);
   assert.deepEqual(second.loads(),[]);
-  const resumed=await completed(lost);
+  // The requester knows only its submission key, not the lost taskId.
+  const retry=await submit(key);assert.equal(retry.result?.taskId,lost,JSON.stringify(retry));
+  const resumed=await completed(retry.result.taskId);
   const resumeMs=Math.round(performance.now()-restartStarted);
   const after=history(lost);
   assert.equal(after.filter(e=>e.payload?.phase==='claimed').length,1);
@@ -140,9 +143,12 @@ registerHooks({load(url,c,next){
   await stop();
   const third=await start('third');assert.notEqual(third.pid,second.pid);
   assert.equal((await get(lost)).result.status,'completed');
+  const again=await submit(key);assert.equal(again.result?.taskId,lost);
   assert.deepEqual(history(lost),after);
   assert.deepEqual(history(accepted.result.taskId),before);
   assert.deepEqual(third.loads(),[]);
+  assert((await submit('invalid key')).error);
+  assert((await rpc('tools/call',{name:'cogentia_skill_list',arguments:{}},true,'unsupported')).error);
   t.diagnostic(JSON.stringify({first_pid:first.pid,second_pid:second.pid,third_pid:third.pid,
    first_ready_ms:first.ready_ms,restart_ready_ms:second.ready_ms,resumed_ms:resumeMs,
    third_ready_ms:third.ready_ms,cold_rss:first.rss,warm_rss:warmRss,restart_rss:second.rss,

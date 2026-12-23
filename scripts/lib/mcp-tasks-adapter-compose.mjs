@@ -28,12 +28,14 @@ export function composeMcpTasksAdapters(adapters) {
   }
   async function creator(context) {
     for (const adapter of adapters) {
+      if (context.submissionKey!==undefined&&adapter.supportsStableSubmission!==true)continue;
       if (await adapter.shouldCreate(context)) return adapter;
     }
     return null;
   }
   return {
     durable: true,
+    supportsStableSubmission:adapters.some(a=>a.supportsStableSubmission===true),
     async shouldCreate(context) { return Boolean(await creator(context)); },
     async create(context) {
       const adapter = await creator(context);

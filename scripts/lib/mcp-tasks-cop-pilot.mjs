@@ -65,7 +65,7 @@ export function createCopMcpTasksPilot({
   primaryStoreId = null, verifyExternalResult = null, prepareCreation = null,
   verifyHostInput = null, submissionNamespace = toolName,
   now = Date.now, allowTemporalReconciliation = null, verifyClaimInput = null,
-  verifyClaimedResult = null, allowSourceBoundStage = false,
+  verifyClaimedResult = null, allowSourceBoundStage = false, allowStableSubmission = false,
 } = {}) {
   if (!store || typeof store.append !== "function" ||
       typeof store.transaction !== "function" || typeof store.listTopic !== "function")
@@ -93,6 +93,9 @@ export function createCopMcpTasksPilot({
     throw new TypeError("trusted claimed result verifier required");
   if (prepareCreation !== null && typeof prepareCreation !== "function")
     throw new TypeError("trusted creation admission required");
+
+  if (allowStableSubmission && prepareCreation)
+    throw new TypeError("stable ordinary submission cannot replace host admission");
 
   // Opt-in only. A host-side admission may supply a stable submission key
   // and an explicit work assignment. Neither is inferred from an MCP
@@ -247,7 +250,10 @@ export function createCopMcpTasksPilot({
 
   // Shared canonical creation. An authenticated Principal can commission
   // work for an agent; this must not fabricate that agent's transport auth.
-  async function createForOwner({name,args,owner,admission,requireAdmission}){
+  async function createForOwner({name,args,owner,admission,requireAdmission,submissionKey}){
+      if(submissionKey!==undefined&&(!allowStableSubmission||typeof submissionKey!=="string"||!/^[A-Za-z0-9_.:-]{1,128}$/.test(submissionKey)))
+        throw new Error("invalid_task_submission_key");
+      const stableKey=admission?.submission_key??submissionKey;
       if (requireAdmission && (admission?.admitted !== true ||
           typeof admission.submission_key !== "string" ||
           !/^[A-Za-z0-9_.:-]{1,128}$/.test(admission.submission_key) ||
@@ -265,10 +271,10 @@ export function createCopMcpTasksPilot({
       const accessContext = admission?.access_context ?? null;
       if (accessContext !== null && !valid(accessContext)) throw new Error("invalid_work_access_context");
       const temporalWindow=normalizeTemporalWindow(admission?.temporal_window);
-      const digest = admission ? hashPayload({ name, args, assignment,
+      const digest = stableKey!==undefined ? hashPayload({ name, args, assignment,
         ...(accessContext ? {access_context:accessContext} : {}),
         ...(temporalWindow ? {temporal_window:temporalWindow} : {}) }) : null;
-      const taskId = admission ? stableMcpWorkTaskId(owner,submissionNamespace,admission.submission_key) : "task:" + randomUUID();
+      const taskId = stableKey!==undefined ? stableMcpWorkTaskId(owner,submissionNamespace,stableKey) : "task:" + randomUUID();
       const createdAt = new Date().toISOString();
       const packetRef = packetRefForMcpTask(taskId);
       const { packet, continuation } = await createPacketWithInitialContinuation({
@@ -293,14 +299,14 @@ export function createCopMcpTasksPilot({
         const prior = tx.listTopic(topic(taskId)).find(e =>
           e.payload?.profile === profile && e.payload.phase === "created");
         if (prior) {
-          if (!admission || prior.payload.owner !== owner ||
+          if (stableKey===undefined || prior.payload.owner !== owner ||
               prior.payload.toolName !== name || prior.payload.submission_digest !== digest)
             throw new Error("task_submission_conflict");
           return { taskId, duplicate: true };
         }
         const creation = commit(taskId, "created", { owner, toolName: name, args,
           createdAt, packetRef, packet, continuation,
-          ...(admission ? { submission_digest: digest } : {}),
+          ...(stableKey!==undefined ? { submission_digest: digest } : {}),
           ...(accessContext ? { access_context: accessContext } : {}),
           ...(temporalWindow ? {temporal_window:temporalWindow} : {}) },
           "mcp-created:" + taskId, tx);
@@ -369,14 +375,15 @@ export function createCopMcpTasksPilot({
 
   const adapter = {
     durable: true,
+    supportsStableSubmission:allowStableSubmission,
     async shouldCreate({ name, auth }) {
       return name === toolName && identity(auth) !== null;
     },
-    async create({ name, args = {}, auth, correlation }) {
+    async create({ name, args = {}, auth, correlation, submissionKey }) {
       const owner = identity(auth);
       if (name !== toolName || owner === null) throw new Error("not_authorized");
       const admission = prepareCreation ? await prepareCreation({ name, args, auth, correlation }) : null;
-      return createForOwner({name,args,owner,admission,requireAdmission:!!prepareCreation});
+      return createForOwner({name,args,owner,admission,requireAdmission:!!prepareCreation,submissionKey});
     },
     async get({ taskId, auth }) { return project(taskId, auth); },
     async update({ taskId, auth, inputResponses }) {

@@ -22,7 +22,7 @@ export function createMultiMcpCopBridge({
     throw new TypeError("verified_cop_dispatch_authority_resolver_required");
   const pilot = createCopMcpTasksPilot({
     store, primaryStoreId, ownerInstanceRef,
-    toolName: MULTIMCP_PROGRAM_TOOL, allowAnonymous,
+    toolName: MULTIMCP_PROGRAM_TOOL, allowAnonymous, allowStableSubmission:true,
     verifyExternalResult,
     handler: async (args, {taskId, auth, resume}) => {
       if (!args || !["javascript", "alan"].includes(args.language) ||
