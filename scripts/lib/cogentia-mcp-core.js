@@ -34,8 +34,7 @@ import { respondJudgment } from "./judgment-response.js";
 import { compareMandateAttenuation } from "./mandate-attenuation.js";
 import { assessProportionateRisk } from "./proportionate-risk.js";
 import {normalizeJohnReadArguments} from "./john-read-argument-gate.js";
-import { runJohnRequest } from "./john-run.js";
-import { projectOrientationForAgent } from "./corpus-orient.js";
+import { projectOrientationForAgent } from "./corpus-orientation-receipt.js";
 import {admissibleJohnContinuationReadHop} from "./john-continuity-next-read.js";
 import { createAgentJhnWorkspaceCapabilities } from "./agent-jhn-workspace.js";
 import { createHostedBrowserCapabilities } from "./hosted-browser-capabilities.js";
@@ -2671,6 +2670,7 @@ export function createMcpCore(env = process.env, extras = {}) {
             ithaca: args.ithaca || undefined,
           };
         }
+        const { runJohnRequest } = await import("./john-run.js");
         const workspaceRoot = String(env.COGENTIA_JHN_WORKSPACE_WRITE_ROOT || "").trim();
         const workspaceBranch = String(env.COGENTIA_JHN_WORKSPACE_WRITE_BRANCH || "").trim();
         const writeEnabled = /^(1|true|yes)$/i.test(String(env.COGENTIA_JHN_WORKSPACE_WRITE_ENABLED || ""));

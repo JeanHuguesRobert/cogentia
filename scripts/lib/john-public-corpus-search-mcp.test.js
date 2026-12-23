@@ -1,9 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { createMcpCore } from "./cogentia-mcp-core.js";
+import { registerHooks } from "node:module";
 
 test("John projects public Context Search through the existing MCP backend, with receipts and unchanged isolation", async () => {
+  const loaded = new Set();
+  const watched = ["john-run.js", "corpus-orient.js", "navigation.js", "frontmatter-validator.js"];
+  const hook = registerHooks({load(url, context, next) {
+    for (const name of watched) if (url.endsWith("/" + name)) loaded.add(name);
+    return next(url, context);
+  }});
   const calls = [];
   let wrongView = false;
   const server = createServer((req, res) => {
@@ -15,10 +21,17 @@ test("John projects public Context Search through the existing MCP backend, with
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   try {
     const env = { COGENTIA_DAEMON_URL: `http://127.0.0.1:${server.address().port}`, COGENTIA_MCP_VIEW: "public" };
+    const { createMcpCore } = await import("./cogentia-mcp-core.js");
     const core = createMcpCore(env);
+    await core.handleJsonRpc({jsonrpc:"2.0",id:1,method:"tools/list"});
+    assert.deepEqual([...loaded], []);
+    await assert.rejects(() => core.callTool("cogentia_john_run", {}), /prompt is required/);
+    assert.deepEqual([...loaded], []);
     const args = { prompt: "CCC", capability: "corpus.search", exposure: "read_only", max_steps: 3, max_tool_calls: 1 };
     const direct = await core.callTool("cogentia_search", {query:"CCC",limit:8,mode:"keyword"});
+    assert.deepEqual([...loaded], []);
     const result = await core.callTool("cogentia_john_run", args);
+    assert.deepEqual([...loaded], ["john-run.js"]);
     assert.equal(result.ok, true, JSON.stringify(result.failure));
     assert.deepEqual(JSON.parse(result.text), direct);
     assert.deepEqual(calls[0], calls[1]);
@@ -43,5 +56,5 @@ test("John projects public Context Search through the existing MCP backend, with
     assert.equal(rejected.ok,false);
     assert.equal(rejected.accounting.tool_calls_count,1);
     assert.equal(calls.length,3);
-  } finally { await new Promise(resolve => server.close(resolve)); }
+  } finally { hook.deregister(); await new Promise(resolve => server.close(resolve)); }
 });
