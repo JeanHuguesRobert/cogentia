@@ -3,7 +3,7 @@ title: "Assistant de Navigation — rendu Markdown d'un brouillon Substack"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: '2026-12-19'
-last_modified_at: '2026-12-19'
+last_modified_at: '2026-12-23'
 status: working-paper
 language: fr
 license: CC BY-SA 4.0
@@ -43,6 +43,26 @@ node scripts/ops/substack-draft-navigation.mjs \
 Le contrôle exige le titre et le sous-titre attendus ; il rend les différences de structure détectables et retourne l'empreinte `current_sha256` du snapshot (document ProseMirror, identité du document et de l'éditeur). Il ne divulgue pas le snapshot complet dans le reçu.
 
 Pour un remplacement explicitement mandaté, ajouter `--apply --expected-current-sha256 EMPREINTE_OBSERVEE`. Le programme vérifie à nouveau le snapshot sous bail, refuse une cible modifiée et ne réécrit pas un document déjà conforme. Le HTML est traité comme donnée : template détaché et liste fermée de balises/attributs, liens HTTP(S). Après l'appel natif, une nouvelle lecture compare l'ordre des blocs, le texte, les marques et les liens ; pas de réessai automatique après effet incertain. Le libellé Saved est une observation d'interface, pas une preuve indépendante de persistance distante. Le geste de publication reste séparé. Ce CLI local ne confère pas d'autorité ; l'appelant doit disposer du mandat d'édition adéquat.
+
+## Sélection additive des tags — 23 décembre 2026
+
+La bibliothèque Core `scripts/lib/navigation-assistant/substack-tags.js` expose `selectSubstackTags(session, {browserId, tabId, url, tags, apply})`. Le Principal doit avoir ouvert le panneau de préparation de publication. Les tags sont des données éditoriales Ubikia, non des capacités ni des fonctions de l’extension. Le code cible le libellé `Add tags`, le combobox et la listbox multisélection associée par `aria-controls`, sous bail de l’onglet et URL exacte du brouillon.
+
+```js
+import {selectSubstackTags} from './scripts/lib/navigation-assistant/substack-tags.js';
+const result = await selectSubstackTags(session, {
+  browserId: 'fracta2-hosted', tabId, url, tags: ['philosophie', 'possibilisme'],
+  apply: true
+});
+```
+
+Par défaut, inspection (peut ouvrir la liste, sans modifier les tags). Avec `apply: true`, ajoute uniquement les tags existants manquants, sans retirer les précédents ni créer de nouvelles entrées dans le vocabulaire. Une absence dans la liste arrête le traitement avant tout ajout. L’état `aria-selected` est relu jusqu’à confirmation de chaque effet ; pas de second clic en cas d’incertitude. Une modification concurrente de la sélection arrête la recette. Aucun changement de contenu, d’audience, de commentaire, de calendrier, de livraison ou de publication n’est demandé. Le résultat confirme la sélection dans le panneau, pas la persistance distante après fermeture ni une publication.
+
+Reality Test sur un brouillon réel : deux premières sélections effectuées lors de l’exploration ; le placeholder disparaît après le premier choix et le rendu de la seconde sélection a dépassé le premier délai de lecture. Les deux effets ont été réconciliés par observation, sans replay. La recette a ensuite ajouté cinq tags, relu les sept et a été rejouée sans nouvel ajout (`added: []`, `submitted: false`). Les cinq tests ciblés couvrent notamment latence, idempotence, vocabulaire manquant, interruption et absence de replay. Aucun changement de l’extension Chromium, nouveau service ou outil MCP.
+
+```sh
+node --test scripts/lib/navigation-assistant/substack-tags.test.js
+```
 
 ## Reality Tests du 19 décembre 2026
 
