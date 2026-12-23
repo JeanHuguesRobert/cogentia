@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {projectNavigator,createNavigator} from './cognitive-navigator.js';
+import {createNavigatorServer} from '../../ops/cognitive-navigator.mjs';
+const issue='https://github.com/example/project/issues/42';
+const sample=[{id:1,windowId:3,title:'Example work',url:issue,active:false},{id:2,windowId:3,title:'Mail',url:'https://mail.example.test/private?token=hidden',active:true},{id:3,windowId:5,title:'Notes',url:'https://mail.example.test/other'}];
+test('Core projection groups windows, sites and exact work references without guessing readiness',()=>{
+ assert.deepEqual(projectNavigator(sample).map(g=>g.tabs.length),[2,1]);
+ assert.deepEqual(projectNavigator(sample,{mode:'sites'}).map(g=>g.tabs.length),[1,2]);
+ assert.deepEqual(projectNavigator(sample,{mode:'works'}).map(g=>g.label),['Références de travaux GitHub','Autres onglets']);
+ assert.equal(projectNavigator(sample,{query:'Mail'})[0].tabs.length,1);
+ assert.equal(projectNavigator(sample)[0].tabs[0].work_ref,issue);
+ assert(!JSON.stringify(projectNavigator(sample)).includes('token=hidden'));
+ assert(!JSON.stringify(projectNavigator(sample)).includes('ready'));
+});
+test('activation selects one browser, revalidates snapshot, leases and verifies result',async()=>{
+ const calls=[];let live=sample.map(t=>({...t}));
+ const navigator=createNavigator({browserId:'fixture',connect:async()=>({async call(method,params){calls.push([method,params]);if(method==='browser.instances')return {browsers:[{registered:true,browser_instance_id:'fixture',extension_version:'1.0.28'},{registered:true,browser_instance_id:'other',extension_version:'1.0.28'}]};if(method==='tabs.list')return {tabs:live};if(method==='tabs.activate')return {tab:live.find(t=>t.id===params.tabId)};throw Error(method);},async withTabLease(browserId,id,fn){assert.equal(browserId,'fixture');assert.equal(id,1);return fn();},close(){}})});
+ const a=await navigator.observe();assert.equal(a.total,3);assert.equal(a.extension_version,'1.0.28');
+ const b=await navigator.observe({mode:'sites'});await assert.rejects(navigator.activate({revision:a.revision,tabId:1}),/stale_selection/);
+ live[0].url='https://example.test/changed';await assert.rejects(navigator.activate({revision:b.revision,tabId:1}),/tab_changed/);assert(!calls.some(([m])=>m==='tabs.activate'));
+ const c=await navigator.observe();assert.deepEqual(await navigator.activate({revision:c.revision,tabId:1}),{ok:true,tabId:1});await assert.rejects(navigator.activate({revision:c.revision,tabId:1}),/stale_selection/);
+ assert(calls.filter(([m])=>m.startsWith('tabs.')).every(([,p])=>p.browser_instance_id==='fixture'));
+});
+test('local UI requires bearer for data, same origin for activation and has no arbitrary RPC',async()=>{
+ const calls=[];const {server,token}=createNavigatorServer({navigator:{observe:async o=>{calls.push(o);return {total:0,groups:[]};},activate:async o=>{calls.push(o);return {ok:true};}}});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;const auth={authorization:'Bearer '+token};
+ try{
+  const page=await fetch(base);assert.equal(page.status,200);assert.match(await page.text(),/Programme Core/);assert.equal(page.headers.get('cache-control'),'no-store');
+  assert.equal((await fetch(base+'/api/tabs?mode=sites')).status,401);assert.equal(calls.length,0);
+  assert.equal((await fetch(base+'/api/tabs?mode=sites',{headers:auth})).status,200);assert.deepEqual(calls[0],{mode:'sites',query:''});
+  const post=origin=>fetch(base+'/api/activate',{method:'POST',headers:{...auth,origin,'content-type':'application/json'},body:JSON.stringify({revision:1,tabId:2})});
+  assert.equal((await post('https://other.example')).status,403);assert.equal(calls.length,1);assert.equal((await post(base)).status,200);
+  assert.equal((await fetch(base+'/api/page.evaluate',{headers:auth})).status,404);assert.equal(calls.length,2);
+ }finally{await new Promise(resolve=>server.close(resolve));}
+});

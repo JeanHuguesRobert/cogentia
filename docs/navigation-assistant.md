@@ -1634,3 +1634,59 @@ The protected owner-installed updater must converge separately; the old
 version cannot interpret v2 markers. Do not change the hosted profile or
 reinstall the extension to fix the distributor. The architectural objective
 remains a stable generic extension and server-side behavior (#291).
+
+### Core-side Navigator pilot — no extension revision (2026-12-23, #291/#341)
+
+Return to the stable programmable bridge architecture: the next UI increment
+is an ordinary loopback web application, with the projection and selection
+logic entirely in Core. The native panel and popup in extension 1.0.28 are
+left byte-for-byte unchanged. No new extension RPC, browser permission,
+provider DOM inspection, task registry or automated agent-readiness inference.
+
+`scripts/lib/navigation-assistant/cognitive-navigator.js` composes the existing
+`browser.instances`, `tabs.list`, `tabs.lease.acquire/release` and
+`tabs.activate` primitives. One browser instance must be selected explicitly;
+three server-side projections group the returned inventory by window, site,
+or exact GitHub Issue reference. Window mode preserves the bridge's returned
+order, not a claimed native index absent from that contract. Search runs in
+Core. The interface does not transmit full ordinary page URLs (exact work
+references are intentionally retained), and carries no guessed cognitive
+state. An explicit selection binds the observed tab id, URL and window to a
+single-use projection revision. Before activation it reobserves under the
+existing lease and checks the result; the legacy primitive is not an atomic
+compare-and-activate transaction. No arbitrary browser RPC or evaluator is
+exposed by this pilot.
+
+To try it from the hosted Fracta2 environment, in an existing authorized
+terminal:
+
+```sh
+cd /srv/cogentia/repos/cogentia
+node scripts/ops/cognitive-navigator.mjs fracta2-hosted
+```
+
+Open the printed `http://127.0.0.1:PORT/` URL in the hosted browser and enter
+the printed per-launch session code (not part of the URL). The application
+binds only loopback, uses a random session bearer for every private request,
+requires same-origin JSON POST for activation, and has no persistent state or
+public listener. Close the foreground program with Ctrl-C. It is not a new
+resident service. A separate narrow browser window can retain the interface
+while selecting other tabs. This is a Core-side web pilot, **not yet the
+native side-panel integration**: the existing local associations/resume
+briefs remain in the extension and are not silently copied into this UI.
+The next integration should reuse a generic renderer or ordinary web surface,
+without remote privileged extension code or another independent work store.
+
+Qualification:
+
+```sh
+node --test scripts/lib/navigation-assistant/cognitive-navigator.test.js
+node scripts/check-extension-cold-start.mjs 0e4e209a78b94d032f55223ebcec7e9dcebbd5fb --repair-legacy --navigator
+```
+
+The second command uses an isolated Chromium with an isolated gateway and
+synthetic local pages. It checks grouping and search through the real Core HTTP
+API, actual browser rendering and explicit login, mode/search selection and
+activation through the existing extension, the unchanged browser PID and all
+fifteen published runtime files. No personal browser
+content, profile, extension files, reload or service changes are needed.
