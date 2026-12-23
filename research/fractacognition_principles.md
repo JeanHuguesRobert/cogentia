@@ -6,7 +6,7 @@ author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-27"
 last_modified_at: '2026-12-23'
-version: "0.9.7"
+version: "0.9.8"
 status: "working-paper"
 license: "CC BY-SA 4.0"
 language: "en"
@@ -1037,8 +1037,8 @@ of necessity. The case is particularly informative because the
 already distinguishes conformity as a heuristic from a conclusion.
 The gap is situated mobilization, not absence of a general rule.
 
-**Candidate Booster — counterfactual deletion before architectural
-commitment:** where a new material constraint, service, identity,
+**Adopted heuristic — counterfactual deletion before architectural
+commitment (Principal decision, 23 December 2026):** where a new material constraint, service, identity,
 procedure or dependency is proposed, temporarily remove the proposed means
 in a thought experiment. Identify the precise required invariant that
 would fail, the causal mechanism of failure, whether an existing means
@@ -1055,20 +1055,16 @@ implementation. Sunk cost is not evidence of necessity. Preserve useful
 artifacts and independently established constraints. Do not remove
 actual mandate, safety or external boundaries in the name of simplicity.
 
-This is a candidate operational application of existing Occam, Talleyrand,
-Measured Risk, Open-Possible and Explorer, not a new normative policy,
-universal checklist or approval ceremony. Evaluate it at the points where
-a significant constraint is introduced, not on every routine act.
-
-**Falsifiable metacognitive test:** on paired held-out architectural
-cases (including cases where the conventional mechanism is genuinely
-necessary), compare ordinary reasoning with a short deletion prompt.
-Blind the reviewer to the condition. Record unjustified necessity
-claims, preserved invariants, feasible alternatives, total rework,
-time/attention and missed legitimate constraints. Prefer a prompt only
-if it improves outcomes without suppressing warranted controls or
-burdening routine work. Retain the traditional solution when evidence
-supports it. No performance gain has yet been established.
+The Principal adopts this heuristic directly for practical use on
+23 December 2026. A counterfactual thought experiment has no external
+effect and its expected practical value does not warrant a separate
+A/B research programme. The proposed comparative experiment is not a
+prerequisite and is withdrawn from the work queue. Apply the heuristic
+at material design choices and learn from ordinary project feedback,
+without claiming a quantified performance gain. The operational
+projection is in [AGENTS.policy-epistemics.md](../instructions/AGENTS.policy-epistemics.md).
+This is an application of existing Occam, Talleyrand, Measured Risk,
+Open-Possible and Explorer, not a separate approval procedure.
 
 ## 12. Consolidating without centralizing
 
