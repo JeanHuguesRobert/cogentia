@@ -5,8 +5,8 @@ description: "Consolidating note articulating FractaCognition definition, multis
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-27"
-last_modified_at: '2026-12-18'
-version: "0.9.6"
+last_modified_at: '2026-12-23'
+version: "0.9.7"
 status: "working-paper"
 license: "CC BY-SA 4.0"
 language: "en"
@@ -1017,6 +1017,58 @@ stale / inaccessible world → detect via Locality & Freshness Gate
 ~~~
 
 None authorizes premature closure.
+
+### 11.1 Means-to-necessity inflation — COP Reality Case (23 December 2026)
+
+In [Cogentia #285](https://github.com/JeanHuguesRobert/cogentia/issues/285),
+the agent identified a legitimate requirement (independent verification of
+authority) and promoted a familiar implementation (a distinct Unix UID)
+to a necessity without comparing its marginal value and integration cost.
+Subsequent work began solving the secondary migration and interface
+problems induced by that implementation. The Principal challenged the
+necessity and recalled that the mandate is the locus of authorization.
+The architectural choice was reopened, retaining the actual trust and
+mandate invariants. See [the situated technical case](../docs/cop-trusted-principal-issuer-bridge.md#tranche-7--réouverture-du-choix-de-substrat-23-décembre-2026).
+
+This is an observed method failure, not evidence about the model's hidden
+mechanisms. Familiar solutions are useful low-cost candidates, not proofs
+of necessity. The case is particularly informative because the
+[existing epistemic policy](../instructions/AGENTS.policy-epistemics.md)
+already distinguishes conformity as a heuristic from a conclusion.
+The gap is situated mobilization, not absence of a general rule.
+
+**Candidate Booster — counterfactual deletion before architectural
+commitment:** where a new material constraint, service, identity,
+procedure or dependency is proposed, temporarily remove the proposed means
+in a thought experiment. Identify the precise required invariant that
+would fail, the causal mechanism of failure, whether an existing means
+already supplies it, and the smallest discriminating Reality Test.
+Compare the marginal benefit against total cost, including downstream
+complexity, delayed capability and Principal attention. If the necessary
+property cannot be distinguished from the customary implementation,
+keep the latter a candidate rather than a requirement.
+
+A second salience trigger is endogenous complexity: when a proposal
+generates substantial work whose purpose is chiefly to accommodate that
+proposal, revisit the original causal premise before refining its
+implementation. Sunk cost is not evidence of necessity. Preserve useful
+artifacts and independently established constraints. Do not remove
+actual mandate, safety or external boundaries in the name of simplicity.
+
+This is a candidate operational application of existing Occam, Talleyrand,
+Measured Risk, Open-Possible and Explorer, not a new normative policy,
+universal checklist or approval ceremony. Evaluate it at the points where
+a significant constraint is introduced, not on every routine act.
+
+**Falsifiable metacognitive test:** on paired held-out architectural
+cases (including cases where the conventional mechanism is genuinely
+necessary), compare ordinary reasoning with a short deletion prompt.
+Blind the reviewer to the condition. Record unjustified necessity
+claims, preserved invariants, feasible alternatives, total rework,
+time/attention and missed legitimate constraints. Prefer a prompt only
+if it improves outcomes without suppressing warranted controls or
+burdening routine work. Retain the traditional solution when evidence
+supports it. No performance gain has yet been established.
 
 ## 12. Consolidating without centralizing
 
