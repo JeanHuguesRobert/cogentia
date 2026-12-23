@@ -14,6 +14,8 @@ import zipfile
 
 BOOK_FILES = ('book.html', 'book.pdf', 'book.epub')
 TRACT_FILES = ('tract.html', 'tract.pdf', 'tract-qr.svg')
+BASE_CHECKS = {'candidate_receipt','identity','date','rendered_file_digests','chapter_inventory','html_epub_identity','pdf_chapter_inventory','pdf_page_geometry','pdf_identity'}
+TRACT_CHECKS = {'tract_identity','tract_file_digests','qr_decoded','tract_pdf_identity'}
 
 
 def digest(p):
@@ -114,6 +116,44 @@ def read_epub(path):
                 'date': date.text if date is not None else None}
 
 
+def validate_candidate_review(evidence, receipt, receipt_sha256):
+    """Shared contract for the assembler and independent prepared-archive review."""
+    if (not isinstance(evidence,dict) or evidence.get('schema')!='living-book.candidate-review/v1'
+            or evidence.get('status')!='PASS' or evidence.get('errors')!=[]
+            or evidence.get('grants_authority') is not False
+            or evidence.get('receipt_sha256')!=receipt_sha256
+            or evidence.get('identity')!=receipt['edition_identity']
+            or evidence.get('edition_date')!=receipt['edition_date']):
+        raise ValueError('passing review of these exact candidate bytes required')
+    checks=evidence.get('checks',{})
+    required=BASE_CHECKS | (TRACT_CHECKS if receipt.get('tract_model') else set())
+    if not isinstance(checks,dict) or not required<=checks.keys() or any(not isinstance(x,dict) or x.get('ok') is not True for x in checks.values()):
+        raise ValueError('review checks missing or unsuccessful')
+
+
+def validate_archive_evidence(root, manifest, receipt, receipt_sha256, archive_files):
+    """Validate embedded evidence, without imposing the new contract on old archives."""
+    name='review-evidence.json'
+    summary=manifest.get('review')
+    if (not isinstance(summary,dict) or summary.get('evidence')!=name
+            or name not in archive_files
+            or summary.get('receipt_sha256')!=archive_files[name]['sha256']
+            or summary.get('mechanical')!='PASS'
+            or manifest.get('grants_authority') is not False):
+        raise ValueError('review evidence missing or inconsistent with manifest')
+    try:
+        evidence=json.loads(checked_file(root,name).read_text())
+        validate_candidate_review(evidence,receipt,receipt_sha256)
+        if any(summary.get(k)!=evidence.get(k) for k in ('visual_judgment','content_parity')):
+            raise ValueError('summary differs from receipt')
+        if evidence.get('files')!=receipt['files'] or evidence['files']!={k:archive_files[k] for k in BOOK_FILES}:
+            raise ValueError('book inventory differs from receipt')
+        if receipt.get('tract_model') and evidence.get('tract_files')!={k:archive_files[k] for k in (*TRACT_FILES,'tract.json')}:
+            raise ValueError('tract inventory differs from receipt')
+    except (ValueError, KeyError, TypeError) as e:
+        raise ValueError(f'review evidence: {e}') from e
+
+
 def review(root, expected_code=None, expected_text=(), expected_manifest=None):
     import pypdfium2 as pdfium
     import zxingcpp
@@ -152,6 +192,9 @@ def review(root, expected_code=None, expected_text=(), expected_manifest=None):
         required = (*BOOK_FILES, 'render-receipt.json', *TRACT_FILES, 'tract.json') if receipt.get('tract_model') else (*BOOK_FILES, 'render-receipt.json')
         report['archive_files'] = verify_files(root, manifest['files'], required)
         check('archive_file_digests', True)
+        if manifest.get('status')=='candidate-reviewed':
+            validate_archive_evidence(root,manifest,receipt,report['receipt_sha256'],report['archive_files'])
+            check('archive_review_evidence', True)
     html = html_text(checked_file(books, 'book.html').read_bytes())
     epub = read_epub(checked_file(books, 'book.epub'))
     count = len(receipt.get('sources', []))

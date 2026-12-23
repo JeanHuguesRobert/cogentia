@@ -15,8 +15,6 @@ R = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(R)
 SHA = re.compile(r'[0-9a-f]{40}')
 HEX = re.compile(r'[0-9a-f]{64}')
-BASE_CHECKS = {'candidate_receipt','identity','date','rendered_file_digests','chapter_inventory','html_epub_identity','pdf_chapter_inventory','pdf_page_geometry','pdf_identity'}
-TRACT_CHECKS = {'tract_identity','tract_file_digests','qr_decoded','tract_pdf_identity'}
 
 
 def git(repo, *args):
@@ -61,12 +59,7 @@ def prepare(candidate, review_path, source_repo, source_commit, factory_commit, 
     ident=receipt['edition_identity']; code=ident['code']; date=receipt['edition_date']
     if receipt.get('schema')!='living-book.final-candidate/v1' or receipt.get('status')!='final-candidate-non-frozen' or receipt.get('frozen') is not False:
         raise ValueError('a dated final candidate is required')
-    if (review.get('schema')!='living-book.candidate-review/v1' or review.get('status')!='PASS' or review.get('errors')!=[] or review.get('grants_authority') is not False or review.get('receipt_sha256')!=info(receipt_bytes)['sha256'] or review.get('identity')!=ident or review.get('edition_date')!=date):
-        raise ValueError('passing review of these exact candidate bytes required')
-    checks=review.get('checks',{})
-    required=BASE_CHECKS | (TRACT_CHECKS if receipt.get('tract_model') else set())
-    if not required<=checks.keys() or any(not isinstance(x,dict) or x.get('ok') is not True for x in checks.values()):
-        raise ValueError('review checks missing or unsuccessful')
+    R.validate_candidate_review(review,receipt,info(receipt_bytes)['sha256'])
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*',ident['book_id']) or not re.fullmatch(r'n[1-9][0-9]*',ident['edition']) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',date):
         raise ValueError('invalid edition identity for release tag')
     if ident['book_id']!=receipt['book_id'] or ident.get('state')!='preparing':

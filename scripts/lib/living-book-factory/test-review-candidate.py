@@ -103,6 +103,46 @@ class ReviewTest(unittest.TestCase):
         self.assertNotEqual(rc,0); self.assertEqual(result['status'],'FAIL'); self.assertIn('new directory',result['error'])
         self.assertEqual(before,{p.name:rehash(p) for p in a.iterdir()})
 
+    def test_prepared_archive_evidence_contract(self):
+        evidence=review.review(self.candidate,CODE,[MARKER])
+        original=self.root/'evidence-original'
+        rc,result=self.prepare(self.candidate,evidence,original)
+        self.assertEqual(rc,0,result)
+        self.assertEqual(review.review(original,CODE)['status'],'PASS')
+        for case in ('missing-entry','wrong-digest','wrong-receipt','failed-review','missing-check','wrong-files'):
+            with self.subTest(case=case):
+                archive=Path(shutil.copytree(original,self.root/('evidence-'+case)))
+                mp=archive/'freeze-manifest.json'
+                ep=archive/'review-evidence.json'
+                m=json.loads(mp.read_text())
+                e=json.loads(ep.read_text())
+                if case=='missing-entry':
+                    del m['files']['review-evidence.json']
+                    ep.unlink()
+                elif case=='wrong-digest':
+                    m['review']['receipt_sha256']='0'*64
+                else:
+                    if case=='wrong-receipt': e['receipt_sha256']='0'*64
+                    elif case=='failed-review': e['status']='FAIL'
+                    elif case=='missing-check': del e['checks']['qr_decoded']
+                    elif case=='wrong-files': e['files']['book.pdf']['sha256']='0'*64
+                    write_json(ep,e)
+                    m['files']['review-evidence.json']=rehash(ep)
+                    m['review']['receipt_sha256']=rehash(ep)['sha256']
+                write_json(mp,m)
+                with self.assertRaisesRegex(ValueError,'review evidence'):
+                    review.review(archive,CODE)
+        historical=Path(shutil.copytree(original,self.root/'evidence-historical'))
+        mp=historical/'freeze-manifest.json'
+        m=json.loads(mp.read_text())
+        del m['review']
+        del m['files']['review-evidence.json']
+        m['status']='frozen'
+        m['frozen']=True
+        (historical/'review-evidence.json').unlink()
+        write_json(mp,m)
+        self.assertEqual(review.review(historical,CODE)['status'],'PASS')
+
     def test_prepare_refusals_leave_no_output(self):
         evidence=review.review(self.candidate,CODE,[MARKER]); self.assertEqual(evidence['status'],'PASS')
         import copy
