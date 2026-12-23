@@ -3,8 +3,8 @@ title: "COP — Pont de confiance Principal, signature et émission privilégié
 author: "Institut Mariani / C.O.R.S.I.C.A."
 affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: "2026-11-07"
-last_modified_at: "2026-12-22"
-version: "0.5"
+last_modified_at: "2026-12-23"
+version: "0.6"
 status: "working-paper"
 language: "fr"
 license: "CC BY-SA 4.0"
@@ -318,3 +318,30 @@ Cette tranche ne déplace aucune donnée de production, n'installe aucun code
 privilégié, n'accorde aucun droit et ne change ni mandat ni broker. Le choix de
 la garde reste une décision d'organisation distincte de l'exercice des droits
 déjà ratifiés. Le budget attentionnel interdit d'en faire une cérémonie par acte.
+
+
+### Tranche 6 — décision d'organisation validée par le Principal (23 décembre 2026)
+
+Le Principal valide explicitement la proposition de garde formulée dans
+[#285](https://github.com/JeanHuguesRobert/cogentia/issues/285#issuecomment-7986439871) :
+confier au service COP existant la garde indépendante de son registre
+transactionnel, sous son contrôle de propriétaire, tout en préservant
+l'autonomie de gestion du mandataire dans son mandat.
+
+La décision retient l'unité transactionnelle du registre JHN, une identité
+de service distincte du mandataire et de root, la garde indépendante du
+code, de la configuration et des preuves normatives, et les interfaces
+sémantiques COP pour les opérations de gestion. Les délégations dérivées
+admissibles, la localité des Paquets et budgets locaux, l'atomicité, la
+révocation et la traçabilité restent à préserver. Le broker reste exécuteur,
+non émetteur de mandat. Il n'est pas demandé de nouveau mandat pour chaque
+acte administratif ordinaire conforme.
+
+**État : architecture validée ; réalisation et recette à poursuivre.**
+Cette déclaration consigne une décision humaine d'organisation. Elle ne
+constitue pas un justificatif cryptographique de garde, un amendement du
+mandat v14, une autorisation d'effet consommable par le broker, ni une
+preuve de migration effective. La mise en service doit emprunter le canal
+indépendant du propriétaire prévu par l'architecture, après recette isolée
+et revue de la migration, avec continuité des consommateurs et récupération.
+La qualification du montage SSHFS reste distincte et non acquise.
