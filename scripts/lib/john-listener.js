@@ -11,7 +11,7 @@ import { createJhnOpenAiSurface, isTwinOpenAiPath } from "./jhn-openai-surface.j
  */
 export class JohnPacketListener {
   constructor(options = {}) {
-    this.port = Number(options.port || process.env.COGENTIA_LISTENER_PORT || 8790);
+    this.port = Number(options.port ?? (process.env.COGENTIA_LISTENER_PORT || 8790));
     this.host = String(options.host || process.env.COGENTIA_LISTENER_HOST || "0.0.0.0");
     this.nodeId = String(options.nodeId || process.env.FRACTANET_NODE_ID || "node:workstation:john-daemon");
     this.format = options.format || "human";
@@ -52,12 +52,13 @@ export class JohnPacketListener {
 
       this.server.on("error", (err) => reject(err));
       this.server.listen(this.port, this.host, () => {
+        const port = this.server.address().port;
         resolve({
           ok: true,
           nodeId: this.nodeId,
-          port: this.port,
+          port,
           host: this.host,
-          url: `http://${this.host === "0.0.0.0" ? "127.0.0.1" : this.host}:${this.port}`,
+          url: `http://${this.host === "0.0.0.0" ? "127.0.0.1" : this.host}:${port}`,
         });
       });
     });

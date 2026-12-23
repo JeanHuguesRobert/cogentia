@@ -1,5 +1,45 @@
 import { runHandoffPacket } from "./john-handoff.js";
 
+// A missing response does not imply a missing effect. Only positively
+// identified failures before any request can reach its receiver allow an
+// automatic fallback. The receiver's packet id is not yet a durable
+// cross-node dispatch fence.
+function deliveryError(message, notDispatched = false) {
+  return Object.assign(new Error(message), { not_dispatched: notDispatched });
+}
+function definitelyNotConnected(error) {
+  const cause = error?.cause;
+  const refused = e => ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(e?.code);
+  return refused(cause) || (Array.isArray(cause?.errors) && cause.errors.length > 0
+    && cause.errors.every(refused));
+}
+async function postPacket(endpoint, headers, body, timeoutMs) {
+  let url, encoded;
+  try {
+    url = new URL(endpoint);
+    if (!["http:", "https:"].includes(url.protocol)) throw Error("unsupported HTTP protocol");
+    encoded = JSON.stringify(body);
+  } catch (error) {
+    throw deliveryError("Invalid local transport request: " + error.message, true);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    let res;
+    try {
+      res = await fetch(url, { method: "POST", headers, body: encoded,
+        signal: controller.signal, redirect: "error" });
+    } catch (error) {
+      throw deliveryError("HTTP request failed: " + error.message, definitelyNotConnected(error));
+    }
+    // A server-side error or malformed response does not establish that the
+    // requested work was not admitted. Keep the deadline through body reading.
+    if (!res.ok) throw deliveryError("HTTP transport error " + res.status);
+    const data = await res.json();
+    return { res, data };
+  } finally { clearTimeout(timer); }
+}
+
 /**
  * Direct HTTP/REST Transport Driver.
  */
@@ -14,38 +54,24 @@ export async function sendHttpTransport(packet, targetUrl, options = {}) {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(packet),
-      signal: controller.signal,
-    });
-
-    clearTimeout(timer);
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      throw new Error(`HTTP transport error ${res.status}: ${errText || res.statusText}`);
-    }
-
-    const data = await res.json().catch(() => ({ status: "accepted" }));
-    return {
-      ok: true,
-      transport: "http_direct",
-      target: targetUrl,
-      status: res.status === 200 ? "completed" : "accepted",
-      returnPacket: data.return_packet || data.returnPacket || null,
-      events: data.events || [],
-      data,
-    };
-  } catch (err) {
-    clearTimeout(timer);
-    throw new Error(`sendHttpTransport to ${targetUrl} failed: ${err.message}`);
+  const { res, data } = await postPacket(endpoint, headers, packet, timeoutMs);
+  const returned = data?.return_packet || data?.returnPacket || null;
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    throw deliveryError("Invalid handoff receipt");
+  if (returned) {
+    if (returned.envelope?.lineage?.upstream_packet_id !== packet.envelope.id
+      || returned.envelope?.id !== "pkt-yield-" + packet.envelope.id
+      || !["solved", "failed"].includes(returned.envelope?.status)
+      || (data.packet_id !== undefined && data.packet_id !== packet.envelope.id))
+      throw deliveryError("Handoff receipt identity mismatch");
+  } else if (res.status !== 202 || data.packet_id !== packet.envelope.id || data.status !== "accepted") {
+    throw deliveryError("Missing attributable handoff receipt");
   }
+  return {
+    ok: true, transport: "http_direct", target: targetUrl,
+    status: returned ? (returned.envelope.status === "solved" ? "completed" : "failed") : "accepted",
+    returnPacket: returned, events: data.events || [], data,
+  };
 }
 
 /**
@@ -58,7 +84,7 @@ export async function sendSupabaseTransport(packet, options = {}) {
   const table = options.tableName || "cop_packet_transit";
 
   if (!supabaseUrl || !serviceKey) {
-    throw new Error("Supabase transport requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY");
+    throw deliveryError("Supabase transport requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY", true);
   }
 
   const endpoint = `${supabaseUrl}/rest/v1/${table}`;
@@ -81,18 +107,10 @@ export async function sendSupabaseTransport(packet, options = {}) {
     created_at: new Date().toISOString(),
   };
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(row),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Supabase transit error ${res.status}: ${errText || res.statusText}`);
-  }
-
-  const inserted = await res.json();
+  const {data: inserted} = await postPacket(endpoint, headers, row, options.timeoutMs || 10000);
+  if (!Array.isArray(inserted) || inserted.length !== 1 ||
+      inserted[0]?.packet_id !== packet.envelope.id || !inserted[0]?.id)
+    throw deliveryError("Missing attributable transit receipt");
   return {
     ok: true,
     transport: "supabase_transit",
@@ -136,9 +154,15 @@ export async function sendHandoffPacket(packet, { target = "mock://", fallbacks 
       if (currentTarget.startsWith("supabase://") || currentTarget === "supabase") {
         return await sendSupabaseTransport(packet, options);
       }
-      throw new Error(`Unsupported target protocol: ${currentTarget}`);
+      throw deliveryError(`Unsupported target protocol: ${currentTarget}`, true);
     } catch (err) {
-      errors.push({ target: currentTarget, error: err.message });
+      const notDispatched = err?.not_dispatched === true;
+      errors.push({ target: currentTarget, error: err.message, not_dispatched: notDispatched });
+      if (!notDispatched) return {
+        ok: false, status: "delivery_outcome_unknown", packetId: packet.envelope.id,
+        target: currentTarget, errors,
+        message: "Delivery may have occurred; reconcile before dispatching elsewhere.",
+      };
     }
   }
 

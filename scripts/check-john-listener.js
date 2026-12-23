@@ -14,6 +14,8 @@ async function testJohnListenerSuite() {
   const address = listener.server.address();
   const port = address.port;
   const baseUrl = `http://127.0.0.1:${port}`;
+  assert.equal(info.port, port);
+  assert.equal(info.url, baseUrl);
 
   try {
     // 1. Test GET /health
