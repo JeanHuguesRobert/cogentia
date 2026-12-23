@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.cogentia-mcp
-version: 3
+version: 4
 status: "working-paper — experimental"
 author: unknown
 affiliation: unknown
@@ -77,10 +77,13 @@ For an authorized personal browser task:
 
 ## Cooperative working-memory discovery
 
-For an authorized Navigator or attention-coordination task, load the
-[cooperative working-memory pilot](https://github.com/JeanHuguesRobert/cogentia/blob/main/docs/navigation-assistant.md#cooperative-working-memory-pilot--2026-12-23-341).
+For browser-based agent cooperation or an authorized attention-coordination task,
+load the [Cognitive Navigator operating rules](https://github.com/JeanHuguesRobert/cogentia/blob/main/instructions/AGENTS.policy-execution.md#cognitive-navigator-operating-rules--principal-decision-2026-12-23-341)
+and the [cooperative working-memory pilot](https://github.com/JeanHuguesRobert/cogentia/blob/main/docs/navigation-assistant.md#cooperative-working-memory-pilot--2026-12-23-341).
 Use the existing host-process capability if actually exposed and admitted;
-this bootstrap Skill remains read-only. The pilot documents exact tab
+this bootstrap Skill remains read-only. At material checkpoints the working agent
+maintains its own qualified cell through the separately admitted effect route.
+The pilot documents exact tab
 lookup, compact contributed-cell briefs and separately authorized patches.
 Do not attempt to hydrate provider conversation contents or invent the
 current conversation URL to obtain a cell.

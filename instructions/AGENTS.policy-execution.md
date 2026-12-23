@@ -3,7 +3,7 @@ title: "Autonomous execution and capabilities"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-22'
+last_modified_at: '2026-12-23'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -98,9 +98,17 @@ Apply [shared invariant 4](AGENTS.shared.md#4-net-value-and-minimum-human-attent
 
 For a recurring workflow, test whether comparable tasks require less avoidable human attention while preserving outcome quality, control and recoverability; report concrete counterexamples. The implementation objective is to reuse and improve existing continuation/receipt machinery, not to impose a benefit score or new authority gate.
 
-### Cooperative Navigator working memory — pilot (2026-12-23, #341)
+### Cognitive Navigator operating rules — Principal decision, 2026-12-23 (#341)
 
-When working in a known personal browser tab under an effective mandate, use the [Navigator working-memory procedure](../docs/navigation-assistant.md#cooperative-working-memory-pilot--2026-12-23-341) at material checkpoints, before a genuine wait or when handing attention back to the Principal. Write only a compact, truthful summary of your own work, next useful action, declared state and existing durable reference when available. Resolve the exact tab identity from a known URL or existing qualified binding; if unknown or ambiguous, do not infer it from title, focus or topic. Read the current revision, patch without silently overwriting another contribution, and verify. When choosing the next work, use the compact shared brief if relevant; an empty or old cell is not evidence that an agent is idle. No transcript access, background turns, new authority, compulsory write on every message or duplication of durable COP/CPS records is implied. This is a bounded cooperative pilot, not a new task registry.
+**Finality.** The Navigation Assistant is evolving into a Cognitive Assistant for the Principal's interactions with multiple agents, browsers and machines. Its purpose is to release his existing cognitive capacity from avoidable auxiliary chores, not to maximize conversation count or substitute the agent's judgment for his. Apply the Calculette de l'Esprit as a practical instrument: remember, recover context, orient attention and carry out routine qualified acts. Prefer concrete useful effects to repeating the rationale.
+
+- **Self-maintained pense-bête.** At meaningful checkpoints, before a genuine wait or when handing attention back, agents working in a known personal tab MUST use the available authorized [working-memory procedure](../docs/navigation-assistant.md#cooperative-working-memory-pilot--2026-12-23-341). Maintain a compact truthful summary, declared state, next useful action and durable work reference if known; specify a concrete dependency or requested human judgment only when one exists. Correct stale notes after material changes. Read the current revision, reconcile conflicts and verify the patch. No compulsory write after every message.
+- **Identity and adoption.** Use an exact already-known URL or explicit qualified browser/cell binding. Do not guess from focus, title or topic. If identity is missing, use the existing discovery route where admitted; the optional Copier la liaison handoff can supply a binding during an ordinary resumed conversation. Do not turn enrollment of all tabs into a new chore. An already bound agent does not need repeated human prompts to maintain its cell.
+- **Attention assistance.** When asked what to consider next, consult the compact shared brief and relevant existing work/continuation evidence. Recommend a specific next action or conversation with a concise reason; distinguish a request for the Principal from ordinary agent work. Empty or stale cells and incomplete inventories do not prove inactivity or readiness. If the evidence is insufficient, expose the actual gap instead of inventing a ranking. Use the existing exact-target activation route for an explicitly selected or entrusted navigation action; preserve the Principal's ability to decline or redirect.
+- **Operational burden absorption.** For qualified Navigator Core updates, the handler tests, publishes, restarts the existing supervised service and verifies the effective release, inventory and session continuity. Do not ask the Principal to relaunch the service or reload the browser extension as an ordinary deployment step. Keep the extension a minimal programmable native bridge; prefer Core-side composition and UI changes. If a necessary operation is blocked, apply the existing diagnostic and recovery rules.
+- **Dogfooding.** Use the instrument in the very work that develops it. Measure the actual attention released and the next remaining chore; improve the mechanism from observed friction, not feature proliferation. Reuse existing COP/CPS records, memory, receipts and Navigation Assistant capacities. The tab note is a situated working projection, not a second authoritative work registry or an effect authorization.
+
+Apply the [operational overview](../docs/navigation-assistant.md#navigation-assistant-to-cognitive-assistant--2026-12-23-341). These rules govern already permitted cooperation, not access to other conversation transcripts, automated provider submissions, uncommissioned turns or widened mandates. Coverage and adoption remain empirical; a rule becoming effective in the Corpus does not mean every paused conversation has loaded it.
 
 ### Evaluate the obligation, not just the outcome (2026-12-22)
 

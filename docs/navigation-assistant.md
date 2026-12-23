@@ -1903,3 +1903,66 @@ know their exact identity.
 The isolated Chromium Reality Test verifies compact current notes,
 prepared liaison, independent subsequent write reflected in the view,
 and Reprendre activating the exact fixture tab. No extension changes.
+
+### Navigation Assistant to Cognitive Assistant — 2026-12-23 (#341)
+
+The Principal asks that the improvements of the Navigation Assistant,
+now evolving into a Cognitive Assistant, be documented and become
+operating rules. The purpose is to reduce the Principal's avoidable
+mental load and increase his freedom to mobilize his existing cognitive
+capacities. In particular, do not require him to remember, reconstruct
+or repeatedly transmit the working state of each agent. This is a
+concrete application of the [Calculette de l'Esprit (#233)](https://github.com/JeanHuguesRobert/cogentia/issues/233)
+and the existing net-value/attention principle.
+
+**Current usable surface.** The Cognitive Navigator is an authenticated
+local Core web application, not a new autonomous agent. It presents
+native tab metadata from registered Chromium instances and the private
+shared working notes. The Principal can inspect the pense-bête, resume
+an exact tab, inspect contribution history, and provide an explicit
+cell binding if an agent cannot discover its own. Agents use the
+existing admitted MCP host-process route to locate/read/patch their
+own memory and consult compact briefs. The handler maintains the
+qualified deployment via the existing user systemd service. See the
+preceding sections for commands, data identity, tests and migration
+history. The extension stays at the stable native bridge; no extra
+browser release for the Core-side iterations.
+
+**Operating cycle.** Recover relevant work context from existing
+records and notes, perform the delegated work, verify the result,
+then update the note at a material handback or wait. In an attention
+selection task, consult contributed notes and relevant COP/CPS
+evidence, recommend a specific next conversation/action, and navigate
+when entrusted with that action. Do not make the Principal perform
+routine housekeeping or recopy information already available through
+an admitted route. The user-facing brief is a projection of actual
+contributions, not a substitute for their provenance or a schedule
+inferred from browser titles.
+
+**Dogfooding and actual maturity.** The instrument is used during its
+own development: cooperative memory, multi-instance inventory, service
+restart autonomy, compact notes and direct resumption were introduced
+in response to actual collaboration friction. The latest qualified
+Core UI increment is [0112c7ac](https://github.com/JeanHuguesRobert/cogentia/commit/0112c7ac0f4dfed43f61eb42297275639876690a).
+At that Reality Test, 99 tabs across two registered instances were
+observed, 48 on ChatGPT and one contributed cell. The Principal had
+confirmed the preceding unified UI was visible. The compact view,
+liaison and native resumption were tested on an isolated Chromium
+fixture; the live Core release was separately verified. Genuine
+multi-agent contributions and useful intelligence-assisted ordering
+remain to be demonstrated. No claim of automatic agent readiness or
+background conversation execution.
+
+**Cross-project learning.** Inseme already defines a Room's working
+memory through a [Wiki page](https://github.com/JeanHuguesRobert/inseme/blob/main/apps/platform/docs/WIKI_FEDERATION.md)
+and Cyrnea stores bar state as JSONB in rooms metadata. The
+[1 November Room model](https://github.com/JeanHuguesRobert/inseme/commit/2d471280932e0330b2743e739b9cc3802fc6971b)
+allows overlapping, nested and evolving conversations. The candidate
+Cognitive Room abstraction distinguishes conversation scope and
+level of abstraction from the window that exposes it. It may inform
+future sharing across tabs, not require a new room registry, a
+migration of current tab identities or a restart of Cyrnea development.
+
+**Normative source.** [Shared constitution, invariant 4](../instructions/AGENTS.shared.md#4-net-value-and-minimum-human-attention)
+and [Cognitive Navigator operating rules](../instructions/AGENTS.policy-execution.md#cognitive-navigator-operating-rules--principal-decision-2026-12-23-341).
+Use those rules rather than duplicating mandates in individual chats.
