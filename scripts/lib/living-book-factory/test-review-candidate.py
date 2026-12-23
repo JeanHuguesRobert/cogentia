@@ -129,6 +129,27 @@ class ReviewTest(unittest.TestCase):
         rc,result=self.prepare(self.candidate,evidence,out,commit=self.divergent_commit,resume=True)
         self.assertNotEqual(rc,0); self.assertIn('source commit differs',result['error'])
 
+    def test_automatic_review_and_exact_request_resume(self):
+        out=self.root/'automatic-package'
+        args=[sys.executable,str(HERE/'prepare-freeze.py'),str(self.candidate),
+              '--source-repo',str(self.project),'--source-commit',self.source_commit,
+              '--factory-commit',self.factory_commit,'--out',str(out),'--resume']
+        def run(*flags):
+            result=subprocess.run(args+list(flags),capture_output=True,text=True)
+            return result.returncode,json.loads(result.stdout)
+        rc,result=run('--expect-code',CODE,'--expect-text','absent marker')
+        self.assertNotEqual(rc,0,result); self.assertIn('content_marker_1',result['error']); self.assertFalse(out.exists())
+        rc,result=run('--expect-code',CODE,'--expect-text',MARKER)
+        self.assertEqual(rc,0,result); self.assertFalse(result['reused'])
+        self.assertEqual(review.review(out,CODE,[MARKER],result['manifest_sha256'])['status'],'PASS')
+        before={p.name:(rehash(p),p.stat().st_mtime_ns) for p in out.iterdir()}
+        rc,result=run('--expect-code',CODE,'--expect-text',MARKER)
+        self.assertEqual(rc,0,result); self.assertTrue(result['reused'])
+        for flags in (('--expect-code','AAA-BBB-CCC','--expect-text',MARKER),
+                      ('--expect-code',CODE),('--expect-code',CODE,'--expect-text','another marker')):
+            rc,result=run(*flags); self.assertNotEqual(rc,0,result)
+        self.assertEqual(before,{p.name:(rehash(p),p.stat().st_mtime_ns) for p in out.iterdir()})
+
     def test_prepared_archive_evidence_contract(self):
         evidence=review.review(self.candidate,CODE,[MARKER])
         original=self.root/'evidence-original'

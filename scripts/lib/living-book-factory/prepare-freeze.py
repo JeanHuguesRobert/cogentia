@@ -47,7 +47,19 @@ def json_bytes(value):
     return (json.dumps(value,ensure_ascii=False,indent=2,sort_keys=True)+'\n').encode()
 
 
-def prepare(candidate, review_path, source_repo, source_commit, factory_commit, out, resume=False):
+def validate_review_request(evidence, expected_code, expected_text):
+    checks=evidence.get('checks',{})
+    identity=checks.get('identity',{}).get('detail',{})
+    if identity.get('expected_code')!=expected_code or identity.get('observed_code')!=expected_code:
+        raise ValueError('review identity does not match requested code')
+    markers=[(key, value.get('detail',{}).get('marker')) for key,value in checks.items() if key.startswith('content_marker_')]
+    actual=dict(markers)
+    wanted={f'content_marker_{i+1}':text for i,text in enumerate(expected_text)}
+    if actual!=wanted:
+        raise ValueError('review markers do not match requested editorial checks')
+
+
+def prepare(candidate, review_path, source_repo, source_commit, factory_commit, out, resume=False, *, expected_code=None, expected_text=()):
     candidate=Path(candidate).resolve(strict=True)
     out=Path(out).absolute()
     if out.is_symlink() or candidate==out.resolve() or candidate in out.resolve().parents:
@@ -56,8 +68,25 @@ def prepare(candidate, review_path, source_repo, source_commit, factory_commit, 
         raise ValueError('output must be a new directory outside the candidate')
     receipt_bytes=R.checked_file(candidate,'receipt.json').read_bytes()
     receipt=json.loads(receipt_bytes)
-    review_bytes=Path(review_path).read_bytes()
-    review=json.loads(review_bytes)
+    if review_path is None:
+        if not isinstance(expected_code,str) or not re.fullmatch(r'[A-Z0-9]{3}(?:-[A-Z0-9]{3}){2}',expected_code):
+            raise ValueError('automatic review requires --expect-code')
+        if any(not R.normalized(text) for text in expected_text):
+            raise ValueError('empty editorial marker')
+        if resume and out.exists():
+            review_bytes=R.checked_file(out,'review-evidence.json').read_bytes()
+            review=json.loads(review_bytes)
+        else:
+            review=R.review(candidate,expected_code,expected_text)
+            if review.get('status')!='PASS':
+                raise ValueError('mechanical review failed: '+', '.join(review.get('errors',[])))
+            review_bytes=json_bytes(review)
+        validate_review_request(review,expected_code,expected_text)
+    else:
+        if expected_code is not None or expected_text:
+            raise ValueError('use explicit review receipt or automatic review expectations, not both')
+        review_bytes=Path(review_path).read_bytes()
+        review=json.loads(review_bytes)
     ident=receipt['edition_identity']; code=ident['code']; date=receipt['edition_date']
     if receipt.get('schema')!='living-book.final-candidate/v1' or receipt.get('status')!='final-candidate-non-frozen' or receipt.get('frozen') is not False:
         raise ValueError('a dated final candidate is required')
@@ -117,11 +146,11 @@ def prepare(candidate, review_path, source_repo, source_commit, factory_commit, 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('candidate',type=Path); p.add_argument('--review',required=True,type=Path); p.add_argument('--source-repo',required=True,type=Path); p.add_argument('--source-commit',required=True); p.add_argument('--factory-commit',required=True); p.add_argument('--out',required=True,type=Path)
+    p.add_argument('candidate',type=Path); p.add_argument('--review',type=Path); p.add_argument('--expect-code'); p.add_argument('--expect-text',action='append',default=[]); p.add_argument('--source-repo',required=True,type=Path); p.add_argument('--source-commit',required=True); p.add_argument('--factory-commit',required=True); p.add_argument('--out',required=True,type=Path)
     p.add_argument('--resume',action='store_true',help='Reuse an existing package only if every expected byte and filename matches')
     a=p.parse_args()
     try:
-        result=prepare(a.candidate,a.review,a.source_repo,a.source_commit,a.factory_commit,a.out,a.resume)
+        result=prepare(a.candidate,a.review,a.source_repo,a.source_commit,a.factory_commit,a.out,a.resume,expected_code=a.expect_code,expected_text=a.expect_text)
     except Exception as e:
         print(json.dumps({'status':'FAIL','grants_authority':False,'error':str(e)},ensure_ascii=False));return 1
     print(json.dumps(result,ensure_ascii=False,indent=2));return 0

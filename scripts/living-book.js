@@ -45,7 +45,8 @@ Commands:
   review <candidate_or_archive>     Independent mechanical review (optional Python review environment).
                                      --expect-code CODE --expect-text TEXT (repeatable)
                                      --expect-manifest-sha256 SHA256 (flat archive).
-  prepare-freeze <candidate> --review <receipt> --source-repo <repo>
+  prepare-freeze <candidate> (--review <receipt> | --expect-code CODE [--expect-text TEXT])
+                  --source-repo <repo>
                   --source-commit <sha> --factory-commit <sha> --out <new_dir>
                                      Assemble a reviewed release package without freezing.
                                      --resume verifies and reuses an exact existing package.

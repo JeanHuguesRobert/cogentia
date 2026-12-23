@@ -76,6 +76,17 @@ node scripts/living-book.js prepare-freeze /path/to/candidate \
 
 The source commit is checked against every declared input digest. The Factory commit must exist locally; its declaration is not execution attestation. The review receipt must identify the exact render receipt and the reviewed artifact bytes. The assembler captures and verifies those bytes without rerendering, includes the two receipts, and derives the release tag from the existing edition identity and date. By default it exclusively creates the destination and checks the written bytes. With explicit `--resume`, it may reuse an existing directory only when its entire filename inventory and every byte, including the manifest, match the package derived from the supplied candidate, review evidence and Git commits. The receipt reports `reused: true` without rewriting files; a mismatch is a refusal, not an instruction to replace the package. A missing destination is prepared normally. The new manifest has `status: candidate-reviewed`, `frozen: false` and `grants_authority: false`. No publication or registry transition occurs. Mechanical PASS does not substitute for visual or editorial judgment. The review receipt is trusted local evidence, not a signed attestation.
 
+For the routine path, omit `--review` and supply the expected edition code and the exact editorial markers instead. This composes the independent review and preparation without an intermediate manual receipt file:
+
+```bash
+node scripts/living-book.js prepare-freeze /path/to/candidate \
+  --expect-code 3D9-8AJ-AYZ --expect-text 'a decisive content marker' \
+  --source-repo /path/to/corpus --source-commit "$SOURCE_COMMIT" \
+  --factory-commit "$FACTORY_COMMIT" --out /path/to/new-release-package --resume
+```
+
+A fresh preparation runs mechanical review and embeds its evidence. On `--resume` with an existing package, the embedded receipt is reused only for the exact expected code and ordered list of requested markers, and all candidate and package bytes and source inputs must still match. A changed request fails explicitly rather than weakening checks or silently replacing the package. Explicit `--review` remains supported separately. This composition stops at `PREPARED_NOT_FROZEN`, not editorial acceptance or publication. The local review receipt remains evidence, not a signed attestation.
+
 Qualification ([#274](https://github.com/JeanHuguesRobert/cogentia/issues/274), 2026-12-23): the historical PrivAI candidate yielded ten files and 24 verified source inputs. Independent review of the prepared package and the original frozen archive passed against their respective expected manifest digests without modifying either. A Git-backed synthetic candidate verifies byte-identical repeated preparations, independent flat-package review, refusal of an existing destination without changing it, and refusal without output for failed or incomplete review evidence, changed artifact bytes, or a divergent source commit. The tests run with `python -B scripts/lib/living-book-factory/test-review-candidate.py -v`. This qualifies preparation, not release or publication.
 
 ## Edition identity across preparation and freeze (2026-12-04)
