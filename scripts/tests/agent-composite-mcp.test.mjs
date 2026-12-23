@@ -8,7 +8,7 @@ import {createTwinCompositeRuntime} from '../lib/agent-composite-runtime.js';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {declareLogicalAgent} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
-import {recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/execution-budget.js';
+import {recordExecutionBudgetGrant,createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 
 const envBase={
   COGENTIA_MCP_VIEW:'public',
@@ -147,4 +147,37 @@ test('offline public hydration preserves private checkpoint boundary and account
   const args={agent_ref,packet_ref:'packet:https://github.com/fixture/repo/issues/82',mission_id:'mission:hydrate-fixture',prompt:'Resume',resume_local:true};
   assert.equal((await runtime.run(args)).error,'explicit_public_checkpoint_projection_required');assert.equal(calls,0);allow=true;const r=await runtime.run(args);assert(r.ok);assert.equal(calls,1);assert.equal(r.local_context.checkpoint_ref,'private-checkpoint-ref');assert(store.auditCommitments().ok);
  }finally{store.close();}
+});
+
+test('reconciled legacy native proposal uses a distinct trusted successor port, not the text router',async()=>{
+ const store=createSqliteCopEventStore(':memory:');try{
+ const mandate_ref='mandate:jhn:john-root',budget_id='budget:'+mandate_ref;
+ recordMandateDeclaration(store,{mandate_id:mandate_ref,principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',scope:{allowed_actions:['host.process.run']}});
+ recordExecutionBudgetGrant(store,{budget_id,mandate_ref,principal_ref:'principal:jhn',limits:{max_steps:5}});
+ const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id,require_authority_grant:true});
+ const agent_ref='agent:jhn.subagent:worker',packet_ref='packet:https://github.com/fixture/repo/issues/82',mission_id='mission:fixture:proposal';
+ const base='twin-member:'+packet_ref+':'+mission_id;
+ let nativeCalls=0,oldCalls=0;
+ const router={chatCompletions:async()=>{oldCalls++;throw Error('wrong text provider');}};
+ const nativeJudgment={id:'handler:magistral:cloudflare-fixture',model:'@cf/zai-org/glm-4.7-flash',async chatCompletions(q,ctx){
+  nativeCalls++;assert.equal(q.model,this.model);assert.equal(ctx.mission_id,mission_id);assert(ctx.dispatch_ref);assert(ctx.mission_attempt.prior_settlement_ref);assert(!JSON.stringify(q).includes(ctx.dispatch_ref));
+  return {ok:true,body:{choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{type:'function',function:{name:'observe',arguments:'{}'}}]}}]}};
+ }};
+ const runtime=createTwinCompositeRuntime({store,router,nativeJudgment});
+ assert(runtime.declare({agent_ref,profile_ref:'profile:john-worker',member_of:[],declaration_id:'fixture'}).ok);assert(runtime.activate({agent_ref,expected_revision:1,operation_id:'ready'}).ok);
+ const args={agent_ref,packet_ref,mission_id,prompt:'Resume exact observation'};
+ const opts={nativeTools:[{type:'function',function:{name:'observe',description:'Observe',parameters:{type:'object',properties:{},additionalProperties:false}}}],replaySafe:true,workBinding:{work_ref:'pkt-fixture'}};
+ const reservation=ledger.reserve({idempotency_key:base+':reserve',expected_version:ledger.snapshot().version,demand:{max_steps:1}});assert(reservation.ok);
+ assert.equal((await runtime.run(args,opts)).error,'legacy_reservation_requires_reconciliation');
+ const prior=store.eventByIdempotency('execution-budget:reserve:'+budget_id+':'+base+':reserve');
+ assert(ledger.settle({reservation_id:reservation.reservation.reservation_id,expected_version:ledger.snapshot().version,idempotency_key:base+':settle',usage:{max_steps:1},evidence:{kind:'historical_provider_consumption_reconciliation',proposal_outcome:'text_only_not_native_tool_proposal',reservation_event_ref:prior.event_id,evidence_ref:'sha256:'+'1'.repeat(64),provider_log_sha256:'2'.repeat(64),request_ref:'req_fixture',observed_usage:{max_steps:1}}}).ok);
+ const settled=store.eventByIdempotency('execution-budget:settle:'+budget_id+':'+base+':settle');
+ const successor={...opts,prior_settlement_ref:settled.event_id};
+ const unavailable=createTwinCompositeRuntime({store,router});assert.equal((await unavailable.run(args,successor)).error,'member_native_successor_route_unavailable');
+ assert.equal(nativeCalls,0);assert.equal(oldCalls,0);
+ const result=await runtime.run(args,successor);assert(result.ok,JSON.stringify(result));assert.equal(result.choice.finish_reason,'tool_calls');assert.equal(result.mission_id,mission_id);assert.equal(result.mission_attempt.prior_settlement_ref,settled.event_id);assert.equal(nativeCalls,1);
+ const before=store.replay();const replay=await runtime.run(args,successor);assert(replay.ok);assert.equal(replay.act_id,result.act_id);assert.deepEqual(store.replay(),before);assert.equal(nativeCalls,1);assert.equal(oldCalls,0);
+ assert.equal((await runtime.run({...args,prompt:'different'},successor)).error,'member_mission_input_conflict');assert.equal(nativeCalls,1);
+ assert.equal(ledger.snapshot().settled.max_steps,2);assert.equal(ledger.snapshot().reserved.max_steps,0);assert(store.auditCommitments().ok);
+ }finally{store.close()}
 });

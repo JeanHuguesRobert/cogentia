@@ -12,7 +12,7 @@ import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/s
 import {evaluateMandate,resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {declareLogicalAgent,transitionLogicalAgent,projectLogicalAgent,
   listTwinLogicalAgents} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
-import {dispatchLogicalAgentMission} from '../../../inseme/packages/cop-core/src/logical-agent-mission.js';
+import {dispatchLogicalAgentMission,resolveLogicalMissionAttempt} from '../../../inseme/packages/cop-core/src/logical-agent-mission.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {createAiRouterClient} from './ai-router-client.js';
 import {openExistingJohnCopStore} from './john-cop-existing-store.js';
@@ -50,7 +50,7 @@ function authDecision(store,options){
 }
 /** Injected store/router make the identical Core accessible from CLI, MCP and tests. */
 export function createTwinCompositeRuntime({
-  store,router,options=JHN_COMPOSITE_DEFAULTS,resolvePublicContext=hydratePublicCpsContext,
+  store,router,nativeJudgment=null,options=JHN_COMPOSITE_DEFAULTS,resolvePublicContext=hydratePublicCpsContext,
 }={}){
   if(!store||typeof store.replay!=='function'||typeof store.listTopic!=='function')
     throw new TypeError('COP event store required');
@@ -97,7 +97,7 @@ export function createTwinCompositeRuntime({
       expected_revision,operation_id,issued_by_ref:cfg.coordinator_ref});
   };
   const run=async({agent_ref,packet_ref,mission_id,prompt,
-    disclosure_class='public',resume_local=false}={}, {nativeTools=null,replaySafe=false,workBinding=null}={})=>{
+    disclosure_class='public',resume_local=false}={}, {nativeTools=null,replaySafe=false,workBinding=null,prior_settlement_ref=null}={})=>{
     const check=mandate();
     if(!check.ok)return check;
     const agent=projectLogicalAgent(store,{agent_ref});
@@ -106,8 +106,21 @@ export function createTwinCompositeRuntime({
        agent.reports_to!==cfg.coordinator_ref)return refuse('not_managed_member');
     if(typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||
        disclosure_class!=='public')return refuse('public_bounded_prompt_required');
-    if(!router||typeof router.chatCompletions!=='function')
+    // A reconciled legacy text proposal may have one explicit native successor.
+    // The host (not the model or the MCP request) binds a native Judgment port.
+    // Do not fall back to the original text-only route for this successor.
+    const successor=prior_settlement_ref!==null;
+    if(successor&&(!replaySafe||!Array.isArray(nativeTools)||!nativeTools.length||
+       !workBinding?.work_ref||!valid(nativeJudgment?.id)||typeof nativeJudgment?.model!=='string'||!nativeJudgment.model.trim()||nativeJudgment.model.length>160||
+       typeof nativeJudgment?.chatCompletions!=='function'))
+      return refuse('member_native_successor_route_unavailable');
+    const selectedRouter=successor?nativeJudgment:router;
+    if(!selectedRouter||typeof selectedRouter.chatCompletions!=='function')
       return refuse('model_handler_unavailable');
+    const selectedModel=successor?nativeJudgment.model:cfg.model;
+    const execution=resolveLogicalMissionAttempt({store,packet_ref,mission_id,
+      budget_id:cfg.budget_id,prior_settlement_ref});
+    if(!execution.ok)return refuse(execution.error);
     if(typeof resume_local!=='boolean')return refuse('invalid_resume_local');
     let context=null;
     if(resume_local){
@@ -120,7 +133,7 @@ export function createTwinCompositeRuntime({
       (nativeTools?'. Select at most one offered function as a proposal; the host independently admits and executes it. Never claim execution.':
        '. Produce a concise factual analysis. Do not use tools or make external commitments.')+
       ' You do not hold independent authority.';
-    const request={model:cfg.model,stream:false,max_tokens:nativeTools?512:280,
+    const request={model:selectedModel,stream:false,max_tokens:nativeTools?512:280,
       messages:[{role:'system',content:systemText},{role:'user',content:userText}],
       ...(nativeTools?{tools:nativeTools,tool_choice:'auto'}:{})};
     const local_context=context?{checkpoint_ref:context.checkpoint_ref,projection_ref:context.projection_ref,
@@ -128,10 +141,10 @@ export function createTwinCompositeRuntime({
     const input={prompt:userText,purpose:nativeTools?'bounded_capability_proposal':'bounded_cognitive_analysis',
       disclosure_class,...(local_context?{local_context}:{}),
       ...(replaySafe?{mission_id,model_request:request,work_binding:workBinding}:{})};
-    const handlerId='handler:magistral:'+cfg.model;
+    const handlerId=successor?nativeJudgment.id:'handler:magistral:'+cfg.model;
     const output=result=>({ok:result.ok,status:result.status,error:result.error||null,
       execution_relation:result.execution_relation,
-      agent_ref,packet_ref,mission_id,
+      agent_ref,packet_ref,mission_id,...(execution.attempt?{mission_attempt:execution.attempt}:{}),
       authority_agent_ref:result.authority_agent_ref||cfg.coordinator_ref,
       handler_instance_ref:handlerId,
       act_id:result.act_id||null,
@@ -142,7 +155,7 @@ export function createTwinCompositeRuntime({
       ...(local_context?{local_context}:{})});
     const ledger=createEventSourcedExecutionBudgetLedger({
       store,budget_id:cfg.budget_id,require_authority_grant:true});
-    const reserveKey='twin-member:'+packet_ref+':'+mission_id+':reserve';
+    const reserveKey=execution.idempotency_key+':reserve';
     if(replaySafe){
       // A settled mission is recovered from the canonical journal. An
       // uncertain/ongoing reservation is never silently dispatched again.
@@ -153,7 +166,7 @@ export function createTwinCompositeRuntime({
            store.auditTopicCommitment('execution-budget:'+cfg.budget_id)?.ok!==true)
           return refuse('member_mission_reconciliation_required');
         const inv=invocation[0].payload;
-        const expected={...input,assigned_agent_ref:agent_ref,authority_agent_ref:cfg.coordinator_ref,
+        const expected={...input,...(execution.attempt?{mission_attempt:execution.attempt}:{}),assigned_agent_ref:agent_ref,authority_agent_ref:cfg.coordinator_ref,
           agent_profile_ref:agent.profile_ref};
         if(hashPayload(inv.input)!==hashPayload(expected))return refuse('member_mission_input_conflict');
         const events=store.listTopic(packet_ref).filter(e=>e.payload?.act_id===inv.act_id);
@@ -183,7 +196,11 @@ export function createTwinCompositeRuntime({
       id:handlerId,
       durableDispatch:replaySafe,
       async invoke(_input,dispatch){
-        const result=await router.chatCompletions(dispatch?.dispatch_ref
+        const result=successor?await selectedRouter.chatCompletions(request,{
+          dispatch_ref:dispatch?.dispatch_ref,mission_attempt:execution.attempt,
+          packet_ref,mission_id,agent_ref,work_ref:workBinding.work_ref,
+          mandate_ref:cfg.mandate_ref,mandate_version:check.version,
+        }):await selectedRouter.chatCompletions(dispatch?.dispatch_ref
           ? {...request,_client_request_id:dispatch.dispatch_ref} : request);
         if(!result.ok){
           const status=Number.isInteger(result.status)&&result.status>=100&&result.status<=599
@@ -209,11 +226,11 @@ export function createTwinCompositeRuntime({
             content:typeof text==='string'?text.slice(0,4000):null,
             ...(raw.finish_reason==='tool_calls'?{tool_calls:[{type:'function',
               function:{name:calls[0].function.name,arguments:calls[0].function.arguments}}]}:{})}};
-          return {choice,text:choice.message.content,model:cfg.model,
+          return {choice,text:choice.message.content,model:selectedModel,
             execution_usage:{max_steps:1},usage_observation:result.body?.usage||null};
         }
         if(typeof text!=='string'||!text.trim())throw Error('magistral_missing_response');
-        return {text,model:cfg.model,execution_usage:{max_steps:1},
+        return {text,model:selectedModel,execution_usage:{max_steps:1},
           usage_observation:result.body?.usage||null};
       },
     };
@@ -226,7 +243,7 @@ export function createTwinCompositeRuntime({
         mandate_ref:cfg.mandate_ref,
         logical_agent_ref:cfg.coordinator_ref,version_pin:check.version},
       capability:'host.process.run',handler,ledger,demand:{max_steps:1},
-      input,
+      input,prior_settlement_ref,
     });
     return output(result);
   };
