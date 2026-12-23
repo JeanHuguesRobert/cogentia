@@ -6,10 +6,7 @@ import {executeJohnCanonicalRead} from "./john-cop-read-execution.js";
 import {executeJohnCanonicalChatgptTurn} from "./john-cop-chatgpt-turn-execution.js";
 import {createChatgptTurnCapability} from "./browser-chatgpt-turn.js";
 import {openExistingJohnCopStore} from "./john-cop-existing-store.js";
-import {openJohnCompositeRuntime} from "./agent-composite-runtime.js";
-import {runCpsMemberWorkLoop} from "./cps-member-work-loop.js";
 import {readHostedInstanceDirectory} from "./hosted-instance-directory.js";
-import {projectAgentToSupabase} from "./agent-supabase-projection.js";
 import {createSqliteCopEventStore} from "../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js";
 import {
   MCP_TASKS_EXTENSION_ID, MCP_TASKS_MISSING_CLIENT_CAPABILITY,
@@ -40,12 +37,10 @@ import { createAgentJhnWorkspaceCapabilities } from "./agent-jhn-workspace.js";
 import { createHostedBrowserCapabilities } from "./hosted-browser-capabilities.js";
 import { auditCapabilitySymmetry } from "./symmetry-audit.js";
 import { listPatterns, getPattern } from "./cogentia-patterns.js";
-import { createHostCapabilityRouter } from "./host-capability-router.js";
 import {HOST_PROCESS,BROWSER_INSTANCES} from "./commissioned-work-routes.js";
 import {executeCommissionedNavigation} from "./commissioned-navigation-executor.js";
 import { createSuperCopClient } from "./super-cop-client.js";
 import { prepareHostProcessRun } from "./host-process-prepare.js";
-import { invokeThroughGateway } from "./agent-gateway-client.js";
 import { recordSideEffectExecution, mintSideEffectGrantFromPrepared } from "./side-effect-authorization.js";
 import { prepareCommunicationSend, executeCommunicationSend, createDryRunTransport } from "./communication-send.js";
 import { createAgentMail } from "./agent-mail.js";
@@ -1507,7 +1502,10 @@ export function createMcpCore(env = process.env, extras = {}) {
   );
 
   let hostRouter = extras.hostRouter || null;
-  function getHostRouter() {
+  async function getHostRouter() {
+    if (hostRouter) return hostRouter;
+    const {createHostCapabilityRouter}=await import("./host-capability-router.js");
+    // Concurrent first callers share the same ESM load and router instance.
     if (hostRouter) return hostRouter;
     hostRouter = createHostCapabilityRouter({ env, missionAuthorityResolver: extras.missionAuthorityResolver, resolveAdmittedRecipe: extras.resolveAdmittedRecipe, privilegedExecutor: extras.privilegedExecutor || (env.COGENTIA_SUPER_COP_ENABLED === "1" ? createSuperCopClient() : undefined) });
     return hostRouter;
@@ -1533,7 +1531,7 @@ export function createMcpCore(env = process.env, extras = {}) {
   const gitTransport = extras.gitTransport || createGitDryRunTransport();
 
   async function callHostCapability(capability, args, auth, workContext=null) {
-    const router = getHostRouter();
+    const router = await getHostRouter();
     // MCP already enforced private-read / mutate. Project that onto the
     // shared v3 lockers so host routing does not depend on JHN-mutate
     // being the only path that sets auth="admin"|"jhn".
@@ -3200,6 +3198,7 @@ export function createMcpCore(env = process.env, extras = {}) {
         }
         const nativeJudgment=name==="cogentia_agent_member_run"&&args.work_ref!==undefined&&
           typeof extras.memberNativeJudgment==="function"?extras.memberNativeJudgment(auth):null;
+        const {openJohnCompositeRuntime}=await import("./agent-composite-runtime.js");
         const {runtime,close}=openJohnCompositeRuntime({readOnly:!writing,env,nativeJudgment});
         try{
           switch(name){
@@ -3207,6 +3206,7 @@ export function createMcpCore(env = process.env, extras = {}) {
             case "cogentia_agent_member_inspect": return runtime.inspect(args);
             case "cogentia_agent_member_declare":
             case "cogentia_agent_member_activate": {
+              const {projectAgentToSupabase}=await import("./agent-supabase-projection.js");
               const {provision_mailbox,...declaration}=args;
               if(provision_mailbox===true){
                 if(name!=="cogentia_agent_member_declare"||!extras.agentMailProvision)
@@ -3226,6 +3226,7 @@ export function createMcpCore(env = process.env, extras = {}) {
               return {...result,supabase_projection:projection,...(mailbox?{mailbox,...(!mailbox.ok?{ok:false}:{})}:{})};
             }
             case "cogentia_agent_members_sync": {
+              const {projectAgentToSupabase}=await import("./agent-supabase-projection.js");
               const selected=args.agent_ref?
                 [runtime.inspect({agent_ref:args.agent_ref})]:
                 runtime.list({member_of:args.member_of??null}).agents;
@@ -3239,6 +3240,7 @@ export function createMcpCore(env = process.env, extras = {}) {
               if(args.work_ref===undefined)return await runtime.run(args);
               if(typeof extras.describeCommissionedExactAct!=="function"||
                  typeof extras.runCommissionedWork!=="function")throw Error("commissioned_work_runtime_not_enabled");
+              const {runCpsMemberWorkLoop}=await import("./cps-member-work-loop.js");
               return await runCpsMemberWorkLoop({runtime,args,auth,
                 describe:extras.describeCommissionedExactAct,
                 describeTool:async ({provider,name})=>provider==="cogentia"?TOOLS.find(t=>t.name===name):null,
@@ -3272,6 +3274,7 @@ export function createMcpCore(env = process.env, extras = {}) {
         const token = String(env.AGENT_GATEWAY_FRACTA2_TOKEN || env.AGENT_GATEWAY_INVOKE_TOKEN || env.AGENT_GATEWAY_TOKEN || "").trim();
         if (!token) throw new Error("fracta2_gateway_token_not_configured");
         const blackboardUrl = String(env.COGENTIA_BLACKBOARD_URL || "https://cogentia.fractavolta.com").trim();
+        const {invokeThroughGateway}=await import("./agent-gateway-client.js");
         const result = await invokeThroughGateway({
           blackboardUrl,
           token,
