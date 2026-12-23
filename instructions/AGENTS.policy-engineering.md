@@ -3,7 +3,7 @@ title: "Engineering and publication operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-22'
+last_modified_at: '2026-12-23'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -239,6 +239,17 @@ synthetic text-assertion test into a runtime safety guarantee.
 **Exception gate:** a temporary workaround is permissible only for a concrete operational need (for example urgent continuity) or when a root fix is genuinely inaccessible or disproportionate within the current bounded mandate. Before using it, record in the owning Cognitive Packet/Issue: the unfixed causal defect; why a direct fix is not feasible now; the workaround's limited scope and expected duration; tests of correctness, regression and resource bounds; its owner, review/expiry trigger and the next removal action. Label it **temporary workaround, not bug fixed**. If these elements are missing, do not deploy or publish it. Never bypass provider denials, rights, authorization or mandated security boundaries.
 
 When the root cause remains unproven, preserve the failing test and trace as an **open** bug; continue diagnosis or report the exact technical boundary. Do not infer a successful correction from narrow smoke tests, green CI transport or a process exit code alone. Preserve coding-agent attribution, review and cleanup of discarded experiments. This rule refines the *repair method*, not Operium's existing [Fix Bugs First prioritization and waiver policy](https://github.com/JeanHuguesRobert/operium/blob/main/docs/fix-bugs-first.md).
+
+## Diagnostic information conservation — FBF and Super Agile (Principal decision, 2026-12-23)
+
+**An abstraction may summarize a failure, but must not destroy information needed to identify its cause.** Optimize time from observed failure to causal correction and verified recovery, not just time to produce code or a green status. Capture diagnostic evidence at its source, before unwinding, cleanup, retry or translation can erase it.
+
+- Preserve the original error class/code, message, causal chain, failing operation and phase, relevant input context, effective limits, elapsed time, exit status/signal, useful stdout/stderr and partial results, where they exist and matter. Correlate them to the exact invocation, implementation revision and owning Packet/Act. Explicitly identify unavailable or truncated evidence; never invent a cause.
+- Propagate a typed, concise diagnostic through each abstraction boundary, with an authorized retrievable reference to the necessary details when they do not fit the result. Preserve the initial failure across retries; a successful replay is a distinct observation, not a replacement for the failed attempt. Separate execution, transport, authority, resource limits and pending/unknown outcomes. Reuse existing receipts and logs; no parallel diagnostic ledger or blanket logging of secrets, personal data or entire inputs.
+- **Time budgets are not transport lifetimes.** Use a finite configurable default (120 seconds for the current host-process example), permit a Judgement to request a different finite execution budget within actual resource, mandate and provider bounds, and distinguish requested, admitted and effective limits. Make any clamping or rejection explicit. When supported by the governed durable execution/CPS path, expiry of the caller's wait returns a correlated pending state and must not silently terminate or redispatch the admitted computation. Distinguish cancellation, execution timeout, and transport expiry. Do not equate this design requirement with an already available capability or enlarge privileged grants.
+- **Diagnostic regression is a bug.** When a failure loses evidence that was available at its source, repair the responsible layer on the active causal path. Test a deliberately failing operation end to end: the receiving Judgement must be able to classify it and find the original evidence without repeating the failed computation merely to obtain the missing information. Test retries, timeouts, truncated outputs and correlation when relevant. Keep diagnostics proportionate and avoid unnecessary checking/logging on qualified hot paths; capture at the failure boundary rather than turning every valid computation into a defensive one.
+
+The purpose is faster problem resolution and less repeated computation and human attention. Measure time to useful diagnosis and verified repair when worthwhile; do not introduce a mandatory per-act form or metric. Apply [qualification of reported limits](AGENTS.shared.md#12-relevant-communication), [execution policy](AGENTS.policy-execution.md), and existing CPS/COP correlation and confidentiality rules.
 
 ## Mandatory two-channel GitHub Actions discipline (FBF)
 
