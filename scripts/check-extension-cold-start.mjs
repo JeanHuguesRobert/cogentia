@@ -50,7 +50,7 @@ async function checkNavigatorUi(base,token,target,writeNext){
  const port=await eventually(async()=>{try{return (await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]}catch{return null;}},'CDP port');
  const ui=await eventually(async()=>{const targets=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();return targets.find(t=>t.url===base+'/');},'Navigator page');
  const ws=new WebSocket(ui.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});let seq=0;
- function evalUi(expression){return new Promise((resolve,reject)=>{const id=++seq;const onMessage=e=>{const x=JSON.parse(e.data);if(x.id!==id)return;clearTimeout(timer);ws.removeEventListener('message',onMessage);if(x.error||x.result?.exceptionDetails)reject(Error(x.error?.message||x.result.exceptionDetails.text));else resolve(x.result.result.value);};const timer=setTimeout(()=>{ws.removeEventListener('message',onMessage);reject(Error('UI fixture timeout'));},4000);ws.addEventListener('message',onMessage);ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,returnByValue:true,awaitPromise:true}}));});}
+ function evalUi(expression){return new Promise((resolve,reject)=>{const id=++seq;const onMessage=e=>{const x=JSON.parse(e.data);if(x.id!==id)return;clearTimeout(timer);ws.removeEventListener('message',onMessage);if(x.error||x.result?.exceptionDetails)reject(Error(x.error?.message||x.result.exceptionDetails.text));else resolve(x.result.result.value);};const timer=setTimeout(()=>{ws.removeEventListener('message',onMessage);reject(Error('UI fixture timeout'));},4000);ws.addEventListener('message',onMessage);ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,returnByValue:true,awaitPromise:true,userGesture:true}}));});}
  try{
   await eventually(()=>evalUi("document.getElementById('login')?.hidden===false"),'login rendered');
   await evalUi(`document.getElementById('session-code').value=${JSON.stringify(token)};document.getElementById('login').requestSubmit();true`);
@@ -69,8 +69,26 @@ async function checkNavigatorUi(base,token,target,writeNext){
   writeNext();
   await evalUi("document.getElementById('refresh').click();true");
   await eventually(()=>evalUi("document.querySelector('.memory summary')?.textContent.includes('Fixture Agent B') && document.querySelector('.memory pre')?.textContent.includes('updated note') && document.querySelector('.memory').textContent.includes('Fixture Agent A') && document.getElementById('recent').textContent.includes('Fixture Agent B') && document.querySelector('#memo .memo-card')?.textContent.includes('updated note')"),'fresh state and both contributions');
-  await evalUi("document.querySelector('#memo .resume').click();true");
-  await eventually(async()=>{const x=await session.call('tabs.list',{browser_instance_id:id});return x.tabs.find(t=>t.id===target.id)?.active;},'native selection from UI');
+  // Exercise the new single-gesture composition with a refused clipboard first.
+  // Override only this synthetic fixture's Clipboard object, then restore it.
+  await evalUi("window.fixtureWrite=Object.getOwnPropertyDescriptor(navigator.clipboard,'writeText');Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:()=>Promise.reject(new Error('fixture clipboard refusal'))});document.querySelector('.memory').open=true;document.querySelector('.memory .init').click();true");
+  await eventually(()=>evalUi("!busy && document.getElementById('binding-status').textContent.includes('Copie automatique indisponible')"),'clipboard refusal without navigation');
+  assert.equal((await session.call('tabs.list',{browser_instance_id:id})).tabs.find(t=>t.id===target.id)?.active,false);
+  await eventually(()=>evalUi("!busy && document.getElementById('status').textContent.includes('Copie manuelle nécessaire')"),'fallback refresh complete');
+  await eventually(()=>evalUi("document.hasFocus()"),'fixture Navigator focused before copy');
+  // Grant clipboard read/write only to the loopback fixture in its disposable profile.
+  await new Promise((resolve,reject)=>{const id=++seq;const onMessage=e=>{const x=JSON.parse(e.data);if(x.id!==id)return;clearTimeout(timer);ws.removeEventListener('message',onMessage);if(x.error)reject(Error(x.error.message));else resolve();};const timer=setTimeout(()=>{ws.removeEventListener('message',onMessage);reject(Error('fixture permission timeout'));},4000);ws.addEventListener('message',onMessage);ws.send(JSON.stringify({id,method:'Browser.grantPermissions',params:{origin:base,permissions:['clipboardReadWrite','clipboardSanitizedWrite']}}));});
+  await evalUi("if(window.fixtureWrite)Object.defineProperty(navigator.clipboard,'writeText',window.fixtureWrite);else delete navigator.clipboard.writeText;document.getElementById('binding-close').click();document.querySelector('.memory').open=true;document.querySelector('.memory .init').click();true");
+  try{await eventually(async()=>{const x=await session.call('tabs.list',{browser_instance_id:id});return x.tabs.find(t=>t.id===target.id)?.active;},'native selection after actual clipboard write');}catch(e){console.error('fixture diagnostic',await evalUi("JSON.stringify({status:document.getElementById('status').textContent,binding:document.getElementById('binding-status').textContent,busy,focus:document.hasFocus()})"));throw e;}
+  await eventually(()=>evalUi("!busy && document.getElementById('binding-status').textContent.includes('Consigne copiée et onglet activé')"),'successful combined action');
+  assert.equal(await evalUi("document.getElementById('binding-text').value.includes('AGENTS.shared.md') && document.getElementById('binding-text').value.includes('brief all') && document.getElementById('binding-text').value.includes('node scripts/ops/tab-memory.mjs read isolated-cold-reality ')"),true);
+  // Return to the fixture Navigator and verify the actual clipboard payload.
+  const list=(await session.call('tabs.list',{browser_instance_id:id})).tabs;
+  const uiTab=list.find(t=>t.url===base+'/');assert(uiTab);
+  await session.call('tabs.activate',{browser_instance_id:id,tabId:uiTab.id});
+  await eventually(()=>evalUi("document.hasFocus()"),'fixture Navigator focused');
+  assert.equal(await evalUi("navigator.clipboard.readText().then(s=>s===document.getElementById('binding-text').value)"),true);
+
  }finally{ws.close();}
 }
 async function stop(){
@@ -134,7 +152,7 @@ try{
   await checkNavigatorUi(base,token,b,()=>createTabMemoryStore(memoryRoot).patch(ref,{revision:1,patch:{summary:'updated note'},declared_author:'Fixture Agent B',source_ref:'fixture:B'}));
   for(const [f,bytes] of Object.entries(published))assert((await readFile(join(installedDir,f))).equals(bytes),'extension file unchanged: '+f);
   assert.equal(browser.pid,pid);assert.equal(browser.exitCode,null);const live=await observed(p=>p?.extension_version===result.installed_version);assert.equal(live.reload_pending,undefined);
-  console.log(JSON.stringify({phase:'server_navigator_verified',extension_version:live.extension_version,unchanged_runtime_files:Object.keys(published).length,browser_pid_unchanged:true,server_projections:['windows','sites','search'],native_activation_verified:true,actual_ui_verified:true,tab_memory_history_ui_verified:true,compact_memo_and_binding_ui_verified:true}));
+  console.log(JSON.stringify({phase:'server_navigator_verified',extension_version:live.extension_version,unchanged_runtime_files:Object.keys(published).length,browser_pid_unchanged:true,server_projections:['windows','sites','search'],native_activation_verified:true,actual_ui_verified:true,tab_memory_history_ui_verified:true,compact_memo_and_binding_ui_verified:true,initialize_resume_clipboard_verified:true,clipboard_refusal_no_activation_verified:true}));
  }
 }finally{
  await stop();

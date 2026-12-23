@@ -1966,3 +1966,38 @@ migration of current tab identities or a restart of Cyrnea development.
 **Normative source.** [Shared constitution, invariant 4](../instructions/AGENTS.shared.md#4-net-value-and-minimum-human-attention)
 and [Cognitive Navigator operating rules](../instructions/AGENTS.policy-execution.md#cognitive-navigator-operating-rules--principal-decision-2026-12-23-341).
 Use those rules rather than duplicating mandates in individual chats.
+
+### Initialiser et reprendre — 2026-12-23 (#341)
+
+The Principal asks to eliminate the separate URL confirmation and
+repeated enrollment prompt encountered in a resumed conversation.
+The Core UI now offers **Initialiser et reprendre** directly on observed
+ChatGPT-site tab rows and inside the memory details of other tabs.
+
+One user gesture prepares the complete common instruction with the
+exact browser/cell reference, the current canonical shared constitution,
+the existing MCP read/patch and compact brief procedures, and the request
+to maintain the note spontaneously. The clipboard write must succeed
+before dispatching the existing revision-fenced native activation of
+that same selected tab. No URL guess or separately transcribed identity
+is necessary. The Principal pastes and sends the prepared instruction
+in the resumed conversation. Clipboard content remains on the Navigator
+client's clipboard; cross-machine clipboard sharing depends on the
+existing client environment and is not supplied by this operation.
+
+If copying fails, preserve and select the instruction for manual copy
+without activating another tab. If activation fails or its snapshot
+is stale, report the actual outcome; do not activate a different target.
+The existing read/patch route verifies that the bound cell is still live.
+No automatic provider submission, transcript access, new agent execution
+or additional browser permissions. The older copy-only action remains
+available.
+
+The isolated Chromium test exercises a deliberately refused clipboard
+write (no target activation), actual clipboard write and verified exact
+native activation, and reads back the precise prepared payload. Clipboard
+permission for reading back the payload is confined to the synthetic
+loopback fixture in its disposable profile. The initial combined-action
+test timed out before confirming activation; the qualified test explicitly
+waits for the previous inventory refresh and establishes fixture clipboard
+permission. No production clipboard permissions are changed.
