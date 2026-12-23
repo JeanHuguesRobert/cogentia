@@ -84,7 +84,7 @@ const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 // Report the source state observed during startup, not the current HEAD on
 // every request. The worker must separately qualify dependencies and health.
 const sourceAtStartup=path.dirname(moduleDir)==='/srv/cogentia/repos/cogentia'
-  ? (await import('./lib/mcp-source-observation.js')).observeMcpSources(undefined,undefined,{publishedOnly:true})
+  ? (await import('./lib/mcp-source-observation.js')).observeMcpSources(undefined,undefined,{publishedOnly:true,consumer:'mcp'})
   : null;
 const fractanetDashboardPath = path.join(moduleDir, "ops", "fractanet-dashboard.html");
 const guideDashboardPath = path.join(moduleDir, "ops", "guide-ui.html");

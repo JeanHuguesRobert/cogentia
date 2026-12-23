@@ -42,3 +42,25 @@ test('published startup observation distinguishes independent WIP from a clean c
  assert.equal(s.inseme.dirty,true);assert.equal(s.inseme.execution_dirty,false);
  assert.equal(s.inseme.revision,rev);assert.equal(s.inseme.independent_work_count,1);
 });
+
+test('historical Inox modifications independent only for MCP, not arbitrary Inox work',()=>{
+ const status=' M lib/inox.ts\0M  scripts/test-area-destruction.js\0';
+ assert.deepEqual(classifyMcpWorktree('Inox',status,{consumer:'mcp'}),
+  {dirty:true,execution_dirty:false,independent_work_count:2});
+ for(const consumer of [null,'consent','ona','agent-gateway'])
+  assert.equal(classifyMcpWorktree('Inox',status,{consumer}).execution_dirty,true);
+ for(const entry of [' M experiments/javascript-inox/graph-cache.js',
+  ' M tools/inox-image/core.mjs',' M lib/l9.nox',' M package.json',
+  '?? lib/new.ts',' D lib/inox.ts',' T lib/inox.ts','UU lib/inox.ts',
+  '?? lib/inox.ts',' M scripts/test-area-destruction.js/nested','bad'])
+  assert.equal(classifyMcpWorktree('Inox',status+entry+'\0',{consumer:'mcp'}).execution_dirty,true,entry);
+});
+test('MCP startup publishes the qualified Inox HEAD without hiding independent WIP',()=>{
+ const base=fixture();
+ const git=(repo,args)=>args[0]==='status'&&path.basename(repo)==='Inox'?
+  ' M lib/inox.ts\0 M scripts/test-area-destruction.js\0':base(repo,args);
+ const options={publishedOnly:true};
+ assert.equal(observeMcpSources('/fixture/cogentia',git,options).Inox,null);
+ const s=observeMcpSources('/fixture/cogentia',git,{...options,consumer:'mcp'});
+ assert.deepEqual(s.Inox,{branch:'master',revision:rev,dirty:true,execution_dirty:false,independent_work_count:2});
+});
