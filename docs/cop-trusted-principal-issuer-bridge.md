@@ -4,7 +4,7 @@ author: "Institut Mariani / C.O.R.S.I.C.A."
 affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: "2026-11-07"
 last_modified_at: "2026-12-23"
-version: "0.6"
+version: "0.7"
 status: "working-paper"
 language: "fr"
 license: "CC BY-SA 4.0"
@@ -345,3 +345,46 @@ preuve de migration effective. La mise en service doit emprunter le canal
 indépendant du propriétaire prévu par l'architecture, après recette isolée
 et revue de la migration, avec continuité des consommateurs et récupération.
 La qualification du montage SSHFS reste distincte et non acquise.
+
+
+### Tranche 7 — réouverture du choix de substrat (23 décembre 2026)
+
+Le Principal conteste la nécessité d'un UID supplémentaire : le mandat doit
+rester le lieu de décision de l'autorisation. La garde indépendante et
+l'autonomie de gestion validées dans la tranche 6 restent les finalités ;
+l'identité Unix distincte cesse d'être présentée comme une nécessité
+démontrée. La composition de recette [0724ae47](https://github.com/JeanHuguesRobert/cogentia/commit/0724ae47862d4d7cc7f6dd3f2c1c26333af99682)
+reste un résultat limité et non une obligation de migration.
+
+Le vérificateur de lignée distingue la signature initiale et les preuves
+d'amendement. Les consentements Supabase conservés dans le journal ne sont
+pas, en l'état, des attestations portables vérifiables indépendamment de
+leur garde. Un engagement de chaîne ne suffit pas à prouver la provenance
+ou la fraîcheur. L'indépendance nécessaire porte sur la vérification des
+droits actuels, de leur provenance, de la révocation et de l'admission de
+l'effet exact, non sur la multiplication des comptes ou des politiques.
+
+Comparer le modèle à UID séparé (référence), la réutilisation de la
+frontière de confiance déjà existante du broker, et une source normative
+externe effectivement indépendante. Pour chaque candidat : identifier le
+mécanisme de preuve réellement disponible, les coûts de migration et de
+gestion, les dépendances, les effets de panne et la récupération. Le
+candidat minimal doit préserver les conditions du mandat ratifié,
+l'intégrité de la preuve, la révocation, l'anti-rejeu et le budget ; il ne
+peut pas supposer qu'un journal modifiable par le mandataire constitue
+une preuve indépendante. Le broker reste exécuteur ; aucune autorité
+nouvelle ne lui est conférée par cette réouverture.
+
+Reality Test discriminant proposé, exclusivement sur fixtures : mêmes
+droits et mêmes contrôles pour les candidats, comparaison des cas
+ordinaires admis, preuve absente ou modifiée, version obsolète, révocation,
+rejeu, échec transactionnel et commissionnement exigé. Comparer aussi
+la charge d'intégration et d'exploitation. Ne pas déployer le nouvel UID
+ni modifier l'admission privilégiée tant que le choix n'est pas justifié
+et la voie de mise en service indépendante qualifiée. Pas de nouveau
+consentement par acte ordinaire et pas d'élargissement de v14.
+
+Le cas est aussi un exemple de REP : une pratique courante a été promue
+de candidate à nécessité avant comparaison, puis a créé ses propres
+sous-problèmes. Voir [FractaCognition](../research/fractacognition_principles.md)
+et la clarification du 22 décembre dans AGENTS.policy-epistemics.md.
