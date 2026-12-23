@@ -64,6 +64,12 @@ Reality Test sur un brouillon réel : deux premières sélections effectuées lo
 node --test scripts/lib/navigation-assistant/substack-tags.test.js
 ```
 
+### Factorisation de la sélection additive
+
+Le moteur générique `reconcileAdditiveSelection` (`scripts/lib/navigation-assistant/additive-selection.js`) sépare la mécanique de sélection de l’adaptateur Substack. Il reçoit des fonctions de lecture, d’ouverture éventuelle et d’ajout, une liste demandée et une borne d’observation. Il vérifie la cohérence du vocabulaire et de la sélection, préserve les choix existants, ne déclenche chaque ajout qu’une fois et attend sa confirmation. Un état inattendu ou incohérent interrompt le traitement ; une observation incertaine ne justifie pas un replay. L’adaptateur Substack conserve le bail, l’URL, la reconnaissance du champ et le clic local. Aucun nouveau RPC, mandat ou service.
+
+La généralisation est vérifiée aussi sur un jeu de sélection de pays indépendant de Substack. La publication humaine du brouillon réel a été confirmée le 23 décembre 2026 par l’API publique Substack : [Ce que je crois](https://jeanhugues.substack.com/p/ce-que-je-crois), identifiant 230671783, `is_published: true`, `audience: everyone`, 21:52:27 UTC. Les sept tags préparés sont tous présents dans la réponse publique. La publication n’a pas été déclenchée par l’agent. La version factorisée est testée sur fixtures ; elle n’a pas été rejouée en écriture sur l’article désormais publié.
+
 ## Reality Tests du 19 décembre 2026
 
 Le brouillon L'Opacité Inexcusable a d'abord été corrigé manuellement via la commande native : 4 H2, 6 passages gras, 9 liens, 1 citation et 4 éléments de liste vérifiés. Un collage synthétique précédent avait inséré au lieu de remplacer ; cette voie est abandonnée et la duplication a été corrigée.

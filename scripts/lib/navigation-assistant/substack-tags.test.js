@@ -4,6 +4,7 @@ import {selectSubstackTags,substackTagPage} from './substack-tags.js';
 const target={browserId:'fracta2-hosted',tabId:7,url:'https://demo.substack.com/publish/post/123'};
 function fixture({selected=['original'],available=['original','alpha','beta'],lag=0,stuck=false,interference=false,closed=false}={}){
  let current=[...selected],pending=null,remaining=0,open=!closed;
+ if(interference&&!available.includes('unexpected'))available=[...available,'unexpected'];
  const calls=[];
  const session={async withTabLease(browser,tab,fn){assert.equal(browser,target.browserId);assert.equal(tab,target.tabId);return fn({async call(method,p){
   assert.equal(method,'page.evaluate');assert.equal(p.expectedUrl,target.url);

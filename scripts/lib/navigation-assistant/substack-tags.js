@@ -1,8 +1,7 @@
 // Reusable, additive Substack tag selection over the stable navigation gateway.
 // The caller supplies authority, exact tab and draft URL. No tag creation,
 // removal, publication or delivery action is performed by this recipe.
-const sorted = values => [...values].sort();
-const same = (a,b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+import {reconcileAdditiveSelection} from './additive-selection.js';
 export function substackTagPage(input, doc=document, loc=location) {
  const fail=reason=>({ok:false,reason,submitted:false});
  if(loc.href!==input.url)return fail('wrong_document');
@@ -55,34 +54,11 @@ export async function selectSubstackTags(session,{browserId,tabId,url,tags,apply
    if(r?.tab?.id!==tabId||r.tab.url!==url||r.value?.submitted!==false)throw Error('substack_tag_target_unconfirmed');
    return r.value;
   };
-  const requireOk=r=>{if(!r?.ok)throw Error('substack_tags:'+r?.reason);return r};
-  let state=await call({action:'inspect'});
-  // Inspection may open the picker, but never changes tag selection.
-  if(!state.ok&&state.reason==='tag_list_closed'){
-   requireOk(await call({action:'open'}));
-   for(let i=0;i<polls;i++){await wait(150);state=await call({action:'inspect'});if(state.ok)break}
-  }
-  requireOk(state);
-  const before=state.selected, missing=tags.filter(t=>!state.options.some(o=>o.label===t));
-  if(!apply||missing.length)return {ok:missing.length===0,before,selected:before,missing,added:[],submitted:false};
-  const added=[];
-  for(const tag of tags){
-   if(state.selected.includes(tag))continue;
-   const expected=state.selected, next=[...expected,tag];
-   requireOk(await call({action:'add',tag,expected}));
-   let observed;
-   for(let i=0;i<polls;i++){
-    await wait(150);observed=await call({action:'inspect'});
-    if(!observed.ok)continue;
-    if(same(observed.selected,next))break;
-    if(!same(observed.selected,expected))throw Error('substack_tags_unexpected_selection:'+JSON.stringify({tag,observed:observed.selected,added}));
-   }
-   if(!observed?.ok||!same(observed.selected,next))
-    throw Error('substack_tags_effect_unconfirmed:'+JSON.stringify({tag,added,observed:observed?.selected??null}));
-   state=observed;added.push(tag);
-  }
-  const final=requireOk(await call({action:'inspect'}));
-  if(!same(final.selected,state.selected))throw Error('substack_tags_final_selection_changed');
-  return {ok:true,before,selected:final.selected,missing:[],added,submitted:false};
+  const result=await reconcileAdditiveSelection({
+   read:()=>call({action:'inspect'}),open:()=>call({action:'open'}),
+   add:({tag,expected})=>call({action:'add',tag,expected}),
+   requested:tags,apply,wait,polls,prefix:'substack_tags',closedReason:'tag_list_closed'
+  });
+  return {...result,submitted:false};
  });
 }
