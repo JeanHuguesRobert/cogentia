@@ -1910,6 +1910,7 @@ async function guideRetrievalRun(question, plan = guideHeuristicPlan(question), 
   }
   const s7Queries = s7.ok ? s7.retrieval_queries : [];
   const queries = mergeQueries([
+    ...(options.profile?.retrievalQueries?.(options.rawQuestion || question) || []),
     ...s7Queries,
     ...(plan.queries || []),
     ...guideRetrievalQueries(question),

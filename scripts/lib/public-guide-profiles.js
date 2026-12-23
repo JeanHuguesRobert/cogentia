@@ -381,6 +381,12 @@ function corsica2038Profile(options) {
     sourceScopeSummary: {mode: sourceScope.mode, repos: ["barons-Mariani"],
       manifest_path_count: sourceScope.exactPaths.size, issue_numbers: []},
     prompt: "You are the public Corsica2038 Guide. Answer in the visitor’s language using only the supplied public passages. Cite sources. Separate observations, examples, hypotheses and decisions. State what is unknown. Never speak for the author or claim to send contributions.",
+    // A broad territorial report should not displace the relevant worked example.
+    retrievalQueries(question) {
+      const q = String(question).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+      if (!/\b(?:trajets?|kilometres?|km|allers?[- ]retours?|nuits?|navettes?)\b/.test(q)) return [];
+      return ["Habiter travailler transmettre", "trajet aller simple trois nuits sur place"];
+    },
     retrievalFallbackQueries: ["Corsica2038", "Habiter travailler transmettre résidence de travail"],
   };
 }

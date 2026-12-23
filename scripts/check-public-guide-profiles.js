@@ -34,6 +34,8 @@ assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:"projects/2038/m
 assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:"projects/2038/private.md"},corse),false);
 assert.equal(resolvePublicGuideProfile("2038",{corsica2038ManifestPath:"/nonexistent/2038.yml"}).profile.sourceScope.mode,"fail_closed");
 assert.equal(preparePublicGuideAct({profile:"2038",act:"report-correction",text:"Test"}).body.prepared_act.to,"institutmariani@gmail.com");
+assert.ok(corse.retrievalQueries("Combien de kilomètres si je dors trois nuits en ville ?").includes("Habiter travailler transmettre"));
+assert.deepEqual(corse.retrievalQueries("Comment décider des priorités énergétiques ?"), []);
 const capableMissing = resolvePublicGuideProfile("capable", { capableManifestPath: "/nonexistent/capable-guide-profile.yml" });
 assert.equal(capableMissing.ok, true);
 assert.equal(capableMissing.profile.sourceScope.mode, "fail_closed");
