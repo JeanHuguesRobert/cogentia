@@ -53,6 +53,35 @@ Current OpenAI guidance for a custom MCP connection: go to ChatGPT **Plugins**, 
 
 After Refresh, verify that the actual **ChatGPT-connected** `cogentia_host_process_prepare` and `cogentia_host_process_run` both expose the optional `execution_mode` argument; this validation must happen on the client, not from the repo. Then test a harmless super EXPOSE proposal with no execution. COP-verified issuer, effect-bound grant and budget remain independent prerequisites for any privileged `run`.
 
+## Recovery across process loss — 2026-12-23 (#108)
+
+For an already commissioned multi-turn work, retain its existing
+`work_ref` and choose a unique `work_turn.id` before submitting an act.
+The caller may wait synchronously or set `wait_timeout_ms`; waiting is not
+part of the act's identity. After a lost response, repeat the same turn
+and arguments under the same admitted identity, with the current authority
+checks. A committed turn receipt is returned without executing the command
+again. If the act was claimed but its terminal receipt was not committed,
+the result remains pending or requires reconciliation, not a second dispatch.
+An accounting receipt hash alone is not the complete provider output.
+
+The actual connected private MCP declaration observed on 2026-12-23 exposes
+`work_ref`, `work_turn`, and `wait_timeout_ms` in host_process_run and the
+semantic work_turn tool. This is schema availability, not evidence that
+a given client automatically reconnects or retries the same turn.
+The regression test in john-commission-existing-work.test.js uses
+disposable signed fixture stores and real Unix child processes, with two
+SIGKILL boundaries on either side of turn receipt persistence.
+
+The direct standing route without work_ref is different: its canonical
+step reservation currently uses a fresh random key per invocation. A lost
+reply cannot be made safe by blindly repeating the command. Do not silently
+create an assignment or allocation to simulate continuity. The remaining
+design problem is to bind a stable requester act identity to the existing
+governed receipt/claim protocol while retaining all scope and budget checks,
+or explicitly commission the actual work through the existing route.
+See #295 and #108.
+
 ## Standing mission and exact-grant invocation — 2026-12-09
 
 Reality test during the Cogentia launch dogfooding (#285, #356): the normal

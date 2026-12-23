@@ -58,7 +58,7 @@ function fixture(allowed=['host.process.run'],{packetPath=':memory:',rootPath=':
    sourceRef:request.work_ref,
    plan,handler:async()=>{throw Error('commissioning_must_not_execute')},now:()=>now});
  const input={session:{accessToken:'owner-session'},auth,presented_plan_hash:commissioner.plan_hash};
- return {rootStore,packetStore,commissioner,input,plan,workflow,verifyIssuer,ledger:()=>createEventSourcedExecutionBudgetLedger({
+ return {rootStore,packetStore,commissioner,input,plan,workflow,verifyIssuer,pem,ledger:()=>createEventSourcedExecutionBudgetLedger({
    store:rootStore,budget_id:BUDGET,require_authority_grant:true}),close(){rootStore.close();packetStore.close()}};
 }
 test('authenticated owner exact commission creates and funds one local packet, without executing or issuing authority',async()=>{
@@ -484,6 +484,79 @@ test('configurable wait returns pending and the same turn recovers its result',a
    assert.equal((await finish()).ok,true);
    assert.equal(f.ledger().snapshot().settled.max_steps,1);
  })}finally{f.close()}
+});
+// A client timeout is not equivalent to losing the execution process.
+// Exercise both sides of the actual durable turn-receipt boundary.
+test('commissioned Unix turn survives real process death; uncertain turn never redispatches',
+ {skip:process.platform!=='linux',timeout:30000},async t=>{
+ const {mkdtempSync,readFileSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const {spawnSync}=await import('node:child_process');
+ const dir=mkdtempSync(join(tmpdir(),'cop-unix-process-death-'));
+ const rootPath=join(dir,'root.sqlite'),packetPath=join(dir,'packet.sqlite');
+ const marker=join(dir,'effects'),f=fixture(undefined,{rootPath,packetPath});
+ const urls=Object.fromEntries(['store','runner','verifier','authority','router','core','auth'].map((k,i)=>[k,
+   new URL(['../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js',
+    './john-commission-existing-work.js','./john-offline-issuer-verifier.js',
+    './john-standing-mission-authority.js','./host-capability-router.js',
+    './cogentia-mcp-core.js','./cogentia-mcp-auth.js'][i],import.meta.url).href]));
+ try{await withTurns(f,async({a,plan,run,local})=>{
+   const argsFor=(id,letter)=>({work_ref:a.packet_ref,work_turn:{id,kind:'act'},
+    target:plan.request.route.target,provider:plan.request.route.provider,
+    execution_mode:'normal',timeout_ms:10000,command:"printf "+letter+" >> '"+marker+"'; printf "+letter});
+   // The child has only disposable stores, an ephemeral test issuer's PUBLIC
+   // key, and fixture transport identity. No live service or credential.
+   const code=`
+import {createSqliteCopEventStore} from ${JSON.stringify(urls.store)};
+import {createCommissionedHostWorkDispatcher} from ${JSON.stringify(urls.runner)};
+import {createOfflineJohnIssuerVerifier} from ${JSON.stringify(urls.verifier)};
+import {createCanonicalStandingMissionResolver} from ${JSON.stringify(urls.authority)};
+import {createHostCapabilityRouter} from ${JSON.stringify(urls.router)};
+import {createMcpCore} from ${JSON.stringify(urls.core)};
+import {resolveCallerAuth} from ${JSON.stringify(urls.auth)};
+import {readFileSync} from 'node:fs';
+const x=JSON.parse(readFileSync(0,'utf8')), now=()=>new Date(x.now);
+const rootStore=createSqliteCopEventStore(x.rootPath),packetStore=createSqliteCopEventStore(x.packetPath);
+const verifyIssuer=createOfflineJohnIssuerVerifier({trustedPublicKeyPem:x.pem,now});
+const dispatcher=createCommissionedHostWorkDispatcher({rootStore,packetStore,primaryStoreId:'sqlite:fixture-local',verifyIssuer,now});
+const resolver=createCanonicalStandingMissionResolver({store:rootStore,verifyIssuer,now,resolvePacketContext:dispatcher.resolvePacketContext});
+const router=createHostCapabilityRouter({missionAuthorityResolver:resolver});
+const auth=resolveCallerAuth({COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture'},
+ {headers:{authorization:'Bearer fixture'},meta:{'cogentia.actor':'agent:jhn','cogentia.mandate_ref':'mandate:chatgpt-corpus-coding'}});
+const core=createMcpCore({}, {hostRouter:router,runCommissionedHostWork:input=>dispatcher.run({...input,
+ invoke:async(...a)=>{const r=await input.invoke(...a);if(x.cut==='before-turn-receipt'){
+   if(!r.ok||!r.trace?.verification?.cop_spend?.accounting_complete)throw Error('fixture provider settlement absent');
+   process.kill(process.pid,'SIGKILL');}return r;}})});
+const r=await core.callTool('cogentia_host_process_run',x.args,{auth});
+if(!r.ok||!r.turn_receipt)throw Error(JSON.stringify(r));
+if(x.cut==='after-turn-receipt')process.kill(process.pid,'SIGKILL');
+console.log(JSON.stringify({pid:process.pid,result:r}));
+await router.stop();packetStore.close();rootStore.close();
+`;
+   const call=(args,cut='none')=>spawnSync(process.execPath,['--input-type=module','-e',code],{
+    input:JSON.stringify({rootPath,packetPath,pem:f.pem,now:now.toISOString(),args,cut}),
+    env:{PATH:process.env.PATH,HOME:dir,LANG:'C.UTF-8'},encoding:'utf8',timeout:12000});
+   const first=argsFor('receipt-durable','A');
+   const dead=call(first,'after-turn-receipt');
+   assert.ifError(dead.error);assert.equal(dead.signal,'SIGKILL',dead.stderr+dead.stdout);
+   assert.equal(readFileSync(marker,'utf8'),'A');
+   assert.equal(local().settled.max_steps,1);
+   const before=f.packetStore.replay();
+   const replay=call(first);assert.ifError(replay.error);assert.equal(replay.status,0,replay.stderr+replay.stdout);
+   const r=JSON.parse(replay.stdout.trim().split('\n').at(-1)).result;
+   assert.equal(r.duplicate,true);assert.equal(r.turn_receipt.result.stdout,'A');
+   assert.deepEqual(f.packetStore.replay(),before);assert.equal(readFileSync(marker,'utf8'),'A');
+   const second=argsFor('receipt-uncertain','B');
+   const uncertain=call(second,'before-turn-receipt');
+   assert.ifError(uncertain.error);assert.equal(uncertain.signal,'SIGKILL',uncertain.stderr+uncertain.stdout);
+   assert.equal(readFileSync(marker,'utf8'),'AB');assert.equal(local().settled.max_steps,2);
+   const pending=await run(second.work_turn.id,second.command);
+   assert.equal(pending.ok,false);assert.equal(pending.error,'work_turn_result_pending_or_reconciliation_required');
+   assert.equal(readFileSync(marker,'utf8'),'AB');assert.equal(local().settled.max_steps,2);
+   assert(f.packetStore.auditCommitments().ok);assert(f.rootStore.auditCommitments().ok);
+   t.diagnostic('Two real SIGKILL boundaries; committed receipt recovered; uncertain effect not replayed; exactly two Unix effects and two settled steps.');
+ })}finally{f.close();rmSync(dir,{recursive:true,force:true})}
 });
 test('proposal catalog reloads without restart; removed commissioned hash observes existing work',async()=>{
  const f=fixture();try{
