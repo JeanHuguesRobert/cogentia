@@ -10,7 +10,9 @@ import {
 import { createRegistryAwareMcpCore, REGISTRY_TOOLS } from "./lib/cogentia-mcp-registries.js";
 import { MULTIMCP_SURFACE_TOOLS } from "./lib/multimcp-mcp-surface.mjs";
 
-const inventory = buildCapabilityInventory();
+const offlineCore = createRegistryAwareMcpCore();
+const inventory = buildCapabilityInventory({mcpSurface:offlineCore.describeMcpSurface()});
+assert.throws(() => buildCapabilityInventory(), /mcp_surface_snapshot_required/);
 assert.equal(inventory.ok, true);
 assert.ok(inventory.mcp_tool_count >= 40, `expected many MCP tools, got ${inventory.mcp_tool_count}`);
 assert.ok(inventory.skills.length >= 1);
@@ -151,6 +153,9 @@ for (const fixture of [
   const resourceList = (await request("resources/list")).resources;
   const inv = await getTool("cogentia_cli_catalog");
   const projection = inv.mcp_surface;
+  const listing = await request("tools/list");
+  assert.deepEqual(inv.mutate_tools, listing._cogentia.mutate_tools, fixture.name);
+  assert.deepEqual(inv.private_read_tools, listing._cogentia.private_read_tools, fixture.name);
   assert.ok(projection, fixture.name);
   const names = listed.map(t=>t.name).sort();
   assert.deepEqual(projection.tools.filter(t=>t.exposed).map(t=>t.name), names, fixture.name);

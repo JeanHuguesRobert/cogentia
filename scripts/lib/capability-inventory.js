@@ -2,8 +2,7 @@
  * Live capability inventory: CLI, daemon, MCP tools/resources, skills, patterns, COP.
  * Source of truth for Capability Symmetry (#110) and S13.3 parity checks.
  */
-import { TOOLS, MUTATE_TOOLS, PRIVATE_READ_TOOLS } from "./cogentia-mcp-core.js";
-import { createRegistryAwareMcpCore, REGISTRY_TOOLS } from "./cogentia-mcp-registries.js";
+import { REGISTRY_TOOLS } from "./cogentia-mcp-registry-tools.js";
 import { MULTIMCP_SURFACE_TOOLS } from "./multimcp-mcp-surface.mjs";
 import { createHash } from "node:crypto";
 import { listAgentSkills } from "./cogentia-agent-skills.js";
@@ -257,7 +256,7 @@ export function projectMcpSurface(surface) {
   // Retain the maximal declaration catalogue even for optional/unconfigured
   // registry and MultiMCP extensions. Situated declarations take precedence.
   const declared = byName(surface.declared);
-  for (const tool of [...TOOLS, ...REGISTRY_TOOLS, ...MULTIMCP_SURFACE_TOOLS])
+  for (const tool of [...REGISTRY_TOOLS, ...MULTIMCP_SURFACE_TOOLS])
     if (!declared.has(tool.name)) declared.set(tool.name, tool);
   const active = byName(surface.active);
   const exposed = byName(surface.exposed);
@@ -286,9 +285,10 @@ export function buildCapabilityInventory(options = {}) {
   const skills = listAgentSkills(options);
   const patterns = listPatterns(options);
   const prompts = listMcpPrompts(options);
-  // Offline callers get a local, unconfigured composition, never a claim
-  // about the HTTP service. Runtime callers pass the actual situated Core.
-  const surface = options.mcpSurface ?? createRegistryAwareMcpCore(options.env ?? process.env).describeMcpSurface();
+  // Composition belongs to the caller. Inventory only describes its snapshot.
+  const surface = options.mcpSurface;
+  if (!surface || !Array.isArray(surface.mutateTools) || !Array.isArray(surface.privateReadTools))
+    throw new TypeError("mcp_surface_snapshot_required");
   const resources = surface.resources;
   const mcpSurface = projectMcpSurface(surface);
   const mcpTools = mcpSurface.tools.map(t => t.name);
@@ -328,8 +328,8 @@ export function buildCapabilityInventory(options = {}) {
     mcp_tools: mcpTools.sort(),
     mcp_tool_count: mcpTools.length,
     mcp_surface: mcpSurface,
-    mutate_tools: [...MUTATE_TOOLS],
-    private_read_tools: [...PRIVATE_READ_TOOLS],
+    mutate_tools: [...surface.mutateTools],
+    private_read_tools: [...surface.privateReadTools],
     mcp_resources: resources.map((r) => r.uri),
     skills: skills.skills || [],
     patterns: patterns.patterns || [],
@@ -344,7 +344,7 @@ export function buildCapabilityInventory(options = {}) {
   };
 }
 
-export function assertCliMcpCoverage(inventory = buildCapabilityInventory()) {
+export function assertCliMcpCoverage(inventory) {
   const missing = [];
   for (const row of inventory.cli_commands) {
     if (!row.mcp_tool && !row.mcp_resource) {

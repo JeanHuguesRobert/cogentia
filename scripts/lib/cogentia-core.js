@@ -18,7 +18,6 @@ import {
   aiRouterHealth
 } from "./ai-router-client.js";
 
-import { runWeeklyConsolidation } from "./consolidation.js";
 import { defaultMonorepoRepos } from "./privacy-views.js";
 
 export {
@@ -30,7 +29,7 @@ export {
   defaultMonorepoRepos,
 } from "./privacy-views.js";
 
-// Re-export Navigation Sub-System (S1–S7), AI Router Boundary, and Consolidation Runner
+// Re-export Navigation Sub-System (S1–S7), AI Router Boundary
 export {
   emitStaticProjection,
   emitDualStaticProjections,
@@ -41,8 +40,7 @@ export {
   guideResolve,
   runNavigationBenchmark,
   createAiRouterClient,
-  aiRouterHealth,
-  runWeeklyConsolidation
+  aiRouterHealth
 };
 
 /**

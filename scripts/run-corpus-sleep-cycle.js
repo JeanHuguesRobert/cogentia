@@ -8,7 +8,7 @@
 // - foreground demand, mandate and budget may preempt sleep work at phase boundaries.
 
 import { qualifySystemAvailability, qualifyRemoteEmbeddingAvailability } from "./lib/idle-qualification.js";
-import { runWeeklyConsolidation } from "./lib/cogentia-core.js";
+import { runWeeklyConsolidation } from "./lib/consolidation.js";
 import { runMonteCarloAudit } from "./lib/corpus-sleep-cycle/index.js";
 import { emitCopEvidence } from "./lib/cop-evidence-emitter.js";
 import {refreshPublishedCorpus} from "./lib/corpus-sleep-cycle/published-corpus.js";

@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { runWeeklyConsolidation } from "./lib/cogentia-core.js";
+import { runWeeklyConsolidation } from "./lib/consolidation.js";
 import { validateFrontmatterText } from "./lib/frontmatter-validator.js";
 import { DISCOVERY_FIELDS, DISCOVERY_SCHEMA } from "./lib/corpus-discovery-observer.js";
 

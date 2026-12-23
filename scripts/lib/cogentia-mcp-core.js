@@ -1803,7 +1803,8 @@ export function createMcpCore(env = process.env, extras = {}) {
   }
 
   function describeMcpSurface(auth = callerAuthFor({method: "tools/list"})) {
-    return { ...composeTools(auth), resources: listAllResources({env}) };
+    return { ...composeTools(auth), resources: listAllResources({env}),
+      mutateTools: [...MUTATE_TOOLS], privateReadTools: [...PRIVATE_READ_TOOLS] };
   }
 
   function toolsListResult(era, auth) {
