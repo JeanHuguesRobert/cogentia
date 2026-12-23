@@ -231,6 +231,17 @@ permanent et de FractaCache. Distinguer ce redémarrage du domaine
 d'exécution concerné d'un redémarrage coordonné de toute l'infrastructure :
 les états durables et la capacité de supervision doivent survivre.
 
+**Complémentarité du chargement paresseux et du redémarrage — orientation du Principal, 2026-12-23.**
+Le chargement dynamique réduit le travail nécessaire à la reconstruction
+du processus : le redémarrage ne remobilise que son noyau résident.
+Réciproquement, le redémarrage intégral évite de devoir implémenter
+l'éviction fine des capacités chargées. Ces deux mécanismes se renforcent :
+réduire le noyau réduit le coût du nettoyage, et un nettoyage peu coûteux
+permet une résidence plus opportuniste des capacités. Mesurer séparément
+le délai de retour du service, le coût de la première invocation après
+reprise et la reprise effective des travaux ; le gain de latence au
+redémarrage est une conséquence attendue à vérifier, non une mesure acquise.
+
 L'objectif est que le travail admis durablement ne perde aucun résultat
 validé, obligation ni effet engagé ; seuls la latence et, éventuellement,
 le recalcul de travail intermédiaire non validé constituent le coût de
