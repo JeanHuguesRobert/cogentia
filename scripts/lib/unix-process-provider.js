@@ -33,7 +33,12 @@ export class UnixProcessProvider {
   }
   async start() {}
   enqueue(job) {
-    if (this.active >= this.maxConcurrent && this.pending.length >= this.maxQueued) return Promise.reject(new Error('host_process_queue_full'));
+    if (this.active >= this.maxConcurrent && this.pending.length >= this.maxQueued)
+      return Promise.reject(Object.assign(new Error('host_process_queue_full'),{
+        error_class:'host_process_queue_full',
+        diagnostic:{phase:'queue_admission',execution_outcome:'not_dispatched',
+          active:this.active,queued:this.pending.length,max_concurrent:this.maxConcurrent,max_queued:this.maxQueued}
+      }));
     return new Promise((resolve,reject) => { this.pending.push({job,resolve,reject}); this.drain(); });
   }
   drain() {
@@ -59,7 +64,9 @@ export class UnixProcessProvider {
     const requested = args.timeout_ms == null ? this.timeoutMs : args.timeout_ms;
     if (!Number.isInteger(requested) || requested < 1) throw new Error('invalid timeout_ms');
     const timeout = Math.min(this.timeoutMs, requested);
+    const queuedAt = performance.now();
     return this.enqueue(() => new Promise(resolve => {
+      const started = performance.now();
       let timedOut = false;
       let timer;
       // Act as the authenticated service operator; the effective COP
@@ -79,8 +86,24 @@ export class UnixProcessProvider {
           try { judgment = extractShellJudgment(stdout); }
           catch (parseError) { judgment = {status:'invalid_judgment_request', error:parseError.message}; }
         }
+        const system_code = typeof error?.code === 'string' ? error.code : null;
+        const output_truncated = system_code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+        const spawnFailed = !timedOut && !output_truncated && system_code !== null && !child.pid;
+        const error_class = timedOut ? 'execution_timeout' :
+          output_truncated ? 'output_limit_exceeded' :
+          spawnFailed ? 'process_spawn_failed' :
+          error?.signal ? 'process_signaled' :
+          error ? 'process_exit_nonzero' : null;
         resolve({
           ok: !error && !timedOut, upstream_tool: 'unix.execFile',
+          error_class, system_code,
+          phase: spawnFailed ? 'spawn' : 'execution',
+          execution_outcome: spawnFailed ? 'not_dispatched' :
+            timedOut || error?.signal ? 'terminated' : output_truncated ? 'unknown' : 'exited',
+          requested_timeout_ms: args.timeout_ms ?? null,
+          execution_timeout_ms: timeout, timeout_clamped: timeout < requested,
+          queue_wait_ms: Math.round(started-queuedAt), elapsed_ms: Math.round(performance.now()-started),
+          output_limit_bytes: this.maxBuffer,
           exit_code: timedOut ? null : (typeof error?.code === 'number' ? error.code : (error ? null : 0)),
           signal: error?.signal || null,
           timeout: timedOut,

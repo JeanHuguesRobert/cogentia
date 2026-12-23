@@ -47,3 +47,43 @@ test('router rejects unmapped Windows target before COP dispatch',async()=>{
     }),e=>e.error_class==='target_provider_mismatch');
   } finally {await router.stop();}
 });
+
+test('SSH host-probe failure is typed and never dispatches remote command',async()=>{
+ let calls=0;
+ const provider=new WindowsSshProcessProvider({execFile:async()=>{
+   calls++;throw Object.assign(Error('ssh unavailable'),{code:'ENOENT'});
+ }});
+ await assert.rejects(provider.invoke('host.process.run',args),e=>{
+   assert.equal(e.error_class,'remote_host_probe_failed');
+   assert.equal(e.diagnostic.phase,'host_attestation');
+   assert.equal(e.diagnostic.system_code,'ENOENT');
+   assert.equal(e.diagnostic.execution_outcome,'not_dispatched');
+   return true;
+ });
+ assert.equal(calls,1);
+});
+test('SSH client failure does not prove remote computation terminated',async()=>{
+ const provider=new WindowsSshProcessProvider({execFile:async(_file,argv)=>{
+   if(argv.at(-1)==='hostname')return {stdout:'i7-thinkpad-jhr'};
+   throw Object.assign(Error('fixture SSH channel closed'),{code:255,stderr:'connection closed'});
+ }});
+ const r=await provider.invoke('host.process.run',args);
+ assert.equal(r.error_class,'ssh_exit_255_unknown');
+ assert.equal(r.transport_exit_code,255);
+ assert.equal(r.execution_outcome,'unknown');
+ assert.equal(r.exit_code,null);
+ assert.equal(r.stderr,'connection closed');
+ assert.equal(r.timeout,false);
+});
+test('SSH killed client without timeout evidence remains unknown',async()=>{
+ const provider=new WindowsSshProcessProvider({execFile:async(_file,argv)=>{
+   if(argv.at(-1)==='hostname')return {stdout:'i7-thinkpad-jhr'};
+   throw Object.assign(Error('fixture killed'),{killed:true,signal:'SIGTERM',stdout:'partial'});
+ }});
+ const r=await provider.invoke('host.process.run',args);
+ assert.equal(r.error_class,'ssh_client_terminated');
+ assert.equal(r.execution_outcome,'unknown');
+ assert.equal(r.timeout,false);
+ assert.equal(r.signal,'SIGTERM');
+ assert.equal(r.stdout,'partial');
+});

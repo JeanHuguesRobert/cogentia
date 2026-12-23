@@ -8,6 +8,7 @@
  */
 import fs from "node:fs";
 import { UnixProcessProvider } from "./unix-process-provider.js";
+import { diagnosticMetadata } from "./diagnostic-metadata.js";
 import { WindowsSshProcessProvider } from "./windows-ssh-process-provider.js";
 import { resolveHostMissionAuthority } from "./host-mission-authority.js";
 import { maybeRecordCopEffectSpend } from "./cop-surface-accounting.js";
@@ -242,6 +243,7 @@ export function createHostCapabilityRouter(options = {}) {
     let missionFinalized = false;
     let canonicalSettlement = null;
     let providerReceipt = null;
+    let providerDiagnostic = null;
 
     const traceBase = {
       protocol: "cogentia.host_capability_trace/v1",
@@ -452,6 +454,7 @@ export function createHostCapabilityRouter(options = {}) {
       // Bind what the provider actually returned, without copying its
       // potentially confidential output into accounting. This is transport
       // evidence, not proof that arbitrary stdout is an authoritative receipt.
+      providerDiagnostic = diagnosticMetadata(result);
       providerReceipt = {
         trace_id: traceId,
         receipt_hash: canonicalPayloadHash(result ?? null),
@@ -533,6 +536,8 @@ export function createHostCapabilityRouter(options = {}) {
 
       const trace = finish({
         status: result?.ok === false ? "error" : "ok",
+        effect_observation: "provider_result_observed",
+        diagnostic: providerDiagnostic,
         upstream_tool: result.upstream_tool,
         observed_host: result.identity?.hostname || null,
         observed_os: result.identity?.os || null,
@@ -567,6 +572,10 @@ export function createHostCapabilityRouter(options = {}) {
       }
       const trace = finish({
         status: "error",
+        effect_observation: providerDiagnostic !== null ? "provider_result_observed" :
+          providerAttempted ? "dispatch_attempted_result_unknown" : "not_dispatched",
+        diagnostic: diagnosticMetadata(err.diagnostic),
+        ...(providerDiagnostic ? {provider_diagnostic:providerDiagnostic} : {}),
         error_class: err.error_class || "host_capability_error",
         error: err.message,
         authorization_id: ctx.authorization?.authorization_id || missionAuthority?.authority_id || null,

@@ -39,22 +39,52 @@ export class WindowsSshProcessProvider {
     const execOptions = { timeout, maxBuffer:this.maxBuffer, windowsHide:true, encoding:'utf8' };
     // Attest remote identity BEFORE even sending command text.
     let host;
+    const probeStarted=performance.now();
     try { host = (await this.execFile('ssh', [...prefix, 'hostname'], execOptions)).stdout.trim(); }
-    catch (error) { throw failure(`remote_host_probe_failed: ${error.message}`, 'remote_host_probe_failed'); }
+    catch (error) {
+      const err=failure(`remote_host_probe_failed: ${error.message}`, 'remote_host_probe_failed');
+      err.diagnostic={phase:'host_attestation',execution_outcome:'not_dispatched',
+        system_code:typeof error.code==='string'?error.code:null,
+        transport_exit_code:Number.isInteger(error.code)?error.code:null,
+        signal:error.signal??null,elapsed_ms:Math.round(performance.now()-probeStarted),
+        requested_timeout_ms:args.timeout_ms??null,wait_timeout_ms:timeout};
+      throw err;
+    }
     if (host.toLowerCase() !== route.hostname)
       throw failure(`remote_host_mismatch: expected ${route.hostname}, observed ${host}`, 'remote_host_mismatch');
 
     const encoded = Buffer.from(command, 'utf16le').toString('base64');
     const psCommand = `powershell.exe -NoProfile -NonInteractive -EncodedCommand ${encoded}`;
+    const started=performance.now();
     try {
       const result = await this.execFile('ssh', [...prefix, psCommand], execOptions);
       return { ok:true, upstream_tool:'ssh.powershell', stdout:result.stdout,
         stderr:result.stderr, exit_code:0, timeout:false,
+        error_class:null, phase:'execution', execution_outcome:'exited',
+        requested_timeout_ms:args.timeout_ms??null,wait_timeout_ms:timeout,
+        elapsed_ms:Math.round(performance.now()-started),
         identity:{hostname:host, os:'windows', alias:route.alias} };
     } catch (error) {
+      const system_code=typeof error.code==='string'?error.code:null;
+      const transport_exit_code=Number.isInteger(error.code)?error.code:null;
+      const output_truncated=system_code==='ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+      // ssh reports 255 for a transport error, but a remote exit may
+      // also have that value. Do not assign a cause from this code alone.
+      // A killed client does not establish remote termination.
+      const timeoutObserved=system_code==='ETIMEDOUT';
+      const remoteExit=transport_exit_code!==null&&transport_exit_code!==255&&!error.signal&&!error.killed;
+      const error_class=output_truncated?'output_limit_exceeded':
+        timeoutObserved?'ssh_wait_timeout':
+        error.signal||error.killed?'ssh_client_terminated':
+        remoteExit?'process_exit_nonzero':transport_exit_code===255?'ssh_exit_255_unknown':'ssh_transport_failure';
       return { ok:false, upstream_tool:'ssh.powershell', stdout:error.stdout || '',
-        stderr:error.stderr || '', exit_code:Number.isInteger(error.code) ? error.code : null,
-        timeout:error.killed === true || error.code === 'ETIMEDOUT',
+        stderr:error.stderr || '', exit_code:remoteExit?transport_exit_code:null,
+        transport_exit_code,system_code,signal:error.signal??null,
+        timeout:timeoutObserved,output_truncated,output_limit_bytes:this.maxBuffer,
+        error_class,phase:remoteExit?'execution':'transport',
+        execution_outcome:remoteExit?'exited':'unknown',
+        requested_timeout_ms:args.timeout_ms??null,wait_timeout_ms:timeout,
+        elapsed_ms:Math.round(performance.now()-started),
         identity:{hostname:host, os:'windows', alias:route.alias}, error:error.message };
     }
   }

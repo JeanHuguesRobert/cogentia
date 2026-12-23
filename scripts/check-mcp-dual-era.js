@@ -153,6 +153,25 @@ const errWrap = wrapToolError("cogentia_continuation_emit", new Error("tier_forb
   view: "public",
 });
 assert.equal(errWrap.error_class, "tier_forbidden");
+// Failure projection must preserve causal metadata without copying protected
+// payloads, actor identifiers, commands, or arbitrary stack traces.
+const hostError=Object.assign(new Error("host operation failed"),{
+  error_class:"remote_host_probe_failed",
+  diagnostic:{phase:"host_attestation",system_code:"ENOENT",execution_outcome:"not_dispatched",elapsed_ms:17,stdout:"PRIVATE_OUTPUT"},
+  trace:{protocol:"cogentia.host_capability_trace/v1",trace_id:"hct_fixture",status:"error",effect_observation:"not_dispatched",
+    actor:"PRIVATE_ACTOR",mandate:"PRIVATE_MANDATE",provider_receipt:null,verification:{ok:false,accounting_complete:false}}
+});
+const privateFailure=wrapToolError("cogentia_host_process_run",hostError,{view:"full",allowMutate:true});
+assert.equal(privateFailure.error.diagnostic.phase,"host_attestation");
+assert.equal(privateFailure.error.diagnostic.system_code,"ENOENT");
+assert.equal(privateFailure.error.diagnostic.execution_outcome,"not_dispatched");
+assert.equal(privateFailure.error.trace.trace_id,"hct_fixture");
+assert.equal(privateFailure.error.trace.effect_observation,"not_dispatched");
+assert.doesNotMatch(JSON.stringify(privateFailure),/PRIVATE_OUTPUT|PRIVATE_ACTOR|PRIVATE_MANDATE/);
+const publicFailure=wrapToolError("cogentia_host_process_run",hostError,{view:"public"});
+assert.equal(publicFailure.error.diagnostic,undefined);
+assert.equal(publicFailure.error.trace,undefined);
+
 assert.equal(extractCorrelation({ traceparent: "00-aa-bb-01" }).traceparent, "00-aa-bb-01");
 
 const bad = await publicCore.handleJsonRpc({

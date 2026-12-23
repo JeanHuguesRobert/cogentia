@@ -7,6 +7,8 @@
  * @see research/cognitive_packets.md
  */
 
+import { diagnosticMetadata } from "./diagnostic-metadata.js";
+
 export const ENVELOPE_KIND = "cogentia.mcp_tool_result/v1";
 
 /** Extract W3C Trace Context style keys from MCP request _meta. */
@@ -307,6 +309,29 @@ export function wrapToolResult(toolName, data, options = {}) {
 export function wrapToolError(toolName, error, options = {}) {
   const error_class = classifyToolError(error, toolName);
   const message = String(error?.message || error || "tool failed");
+  // Only an already-private mutation view receives host execution metadata.
+  // Never project the whole Error/trace or its potentially protected payload.
+  const diagnostic = {};
+  if(options.view==="full" && options.allowMutate===true){
+    const trace=error?.trace;
+    const metadata=diagnosticMetadata(error?.diagnostic);
+    if(Object.keys(metadata).length)diagnostic.diagnostic=metadata;
+    if(trace?.protocol==="cogentia.host_capability_trace/v1"){
+      const summary=diagnosticMetadata(trace);
+      if(typeof trace.trace_id==="string" && /^hct_[a-zA-Z0-9_-]{1,128}$/.test(trace.trace_id))summary.trace_id=trace.trace_id;
+      const provider=diagnosticMetadata(trace.provider_diagnostic);
+      if(Object.keys(provider).length)summary.provider_diagnostic=provider;
+      const verification=diagnosticMetadata(trace.verification);
+      if(Object.keys(verification).length)summary.verification=verification;
+      if(trace.provider_receipt){
+        const receipt=diagnosticMetadata(trace.provider_receipt);
+        if(typeof trace.provider_receipt.receipt_hash==="string" && /^[a-f0-9]{64}$/.test(trace.provider_receipt.receipt_hash))
+          receipt.receipt_hash=trace.provider_receipt.receipt_hash;
+        summary.provider_receipt=receipt;
+      }
+      diagnostic.trace=summary;
+    }
+  }
   return {
     ok: false,
     tool: toolName || null,
@@ -318,7 +343,7 @@ export function wrapToolError(toolName, error, options = {}) {
     skill_hint: error_class === "tier_forbidden" ? "continuation-handling" : null,
     mandate_hint: error_class === "tier_forbidden" ? "prepare" : "read_public",
     error_class,
-    error: { message, class: error_class },
+    error: { message, class: error_class, ...diagnostic },
     correlation: options.correlation && typeof options.correlation === "object"
       ? options.correlation
       : {},
