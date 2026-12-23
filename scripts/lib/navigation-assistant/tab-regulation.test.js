@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chooseTab,regulateOnce,conversationQuiescent,pilotParkDecision} from './tab-regulation.js';
+import {chooseTab,regulateOnce,conversationQuiescent,pilotParkDecision,boundedParkDecision} from './tab-regulation.js';
 const doc={id:3,url:'https://capable.acorsica.org/',active:false};
 const ai={id:4,url:'https://chatgpt.com/c/fixture',active:false};
 test('prioritize known documents; protect foreground and transient sessions',()=>{
@@ -88,4 +88,36 @@ test('pilot checks durable bounds before observation and again under lease',asyn
  assert.equal((await regulateOnce(options)).decision,'pilot_cooldown');
  assert.equal((await regulateOnce({...options,pilotUntilMs:now})).decision,'pilot_expired');
  assert.equal(parks,1);
+});
+
+test('standing regulation shares durable pilot limits without renewal or expiry',()=>{
+ const now=Date.parse('2026-12-23T12:00:00Z'),id='fixture';
+ const r=(minutes,state='closed')=>({browser_instance_id:id,state,created_at:new Date(now-minutes*60000).toISOString()});
+ const decide=records=>boundedParkDecision(records,id,now);
+ assert.equal(decide([]),'admitted');
+ assert.equal(decide([r(2)]),'cooldown');
+ assert.equal(decide([r(6),r(20),r(40)]),'hourly_limit');
+ assert.equal(decide([r(60),r(80),r(100)]),'admitted');
+ assert.equal(decide([r(100,'wake_unknown')]),'receipt_unresolved');
+ assert.equal(decide([r(-1)]),'receipt_time_invalid');
+});
+test('standing mode cannot bypass admission or pressure changes under lease',async()=>{
+ const now=Date.parse('2026-12-23T12:00:00Z');
+ let records=[],ratio=.95,parks=0;
+ const options={session:{async call(){return {tabs:[doc]}}},registry:{list:()=>records},
+ browserInstanceId:'fixture',pressure:()=>ratio,apply:true,standing:true,now:()=>now,
+ park:async(_s,_r,t)=>{
+  parks++;
+  assert.equal(await t.guard(doc,{}),true);
+  ratio=.7;assert.equal(await t.guard(doc,{}),false);
+  ratio=.95;records=[{browser_instance_id:'fixture',state:'closed',created_at:new Date(now).toISOString()}];
+  assert.equal(await t.guard(doc,{}),false);
+  throw Error('preparation rejected');
+ }};
+ await assert.rejects(regulateOnce(options),/preparation rejected/);
+ assert.equal((await regulateOnce(options)).decision,'cooldown');
+ assert.equal(parks,1);
+ await assert.rejects(regulateOnce({...options,apply:false}),/standing_requires_apply/);
+ await assert.rejects(regulateOnce({...options,pilotUntilMs:now+3600000}),/regulation_modes_conflict/);
+ await assert.rejects(regulateOnce({...options,registry:null}),/regulation_registry_required/);
 });

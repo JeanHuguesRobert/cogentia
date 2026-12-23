@@ -29,29 +29,38 @@ export async function conversationQuiescent(tab,peer,browserInstanceId){
    v.generating===false&&v.stable_composer===true&&v.send_failure_visible===false;
  }catch{return false}
 }
-// Explicit owner-local pilot. Reuse durable park receipts for the rate bound;
-// no new scheduler, authority, or independent counter to reconcile.
-export function pilotParkDecision(records, browserInstanceId, nowMs, untilMs) {
+// Permanent mode and temporary pilot share the same durable rate budget.
+export function boundedParkDecision(records, browserInstanceId, nowMs) {
  const hour=3600000, cooldown=300000;
- if(!Number.isFinite(nowMs)||!Number.isFinite(untilMs)||untilMs-nowMs>hour)return 'pilot_window_invalid';
- if(nowMs>=untilMs)return 'pilot_expired';
+ if(!Number.isFinite(nowMs))return 'receipt_time_invalid';
  const relevant=records.filter(r=>r.browser_instance_id===browserInstanceId);
- if(relevant.some(r=>['prepared','close_unknown','wake_prepared','wake_unknown'].includes(r.state)))return 'pilot_receipt_unresolved';
+ if(relevant.some(r=>['prepared','close_unknown','wake_prepared','wake_unknown'].includes(r.state)))return 'receipt_unresolved';
  const timestamps=relevant.map(r=>Date.parse(r.created_at));
- if(timestamps.some(t=>!Number.isFinite(t)||t>nowMs))return 'pilot_receipt_time_invalid';
+ if(timestamps.some(t=>!Number.isFinite(t)||t>nowMs))return 'receipt_time_invalid';
  const recent=timestamps.filter(t=>nowMs-t<hour);
- if(recent.length>=3)return 'pilot_hourly_limit';
- if(recent.some(t=>nowMs-t<cooldown))return 'pilot_cooldown';
+ if(recent.length>=3)return 'hourly_limit';
+ if(recent.some(t=>nowMs-t<cooldown))return 'cooldown';
  return 'admitted';
 }
-export async function regulateOnce({session,registry,browserInstanceId,pressure,park,apply=false,batchIndex=0,pilotUntilMs=null,now=Date.now}){
+export function pilotParkDecision(records, browserInstanceId, nowMs, untilMs) {
+ const hour=3600000;
+ if(!Number.isFinite(nowMs)||!Number.isFinite(untilMs)||untilMs-nowMs>hour)return 'pilot_window_invalid';
+ if(nowMs>=untilMs)return 'pilot_expired';
+ const decision=boundedParkDecision(records,browserInstanceId,nowMs);
+ return decision==='admitted'?decision:'pilot_'+decision;
+}
+export async function regulateOnce({session,registry,browserInstanceId,pressure,park,apply=false,batchIndex=0,pilotUntilMs=null,standing=false,now=Date.now}){
+ if(standing&&pilotUntilMs!==null)throw Error('regulation_modes_conflict');
+ if(standing&&!apply)throw Error('standing_requires_apply');
  const before=pressure();
  if(!Number.isFinite(before)||before<0)throw Error('regulation_pressure_unknown');
  if(before<START_RATIO)return {decision:'reserve_sufficient',ratio:before};
- const pilotDecision=()=>pilotParkDecision(registry.list(),browserInstanceId,now(),pilotUntilMs);
- if(pilotUntilMs!==null){
+ const bounded=standing||pilotUntilMs!==null;
+ const decisionNow=()=>standing?boundedParkDecision(registry.list(),browserInstanceId,now()):pilotParkDecision(registry.list(),browserInstanceId,now(),pilotUntilMs);
+ if(bounded){
   if(!apply)throw Error('pilot_requires_apply');
-  const decision=pilotDecision();
+  if(typeof registry?.list!=='function')throw Error('regulation_registry_required');
+  const decision=decisionNow();
   if(decision!=='admitted')return {decision,ratio:before};
  }
  const inventory=await session.call('tabs.list',{browser_instance_id:browserInstanceId});
@@ -79,7 +88,9 @@ export async function regulateOnce({session,registry,browserInstanceId,pressure,
  // Revalidate eligibility and activity under the existing tab lease. Never
  // proceed to another candidate after a park attempt with unknown outcome.
  const guard=async(tab,peer)=>{
-  if(pilotUntilMs!==null&&pilotDecision()!=='admitted')return false;
+  const livePressure=pressure();
+  if(!Number.isFinite(livePressure)||livePressure<START_RATIO)return false;
+  if(bounded&&decisionNow()!=='admitted')return false;
   const live=chooseTab([tab]);
   if(!live||live.tabId!==c.tabId||live.expectedUrl!==c.expectedUrl||live.kind!==c.kind)return false;
   return c.kind==='document'||conversationQuiescent(tab,peer,browserInstanceId);
