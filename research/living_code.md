@@ -220,6 +220,29 @@ durablement, ni ne garantit les échéances : distinguer continuité du
 travail, disponibilité instantanée et délai de service. Mesurer les
 interruptions et la reprise effective dans les Reality Tests existants.
 
+**Déchargement intégral par redémarrage — proposition du Principal, 2026-12-23.**
+Le premier mécanisme de déchargement des capacités mobilisées à la demande
+peut être simplement le redémarrage complet de leur processus hôte.
+Le cache de code et les ressources résidentes récupérables par le système
+d'exploitation sont ainsi libérés sans mécanisme spécifique d'éviction
+des modules. Au redémarrage, le noyau minimal se reconstitue et les
+capacités sont remobilisées selon les besoins : une application du Boot
+permanent et de FractaCache. Distinguer ce redémarrage du domaine
+d'exécution concerné d'un redémarrage coordonné de toute l'infrastructure :
+les états durables et la capacité de supervision doivent survivre.
+
+L'objectif est que le travail admis durablement ne perde aucun résultat
+validé, obligation ni effet engagé ; seuls la latence et, éventuellement,
+le recalcul de travail intermédiaire non validé constituent le coût de
+la reconstruction. Les effets de résultat incertain doivent être
+réconciliés avant rejeu. Ce n'est pas encore une propriété démontrée pour
+tous les chemins MCP synchrones. Qualifier d'abord une continuation
+durable traversant un redémarrage, avec preuve de reprise, absence
+d'effet dupliqué, mémoire libérée et durée mesurée. Réutiliser le
+redémarrage autorisé et la supervision existante (#87), sans ajouter
+d'éviction fine ni de politique automatique tant que leur nécessité
+n'est pas observée.
+
 ### 5.3. La maintenance du Code Vivant comme travail paquetisé — orientation du Principal, 2026-12-22
 
 Appliquer récursivement la [Commutation de Paquets Cognitifs](cognitive_packet_switching.md)
