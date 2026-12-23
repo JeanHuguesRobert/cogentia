@@ -1,9 +1,11 @@
+import {markup} from './cognitive-switch-markup.js';
 import {projectTabs,tabAction} from './cognitive-tabs.js';
 import {loadBriefs,saveBriefs,importBrief,briefFor,dropBrief,renderBriefText,RESUME_SCHEMA} from './cognitive-resume.js';
 import {loadHints,saveHints,associate,setState,projectHints,nextReady,validLocation,STATES} from './cognitive-switch.js';
+document.body.innerHTML=markup; // Static bundled markup; user-provided data uses textContent.
 const $=id=>document.getElementById(id);
 const labels={unknown:'À préciser',waiting:'En attente',ready:'Prêt à reprendre',deferred:'Différé'};
-const panel=new URL(location.href).searchParams.get("surface")==="panel";
+const panel=document.body.dataset.surface==="panel";
 let inventory=[],panelWindow=null,refreshVersion=0;
 let records=[],rows=[],active=null,busy=false,healthy=true,briefs=[],resumeHealthy=true,resumeRef=null;
 const message=text=>{$('status').textContent=text;};

@@ -65,7 +65,7 @@ try{
  assert.equal((await active()).id,first.id);assert.equal(await sw(`chrome.tabs.get(${third.id}).then(t=>t.url)`),url(3));
  console.log('PASS: isolated Chromium popup, persisted associations, waiting skipped, explicit ready, real tab activation, rotation, unrelated tab unchanged, resume import/mismatch/persistence/removal');
  // Native side panel: open from the existing popup using an explicit fixture gesture.
- const panelUrl=extUrl+'?surface=panel';
+ const panelUrl=new URL('cognitive-panel.html',extUrl).href;
  await p.evalPopup("document.getElementById('open-panel').click();true",true);
  const panelTarget=await until(async()=>(await targets()).find(t=>t.url===panelUrl),'native side panel target');
  const panelSid=await attach(panelTarget);const panel=e=>ev(panelSid,e,true);

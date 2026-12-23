@@ -1589,3 +1589,16 @@ browser is used. To try the prototype, converge the existing unpacked extension
 source to 1.0.27, reload it in the extension manager and select **Ouvrir le
 panneau latéral**. Chromium/Brave personal-browser ergonomics remain to be
 qualified. No Cogentia service restart is required.
+
+#### FBF 1.0.28 — literal panel file path
+
+The Principal's installed browser rejected 1.0.27 with `Side panel file path
+must exist. Could not load manifest.` The query-bearing `default_path` had
+passed the isolated Chromium 156 fixture but is not accepted by the personal
+browser's manifest validator. Use `cognitive-panel.html` as a real packaged
+file; popup and panel share bundled static markup and JS, with a declarative
+surface marker. `manifest-paths.test.js` now checks literal file existence and
+entrypoint distinction; the isolated browser test opens the real panel file.
+Update the existing unpacked source to 1.0.28 and retry/reload, rather than
+removing the extension (which could erase local associations and briefs).
+No new permissions or storage migration.
