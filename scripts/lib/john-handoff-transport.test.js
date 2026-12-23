@@ -90,3 +90,34 @@ test('transit insert requires a matching row receipt and cannot fallback after a
    assert.equal(insertions,2);assert.equal(backupCalls,0);
  }finally{await primary.close();await backup.close();}
 });
+
+test('governed handoff requires explicit caller transport and exact turn receipt; no legacy downgrade',async()=>{
+ const work={envelope:{id:'work-fixture',kind:'cop.work.turn/v1'},payload:{work_ref:'fixture-ref',work_turn:{id:'turn-fixture',kind:'act'}}};
+ const receipt={envelope:{id:'pkt-yield-work-fixture',status:'solved',packetKind:'cop.work.turn.yield/v1',lineage:{upstream_packet_id:'work-fixture'}},
+   yield:{turn:{id:'turn-fixture'},packet_ref:'fixture-ref'}};
+ let calls=0,mode='legacy';
+ const receiver=await serverFixture(async(req,res)=>{
+   for await(const _ of req){} calls++;
+   assert.equal(req.headers.authorization,'Bearer fixture');
+   assert.equal(req.headers['x-cogentia-actor'],'agent:jhn');
+   assert.equal(req.headers['x-cogentia-mandate'],'mandate:fixture');
+   assert.equal(req.headers['x-cogentia-principal'],'principal:jhn');
+   if(mode==='legacy')return json(res,200,{return_packet:{...receipt,envelope:{...receipt.envelope,packetKind:'john.yield.handoff'}}});
+   if(mode==='wrong')return json(res,200,{return_packet:{...receipt,yield:{...receipt.yield,turn:{id:'other'}}}});
+   if(mode==='accepted')return json(res,202,{packet_id:work.envelope.id,status:'accepted'});
+   return json(res,200,{return_packet:receipt});
+ });
+ try{
+   assert.equal((await sendHandoffPacket(work,{target:'mock://'})).status,'delivery_failed');
+   assert.equal((await sendHandoffPacket(work,{target:receiver.url})).status,'delivery_failed');
+   assert.equal(calls,0);
+   const options={bearerToken:'fixture',actor:'agent:jhn',mandate:'mandate:fixture',principal:'principal:jhn'};
+   for(const scenario of ['legacy','wrong','accepted']){
+     mode=scenario;
+     assert.equal((await sendHandoffPacket(work,{target:receiver.url,options})).status,'delivery_outcome_unknown');
+   }
+   mode='valid';
+   assert.equal((await sendHandoffPacket(work,{target:receiver.url,options})).status,'completed');
+   assert.equal(calls,4);
+ }finally{await receiver.close();}
+});

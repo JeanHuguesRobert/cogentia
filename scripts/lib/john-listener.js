@@ -2,6 +2,7 @@ import http from "node:http";
 import process from "node:process";
 import { runHandoffPacket } from "./john-handoff.js";
 import { sendHandoffPacket } from "./john-handoff-transport.js";
+import {isWorkTurnHandoff,isHandoffYield} from "./cop-work-turn-handoff.js";
 import { DiagnosticContext } from "./john-diagnostic/diagnostic-context.js";
 import { createJhnOpenAiSurface, isTwinOpenAiPath } from "./jhn-openai-surface.js";
 
@@ -123,6 +124,12 @@ export class JohnPacketListener {
         return res.end(JSON.stringify({ ok: false, error: "Invalid request: missing Cognitive Packet envelope" }));
       }
 
+      if(isWorkTurnHandoff(body)||isHandoffYield(body)){
+        // This legacy listener does not own the canonical work dispatcher.
+        // Never reinterpret a governed turn or a Yield as a new John request.
+        res.writeHead(422,{"Content-Type":"application/json"});
+        return res.end(JSON.stringify({ok:false,error:'handoff_requires_canonical_ingress'}));
+      }
       this.processedCount += 1;
       // Record arrival hop at this listener node
       if (!Array.isArray(body.envelope.hops)) body.envelope.hops = [];

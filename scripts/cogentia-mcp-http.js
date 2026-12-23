@@ -68,6 +68,7 @@ import {
   projectTurnAccounting,
 } from "./lib/cop-surface-accounting.js";
 import { CapabilityInspector } from "./lib/john-diagnostic/inspectors/capability-inspector.js";
+import {isWorkTurnHandoff,isHandoffYield,receiveWorkTurnHandoff} from "./lib/cop-work-turn-handoff.js";
 import { createProviderCircuitBreaker } from "./lib/provider-circuit-breaker.js";
 import { resolveSourceUrl, formatSourceMarkdownLink } from "./lib/source-deep-links.js";
 import { synthesizeSmartExtractiveAnswer } from "./lib/smart-extractive-synthesizer.js";
@@ -584,6 +585,19 @@ async function handleCopPacketPost(req, res) {
     return sendJson(res, 400, { ok: false, error: "Invalid request: missing Cognitive Packet envelope" });
   }
 
+  // The governed packet projection reuses the canonical work dispatcher,
+  // not the historical request harness or a caller-declared mandate.
+  if(isWorkTurnHandoff(body)){
+    const {resolveCallerAuth}=await import('./lib/cogentia-mcp-auth.js');
+    const auth=resolveCallerAuth(process.env,{headers:req.headers});
+    const result=await receiveWorkTurnHandoff(body,{auth,nodeId:fractaNodeId,
+      execute:standingMissionRuntime.work
+        ? (args,caller)=>core.callTool('cogentia_work_turn',args,{auth:caller}) : null});
+    res.setHeader('Cache-Control','no-store');
+    return sendJson(res,result.status,result.body);
+  }
+  if(isHandoffYield(body))
+    return sendJson(res,422,{ok:false,error:'handoff_yield_requires_admitted_result_ingress'});
   if (!Array.isArray(body.envelope.hops)) body.envelope.hops = [];
   body.envelope.hops.push({
     hop_index: body.envelope.hops.length,

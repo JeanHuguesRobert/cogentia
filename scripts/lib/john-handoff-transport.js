@@ -1,4 +1,5 @@
 import { runHandoffPacket } from "./john-handoff.js";
+import {isWorkTurnHandoff} from "./cop-work-turn-handoff.js";
 
 // A missing response does not imply a missing effect. Only positively
 // identified failures before any request can reach its receiver allow an
@@ -54,6 +55,18 @@ export async function sendHttpTransport(packet, targetUrl, options = {}) {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
+  const governed=isWorkTurnHandoff(packet);
+  if (governed) {
+    // Explicit, caller-selected transport identity; never take a credential
+    // or authority claim from the packet. Existing receiver admission remains
+    // the only source of permission.
+    if (!options.bearerToken || typeof options.actor !== "string" ||
+        typeof options.mandate !== "string" || typeof options.principal !== "string")
+      throw deliveryError("Explicit authenticated work-turn transport required", true);
+    headers["X-Cogentia-Actor"]=options.actor;
+    headers["X-Cogentia-Mandate"]=options.mandate;
+    headers["X-Cogentia-Principal"]=options.principal;
+  }
   const { res, data } = await postPacket(endpoint, headers, packet, timeoutMs);
   const returned = data?.return_packet || data?.returnPacket || null;
   if (!data || typeof data !== "object" || Array.isArray(data))
@@ -64,7 +77,11 @@ export async function sendHttpTransport(packet, targetUrl, options = {}) {
       || !["solved", "failed"].includes(returned.envelope?.status)
       || (data.packet_id !== undefined && data.packet_id !== packet.envelope.id))
       throw deliveryError("Handoff receipt identity mismatch");
-  } else if (res.status !== 202 || data.packet_id !== packet.envelope.id || data.status !== "accepted") {
+    if (governed && (returned.envelope.packetKind!=="cop.work.turn.yield/v1" ||
+        returned.yield?.turn?.id!==packet.payload?.work_turn?.id ||
+        typeof returned.yield?.packet_ref!=="string" || !returned.yield.packet_ref))
+      throw deliveryError("Governed turn receipt identity mismatch");
+  } else if (governed || res.status !== 202 || data.packet_id !== packet.envelope.id || data.status !== "accepted") {
     throw deliveryError("Missing attributable handoff receipt");
   }
   return {
@@ -140,11 +157,14 @@ export async function sendMockTransport(packet, options = {}) {
  * Resilient multi-tier Handoff Sender with automatic protocol detection and fallbacks.
  */
 export async function sendHandoffPacket(packet, { target = "mock://", fallbacks = [], options = {} } = {}) {
+  const governed=isWorkTurnHandoff(packet);
   const targets = [target, ...fallbacks].filter(Boolean);
   const errors = [];
 
   for (const currentTarget of targets) {
     try {
+      if(governed&&!/^https?:\/\//.test(currentTarget))
+        throw deliveryError("Governed work turn requires canonical HTTP ingress", true);
       if (currentTarget.startsWith("mock://") || currentTarget === "mock") {
         return await sendMockTransport(packet, options);
       }

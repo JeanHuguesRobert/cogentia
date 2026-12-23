@@ -59,5 +59,5 @@ execFileSync(process.execPath,['--test',
  'scripts/lib/cogentia-mcp-judgment-result-host.test.js',
  'scripts/lib/john-step-budget-extension.test.mjs','scripts/lib/john-native-resource-policy.test.mjs',
  'scripts/lib/jhn-canonical-consent-workflow.test.js','scripts/lib/jhn-consent-http-handler.test.js','test/work-notebooks.test.js','test/judgment-notebook.test.js','test/judgment-response.test.js','scripts/lib/continuation-emitter.test.mjs'],{stdio:'inherit',timeout:90000});
-execFileSync(process.execPath,['--test','--test-name-pattern=commissioned Unix turn survives real process death','scripts/lib/john-commission-existing-work.test.js'],{stdio:'inherit',timeout:40000});
+execFileSync(process.execPath,['--test','--test-name-pattern=commissioned Unix turn survives real process death|one semantic packet alternates real Unix','scripts/lib/john-commission-existing-work.test.js'],{stdio:'inherit',timeout:40000});
 console.log('MCP release preflight PASS');

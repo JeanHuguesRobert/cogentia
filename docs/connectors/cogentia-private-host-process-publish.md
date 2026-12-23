@@ -111,6 +111,60 @@ replay and revocation. No new mandate or store. The exported schema is
 source-derived; an actual connected client must expose the new argument
 before using it. See #295 and #108.
 
+### Packet transport of an existing commissioned turn (#108)
+
+POST the following projection to the existing `/cop/packet` ingress on
+the canonical MCP service. The new envelope discriminator selects the
+existing semantic `cogentia_work_turn` capability; it is not a second
+work protocol or an admission request. For example, with an already
+commissioned semantic work and its reviewed Unix route:
+
+```json
+{
+  "envelope": {"kind":"cop.work.turn/v1","id":"transport-example"},
+  "payload": {
+    "work_ref": "<existing commissioned work reference>",
+    "work_turn": {"id":"act-example","kind":"act"},
+    "capability":"host.process.run",
+    "arguments":{"target":"node:fracta2","provider":"unix-process",
+      "execution_mode":"normal","timeout_ms":10000,"command":"hostname"}
+  }
+}
+```
+
+Use the existing authenticated JHN transport and responsible-agent
+identity; in the HTTP sender pass an explicit caller-selected
+`bearerToken`, `actor`, `principal` and `mandate` to the known
+authorized destination. The packet may not specify a credential, a new
+authority, an arbitrary tool or an outbound return destination. The
+canonical Core and work dispatcher recheck assignment, scope, current
+mandate, exact arguments and budget. No new store, task, allocation,
+capability grant or scheduler is introduced. Work-turn arguments use the
+existing semantic schema, not the legacy flattened host-process schema.
+
+An authenticated caller can repeat the same `work_ref`, `work_turn.id`
+and effective arguments under the existing authority after a lost reply.
+The envelope's transport id may change. The durable turn receipt is
+returned in `cop.work.turn.yield/v1` with its exact upstream transport id;
+the original turn identity is checked by the sender. A pending, denied,
+conflicting or uncertain act without a verified receipt is not a
+successful handoff. No automatic alternate dispatch or legacy mock/queue
+downgrade after ambiguous transport; no automatic outbound Yield emission.
+The standalone legacy listener does not own this canonical dispatcher and
+rejects this packet rather than treating it as a new John request.
+
+Reality Tests: real loopback sockets with loss of the response *after*
+the existing canonical turn receipt is committed, exact receipt recovered
+via repeated packet and MCP call without any extra journal event, changed
+arguments rejected, forged auth refused, no automatic remote return.
+Existing process-death tests qualify the shared commissioned work
+backend. This is a first governed packet projection, not a claim that the
+generic historical `john.request.handoff` receiver is authenticated or
+durable, nor that arbitrary inbound Yields can be committed. A legacy Yield
+now fails explicitly rather than being misinterpreted as a new request.
+For existing assigned continuation results, retain the canonical
+`cogentia_continuation_result_submit` admission and result binding.
+
 ## Standing mission and exact-grant invocation — 2026-12-09
 
 Reality test during the Cogentia launch dogfooding (#285, #356): the normal

@@ -18,6 +18,7 @@ import {createLocalConsentServer} from '../ops/jhn-consent-local-server.js';
 import {createCanonicalStandingMissionResolver} from './john-standing-mission-authority.js';
 import {createHostCapabilityRouter} from './host-capability-router.js';
 import {createMcpCore} from './cogentia-mcp-core.js';
+import {receiveWorkTurnHandoff,WORK_TURN_HANDOFF} from './cop-work-turn-handoff.js';
 import {hostname} from 'node:os';
 import {createTwinCompositeRuntime} from './agent-composite-runtime.js';
 import {runCpsMemberWorkLoop,MCP_CGROUP_OBSERVATION_ACT,MCP_CGROUP_OBSERVATION_PURPOSE,MCP_CGROUP_OBSERVATION_COMPLETION} from './cps-member-work-loop.js';
@@ -693,7 +694,57 @@ test('one semantic packet alternates real Unix and existing navigation gateway, 
    assert.equal((await call({...nav,arguments:{...nav.arguments,provider:'other'}})).ok,false);
    assert.equal((await core.callTool('cogentia_host_process_run',{work_ref:a.packet_ref,...host.arguments,work_turn:host.work_turn},{auth:f.input.auth})).ok,false);
    assert.deepEqual(f.packetStore.replay(),initial);
+   const packet={envelope:{id:'fixture-handoff-host',kind:WORK_TURN_HANDOFF},payload:{work_ref:a.packet_ref,...host}};
+   const deliver=(p=packet,auth=f.input.auth)=>receiveWorkTurnHandoff(p,{auth,
+     execute:(args,auth)=>core.callTool('cogentia_work_turn',args,{auth}),nodeId:'fixture-node'});
+   assert.equal((await deliver(packet,{...f.input.auth})).status,403);
+   assert.equal((await deliver({...packet,envelope:{...packet.envelope,ithaca:{return_target:'http://127.0.0.1:1'}}})).status,400);
+   assert.deepEqual(f.packetStore.replay(),initial);
+   // Use real sockets and the real sender. Drop the first response only
+   // after the canonical work receipt has been committed.
+   const {createServer}=await import('node:http');
+   const {once}=await import('node:events');
+   const {sendHandoffPacket}=await import('./john-handoff-transport.js');
+   let arrived,drop=true;
+   const server=createServer(async(req,res)=>{
+     try{
+       const chunks=[];for await(const chunk of req)chunks.push(chunk);
+       const caller=resolveCallerAuth({COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture'},
+         {headers:req.headers});
+       arrived=await deliver(JSON.parse(Buffer.concat(chunks).toString('utf8')),caller);
+       if(drop){req.socket.destroy();return;}
+       res.writeHead(arrived.status,{'Content-Type':'application/json'});
+       res.end(JSON.stringify(arrived.body));
+     }catch{res.writeHead(500);res.end();}
+   });
+   server.listen(0,'127.0.0.1');await once(server,'listening');
+   try{
+     const options={bearerToken:'fixture',actor:'agent:jhn',principal:'principal:jhn',
+       mandate:'mandate:chatgpt-corpus-coding',timeoutMs:5000};
+     const target='http://127.0.0.1:'+server.address().port;
+     const lost=await sendHandoffPacket(packet,{target,options,fallbacks:['mock://']});
+     assert.equal(lost.status,'delivery_outcome_unknown');
+     assert.equal(arrived?.status,200,JSON.stringify(arrived));
+     const receipt=arrived.body.return_packet.yield,history=f.packetStore.replay();
+     drop=false;
+     const recovered=await sendHandoffPacket(packet,{target,options});
+     assert.equal(recovered.status,'completed',JSON.stringify(recovered));
+     assert.equal(recovered.data.duplicate,true);
+     assert.deepEqual(recovered.returnPacket.yield,receipt);
+     assert.deepEqual(f.packetStore.replay(),history);
+   }finally{
+     server.closeAllConnections();await new Promise(r=>server.close(r));
+   }
+   assert.equal(arrived.body.return_packet.envelope.lineage.upstream_packet_id,packet.envelope.id);
    const x=await call(host);assert.equal(x.ok,true,JSON.stringify(x));
+   assert.equal(x.duplicate,true);
+   assert.deepEqual(x.turn_receipt,arrived.body.return_packet.yield);
+   const committed=f.packetStore.replay();
+   const replay=await deliver({...packet,envelope:{...packet.envelope,id:'another-transport-id'}});
+   assert.equal(replay.body.duplicate,true);
+   assert.deepEqual(replay.body.return_packet.yield,x.turn_receipt);
+   assert.equal((await deliver({...packet,payload:{...packet.payload,arguments:{...packet.payload.arguments,command:'id'}}})).status,409);
+   assert.deepEqual(f.packetStore.replay(),committed);
    assert.equal(x.turn_receipt.result.stdout.trim(),hostname());
    assert.equal(x.turn_receipt.capability,hostCap);
    assert.equal(x.turn_receipt.remaining_steps,2);

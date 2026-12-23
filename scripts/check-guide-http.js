@@ -310,6 +310,9 @@ const child = spawn(process.execPath, ["--import", "data:text/javascript," + enc
     COGENTIA_GUIDE_AGENT_GATEWAY: "0",
     COGENTIA_GUIDE_SYNTHESIS_PROVIDER: "",
     COGENTIA_MCP_VIEW: "public",
+    COGENTIA_MCP_JHN_MUTATE: "1",
+    COGENTIA_MCP_JHN_TOKEN: "fixture-work-turn",
+    COGENTIA_MCP_STANDING_MISSION_ENABLED: "0",
     COGENTIA_CORS_ORIGIN: "https://fractavolta.com,https://capable.acorsica.org,https://privai.acorsica.org",
     COGENTIA_GUIDE_ENV_FILE: envFile,
     COGENTIA_GUIDE_WEB_SEARCH_URL: `${daemonBase}/brave`,
@@ -736,6 +739,23 @@ try {
   });
   assert.equal(refused.status, 400);
   assert.deepEqual(new Set(observedLoads()), new Set(s7Modules));
+  const governed=await fetch(mcpBase+"/cop/packet",{method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({envelope:{id:"fixture",kind:"cop.work.turn/v1"},payload:{work_ref:"fixture",work_turn:{id:"fixture",kind:"act"}}})});
+  assert.equal(governed.status,403);
+  const noRuntime=await fetch(mcpBase+"/cop/packet",{method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer fixture-work-turn",
+      "X-Cogentia-Actor":"agent:jhn","X-Cogentia-Principal":"principal:jhn",
+      "X-Cogentia-Mandate":"mandate:chatgpt-corpus-coding"},
+    body:JSON.stringify({envelope:{id:"fixture",kind:"cop.work.turn/v1"},payload:{work_ref:"fixture",work_turn:{id:"fixture",kind:"act"}}})});
+  assert.equal(noRuntime.status,503);
+  assert.equal((await noRuntime.json()).error,"commissioned_work_runtime_not_enabled");
+
+  const returned=await fetch(mcpBase+"/cop/packet",{method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({envelope:{id:"yield-fixture",packetKind:"john.yield.handoff"},yield:{}})});
+  assert.equal(returned.status,422);
+  assert.deepEqual(new Set(observedLoads()),new Set(s7Modules));
   // A synthetic packet with an invalid John request produces a terminal
   // failure without invoking a model, tool, or outbound return transport.
   const failed = await postJson(mcpBase + "/cop/packet", {
