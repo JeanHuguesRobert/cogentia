@@ -157,13 +157,17 @@ test('reconciled legacy native proposal uses a distinct trusted successor port, 
  const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id,require_authority_grant:true});
  const agent_ref='agent:jhn.subagent:worker',packet_ref='packet:https://github.com/fixture/repo/issues/82',mission_id='mission:fixture:proposal';
  const base='twin-member:'+packet_ref+':'+mission_id;
- let nativeCalls=0,oldCalls=0;
+ let nativeCalls=0,oldCalls=0,failCommit=false,available=true,preflights=0;
+ const runtimeStore={...store,transaction(fn){return store.transaction(tx=>fn({...tx,append(e){
+   if(failCommit&&e.payload?.kind==='CapabilityInvocation')throw Error('fixture interrupted final Act');
+   return tx.append(e);
+ }}));}};
  const router={chatCompletions:async()=>{oldCalls++;throw Error('wrong text provider');}};
- const nativeJudgment={id:'handler:magistral:cloudflare-fixture',model:'@cf/zai-org/glm-4.7-flash',async chatCompletions(q,ctx){
+ const nativeJudgment={id:'handler:magistral:cloudflare-fixture',model:'@cf/zai-org/glm-4.7-flash',async preflight(){preflights++;return {ok:available,error:'fixture_pool_unavailable'}},async chatCompletions(q,ctx){
   nativeCalls++;assert.equal(q.model,this.model);assert.equal(ctx.mission_id,mission_id);assert(ctx.dispatch_ref);assert(ctx.mission_attempt.prior_settlement_ref);assert(!JSON.stringify(q).includes(ctx.dispatch_ref));
-  return {ok:true,body:{choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{type:'function',function:{name:'observe',arguments:'{}'}}]}}]}};
+  return {ok:true,native_receipt_ref:'cop:event:00000000-0000-4000-8000-000000000001',body:{choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{type:'function',function:{name:'observe',arguments:'{}'}}]}}]}};
  }};
- const runtime=createTwinCompositeRuntime({store,router,nativeJudgment});
+ const runtime=createTwinCompositeRuntime({store:runtimeStore,router,nativeJudgment});
  assert(runtime.declare({agent_ref,profile_ref:'profile:john-worker',member_of:[],declaration_id:'fixture'}).ok);assert(runtime.activate({agent_ref,expected_revision:1,operation_id:'ready'}).ok);
  const args={agent_ref,packet_ref,mission_id,prompt:'Resume exact observation'};
  const opts={nativeTools:[{type:'function',function:{name:'observe',description:'Observe',parameters:{type:'object',properties:{},additionalProperties:false}}}],replaySafe:true,workBinding:{work_ref:'pkt-fixture'}};
@@ -175,7 +179,12 @@ test('reconciled legacy native proposal uses a distinct trusted successor port, 
  const successor={...opts,prior_settlement_ref:settled.event_id};
  const unavailable=createTwinCompositeRuntime({store,router});assert.equal((await unavailable.run(args,successor)).error,'member_native_successor_route_unavailable');
  assert.equal(nativeCalls,0);assert.equal(oldCalls,0);
- const result=await runtime.run(args,successor);assert(result.ok,JSON.stringify(result));assert.equal(result.choice.finish_reason,'tool_calls');assert.equal(result.mission_id,mission_id);assert.equal(result.mission_attempt.prior_settlement_ref,settled.event_id);assert.equal(nativeCalls,1);
+ available=false;assert.equal((await runtime.run(args,successor)).error,'fixture_pool_unavailable');assert.equal(nativeCalls,0);assert.equal(ledger.snapshot().settled.max_steps,1);assert.equal(ledger.snapshot().reserved.max_steps,0);
+ available=true;failCommit=true;
+ const interrupted=await runtime.run(args,successor);assert.equal(interrupted.error,'governed_act_commit_unresolved');assert.equal(nativeCalls,1);assert.equal(ledger.snapshot().settled.max_steps,2);
+ // Recovery of the observed result must not need another provider lease.
+ available=false;failCommit=false;const preflightCount=preflights;
+ const result=await runtime.run(args,successor);assert.equal(preflights,preflightCount);assert(result.ok,JSON.stringify(result));assert.equal(result.choice.finish_reason,'tool_calls');assert.equal(result.mission_id,mission_id);assert.equal(result.mission_attempt.prior_settlement_ref,settled.event_id);assert.equal(nativeCalls,1);
  const before=store.replay();const replay=await runtime.run(args,successor);assert(replay.ok);assert.equal(replay.act_id,result.act_id);assert.deepEqual(store.replay(),before);assert.equal(nativeCalls,1);assert.equal(oldCalls,0);
  assert.equal((await runtime.run({...args,prompt:'different'},successor)).error,'member_mission_input_conflict');assert.equal(nativeCalls,1);
  assert.equal(ledger.snapshot().settled.max_steps,2);assert.equal(ledger.snapshot().reserved.max_steps,0);assert(store.auditCommitments().ok);

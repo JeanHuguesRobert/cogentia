@@ -23,6 +23,33 @@ const assessment=(name,unit,value)=>{
    :{status:'not_estimated',resource_type:name,reason:'provider_usage_unavailable',method:'provider_reported_usage'};
 };
 
+/** Shared native provider execution within an already admitted Judgment.
+ * The enclosing caller owns the Step and the governed Act. This helper owns
+ * neither: it reuses the verified native pool and actual usage receipt.
+ */
+export const cloudflareJudgmentResourceAssessments=result=>[
+  assessment('compute/cloudflare_neurons','neurons',result?.usage?.neurons),
+  assessment('compute/llm_tokens','tokens',result?.usage?.total_tokens),
+];
+export async function runAdmittedCloudflareNativeJudgment({nativePool,packet_id,attempt_ref,request,vault,fetchImpl=fetch,signal,authority}={}){
+ if(typeof authority!=='function'||!await authority()||signal?.aborted)return fail('refused','canonical_host_authority_unavailable');
+ const gate=createCloudflareNativePoolGate({...nativePool,packet_ref:packet_id,attempt_ref,
+   consumer:'judgment',fetchImpl,signal,verifyAdmission:async input=>
+     !signal?.aborted&&await nativePool.verifyAdmission(input)===true&&!signal?.aborted&&await authority()===true});
+ const result=gate.result(await runCloudflareFreeChat({vault,request,fetchImpl:gate.fetch,signal}));
+ if(!result.ok)return result;
+ const accounting=gate.accounting();
+ if(!accounting?.ok)return fail('uncertain','native_receipt_missing');
+ const budget_id=nativePool.ledger.snapshot().budget_id;
+ const key=accounting.observation_id?'execution-budget:observe-record:'+budget_id+':'+accounting.observation_id:
+   'execution-budget:settle:'+budget_id+':settle:'+accounting.reservation_id;
+ const receipt=nativePool.store.eventByIdempotency(key);
+ if(!receipt?.event_id||receipt.topic?.id!=='execution-budget:'+budget_id||
+    (accounting.observation_id?receipt.payload?.observation_id!==accounting.observation_id:
+      receipt.payload?.reservation_id!==accounting.reservation_id))return fail('uncertain','native_receipt_missing');
+ return {...result,native_receipt_ref:'cop:event:'+receipt.event_id};
+}
+
 export function createCloudflareFreeCopOperation({
  store,authorityStore,ledger,identity,packet_id,attempt_ref,verifyAdmission,vault,nativePool,fetchImpl=fetch,signal,
 }={}){
@@ -77,19 +104,14 @@ export function createCloudflareFreeCopOperation({
          target:'node:fracta2',execution_mode:'normal',operation:'judgment'},
        demand:{max_steps:1},idempotency_key:key,
        handler:{id:'handler:cloudflare-workers-free',async invoke(){
-         const gate=createCloudflareNativePoolGate({...nativePool,packet_ref:packet_id,attempt_ref,
-           consumer:'judgment',fetchImpl,verifyAdmission:async input=>
-             !signal?.aborted&&await nativePool.verifyAdmission(input)===true&&!signal?.aborted&&authority()!==null});
-         result=gate.result(await runCloudflareFreeChat({vault,request,fetchImpl:gate.fetch,signal}));
-         const resources=[
-           assessment('compute/cloudflare_neurons','neurons',result.usage?.neurons),
-           assessment('compute/llm_tokens','tokens',result.usage?.total_tokens),
-         ];
+         result=await runAdmittedCloudflareNativeJudgment({nativePool,packet_id,attempt_ref,request,vault,fetchImpl,signal,
+           authority:()=>authority()!==null});
+         const resources=cloudflareJudgmentResourceAssessments(result);
          if(!result.ok)throw Object.assign(new Error(result.outcome),{
            execution_usage:{max_steps:1},resource_assessments:resources});
          return {execution_usage:{max_steps:1},resource_assessments:resources,
            provider:PROVIDER,model:CF_FREE_CHAT_MODEL,usage:result.usage,
-           result_hash:hashPayload(result.choice),free_plan_verified:true};
+           result_hash:hashPayload(result.choice),free_plan_verified:true,native_receipt_ref:result.native_receipt_ref};
        }},
      });
    }catch{return fail('uncertain','cop_recording_unconfirmed')}

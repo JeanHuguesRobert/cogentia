@@ -3197,7 +3197,9 @@ export function createMcpCore(env = process.env, extras = {}) {
           throw Object.assign(new Error("jhn_verified_mutation_required"),
             {error_class:"mandate_required"});
         }
-        const {runtime,close}=openJohnCompositeRuntime({readOnly:!writing,env});
+        const nativeJudgment=name==="cogentia_agent_member_run"&&args.work_ref!==undefined&&
+          typeof extras.memberNativeJudgment==="function"?extras.memberNativeJudgment(auth):null;
+        const {runtime,close}=openJohnCompositeRuntime({readOnly:!writing,env,nativeJudgment});
         try{
           switch(name){
             case "cogentia_agent_members_list": return runtime.list(args);

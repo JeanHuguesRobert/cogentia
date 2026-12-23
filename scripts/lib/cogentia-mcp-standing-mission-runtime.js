@@ -14,6 +14,7 @@ import {openConfiguredExistingWork,createCommissionedWorkDispatcher} from "./joh
 import {createCanonicalJohnChildIssuer} from "./john-child-mandate.js";
 import {createCanonicalStandingMissionResolver} from "./john-standing-mission-authority.js";
 import {createCloudflarePublicJudgmentHost} from "./cloudflare-public-judgment-host.mjs";
+import {createCloudflareWorkerJudgmentHost} from "./cloudflare-worker-judgment-host.mjs";
 import {createCloudflarePublicEmbeddingHost} from "./cloudflare-public-embedding-host.mjs";
 
 const PINNED_STORE="/var/lib/cogentia/cop/john-root-v1.sqlite";
@@ -64,11 +65,13 @@ export function createMcpStandingMissionRuntime(env=process.env,{embeddingBackgr
       return createJhnVaultSecretLease({client:createSupabaseClient()});
     };
     const resolveJudgment=createCloudflarePublicJudgmentHost({store,verifyIssuer,getVault});
+    const memberNativeJudgment=work?createCloudflareWorkerJudgmentHost({store,verifyIssuer,getVault,
+      describeExactAct:input=>work.describeExactAct(input)}):null;
     const resolveEmbedding=createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault,backgroundGate:embeddingBackgroundGate});
     const resolveAdmittedRecipe=async input=>await resolveJudgment(input)??await resolveEmbedding(input);
     return {enabled:true,work,extras:{missionAuthorityResolver,resolveAdmittedRecipe,
       issueJohnChildMandate:createCanonicalJohnChildIssuer({store,verifyIssuer}),
-      ...(work?{runCommissionedWork:work.run,describeCommissionedExactAct:work.describeExactAct}:{})},
+      ...(work?{runCommissionedWork:work.run,describeCommissionedExactAct:work.describeExactAct,memberNativeJudgment}:{})},
       close(){local?.close();store.close();}};
   }catch(e){local?.close();store.close();throw e;}
 }

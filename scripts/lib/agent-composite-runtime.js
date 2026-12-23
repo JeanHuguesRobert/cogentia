@@ -112,7 +112,7 @@ export function createTwinCompositeRuntime({
     const successor=prior_settlement_ref!==null;
     if(successor&&(!replaySafe||!Array.isArray(nativeTools)||!nativeTools.length||
        !workBinding?.work_ref||!valid(nativeJudgment?.id)||typeof nativeJudgment?.model!=='string'||!nativeJudgment.model.trim()||nativeJudgment.model.length>160||
-       typeof nativeJudgment?.chatCompletions!=='function'))
+       typeof nativeJudgment?.chatCompletions!=='function'||typeof nativeJudgment?.preflight!=='function'))
       return refuse('member_native_successor_route_unavailable');
     const selectedRouter=successor?nativeJudgment:router;
     if(!selectedRouter||typeof selectedRouter.chatCompletions!=='function')
@@ -192,14 +192,24 @@ export function createTwinCompositeRuntime({
             capability:inv.capability,outcome:'ok',event_ids:events.map(e=>e.event_id)}});
       }
     }
+    const nativeContext=successor?{mission_attempt:execution.attempt,packet_ref,mission_id,agent_ref,
+      work_ref:workBinding.work_ref,mandate_ref:cfg.mandate_ref,mandate_version:check.version}:null;
+    // If dispatch has already started, the durable Core decides recovery.
+    // Do not require fresh provider capacity merely to finalize a saved result.
+    // An uncertain intent remains fenced; this never admits another POST.
+    const existingIntent=successor&&store.listTopic(packet_ref).some(e=>
+      e.payload?.profile==='cop.governed-dispatch/v1'&&e.payload.phase==='dispatch_intent'&&
+      e.payload.reservation_id==='reservation:'+cfg.budget_id+':'+reserveKey);
+    if(successor&&!existingIntent){
+      const ready=await nativeJudgment.preflight(request,nativeContext);
+      if(!ready?.ok)return refuse(ready?.error||'member_native_successor_not_admitted');
+    }
     const handler={
       id:handlerId,
       durableDispatch:replaySafe,
       async invoke(_input,dispatch){
         const result=successor?await selectedRouter.chatCompletions(request,{
-          dispatch_ref:dispatch?.dispatch_ref,mission_attempt:execution.attempt,
-          packet_ref,mission_id,agent_ref,work_ref:workBinding.work_ref,
-          mandate_ref:cfg.mandate_ref,mandate_version:check.version,
+          ...nativeContext,dispatch_ref:dispatch?.dispatch_ref,governed_input:_input,
         }):await selectedRouter.chatCompletions(dispatch?.dispatch_ref
           ? {...request,_client_request_id:dispatch.dispatch_ref} : request);
         if(!result.ok){
@@ -226,8 +236,11 @@ export function createTwinCompositeRuntime({
             content:typeof text==='string'?text.slice(0,4000):null,
             ...(raw.finish_reason==='tool_calls'?{tool_calls:[{type:'function',
               function:{name:calls[0].function.name,arguments:calls[0].function.arguments}}]}:{})}};
+          if(successor&&!/^cop:event:[a-f0-9-]{36}$/.test(result.native_receipt_ref||''))
+            throw Error('native_usage_receipt_unconfirmed');
           return {choice,text:choice.message.content,model:selectedModel,
-            execution_usage:{max_steps:1},usage_observation:result.body?.usage||null};
+            execution_usage:{max_steps:1},usage_observation:result.body?.usage||null,
+            ...(successor?{native_receipt_ref:result.native_receipt_ref,resource_assessments:result.resource_assessments||[]}: {})};
         }
         if(typeof text!=='string'||!text.trim())throw Error('magistral_missing_response');
         return {text,model:selectedModel,execution_usage:{max_steps:1},
@@ -247,14 +260,25 @@ export function createTwinCompositeRuntime({
     });
     return output(result);
   };
-  return {list,declare,activate,run,inspect:({agent_ref}={})=>{
+  // Host-only recovery discovery. Never let a model or external call choose
+  // a replacement idempotency key. Only the exact reconciled disposition is
+  // eligible; all other historical outcomes retain their existing fence.
+  const resolveProposalRecovery=({packet_ref,mission_id}={})=>{
+    const base='twin-member:'+packet_ref+':'+mission_id;
+    const settled=store.eventByIdempotency?.('execution-budget:settle:'+cfg.budget_id+':'+base+':settle');
+    if(settled?.payload?.evidence?.kind!=='historical_provider_consumption_reconciliation')
+      return {ok:true,prior_settlement_ref:null};
+    const r=resolveLogicalMissionAttempt({store,packet_ref,mission_id,budget_id:cfg.budget_id,prior_settlement_ref:settled.event_id});
+    return r.ok?{ok:true,prior_settlement_ref:settled.event_id}:r;
+  };
+  return {list,declare,activate,run,resolveProposalRecovery,inspect:({agent_ref}={})=>{
     const {twin_root_ref,...agent}=projectLogicalAgent(store,{agent_ref});
     return {...agent,host_root_ref:twin_root_ref};
   }};
 }
 
 /** Existing JHN profile is a deployment adapter, not a Core special case. */
-export function openJohnCompositeRuntime({readOnly=false,db,router,
+export function openJohnCompositeRuntime({readOnly=false,db,router,nativeJudgment,
   env=process.env}={}){
   const pathname=existingDb(db||env.COGENTIA_JOHN_COP_STORE_PATH||
     JHN_COMPOSITE_DEFAULTS.db,!readOnly);
@@ -264,7 +288,7 @@ export function openJohnCompositeRuntime({readOnly=false,db,router,
     return {runtime:createTwinCompositeRuntime({store:x.store}),close:x.close};
   }
   const store=createSqliteCopEventStore(pathname);
-  return {runtime:createTwinCompositeRuntime({store,
+  return {runtime:createTwinCompositeRuntime({store,nativeJudgment,
     router:router||createAiRouterClient({
       apiKey:env.COGENTIA_AI_ROUTER_API_KEY||env.MAGISTRAL_API_KEY||"",
       timeoutMs:Number(env.COGENTIA_AI_ROUTER_TIMEOUT_MS)||90000,

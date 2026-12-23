@@ -67,6 +67,13 @@ export function projectMcpCgroupEvidence(effect,packet_ref){
   // inference. No provider stdout, private checkpoint, PID or receipt ID.
   return o;
 }
+// Shared by the work loop and the independently admitted native provider host.
+export function matchesReviewedMcpCgroupWork(work,{work_ref,packet_ref}={}){
+  return !!work&&typeof packet_ref==='string'&&packet_ref.startsWith('packet:')&&
+    work?.packet_ref===work_ref&&work.work_ref===packet_ref.slice(7)&&
+    work.purpose===MCP_CGROUP_OBSERVATION_PURPOSE&&work.completion===MCP_CGROUP_OBSERVATION_COMPLETION&&
+    hashPayload({capability:work.capability,arguments:work.arguments})===hashPayload(exactAct);
+}
 export async function runCpsMemberWorkLoop({runtime,describe,execute,describeTool,args,auth}={}){
   if(typeof runtime?.run!=='function'||[describe,execute,describeTool].some(f=>typeof f!=='function')||
      args?.resume_local!==true||args.disclosure_class!=='public'||
@@ -76,11 +83,12 @@ export async function runCpsMemberWorkLoop({runtime,describe,execute,describeToo
      typeof args.prompt!=='string'||!args.prompt.trim()||args.prompt.length>1000)
     return fail('cps_member_exact_work_required');
   const work=await describe({work_ref:args.work_ref,source_ref:args.packet_ref.slice(7),auth});
-  if(!work||work.packet_ref!==args.work_ref||work.work_ref!==args.packet_ref.slice(7)||
-     work.purpose!==MCP_CGROUP_OBSERVATION_PURPOSE||work.completion!==MCP_CGROUP_OBSERVATION_COMPLETION||
-     hashPayload({capability:work.capability,arguments:work.arguments})!==hashPayload(exactAct))
+  if(!matchesReviewedMcpCgroupWork(work,args))
     return fail('cps_member_reviewed_observation_unavailable');
   const {work_ref,...mission}=args;
+  const recovery=typeof runtime.resolveProposalRecovery==='function'?
+    runtime.resolveProposalRecovery({packet_ref:mission.packet_ref,mission_id:mission.mission_id+':proposal'}):{ok:true,prior_settlement_ref:null};
+  if(!recovery.ok)return fail(recovery.error);
   let proposalReceipt;
   const mediate=createManualWorkMediator({
     multimcp:{describe:describeTool},
@@ -88,7 +96,8 @@ export async function runCpsMemberWorkLoop({runtime,describe,execute,describeToo
     assessCompletion:async()=>({kind:'unavailable',code:'needs_judgment'}),
     judgment:async q=>{
       const r=await runtime.run({...mission,mission_id:mission.mission_id+':proposal',
-        prompt:q.messages.map(m=>m.content).join('\n\n')},{nativeTools:q.tools,replaySafe:true,workBinding:{work_ref}});
+        prompt:q.messages.map(m=>m.content).join('\n\n')},{nativeTools:q.tools,replaySafe:true,workBinding:{work_ref},
+          prior_settlement_ref:recovery.prior_settlement_ref});
       proposalReceipt=r;
       return r.ok?{ok:true,choice:r.choice}:{ok:false,outcome:'uncertain'};
     },
