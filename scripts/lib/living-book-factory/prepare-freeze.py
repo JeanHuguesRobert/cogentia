@@ -47,10 +47,12 @@ def json_bytes(value):
     return (json.dumps(value,ensure_ascii=False,indent=2,sort_keys=True)+'\n').encode()
 
 
-def prepare(candidate, review_path, source_repo, source_commit, factory_commit, out):
+def prepare(candidate, review_path, source_repo, source_commit, factory_commit, out, resume=False):
     candidate=Path(candidate).resolve(strict=True)
     out=Path(out).absolute()
-    if out.exists() or out.is_symlink() or candidate in out.resolve().parents:
+    if out.is_symlink() or candidate==out.resolve() or candidate in out.resolve().parents:
+        raise ValueError('output must be a new directory outside the candidate')
+    if out.exists() and not resume:
         raise ValueError('output must be a new directory outside the candidate')
     receipt_bytes=R.checked_file(candidate,'receipt.json').read_bytes()
     receipt=json.loads(receipt_bytes)
@@ -89,27 +91,37 @@ def prepare(candidate, review_path, source_repo, source_commit, factory_commit, 
     tag=f"living-book/{ident['book_id']}/{date}-v{ident['edition'][1:]}"
     manifest={'schema':'living-book.freeze-manifest/v1','book_id':ident['book_id'],'edition':ident['edition'],'edition_id':ident['edition_id'],'code':code,'edition_date':date,'source_commit':source_commit,'factory_commit':factory_commit,'release_tag':tag,'status':'candidate-reviewed','frozen':False,'grants_authority':False,'files':{name:info(data) for name,data in sorted(assets.items())},'review':{'evidence':'review-evidence.json','receipt_sha256':info(review_bytes)['sha256'],'mechanical':'PASS','visual_judgment':review.get('visual_judgment'),'content_parity':review.get('content_parity')},'provenance':{'source_inputs':'verified_against_git_commit','source_input_count':len(receipt['inputs']),'factory_commit':'declared_existing_commit_not_execution_attestation'}}
     assets['freeze-manifest.json']=json_bytes(manifest)
-    # The destination is exclusively created; a previously prepared package is
-    # never overwritten. Remove only our incomplete output if writing fails.
-    out.mkdir()
-    try:
-        for name,data in sorted(assets.items()):
-            with (out/name).open('xb') as f: f.write(data)
+    # Resume is an explicit read-only reconciliation of an existing package
+    # against the same candidate, review evidence and requested Git commits.
+    def verify_output():
+        if out.is_symlink() or not out.is_dir() or {p.name for p in out.iterdir()}!=set(assets):
+            raise ValueError('output verification failed: inventory differs')
         for name,data in assets.items():
-            if info((out/name).read_bytes())!=info(data):
+            if info(R.checked_file(out,name).read_bytes())!=info(data):
                 raise ValueError(f'output verification failed: {name}')
-    except BaseException:
-        shutil.rmtree(out)
-        raise
-    return {'schema':'living-book.freeze-preparation/v1','status':'PREPARED_NOT_FROZEN','grants_authority':False,'edition_id':ident['edition_id'],'code':code,'release_tag':tag,'manifest_sha256':info(assets['freeze-manifest.json'])['sha256'],'asset_count':len(assets),'source_input_count':len(receipt['inputs']),'out':str(out)}
+    reused=resume and out.exists()
+    if reused:
+        verify_output()
+    else:
+        # Never overwrite an existing destination, including a concurrent one.
+        out.mkdir()
+        try:
+            for name,data in sorted(assets.items()):
+                with (out/name).open('xb') as f: f.write(data)
+            verify_output()
+        except BaseException:
+            shutil.rmtree(out)
+            raise
+    return {'schema':'living-book.freeze-preparation/v1','status':'PREPARED_NOT_FROZEN','grants_authority':False,'reused':reused,'edition_id':ident['edition_id'],'code':code,'release_tag':tag,'manifest_sha256':info(assets['freeze-manifest.json'])['sha256'],'asset_count':len(assets),'source_input_count':len(receipt['inputs']),'out':str(out)}
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('candidate',type=Path); p.add_argument('--review',required=True,type=Path); p.add_argument('--source-repo',required=True,type=Path); p.add_argument('--source-commit',required=True); p.add_argument('--factory-commit',required=True); p.add_argument('--out',required=True,type=Path)
+    p.add_argument('--resume',action='store_true',help='Reuse an existing package only if every expected byte and filename matches')
     a=p.parse_args()
     try:
-        result=prepare(a.candidate,a.review,a.source_repo,a.source_commit,a.factory_commit,a.out)
+        result=prepare(a.candidate,a.review,a.source_repo,a.source_commit,a.factory_commit,a.out,a.resume)
     except Exception as e:
         print(json.dumps({'status':'FAIL','grants_authority':False,'error':str(e)},ensure_ascii=False));return 1
     print(json.dumps(result,ensure_ascii=False,indent=2));return 0

@@ -78,13 +78,13 @@ class ReviewTest(unittest.TestCase):
         w=PdfWriter(clone_from=pdf); page=w.pages[0]; stream=DecodedStreamObject(); stream.set_data(page.get_contents().get_data()+b'\nBT /F1 12 Tf 540 500 Td (Outside margin) Tj ET\n'); page[NameObject('/Contents')]=w._add_object(stream); target=p/'replacement.pdf'; w.write(target); target.replace(pdf); receipt=json.loads((p/'receipt.json').read_text()); receipt['files']['book.pdf']=rehash(pdf); write_json(p/'receipt.json',receipt)
         r=review.review(p); self.assertEqual(r['status'],'FAIL'); self.assertIn('pdf_page_geometry',r['errors'])
 
-    def prepare(self, candidate, evidence, out, commit=None):
+    def prepare(self, candidate, evidence, out, commit=None, resume=False):
         path = self.root/(out.name+'-review.json')
         write_json(path,evidence)
         result = subprocess.run([sys.executable,str(HERE/'prepare-freeze.py'),str(candidate),
             '--review',str(path),'--source-repo',str(self.project),
             '--source-commit',commit or self.source_commit,'--factory-commit',self.factory_commit,
-            '--out',str(out)],capture_output=True,text=True)
+            '--out',str(out)]+(['--resume'] if resume else []),capture_output=True,text=True)
         return result.returncode,json.loads(result.stdout)
 
     def test_prepare_repeatable_and_archive_review(self):
@@ -102,6 +102,32 @@ class ReviewTest(unittest.TestCase):
         rc,result=self.prepare(self.candidate,evidence,a)
         self.assertNotEqual(rc,0); self.assertEqual(result['status'],'FAIL'); self.assertIn('new directory',result['error'])
         self.assertEqual(before,{p.name:rehash(p) for p in a.iterdir()})
+
+    def test_resume_exact_package_only(self):
+        evidence=review.review(self.candidate,CODE,[MARKER])
+        out=self.root/'resume-package'
+        rc,first=self.prepare(self.candidate,evidence,out,resume=True)
+        self.assertEqual(rc,0,first); self.assertFalse(first['reused'])
+        def snapshot():
+            return {p.name:(rehash(p),p.stat().st_mtime_ns) for p in out.iterdir()}
+        before=snapshot()
+        rc,again=self.prepare(self.candidate,evidence,out,resume=True)
+        self.assertEqual(rc,0,again); self.assertTrue(again['reused'])
+        self.assertEqual(first['manifest_sha256'],again['manifest_sha256'])
+        self.assertEqual(before,snapshot())
+        for name in ('unexpected.txt','book.html'):
+            with self.subTest(name=name):
+                path=out/name
+                prior=path.read_bytes() if path.exists() else None
+                path.write_bytes(b'changed')
+                before=snapshot()
+                rc,result=self.prepare(self.candidate,evidence,out,resume=True)
+                self.assertNotEqual(rc,0); self.assertIn('output verification failed',result['error'])
+                self.assertEqual(before,snapshot())
+                if prior is None: path.unlink()
+                else: path.write_bytes(prior)
+        rc,result=self.prepare(self.candidate,evidence,out,commit=self.divergent_commit,resume=True)
+        self.assertNotEqual(rc,0); self.assertIn('source commit differs',result['error'])
 
     def test_prepared_archive_evidence_contract(self):
         evidence=review.review(self.candidate,CODE,[MARKER])

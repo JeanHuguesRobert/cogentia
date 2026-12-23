@@ -48,6 +48,7 @@ Commands:
   prepare-freeze <candidate> --review <receipt> --source-repo <repo>
                   --source-commit <sha> --factory-commit <sha> --out <new_dir>
                                      Assemble a reviewed release package without freezing.
+                                     --resume verifies and reuses an exact existing package.
   render-tract <project_dir> --out <new_dir>
                                      Generate a non-singularized contribution tract.
   render-site <project_dir>         Generate declared site surfaces (Python 3 + PyYAML).
