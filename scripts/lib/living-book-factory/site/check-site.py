@@ -35,8 +35,11 @@ for file in cfg["managed_navigation_pages"]:
     assert len(set(p.ids))==len(p.ids),file
     if file=="contribuer.html":assert "experimenter" in p.ids and "contrib-form" in p.ids
 assert "25 décembre 2026" in (project/"site/index.html").read_text()
-assert "Liste d’attente en préparation" in (project/"site/contribuer.html").read_text()
 page=(project/"site/contribuer.html").read_text()
+assert 'id="cogentia-waitlist"' in page
+assert 'href="https://services.acorsica.org/waitlist?source=cogentia" rel="noreferrer"' in page
+assert "Vous pouvez contribuer sans compte ni inscription." in page
+assert "Il ne crée ni compte ni inscription automatique." in page
 for expected in ('Construisons ensemble la suite','data-contribution-kind="Rencontre"','data-contribution-kind="Coopération"','id="meet"','mailto:institutmariani@gmail.com','id="btn-email"','encodeURIComponent'):
     assert expected in page,expected
 with tempfile.TemporaryDirectory(prefix="lbf-site-consumer-") as td:
@@ -58,8 +61,11 @@ editorial:
     for mode in ([],["--check"]):
         subprocess.run([sys.executable,str(HERE/"render-site.py"),str(dest),*mode],check=True)
     assert "Other Editor" in (site/"mentions.html").read_text()
-    assert "Cogentia" not in (site/"contribuer.html").read_text()
+    assert 'id="experimenter"' not in (site/"contribuer.html").read_text()
+    assert "github.com/JeanHuguesRobert/cogentia" not in (site/"contribuer.html").read_text()
     assert 'id="cooperation"' in (site/"contribuer.html").read_text()
+    assert 'href="https://services.acorsica.org/waitlist?source=other-book" rel="noreferrer"' in (site/"contribuer.html").read_text()
+    assert "Il ne crée ni compte ni inscription automatique." in (site/"contribuer.html").read_text()
     assert 'mailto:institutmariani@gmail.com' not in (site/"contribuer.html").read_text()
     assert 'id="btn-email"' not in (site/"contribuer.html").read_text()
     assert not (site/"assistants.html").exists()
