@@ -11,6 +11,19 @@ export function tabMemoryRef(browserId,tab){
  if(typeof browserId!=='string'||!Number.isSafeInteger(tab.id)||typeof tab.url!=='string'||!tab.url)return null;
  return createHash('sha256').update(JSON.stringify([browserId,tab.id,tab.url])).digest('hex');
 }
+/** Resolve only an already known, exact URL against native inventory metadata.
+ * Do not choose a browser, duplicate tab or unavailable inventory by guess. */
+export function locateTabMemory(inventories,url,store){
+ if(typeof url!=='string'||!url||url.length>4096)throw Error('exact_tab_url_required');
+ const matches=inventories.flatMap(b=>b.tabs.filter(t=>t.url===url).map(t=>({browser_id:b.browser_id,tab_id:t.id,ref:tabMemoryRef(b.browser_id,t)}))).filter(t=>t.ref);
+ if(matches.length!==1)return {status:matches.length?'ambiguous':'not_observed',matches,complete:inventories.every(b=>b.status==='connected')};
+ if(inventories.some(b=>b.status!=='connected'))return {status:'partial_inventory',matches,complete:false};
+ const match=matches[0];return {status:'exact',...match,memory:store.read(match.ref),complete:true};
+}
+export function briefTabMemories(rows){
+ return rows.filter(t=>t.memory?.revision>0).map(({memory,...t})=>({...t,revision:memory.revision,value:memory.value,last_write:memory.recent[0]?{at:memory.recent[0].at,declared_author:memory.recent[0].declared_author,source_ref:memory.recent[0].source_ref}:null}))
+ .sort((a,b)=>(b.last_write?.at||'').localeCompare(a.last_write?.at||''));
+}
 function privatePath(p,dir){const s=fs.lstatSync(p);if((dir?!s.isDirectory():!s.isFile())||s.isSymbolicLink()||s.uid!==process.getuid()||(s.mode&0o077)!==0)throw Error('tab_memory_not_private');}
 function checkJson(x,depth=0){if(depth>12)throw Error('memory_depth');if(x===null||typeof x==='string'||typeof x==='boolean'||typeof x==='number'&&Number.isFinite(x))return;if(Array.isArray(x)){for(const v of x)checkJson(v,depth+1);return;}if(!plain(x))throw Error('memory_json_required');for(const [k,v] of Object.entries(x)){if(['__proto__','constructor','prototype'].includes(k))throw Error('memory_key_invalid');checkJson(v,depth+1);}}
 function parsePatch(p){if(!plain(p)||!Object.keys(p).length)throw Error('memory_patch_object_required');checkJson(p);if(Buffer.byteLength(JSON.stringify(p))>MAX)throw Error('memory_patch_too_large');return p;}

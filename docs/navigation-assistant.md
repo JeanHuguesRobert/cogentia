@@ -1825,3 +1825,51 @@ bearer. Stale activation requests from previous generations fail before
 dispatch. This is controlled deployment, not automatic loading of
 unqualified working-tree edits. No new browser permission, extension update,
 remote reload endpoint or broader supervisor authority.
+
+### Cooperative working-memory pilot — 2026-12-23 (#341)
+
+The Principal confirmed that he sees the unified Navigator and wants the
+different active ChatGPT conversations to contribute to this shared working
+memory. Start with cooperative, explicit contributions during existing agent
+turns. No reading of another conversation's transcript and no triggering
+uncommissioned turns.
+
+Through the existing admitted MCP `cogentia_host_process_run` route
+(target `node:fracta2`, provider `unix-process`, normal mode), compose
+these commands from `/srv/cogentia/repos/cogentia`:
+
+```sh
+# Compact view: contributed cells only, newest first, with observed coverage.
+node scripts/ops/tab-memory.mjs brief all
+
+# Resolve an already known exact URL. Use a named browser if reliably known.
+node scripts/ops/tab-memory.mjs locate all 'https://example.test/work'
+
+# Use the actual browser ID, cell reference and current revision returned.
+node scripts/ops/tab-memory.mjs patch BROWSER CELL_REF '{"revision":0,"patch":{"summary":"Verified result","next":"Next useful action","state":"à considérer","work_ref":"work:example"},"declared_author":"Agent or conversation label","source_ref":"work:example"}'
+node scripts/ops/tab-memory.mjs read BROWSER CELL_REF
+```
+
+The example URL and references are fictional. Quote input correctly. If
+`locate` returns ambiguous, not_observed or partial_inventory, do not
+write by guess. The exact URL must come from the agent's admitted context
+or a user-provided/qualified binding, not a title, focus, inferred identity
+or provider-content inspection. A known named browser can disambiguate
+otherwise duplicate URLs across browsers; duplicate tabs within it remain
+ambiguous. `brief` omits empty cells and repeated edit histories; the
+existing inventory statuses disclose coverage. An empty view does not
+prove no active work. A material checkpoint, actual wait, or handback of
+attention is a useful time to patch, not each conversational sentence.
+Fields shown above are a voluntary convention for free JSON, not a new
+schema or task transition; omit unknown facts. Preserve references to
+canonical work and receipts, and distinguish agent-declared state from
+observed runtime state. Read current revision and reconcile any conflicts.
+Author and source labels are declared; MCP actor/effect receipts remain
+the independent execution evidence. This pilot neither widens authority
+nor replaces continuation/COP records.
+
+Adoption is cooperative: newly instructed agents can use this method in
+their next admitted turns. Existing paused conversations do not execute
+merely because the Corpus changes. The Principal's direct observation of
+the UI is evidence of visibility, not evidence that every agent has
+contributed. Use `brief all` to measure actual adoption.

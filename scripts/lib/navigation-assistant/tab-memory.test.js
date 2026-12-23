@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync,statSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createTabMemoryStore,tabMemoryRef} from './tab-memory.js';
+import {createTabMemoryStore,tabMemoryRef,locateTabMemory,briefTabMemories} from './tab-memory.js';
 import {createNavigator} from './cognitive-navigator.js';
 const tab={id:1,windowId:3,title:'Example',url:'https://example.test/work'};
 const ref=tabMemoryRef('fixture',tab);
@@ -51,4 +51,15 @@ test('all browsers share one projection without conflating identical native tab 
  down=true;const partial=await navigator.observe({mode:'browsers'});assert.equal(partial.total,1);
  assert.equal(partial.browsers[0].status,'unavailable');assert.equal(partial.browsers[0].total,null);assert.equal(partial.browsers[1].status,'connected');
  assert.equal(partial.groups[0].tabs[0].memory.value.owner,'hosted');
+});
+
+test('cooperative lookup uses exact known URL and refuses ambiguity; brief includes only contributed cells',t=>{
+ const {store}=fixture(t);const inv=[{browser_id:'fixture',status:'connected',tabs:[tab]}];
+ assert.equal(locateTabMemory(inv,tab.url+'/different',store).status,'not_observed');
+ assert.equal(locateTabMemory(inv,tab.url,store).ref,ref);
+ assert.equal(locateTabMemory([...inv,{browser_id:'other',status:'connected',tabs:[tab]}],tab.url,store).status,'ambiguous');
+ assert.equal(locateTabMemory([...inv,{browser_id:'other',status:'unavailable',tabs:[]}],tab.url,store).status,'partial_inventory');
+ store.patch(ref,{revision:0,patch:{next:'test'},declared_author:'Fixture A',source_ref:'fixture'});
+ const memory=store.read(ref),brief=briefTabMemories([{ref,memory},{ref:'empty',memory:{revision:0,value:{},recent:[]}}]);
+ assert.equal(brief.length,1);assert.deepEqual(brief[0].value,{next:'test'});assert.equal(brief[0].last_write.declared_author,'Fixture A');assert(!Object.hasOwn(brief[0],'memory'));
 });

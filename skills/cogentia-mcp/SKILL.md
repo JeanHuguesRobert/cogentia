@@ -1,12 +1,12 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.cogentia-mcp
-version: 2
+version: 3
 status: "working-paper — experimental"
 author: unknown
 affiliation: unknown
 date: 2026-12-21
-last_modified_at: 2026-12-21
+last_modified_at: 2026-12-23
 license: CC BY-SA 4.0
 language: en
 update_policy: UP-DEFAULT-REVIEWED
@@ -43,6 +43,7 @@ governance:
 sources:
   - instructions/AGENTS.shared.md
   - docs/agent-skills-contract.md
+  - docs/navigation-assistant.md
   - docs/continuations_and_cognitive_packets_for_agents.md
   - skills/continuation-handling/SKILL.md
   - scripts/lib/cogentia-mcp-core.js
@@ -73,3 +74,13 @@ For an authorized personal browser task:
 - Do not infer global incapacity from the limitations
   of a single connector.
 - Do not widen authority or bypass provider controls.
+
+## Cooperative working-memory discovery
+
+For an authorized Navigator or attention-coordination task, load the
+[cooperative working-memory pilot](https://github.com/JeanHuguesRobert/cogentia/blob/main/docs/navigation-assistant.md#cooperative-working-memory-pilot--2026-12-23-341).
+Use the existing host-process capability if actually exposed and admitted;
+this bootstrap Skill remains read-only. The pilot documents exact tab
+lookup, compact contributed-cell briefs and separately authorized patches.
+Do not attempt to hydrate provider conversation contents or invent the
+current conversation URL to obtain a cell.
