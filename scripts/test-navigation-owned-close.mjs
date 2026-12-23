@@ -272,3 +272,26 @@ test('orphaned managed sockets and silent Chromium workers expire; live workers 
   const restored=await open();assert.equal((await register(restored,'silent')).result.registered,true);
  }finally{clearInterval(interval);assistant?.close();for(const p of peers)p.terminate();await gateway.close();}
 });
+
+test('repair false v1 convergence at unchanged version; verify new resources, preserve owner configuration, refuse unknown bytes',async()=>{
+ const {installNavigationExtension,runtimeFiles,releaseFiles}=await import('./ops/install-navigation-extension.mjs');
+ const {mkdtemp,mkdir,writeFile,readFile,rm,unlink}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');const {execFileSync}=await import('node:child_process');
+ const dir=await mkdtemp(join(tmpdir(),'extension-legacy-repair-'));
+ const repo=join(dir,'repo'),installedDir=join(dir,'installed'),src=join(repo,'browser-extension');
+ const git=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+ const put=(f,v)=>writeFile(join(src,f),v);const get=f=>readFile(join(installedDir,f),'utf8');
+ const marker=join(installedDir,'.cogentia-extension-revision.json');
+ async function release(v,extra={}){for(const f of runtimeFiles)await put(f,f==='manifest.json'?JSON.stringify({name:'Cogentia Navigation Assistant',manifest_version:3,version:v,...(v==='1.0.28'?{side_panel:{default_path:'panel.html'}}:{})}):'// '+f+' '+v);for(const [f,b] of Object.entries(extra))await put(f,b);git('add','browser-extension');git('commit','-m',v);const rev=git('rev-parse','HEAD');git('update-ref','refs/remotes/origin/main',rev);return rev;}
+ try{
+  await mkdir(src,{recursive:true});await mkdir(installedDir);git('init','-b','main');git('config','user.email','fixture@example.test');git('config','user.name','fixture');git('config','core.hooksPath',join(dir,'no-hooks'));git('remote','add','origin','https://github.com/JeanHuguesRobert/cogentia.git');
+  const a=await release('1.0.19');await release('1.0.25',{'panel.js':'// old panel'});const c=await release('1.0.28',{'panel.js':'// new panel','panel.html':'<!doctype html>','panel.css':'body{}','panel.test.js':'not runtime','endpoint.json':'not owner config'});
+  const current=releaseFiles(repo,c);assert.equal(Object.keys(current).length,10);assert(!current['endpoint.json']);assert(!current['panel.test.js']);
+  for(const f of runtimeFiles)await writeFile(join(installedDir,f),current[f]);
+  await writeFile(join(installedDir,'endpoint.json'),'owner config');await writeFile(join(installedDir,'panel.js'),'local edit');await writeFile(marker,JSON.stringify({schema:'cogentia.extension-install/v1',installed_revision:c,pending_revision:null}));
+  const run=()=>installNavigationExtension({repo,installedDir,baseline:a,fetchMain:false});
+  await assert.rejects(run(),/local_extension_change:panel.js/);assert.equal(await get('panel.js'),'local edit');await assert.rejects(get('panel.html'),{code:'ENOENT'});
+  await writeFile(join(installedDir,'panel.js'),'// old panel');const repaired=await run();assert.equal(repaired.state,'files_repaired');assert.equal(repaired.installed_version,'1.0.28');assert.equal(repaired.verified_runtime_files,10);assert.equal(await get('panel.js'),'// new panel');assert.equal(await get('panel.html'),'<!doctype html>');assert.equal(await get('endpoint.json'),'owner config');assert.equal(JSON.parse(await readFile(marker,'utf8')).schema,'cogentia.extension-install/v2');assert.equal((await run()).state,'files_current');
+  await unlink(join(installedDir,'panel.css'));await assert.rejects(run(),/local_extension_change:panel.css/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

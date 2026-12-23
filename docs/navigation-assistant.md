@@ -1602,3 +1602,35 @@ entrypoint distinction; the isolated browser test opens the real panel file.
 Update the existing unpacked source to 1.0.28 and retry/reload, rather than
 removing the extension (which could erase local associations and briefs).
 No new permissions or storage migration.
+
+#### FBF distribution completeness — 23 December 2026
+
+The enrolled `navigation-extension-convergence-jhn.service` runs under
+`hosted-jeanhuguesrobert` on Fracta2. Its protected December 11 distributor
+verified only seven historical runtime files, even when its v1 receipt
+claimed 1.0.28 was installed. Its receipt reported `files_current` and
+`awaiting_browser_connection`, not a loaded browser. The Principal confirms
+1.0.28 loads on the separate PC browser. The hosted failure is thus a distinct
+packaging defect. Do not equate the manifest version with a complete release.
+
+The corrected installer enumerates the flat, regular runtime resources of the
+exact canonical Git tree, excluding tests and local endpoint configuration.
+It validates manifest entrypoints, preflights every managed file, installs the
+manifest last and verifies the entire package before advancing a v2 marker.
+Legacy v1 markers are migrated: missing newly introduced resources or bytes
+matching their exact published history may be repaired even at an unchanged
+extension version; unrecognized local edits are refused. Subsequent v2
+missing files are explicit local drift, not silently replaced. The fetch does
+not launch automatic Git housekeeping; existing locks are not removed.
+No new extension version or browser permission is needed for this correction.
+
+The unit and real isolated cold-start fixtures cover a seven-file partial
+1.0.28 installation repaired to fifteen verified runtime files, successful
+browser registration, a normal 1.0.19-to-1.0.28 cold upgrade, local endpoint
+preservation, stale published bytes, rejected local edits and partial forward
+repair. Run `node --test scripts/test-navigation-owned-close.mjs` and
+`node scripts/check-extension-cold-start.mjs 0e4e209a78b94d032f55223ebcec7e9dcebbd5fb --repair-legacy`.
+The protected owner-installed updater must converge separately; the old
+version cannot interpret v2 markers. Do not change the hosted profile or
+reinstall the extension to fix the distributor. The architectural objective
+remains a stable generic extension and server-side behavior (#291).
