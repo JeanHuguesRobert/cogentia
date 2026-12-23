@@ -62,6 +62,22 @@ python -B scripts/lib/living-book-factory/test-review-candidate.py -v
 
 For a flat archive also supply `--expect-manifest-sha256` from independent registry evidence. The command emits a JSON receipt and a nonzero exit on failure. It checks hashes/sizes, dated edition identity, chapter inventory across the three formats, EPUB ZIP/spine, PDF glyph geometry and nonempty text pages, selected repeatable content markers, tract model and both QR codes decoded from rendered PDFs. It does not assert exhaustive semantic parity, complete visual review, archive provenance when no external hash is supplied, editorial acceptance or authority to freeze. It does not mutate the inputs, registry, release or public site. Review the actual pages and the source selection separately. The [PrivAI n1 Reality Test](https://github.com/JeanHuguesRobert/cogentia/issues/274#issuecomment-7989549078) motivated this capability.
 
+### Preparing the freeze package (2026-12-23)
+
+The `prepare-freeze` command consumes an isolated final candidate and its successful independent review receipt. It prepares a new flat directory, without contacting GitHub or the edition registry:
+
+```bash
+node scripts/living-book.js review /path/to/candidate --expect-code 3D9-8AJ-AYZ > review.json
+node scripts/living-book.js prepare-freeze /path/to/candidate \
+  --review review.json --source-repo /path/to/corpus \
+  --source-commit "$SOURCE_COMMIT" --factory-commit "$FACTORY_COMMIT" \
+  --out /path/to/new-release-package
+```
+
+The source commit is checked against every declared input digest. The Factory commit must exist locally; its declaration is not execution attestation. The review receipt must identify the exact render receipt and the reviewed artifact bytes. The assembler captures and verifies those bytes without rerendering, includes the two receipts, and derives the release tag from the existing edition identity and date. It exclusively creates the destination and checks the written bytes. The new manifest has `status: candidate-reviewed`, `frozen: false` and `grants_authority: false`. No publication or registry transition occurs. Mechanical PASS does not substitute for visual or editorial judgment. The review receipt is trusted local evidence, not a signed attestation.
+
+First Reality Test: the historical PrivAI candidate yielded ten files and 24 verified source inputs, without modifying its frozen archive. Negative-path qualification and independent package re-review remain pending in [#274](https://github.com/JeanHuguesRobert/cogentia/issues/274#issuecomment-7993011867).
+
 ## Edition identity across preparation and freeze (2026-12-04)
 
 Apply the [canonical Living Book decision](https://github.com/JeanHuguesRobert/barons-Mariani/blob/95725d36bac595c47e9359f10902d227924ce0a4/research/livre_vivant.md): assign edition_id and 3Code at creation in preparation, never at render or freeze. Build manifests carry the stable edition reference plus distinct revision/source and artifact hashes. On accepted freeze, verify immutable release evidence, preserve the existing edition_id and 3Code, then atomically record the frozen state, create exactly one successor in preparation with a fresh identity and 3Code, and advance the current-preparation pointer in John's Supabase registry. Use an idempotency key tied to the edition and freeze evidence; reconcile partial external release effects before retry. The PostgreSQL transaction does not imply atomicity across GitHub releases and storage; verify external effects separately. Failed or unauthorized freezes do not advance the pointer. Old links still resolve the frozen edition; a contribution link may separately resolve the current preparation. Existing historical editions must not be reidentified or rewritten. Implementation: #353/#323, first case barons-Mariani#164.

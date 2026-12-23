@@ -137,6 +137,7 @@ def review(root, expected_code=None, expected_text=(), expected_manifest=None):
     code, eid = identity.get('code'), identity.get('edition_id')
     date = receipt.get('edition_date')
     report['identity'] = identity
+    report['edition_date'] = date
     check('candidate_receipt', receipt.get('schema') == 'living-book.final-candidate/v1' and receipt.get('status') == 'final-candidate-non-frozen' and receipt.get('frozen') is False)
     check('identity', isinstance(code, str) and bool(re.fullmatch(r'[A-Z0-9]{3}(?:-[A-Z0-9]{3}){2}', code)) and bool(eid) and identity.get('book_id') == receipt.get('book_id') and identity.get('state') == 'preparing' and (expected_code is None or code == expected_code), {'expected_code': expected_code, 'observed_code': code})
     check('date', isinstance(date, str) and bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}', date)) and date == receipt.get('projection_date'))
@@ -189,6 +190,8 @@ def review(root, expected_code=None, expected_text=(), expected_manifest=None):
         declared = json.loads(checked_file(tracts,'tract.json').read_text())
         check('tract_identity', declared == model and model.get('edition_identity') == {'edition_id':eid,'code':code} and model.get('book_id') == receipt.get('book_id'))
         report['tract_files'] = verify_files(tracts, {k:model['files'][k] for k in TRACT_FILES}, TRACT_FILES)
+        tract_json = checked_file(tracts, 'tract.json')
+        report['tract_files']['tract.json'] = {'size':tract_json.stat().st_size,'sha256':digest(tract_json)}
         check('tract_file_digests', True)
         expected = model.get('contribution_url')
         detached = pdfium.PdfDocument(checked_file(tracts,'tract.pdf'))

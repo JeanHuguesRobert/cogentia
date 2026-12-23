@@ -45,6 +45,9 @@ Commands:
   review <candidate_or_archive>     Independent mechanical review (optional Python review environment).
                                      --expect-code CODE --expect-text TEXT (repeatable)
                                      --expect-manifest-sha256 SHA256 (flat archive).
+  prepare-freeze <candidate> --review <receipt> --source-repo <repo>
+                  --source-commit <sha> --factory-commit <sha> --out <new_dir>
+                                     Assemble a reviewed release package without freezing.
   render-tract <project_dir> --out <new_dir>
                                      Generate a non-singularized contribution tract.
   render-site <project_dir>         Generate declared site surfaces (Python 3 + PyYAML).
@@ -85,8 +88,9 @@ function parseArgs(args) {
 
 async function main() {
   // Preserve repeatable review flags and the independent reviewer's exit status.
-  if (process.argv[2] === 'review') {
-    const script = fileURLToPath(new URL('./lib/living-book-factory/review-candidate.py', import.meta.url));
+  if (['review', 'prepare-freeze'].includes(process.argv[2])) {
+    const tool = process.argv[2] === 'review' ? 'review-candidate.py' : 'prepare-freeze.py';
+    const script = fileURLToPath(new URL('./lib/living-book-factory/' + tool, import.meta.url));
     const result = spawnSync('python3', ['-B', script, ...process.argv.slice(3)], {stdio:'inherit'});
     if (result.error) console.error(result.error.message);
     process.exitCode = result.status ?? 1;
