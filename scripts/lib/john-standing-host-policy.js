@@ -9,6 +9,16 @@ export const STANDING_MANDATE_REF = "mandate:jhn:john-root";
 export const STANDING_TRANSPORT_LABEL = "mandate:chatgpt-corpus-coding";
 export const STANDING_BUDGET_ID = "budget:mandate:jhn:john-root";
 
+// Technical normal host/provider compatibility, not a grant of rights.
+const normalHostProviders=Object.freeze({
+  "node:fracta2":"unix-process",
+  "node:i7-thinkpad-jhr":"windows-ssh",
+});
+export function isNormalHostPair(target,provider){
+ return typeof target==='string'&&typeof provider==='string'&&
+  Object.hasOwn(normalHostProviders,target)&&normalHostProviders[target]===provider;
+}
+
 // v8 ratification only. This policy does NOT implement a privileged executor
 // or authorize any effect. The existing super broker remains fail-closed.
 export const STANDING_ADMIN_PROFILE=Object.freeze({

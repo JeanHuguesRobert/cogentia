@@ -10,6 +10,7 @@ import {createCanonicalStandingMissionResolver} from './john-standing-mission-au
 import {createHostCapabilityRouter} from './host-capability-router.js';
 import {isResolvedCallerAuth} from './cogentia-mcp-auth.js';
 import {exactKeys} from './commissioned-work-routes.js';
+import {isNormalHostPair} from './john-standing-host-policy.js';
 
 const fields=['command','target','provider','timeout_ms'];
 const deny=error=>({ok:false,error});
@@ -31,8 +32,7 @@ export function createJohnCopCustodyRecipe({store,verifyIssuer,providerFactory,n
    if(!exactKeys(request,fields)||
       typeof request.command!=='string'||!request.command.trim()||request.command.length>32768||
       !Number.isSafeInteger(request.timeout_ms)||request.timeout_ms<1||request.timeout_ms>120000||
-      !((request.target==='node:fracta2'&&request.provider==='unix-process')||
-        (request.target==='node:i7-thinkpad-jhr'&&request.provider==='windows-ssh')))
+      !isNormalHostPair(request.target,request.provider))
     return deny('ordinary_request_invalid');
    try{
     return await router.invoke('host.process.run',{

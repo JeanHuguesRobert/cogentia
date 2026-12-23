@@ -22,7 +22,7 @@ import {inspectCommissionedPacketAllocation} from "./commissioned-packet-allocat
 import {BROWSER_INSTANCES,routeInSignedScope} from "./commissioned-work-routes.js";
 
 import {STANDING_DIAGNOSTIC_PROFILE,STANDING_GENERAL_HOST_PROFILE,STANDING_MANDATE_REF,
-  STANDING_TRANSPORT_LABEL,STANDING_BUDGET_ID,matchesStandingOperation} from './john-standing-host-policy.js';
+  STANDING_TRANSPORT_LABEL,STANDING_BUDGET_ID,matchesStandingOperation,isNormalHostPair} from './john-standing-host-policy.js';
 export {STANDING_DIAGNOSTIC_PROFILE,STANDING_GENERAL_HOST_PROFILE,STANDING_MANDATE_REF,
   STANDING_TRANSPORT_LABEL,STANDING_BUDGET_ID} from './john-standing-host-policy.js';
 
@@ -32,11 +32,6 @@ const DIAGNOSTIC_COMMANDS = new Set([
   "hostname", "id -un", "pwd", "uname -s", "uptime",
   "$env:COMPUTERNAME", "$PSVersionTable.PSVersion.ToString()",
 ]);
-const DEFAULT_TARGETS = Object.freeze({
-  "node:fracta2": "unix-process",
-  "node:i7-thinkpad-jhr": "windows-ssh",
-});
-
 const denied = (reason) => ({ allowed:false, verified:false, reason });
 
 function activeStandingOperation(scope, request) {
@@ -51,7 +46,7 @@ function activeStandingOperation(scope, request) {
   if (!Array.isArray(operations)) return false;
   if (request.capability !== "host.process.run" ||
       request.execution_mode !== "normal") return false;
-  if (DEFAULT_TARGETS[request.target] !== request.provider) return false;
+  if (!isNormalHostPair(request.target,request.provider)) return false;
   // A separately authenticated, signed v5 mandate can authorize generic
   // command execution. The actual command is an effect payload, not a new
   // capability or a hardcoded recipe. No v4 diagnostic permit is widened.

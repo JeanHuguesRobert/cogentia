@@ -46,6 +46,7 @@ const forbid=Object.freeze([
   "irreversible.delete",
 ]);
 const ADMIN_REASON="Décision du Principal du 26 novembre 2026 : distinguer usage ordinaire du FractaNode et administration ; autoriser le franchissement administratif explicite sur Fracta2 dans une portée générale, par acte COP dérivé et reçu renforcé, sans intervention humaine par opération. Les interdictions, dates et plafonds existants restent inchangés.";
+// Historical ratified payload: independent of the evolving technical inventory.
 const expectedNormalOperations=[
   {profile:STANDING_GENERAL_HOST_PROFILE,capability:"host.process.run",
     target:"node:fracta2",provider:"unix-process",execution_mode:"normal"},
@@ -99,12 +100,7 @@ export function johnStandingMandatePlan({store,at_time=new Date()}={}) {
       return fail("standing_v4_lineage_untrusted");
     scope.allowed_actions=scope.allowed_actions.filter(action=>
       action!=="dns.record.ensure"&&action!=="site.static.release");
-    scope.standing_operations=[
-      {profile:STANDING_GENERAL_HOST_PROFILE,capability:"host.process.run",
-        target:"node:fracta2",provider:"unix-process",execution_mode:"normal"},
-      {profile:STANDING_GENERAL_HOST_PROFILE,capability:"host.process.run",
-        target:"node:i7-thinkpad-jhr",provider:"windows-ssh",execution_mode:"normal"},
-    ];
+    scope.standing_operations=structuredClone(expectedNormalOperations);
     delete scope.standing_technical_policy;
     return {ok:true,ready_for_issuance:true,requires_owner_consent:true,
       mandate_ref:REF,previous_version:"v4",next_version:"v5",
