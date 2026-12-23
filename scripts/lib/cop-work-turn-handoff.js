@@ -4,6 +4,7 @@
 import {isResolvedCallerAuth} from './cogentia-mcp-auth.js';
 
 export const WORK_TURN_HANDOFF='cop.work.turn/v1';
+export const isCanonicalWorkPacketRef=ref=>typeof ref==='string'&&/^pkt-mcp-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(ref);
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const only=(value,keys)=>record(value)&&Object.keys(value).every(key=>keys.includes(key));
 export const isWorkTurnHandoff=packet=>[packet?.envelope?.kind,packet?.envelope?.packetKind].includes(WORK_TURN_HANDOFF);
@@ -24,7 +25,7 @@ export async function receiveWorkTurnHandoff(packet,{auth,execute,nodeId}={}){
     (e.protocol!==undefined&&e.protocol!=='cognitive_packet.v0')||
     typeof e.id!=='string'||!/^[A-Za-z0-9_.:-]{1,200}$/.test(e.id)||
     !only(a,['work_ref','work_turn','capability','arguments','wait_timeout_ms'])||
-    typeof a.work_ref!=='string'||!a.work_ref||!record(a.work_turn)||
+    !isCanonicalWorkPacketRef(a.work_ref)||!record(a.work_turn)||
     typeof a.work_turn.id!=='string'||!a.work_turn.id)
    return fail(400,'invalid_work_turn_handoff');
  if(typeof execute!=='function')return fail(503,'commissioned_work_runtime_not_enabled');
@@ -34,13 +35,18 @@ export async function receiveWorkTurnHandoff(packet,{auth,execute,nodeId}={}){
  // Only a canonical, matching turn receipt may produce a terminal Yield.
  // An unresolved or denied turn is NOT a completed handoff or a new act.
  const receipt=result?.turn_receipt;
- if(!receipt||receipt.turn?.id!==a.work_turn.id||typeof result.packet_ref!=='string'||!result.packet_ref||receipt.packet_ref!==result.packet_ref)
+ if(!receipt||receipt.turn?.id!==a.work_turn.id||receipt.turn?.kind!==a.work_turn.kind||
+    result.packet_ref!==a.work_ref||receipt.packet_ref!==a.work_ref||
+    typeof receipt.work_complete!=='boolean')
    return {status:409,body:{ok:false,status:result?.status==='pending'?'pending':'reconciliation_required',
      error:result?.error||'work_turn_receipt_unconfirmed',packet_id:e.id,
      work_ref:a.work_ref,turn_id:a.work_turn.id,grants_authority:false}};
+ // A terminal transport turn is NOT closure, delivery to Ithaca or
+ // assimilation of the underlying Cognitive Packet. Preserve the canonical
+ // receipt's work_complete / packet_status without inferring any of them.
  const status=result.ok===true?'solved':'failed';
- return {status:200,body:{ok:result.ok===true,status,packet_id:e.id,duplicate:result.duplicate===true,
-   return_packet:{envelope:{id:'pkt-yield-'+e.id,packetKind:'cop.work.turn.yield/v1',status,
+ return {status:200,body:{ok:result.ok===true,status,status_scope:'work_turn',packet_id:e.id,duplicate:result.duplicate===true,
+   return_packet:{envelope:{id:'pkt-yield-'+e.id,packetKind:'cop.work.turn.yield/v1',status,status_scope:'work_turn',
      lineage:{upstream_packet_id:e.id,solved_by_node:nodeId||'local-node'}},
      yield:receipt},grants_authority:false}};
 }

@@ -698,6 +698,7 @@ test('one semantic packet alternates real Unix and existing navigation gateway, 
    const deliver=(p=packet,auth=f.input.auth)=>receiveWorkTurnHandoff(p,{auth,
      execute:(args,auth)=>core.callTool('cogentia_work_turn',args,{auth}),nodeId:'fixture-node'});
    assert.equal((await deliver(packet,{...f.input.auth})).status,403);
+   assert.equal((await deliver({...packet,payload:{...packet.payload,work_ref:plan.request.work_ref}})).status,400);
    assert.equal((await deliver({...packet,envelope:{...packet.envelope,ithaca:{return_target:'http://127.0.0.1:1'}}})).status,400);
    assert.deepEqual(f.packetStore.replay(),initial);
    // Use real sockets and the real sender. Drop the first response only
@@ -729,6 +730,8 @@ test('one semantic packet alternates real Unix and existing navigation gateway, 
      drop=false;
      const recovered=await sendHandoffPacket(packet,{target,options});
      assert.equal(recovered.status,'completed',JSON.stringify(recovered));
+     assert.equal(recovered.status_scope,'work_turn');
+     assert.equal(recovered.returnPacket.yield.work_complete,false);
      assert.equal(recovered.data.duplicate,true);
      assert.deepEqual(recovered.returnPacket.yield,receipt);
      assert.deepEqual(f.packetStore.replay(),history);
@@ -759,7 +762,13 @@ test('one semantic packet alternates real Unix and existing navigation gateway, 
    assert.equal((await call({...nav,work_turn:host.work_turn})).ok,false);
    assert.deepEqual(f.rootStore.replay(),root);assert.deepEqual(f.packetStore.replay(),local);
    const finish={work_turn:{id:'finish',kind:'finish',status:'completed',summary:'Both providers verified'}};
+   const closure=await deliver({envelope:{id:'fixture-handoff-finish',kind:WORK_TURN_HANDOFF},payload:{work_ref:a.packet_ref,...finish}});
+   assert.equal(closure.status,200,JSON.stringify(closure));
+   assert.equal(closure.body.status_scope,'work_turn');
+   assert.equal(closure.body.return_packet.yield.work_complete,true);
+   assert.equal(closure.body.return_packet.yield.packet_status,'completed');
    const done=await call(finish);assert.equal(done.ok,true,JSON.stringify(done));
+   assert.equal(done.duplicate,true);
    assert.equal(done.task.status,'completed');
    assert.equal(done.turn_receipt.work_complete,true);
    assert.equal(f.ledger().snapshot().settled.max_steps,2);assert.equal(f.ledger().snapshot().reserved.max_steps,0);

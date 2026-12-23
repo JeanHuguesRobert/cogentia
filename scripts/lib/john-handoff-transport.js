@@ -1,5 +1,5 @@
 import { runHandoffPacket } from "./john-handoff.js";
-import {isWorkTurnHandoff} from "./cop-work-turn-handoff.js";
+import {isWorkTurnHandoff,isCanonicalWorkPacketRef} from "./cop-work-turn-handoff.js";
 
 // A missing response does not imply a missing effect. Only positively
 // identified failures before any request can reach its receiver allow an
@@ -57,6 +57,8 @@ export async function sendHttpTransport(packet, targetUrl, options = {}) {
 
   const governed=isWorkTurnHandoff(packet);
   if (governed) {
+    if(!isCanonicalWorkPacketRef(packet.payload?.work_ref))
+      throw deliveryError("Canonical work packet reference required",true);
     // Explicit, caller-selected transport identity; never take a credential
     // or authority claim from the packet. Existing receiver admission remains
     // the only source of permission.
@@ -78,8 +80,11 @@ export async function sendHttpTransport(packet, targetUrl, options = {}) {
       || (data.packet_id !== undefined && data.packet_id !== packet.envelope.id))
       throw deliveryError("Handoff receipt identity mismatch");
     if (governed && (returned.envelope.packetKind!=="cop.work.turn.yield/v1" ||
+        data.status_scope!=="work_turn" || returned.envelope.status_scope!=="work_turn" ||
         returned.yield?.turn?.id!==packet.payload?.work_turn?.id ||
-        typeof returned.yield?.packet_ref!=="string" || !returned.yield.packet_ref))
+        returned.yield?.turn?.kind!==packet.payload?.work_turn?.kind ||
+        returned.yield?.packet_ref!==packet.payload?.work_ref ||
+        typeof returned.yield?.work_complete!=="boolean"))
       throw deliveryError("Governed turn receipt identity mismatch");
   } else if (governed || res.status !== 202 || data.packet_id !== packet.envelope.id || data.status !== "accepted") {
     throw deliveryError("Missing attributable handoff receipt");
@@ -87,6 +92,7 @@ export async function sendHttpTransport(packet, targetUrl, options = {}) {
   return {
     ok: true, transport: "http_direct", target: targetUrl,
     status: returned ? (returned.envelope.status === "solved" ? "completed" : "failed") : "accepted",
+    ...(governed?{status_scope:"work_turn"}:{}),
     returnPacket: returned, events: data.events || [], data,
   };
 }

@@ -92,9 +92,9 @@ test('transit insert requires a matching row receipt and cannot fallback after a
 });
 
 test('governed handoff requires explicit caller transport and exact turn receipt; no legacy downgrade',async()=>{
- const work={envelope:{id:'work-fixture',kind:'cop.work.turn/v1'},payload:{work_ref:'fixture-ref',work_turn:{id:'turn-fixture',kind:'act'}}};
- const receipt={envelope:{id:'pkt-yield-work-fixture',status:'solved',packetKind:'cop.work.turn.yield/v1',lineage:{upstream_packet_id:'work-fixture'}},
-   yield:{turn:{id:'turn-fixture'},packet_ref:'fixture-ref'}};
+ const work={envelope:{id:'work-fixture',kind:'cop.work.turn/v1'},payload:{work_ref:'pkt-mcp-00000000-0000-4000-8000-000000000001',work_turn:{id:'turn-fixture',kind:'act'}}};
+ const receipt={envelope:{id:'pkt-yield-work-fixture',status:'solved',status_scope:'work_turn',packetKind:'cop.work.turn.yield/v1',lineage:{upstream_packet_id:'work-fixture'}},
+   yield:{turn:{id:'turn-fixture',kind:'act'},packet_ref:work.payload.work_ref,work_complete:false}};
  let calls=0,mode='legacy';
  const receiver=await serverFixture(async(req,res)=>{
    for await(const _ of req){} calls++;
@@ -103,21 +103,28 @@ test('governed handoff requires explicit caller transport and exact turn receipt
    assert.equal(req.headers['x-cogentia-mandate'],'mandate:fixture');
    assert.equal(req.headers['x-cogentia-principal'],'principal:jhn');
    if(mode==='legacy')return json(res,200,{return_packet:{...receipt,envelope:{...receipt.envelope,packetKind:'john.yield.handoff'}}});
-   if(mode==='wrong')return json(res,200,{return_packet:{...receipt,yield:{...receipt.yield,turn:{id:'other'}}}});
+   if(mode==='wrong')return json(res,200,{status_scope:'work_turn',return_packet:{...receipt,yield:{...receipt.yield,turn:{id:'other',kind:'act'}}}});
+   if(mode==='wrong-packet')return json(res,200,{status_scope:'work_turn',return_packet:{...receipt,yield:{...receipt.yield,packet_ref:'pkt-mcp-00000000-0000-4000-8000-000000000002'}}});
+   if(mode==='wrong-scope')return json(res,200,{status_scope:'packet',return_packet:receipt});
    if(mode==='accepted')return json(res,202,{packet_id:work.envelope.id,status:'accepted'});
-   return json(res,200,{return_packet:receipt});
+   return json(res,200,{status_scope:'work_turn',return_packet:receipt});
  });
  try{
    assert.equal((await sendHandoffPacket(work,{target:'mock://'})).status,'delivery_failed');
    assert.equal((await sendHandoffPacket(work,{target:receiver.url})).status,'delivery_failed');
    assert.equal(calls,0);
    const options={bearerToken:'fixture',actor:'agent:jhn',mandate:'mandate:fixture',principal:'principal:jhn'};
-   for(const scenario of ['legacy','wrong','accepted']){
+   for(const scenario of ['legacy','wrong','wrong-packet','wrong-scope','accepted']){
      mode=scenario;
      assert.equal((await sendHandoffPacket(work,{target:receiver.url,options})).status,'delivery_outcome_unknown');
    }
    mode='valid';
-   assert.equal((await sendHandoffPacket(work,{target:receiver.url,options})).status,'completed');
-   assert.equal(calls,4);
+   const recovered=await sendHandoffPacket(work,{target:receiver.url,options});
+   assert.equal(recovered.status,'completed');
+   assert.equal(recovered.status_scope,'work_turn');
+   assert.equal(recovered.returnPacket.yield.work_complete,false);
+   const ambiguousRef={...work,payload:{...work.payload,work_ref:'https://github.com/example/repo/issues/285'}};
+   assert.equal((await sendHandoffPacket(ambiguousRef,{target:receiver.url,options})).status,'delivery_failed');
+   assert.equal(calls,6);
  }finally{await receiver.close();}
 });

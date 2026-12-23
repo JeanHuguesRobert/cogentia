@@ -747,7 +747,7 @@ try {
     headers:{"Content-Type":"application/json","Authorization":"Bearer fixture-work-turn",
       "X-Cogentia-Actor":"agent:jhn","X-Cogentia-Principal":"principal:jhn",
       "X-Cogentia-Mandate":"mandate:chatgpt-corpus-coding"},
-    body:JSON.stringify({envelope:{id:"fixture",kind:"cop.work.turn/v1"},payload:{work_ref:"fixture",work_turn:{id:"fixture",kind:"act"}}})});
+    body:JSON.stringify({envelope:{id:"fixture",kind:"cop.work.turn/v1"},payload:{work_ref:"pkt-mcp-00000000-0000-4000-8000-000000000001",work_turn:{id:"fixture",kind:"act"}}})});
   assert.equal(noRuntime.status,503);
   assert.equal((await noRuntime.json()).error,"commissioned_work_runtime_not_enabled");
 

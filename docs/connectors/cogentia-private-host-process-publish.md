@@ -123,7 +123,7 @@ commissioned semantic work and its reviewed Unix route:
 {
   "envelope": {"kind":"cop.work.turn/v1","id":"transport-example"},
   "payload": {
-    "work_ref": "<existing commissioned work reference>",
+    "work_ref": "<canonical pkt-mcp-UUID of existing commissioned work>",
     "work_turn": {"id":"act-example","kind":"act"},
     "capability":"host.process.run",
     "arguments":{"target":"node:fracta2","provider":"unix-process",
@@ -144,9 +144,16 @@ existing semantic schema, not the legacy flattened host-process schema.
 
 An authenticated caller can repeat the same `work_ref`, `work_turn.id`
 and effective arguments under the existing authority after a lost reply.
-The envelope's transport id may change. The durable turn receipt is
+The envelope's transport id may change. The packet projection requires
+the canonical `pkt-mcp-UUID` identity, not a GitHub issue or other mutable
+work lookup alias. The durable turn receipt is
 returned in `cop.work.turn.yield/v1` with its exact upstream transport id;
-the original turn identity is checked by the sender. A pending, denied,
+the original canonical packet and turn identity are checked by the sender.
+`status_scope: "work_turn"` explicitly scopes solved/failed (and sender
+completed/failed) to this turn, not the underlying Cognitive Packet.
+Use the canonical receipt's `work_complete` and, when present,
+`packet_status` without inferring closure from transport completion.
+Returning a receipt does not establish assimilation at Ithaca. A pending, denied,
 conflicting or uncertain act without a verified receipt is not a
 successful handoff. No automatic alternate dispatch or legacy mock/queue
 downgrade after ambiguous transport; no automatic outbound Yield emission.
