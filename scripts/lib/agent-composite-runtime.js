@@ -16,7 +16,6 @@ import {dispatchLogicalAgentMission,resolveLogicalMissionAttempt} from '../../..
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {createAiRouterClient} from './ai-router-client.js';
 import {openExistingJohnCopStore} from './john-cop-existing-store.js';
-import {hydratePublicCpsContext} from './cps-public-context.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 
 const REF=/^[A-Za-z0-9][A-Za-z0-9_.:/@-]{2,255}$/;
@@ -50,7 +49,8 @@ function authDecision(store,options){
 }
 /** Injected store/router make the identical Core accessible from CLI, MCP and tests. */
 export function createTwinCompositeRuntime({
-  store,router,nativeJudgment=null,options=JHN_COMPOSITE_DEFAULTS,resolvePublicContext=hydratePublicCpsContext,
+  store,router,nativeJudgment=null,options=JHN_COMPOSITE_DEFAULTS,resolvePublicContext=async packetRef=>
+    (await import('./cps-public-context.js')).hydratePublicCpsContext(packetRef),
 }={}){
   if(!store||typeof store.replay!=='function'||typeof store.listTopic!=='function')
     throw new TypeError('COP event store required');
