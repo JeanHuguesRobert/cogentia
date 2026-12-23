@@ -285,7 +285,9 @@ fs.writeFileSync(envFile, "COGENTIA_GUIDE_WEB_SEARCH_API_KEY=mock-brave-key\n", 
 
 // Observe the actual HTTP child's module loading, not just the Core.
 const loadLog = path.join(envDir, "s7-loads.jsonl");
-const watched = ["guide-s7-anchor.js", "frontmatter-validator.js"];
+const s7Modules = ["guide-s7-anchor.js", "frontmatter-validator.js"];
+const handoffModules = ["john-handoff.js", "john-run.js", "john-handoff-transport.js"];
+const watched = [...s7Modules, ...handoffModules];
 const preload = `
 import { registerHooks } from "node:module";
 import { appendFileSync } from "node:fs";
@@ -462,8 +464,8 @@ try {
   assert.equal(purpose.ok,true);
   assert.equal(purpose.sources[0].path,"CONVICTIONS.md");
   assert.equal(purpose.sources[1].source_id,provenanceId);
-  assert.deepEqual(new Set(observedLoads()), new Set(watched), "S7 provenance mobilizes the parser when needed");
-  assert.equal(observedLoads().length, watched.length);
+  assert.deepEqual(new Set(observedLoads()), new Set(s7Modules), "S7 provenance mobilizes the parser, not the handoff executor");
+  assert.equal(observedLoads().length, s7Modules.length);
   assert.equal(purpose.sources[1].github_url,provenanceUrl);
   assert.match(purpose.context.excerpts[1].text,/VERIFIED_ORIGINAL_DECLARATION/);
   assert.ok(purpose.warnings.includes("declared_provenance_used"));
@@ -727,6 +729,25 @@ try {
     body: JSON.stringify({ profile: "other-guide", question: "Hello" }),
   });
   assert.equal(unknownProfile.status, 400);
+
+  // Invalid requests are rejected before mobilizing the handoff executor.
+  const refused = await fetch(mcpBase + "/cop/packet", {
+    method: "POST", headers: {"Content-Type":"application/json"}, body: "{}",
+  });
+  assert.equal(refused.status, 400);
+  assert.deepEqual(new Set(observedLoads()), new Set(s7Modules));
+  // A synthetic packet with an invalid John request produces a terminal
+  // failure without invoking a model, tool, or outbound return transport.
+  const failed = await postJson(mcpBase + "/cop/packet", {
+    envelope: {id:"fixture-handoff",intent:"synthetic invalid request"},
+    payload: {request:{}},
+  });
+  assert.equal(failed.ok,false);
+  assert.equal(failed.status,"failed");
+  assert.equal(failed.return_packet.failure.code,"invalid_request");
+  assert.equal(failed.dispatch,null);
+  assert.deepEqual(new Set(observedLoads()), new Set([...s7Modules,...handoffModules.slice(0,2)]));
+  assert.equal(observedLoads().length,s7Modules.length+2);
 
   console.log(JSON.stringify({
     ok: true,

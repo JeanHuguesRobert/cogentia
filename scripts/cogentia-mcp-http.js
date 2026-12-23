@@ -67,8 +67,6 @@ import {
   recordPacketProviderSpend,
   projectTurnAccounting,
 } from "./lib/cop-surface-accounting.js";
-import { runHandoffPacket } from "./lib/john-handoff.js";
-import { sendHandoffPacket } from "./lib/john-handoff-transport.js";
 import { CapabilityInspector } from "./lib/john-diagnostic/inspectors/capability-inspector.js";
 import { createProviderCircuitBreaker } from "./lib/provider-circuit-breaker.js";
 import { resolveSourceUrl, formatSourceMarkdownLink } from "./lib/source-deep-links.js";
@@ -595,12 +593,14 @@ async function handleCopPacketPost(req, res) {
     timestamp: new Date().toISOString(),
   });
 
+  const {runHandoffPacket}=await import("./lib/john-handoff.js");
   const execution = await runHandoffPacket(body);
 
   let dispatchResult = null;
   const returnTarget = body.envelope.ithaca?.return_target;
   if (returnTarget && (returnTarget.startsWith("http://") || returnTarget.startsWith("https://") || returnTarget.startsWith("supabase://"))) {
     try {
+      const {sendHandoffPacket}=await import("./lib/john-handoff-transport.js");
       dispatchResult = await sendHandoffPacket(execution.returnPacket, { target: returnTarget });
     } catch (dispatchErr) {
       dispatchResult = { ok: false, error: dispatchErr.message };
