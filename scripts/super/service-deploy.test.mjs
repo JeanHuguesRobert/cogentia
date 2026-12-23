@@ -561,3 +561,32 @@ test('canonical collection verifies actual retirement and can reconcile its inte
  assert.equal(f.locked(),false);
  assert.deepEqual(f.calls,[]);
 });
+
+test('daemon is restart-only, preserving fixed data directory, command and confinement',async()=>{
+ const {DAEMON_SERVICE,executeServiceRestart,validateRestartRequest,validateCollectionRequest}=await import('./service-deploy.mjs');
+ const d=serviceDescriptor(DAEMON_SERVICE),root='/var/lib/cogentia';
+ const request={op:'service.restart',service:DAEMON_SERVICE,request_id:'daemon-restart-fixture'};
+ const config=deploymentConfig('main',DAEMON_SERVICE);
+ assert.equal(config,'[Service]\nWorkingDirectory=/var/lib/cogentia\nExecStart=\nExecStart=/usr/local/bin/node /srv/cogentia/repos/cogentia/scripts/cogentia.js daemon --host 127.0.0.1 --port 8790\nNoNewPrivileges=yes\nCapabilityBoundingSet=\nAmbientCapabilities=\n');
+ assert(validateRestartRequest(request));assert(!validateRestartRequest({...request,command:'id'}));
+ assert(!validateDeployRequest({...request,op:'service.deploy',revision:b}));
+ assert(!validateCollectionRequest({...request,op:'service.collect'}));
+ assert.throws(()=>deploymentConfig(b,DAEMON_SERVICE),/restart_only_service/);
+ const policy={schema:'cogentia.service-deploy.owner-policy/v1',enabled:true,service:DAEMON_SERVICE,target:'node:fracta2',authority:'node-owner-local-role',socket_gid:1001,restart_enabled:true};
+ assert(validateOwnerPolicy(policy,1001,DAEMON_SERVICE));assert(!validateOwnerPolicy(policy,1001,SERVICE));
+ assert.equal(d.health,'http://127.0.0.1:8790/api/status');assert(d.healthy({ok:true,service:'cogentia-local'}));assert(!d.healthy({ok:true,service:'cogentia-mcp'}));
+ for(const defect of ['none','authorization','cwd','argument','hook','privileged','capability','config','source']){
+  const f=fixture({oldHardened:true});const inspect=f.adapter.inspect;
+  f.adapter.inspect=()=>({...inspect(),WorkingDirectory:defect==='cwd'?'/tmp':root,
+   ExecStart:'{ path=/usr/local/bin/node ; argv[]=/usr/local/bin/node /srv/cogentia/repos/cogentia/scripts/cogentia.js daemon --host 127.0.0.1 --port '+(defect==='argument'?'8791':'8790')+' ; ignore_errors=no ; }',
+   ExecStartEx:'{ path=/usr/local/bin/node ; argv[]=/usr/local/bin/node /srv/cogentia/repos/cogentia/scripts/cogentia.js daemon --host 127.0.0.1 --port 8790 ; flags= ; }',
+   ...(defect==='hook'?{ExecStartPre:'unexpected'}:defect==='privileged'?{User:'root'}:defect==='capability'?{CapabilityBoundingSet:'cap_sys_admin'}:{})});
+  f.adapter.readConfig=()=>defect==='config'?'unexpected':config;f.adapter.canonicalValid=()=>defect!=='source';
+  f.adapter.releaseValid=()=>{throw Error('daemon must not select release');};f.adapter.authorized=()=>defect!=='authorization';
+  f.adapter.verify=directory=>{assert.equal(directory,root);return true;};
+  const r=await executeServiceRestart(request,f.adapter);
+  assert.equal(r.ok,defect==='none',defect);
+  assert.deepEqual(f.calls,defect==='none'?['restart']:[],defect);
+  if(defect==='none'){assert.equal(r.runtime_mode,'living_code');assert.equal(r.new_pid,'124');assert.equal((await executeServiceRestart(request,f.adapter)).duplicate,true);assert.deepEqual(f.calls,['restart']);}
+ }
+});

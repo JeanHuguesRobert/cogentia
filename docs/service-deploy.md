@@ -1,7 +1,7 @@
 ---
 title: "Service deployment: bounded FractaNode owner delegation"
 date: 2026-11-26
-last_modified_at: 2026-12-10
+last_modified_at: 2026-12-23
 document_role: operational
 document_kind: runbook
 visibility: public
@@ -258,6 +258,40 @@ below, then reconcile the fixed unit and verify a real MCP call through
 the owner-approved route. This source checkpoint performs no owner
 installation, policy grant, restart or live unit change.
 
+### Cogentia daemon: restart-only owner delegation (2026-12-23)
+
+The fixed `cogentia.service` descriptor permits `service.restart` only;
+`service.deploy` and `service.collect` are deliberately unsupported. It
+retains `/var/lib/cogentia` as the working/data directory and the fixed
+canonical entrypoint `scripts/cogentia.js daemon --host 127.0.0.1 --port 8790`.
+The descriptor checks the real local `/api/status` service identity,
+changed PID and confined Ubuntu process, using the existing lock and receipts.
+No arbitrary command or client-selected path is admitted.
+
+The reviewed owner module updater accepts the separate explicit
+`--enable-daemon-restart` option. Before granting it, the updater verifies
+the existing fixed unit, the protected configuration and absence of privileged
+hooks; proves that the newly installed broker denies the restart without a
+policy; installs the exact `zz-delegated-restart.conf` with empty capability
+sets and no-new-privileges; reloads systemd definitions without restarting the
+daemon; and creates only `service-deploy-daemon-policy.json` in the protected
+state directory. The other three policies remain unchanged. As with the
+existing delegation, this grants the local Ubuntu broker-socket role, not
+cryptographic individual agent authentication. The owner can revoke the new
+policy independently. The source and owner installation are separate effects.
+
+After owner enrollment, the ordinary client uses the existing operation:
+
+```sh
+node scripts/super/service-restart-client.mjs cogentia.service UNIQUE_TICKET
+```
+
+The unprivileged convergence handler must first reconcile the canonical
+checkout and its actual dependencies, and recheck source qualification.
+Verify the returned receipt and the real MCP Views snapshot after restart;
+never treat an authorization installation or source commit as a live restart.
+
+
 ### MCP sibling release lock (2026-12-09)
 
 The existing service deployment contract identifies a release by the
@@ -308,9 +342,9 @@ again after stopping the broker.
 
 The updater replaces only the two installed modules, restarts only the
 broker, verifies the new fixed route using a deliberately invalid service,
-compares the exact three existing policy files, and checks that the three
+compares the three existing deployment policy files, and checks that the four
 application services retain their observed PIDs and working directories.
-It neither creates nor enables a restart policy or COP grant. A failed
+Without an explicit enrollment option, it neither creates nor enables a restart policy or COP grant. A failed
 broker activation restores the prior broker module pair and retains a
 root-private receipt under `broker-module-update.*` in the existing state
 directory; this is recovery of the administrative route, not a rollback of

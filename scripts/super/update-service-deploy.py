@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Owner-operated forward update of the two broker modules.
 An explicit --enable-collection or --enable-ona-collection enrolls only the
-selected bounded source-release collector.
+selected bounded source-release collector. --enable-daemon-restart enrolls
+the separate restart-only daemon descriptor, not deployment or collection.
 
 Use a reviewed root-private stage. The owner pauses callers during the short
 maintenance window: the historical broker has no atomic drain API.
@@ -26,6 +27,14 @@ MODULES = {'broker.mjs': 0o755, 'service-deploy.mjs': 0o644}
 POLICIES = ('service-deploy-policy.json', 'service-deploy-ona-policy.json',
             'service-deploy-consent-policy.json')
 SERVICES = ('mcp-cogentia.service', 'operium-node-agent.service', 'cogentia-jhn-consent.service')
+DAEMON = 'cogentia.service'
+DAEMON_DROP = Path('/etc/systemd/system/cogentia.service.d/zz-delegated-restart.conf')
+DAEMON_POLICY = 'service-deploy-daemon-policy.json'
+DAEMON_COMMAND = '/usr/local/bin/node /srv/cogentia/repos/cogentia/scripts/cogentia.js daemon --host 127.0.0.1 --port 8790'
+DAEMON_CONFIG = ('[Service]\nWorkingDirectory=/var/lib/cogentia\nExecStart=\nExecStart=' + DAEMON_COMMAND +
+                 '\nNoNewPrivileges=yes\nCapabilityBoundingSet=\nAmbientCapabilities=\n').encode()
+DAEMON_HOOKS = ('ExecCondition', 'ExecStartPre', 'ExecStartPost', 'ExecReload', 'ExecStop', 'ExecStopPost')
+
 
 
 def digest(data):
@@ -99,7 +108,7 @@ def idle():
 
 def service_state():
     return {unit: run('/usr/bin/systemctl', 'show', unit, '-p', 'MainPID', '-p', 'WorkingDirectory')
-            for unit in SERVICES}
+            for unit in (*SERVICES, DAEMON)}
 
 
 def install_file(path, data, mode):
@@ -181,6 +190,92 @@ def enable_collection(before,index=0):
     return True
 
 
+def daemon_state():
+    props = ('User', 'Group', 'SupplementaryGroups', 'NoNewPrivileges', 'CapabilityBoundingSet',
+             'AmbientCapabilities', 'WorkingDirectory', 'ExecStart', 'ExecStartEx', 'ActiveState', 'MainPID',
+             'FragmentPath', 'DropInPaths', *DAEMON_HOOKS, *(k+'Ex' for k in DAEMON_HOOKS))
+    output = run('/usr/bin/systemctl', 'show', DAEMON, '--all', *(v for k in props for v in ('-p', k)))
+    return dict(line.split('=', 1) for line in output.splitlines())
+
+
+def validate_daemon_state(value, hardened=False):
+    prefix = '{ path=/usr/local/bin/node ; argv[]=' + DAEMON_COMMAND
+    require(value.get('User') == 'ubuntu' and value.get('Group') in ('', 'ubuntu')
+            and not value.get('SupplementaryGroups') and value.get('AmbientCapabilities') == ''
+            and value.get('WorkingDirectory') == '/var/lib/cogentia'
+            and value.get('NoNewPrivileges') == 'yes'
+            and value.get('ExecStart', '').startswith(prefix+' ; ')
+            and value.get('ExecStartEx', '').startswith(prefix+' ; flags= ; ')
+            and ' ; {' not in value['ExecStart'] and ' ; {' not in value['ExecStartEx']
+            and not any(value.get(k) or value.get(k+'Ex') for k in DAEMON_HOOKS)
+            and (not hardened or value.get('CapabilityBoundingSet') == ''), 'unexpected_daemon_unit')
+    require(value.get('ActiveState') == 'active' and value.get('MainPID','').isdigit()
+            and int(value['MainPID']) > 0, 'daemon_not_stably_active')
+    require(value.get('FragmentPath') == '/etc/systemd/system/cogentia.service', 'unexpected_daemon_fragment')
+
+
+def daemon_enrollment_preflight():
+    before = daemon_state()
+    validate_daemon_state(before)
+    protected(DAEMON_DROP.parent, directory=True)
+    for name in [before['FragmentPath'], *before.get('DropInPaths','').split()]:
+        file = Path(name)
+        protected(file)
+        protected(file.parent, directory=True)
+    if os.path.lexists(DAEMON_DROP):
+        protected(DAEMON_DROP)
+        require(DAEMON_DROP.read_bytes() == DAEMON_CONFIG, 'existing_daemon_dropin_differs')
+    gid = grp.getgrnam('ubuntu').gr_gid
+    require(gid > 0, 'unexpected_socket_gid')
+    value = {'schema':'cogentia.service-deploy.owner-policy/v1','enabled':True,'restart_enabled':True,
+             'service':DAEMON,'target':'node:fracta2','authority':'node-owner-local-role','socket_gid':gid}
+    policy = STATE / DAEMON_POLICY
+    if os.path.lexists(policy):
+        protected(policy, private=True)
+        require(json.loads(policy.read_bytes()) == value, 'existing_daemon_policy_differs')
+        require(os.path.lexists(DAEMON_DROP), 'missing_daemon_dropin')
+        validate_daemon_state(before, hardened=True)
+    return before, value
+
+
+def probe_daemon_denied():
+    # The new descriptor must exist in the installed broker, but cannot act
+    # until the owner creates its exact restart policy.
+    with socket.socket(socket.AF_UNIX) as conn:
+        conn.settimeout(3)
+        conn.connect(str(SOCKET))
+        conn.sendall(b'{"op":"service.restart","service":"cogentia.service","request_id":"daemon-enrollment-denied"}\n')
+        with conn.makefile('rb') as reply:
+            response = json.loads(reply.readline(65536))
+    require(response.get('error') == 'owner_delegation_required' and response.get('executed') is False,
+            'daemon_restart_not_denied_before_enrollment')
+
+
+def enable_daemon_restart(before_policies):
+    require(policies() == before_policies, 'owner_policy_changed')
+    before, value = daemon_enrollment_preflight()
+    policy = STATE / DAEMON_POLICY
+    if os.path.lexists(policy):
+        return {'changed':False,'policy_sha256':digest(policy.read_bytes()),'pid':before['MainPID']}
+    probe_daemon_denied()
+    idle()
+    if not os.path.lexists(DAEMON_DROP):
+        install_file(DAEMON_DROP, DAEMON_CONFIG, 0o644)
+    # Reload definitions only; the actual daemon restart remains a separate
+    # authorized, receipt-producing broker operation.
+    run('/usr/bin/systemctl','daemon-reload')
+    after = daemon_state()
+    validate_daemon_state(after, hardened=True)
+    require(after['MainPID'] == before['MainPID'], 'daemon_restarted_during_enrollment')
+    require(str(DAEMON_DROP) in after['DropInPaths'].split() and DAEMON_DROP.read_bytes() == DAEMON_CONFIG,
+            'daemon_dropin_not_effective')
+    require(policies() == before_policies and not os.path.lexists(policy), 'owner_policy_changed')
+    install_file(policy,(json.dumps(value,sort_keys=True,indent=2)+'\n').encode(),0o600)
+    protected(policy, private=True)
+    require(json.loads(policy.read_bytes()) == value and policies() == before_policies, 'daemon_policy_verification_failed')
+    return {'changed':True,'policy_sha256':digest(policy.read_bytes()),'pid':before['MainPID']}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
@@ -191,6 +286,7 @@ def main():
     collection=parser.add_mutually_exclusive_group()
     collection.add_argument('--enable-collection',action='store_true')
     collection.add_argument('--enable-ona-collection',action='store_true')
+    collection.add_argument('--enable-daemon-restart',action='store_true')
     args = parser.parse_args()
     collection_index=0 if args.enable_collection else 1 if args.enable_ona_collection else None
     require(os.geteuid() == 0 and socket.gethostname().split('.')[0] == 'fracta2', 'owner_on_fracta2_required')
@@ -219,15 +315,18 @@ def main():
     idle()
     if collection_index is not None:
         collection_policy(collection_index)
+    if args.enable_daemon_restart:
+        daemon_enrollment_preflight()
     receipt = {'schema': 'cogentia.broker-module-update/v1', 'old': current, 'new': new,
                'policy_sha256': before, 'decision': decision, 'applied': False,
                'collection_requested':collection_index is not None,
-               'collection_target':SERVICES[collection_index] if collection_index is not None else None}
+               'collection_target':SERVICES[collection_index] if collection_index is not None else None,
+               'daemon_restart_requested':args.enable_daemon_restart}
     if args.check:
         if decision=='already_current' and running:probe()
         print(json.dumps({**receipt,'ok':True}))
         return
-    if decision=='already_current' and running and collection_index is None:
+    if decision=='already_current' and running and collection_index is None and not args.enable_daemon_restart:
         probe()
         print(json.dumps({**receipt,'ok':True}))
         return
@@ -253,6 +352,9 @@ def main():
         if collection_index is not None:
             idle()
             receipt['collection_policy_changed']=enable_collection(before,collection_index)
+        if args.enable_daemon_restart:
+            idle()
+            receipt['daemon_restart_enrollment']=enable_daemon_restart(before)
         receipt.update(ok=True,applied=decision!='already_current' or not running,
                        policy_after_sha256=policies(),application_services=units)
         record()

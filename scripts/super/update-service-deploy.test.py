@@ -177,6 +177,61 @@ class UpgradeTests(unittest.TestCase):
                 self.assertFalse(upgrade.enable_collection(after,1))
 
 
+    def daemon_fixture(self, hardened=False):
+        prefix='{ path=/usr/local/bin/node ; argv[]='+upgrade.DAEMON_COMMAND
+        return {'User':'ubuntu','Group':'ubuntu','SupplementaryGroups':'','NoNewPrivileges':'yes',
+                'CapabilityBoundingSet':'' if hardened else 'cap_chown','AmbientCapabilities':'',
+                'WorkingDirectory':'/var/lib/cogentia','ExecStart':prefix+' ; ignore_errors=no ; }',
+                'ExecStartEx':prefix+' ; flags= ; }','ActiveState':'active','MainPID':'123',
+                'FragmentPath':'/etc/systemd/system/cogentia.service','DropInPaths':str(upgrade.DAEMON_DROP)}
+
+    def test_daemon_preserves_exact_unit_and_requires_hardening(self):
+        upgrade.validate_daemon_state(self.daemon_fixture())
+        with self.assertRaisesRegex(RuntimeError,'unexpected_daemon_unit'):
+            upgrade.validate_daemon_state(self.daemon_fixture(),hardened=True)
+        state=self.daemon_fixture(True)
+        upgrade.validate_daemon_state(state,hardened=True)
+        for change in ({'User':'root'},{'WorkingDirectory':'/tmp'},{'ExecStartPre':'some-hook'},
+                       {'ExecStart':state['ExecStart'].replace('8790','8791')},{'NoNewPrivileges':'no'},
+                       {'ExecStartEx':state['ExecStartEx'].replace('flags= ;','flags=privileged ;')},
+                       {'SupplementaryGroups':'sudo'},{'AmbientCapabilities':'cap_sys_admin'}):
+            with self.assertRaisesRegex(RuntimeError,'unexpected_daemon_unit'):
+                upgrade.validate_daemon_state({**state,**change},hardened=True)
+
+    def test_daemon_enrollment_only_grants_restart_after_denial_and_reload(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp); drop=root/'daemon.conf'; policy=root/upgrade.DAEMON_POLICY
+            value={'schema':'cogentia.service-deploy.owner-policy/v1','enabled':True,'restart_enabled':True,
+                   'service':upgrade.DAEMON,'target':'node:fracta2','authority':'node-owner-local-role','socket_gid':123}
+            events=[]
+            before=self.daemon_fixture();after=self.daemon_fixture(True);after['DropInPaths']=str(drop)
+            original={'existing':'unchanged'}
+            def preflight():return (after if policy.exists() else before),value
+            def install(p,data,mode):
+                events.append(('install',p.name));p.write_bytes(data);p.chmod(mode)
+            def deny():
+                self.assertFalse(policy.exists());self.assertFalse(drop.exists());events.append(('deny',))
+            def run(*args):
+                self.assertEqual(args,('/usr/bin/systemctl','daemon-reload'));self.assertFalse(policy.exists());events.append(('reload',))
+            with patch.multiple(upgrade,STATE=root,DAEMON_DROP=drop,policies=lambda:original,
+                    daemon_enrollment_preflight=preflight,probe_daemon_denied=deny,idle=lambda:None,
+                    install_file=install,protected=lambda *a,**k:None,run=run,daemon_state=lambda:after):
+                r=upgrade.enable_daemon_restart(original)
+                self.assertTrue(r['changed']);self.assertEqual(json.loads(policy.read_bytes()),value)
+                self.assertEqual(events,[('deny',),('install','daemon.conf'),('reload',),('install',upgrade.DAEMON_POLICY)])
+                self.assertFalse(upgrade.enable_daemon_restart(original)['changed'])
+                self.assertEqual(len(events),4)
+
+    def test_daemon_enrollment_refuses_if_denial_not_proven(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);drop=root/'daemon.conf'
+            with patch.multiple(upgrade,STATE=root,DAEMON_DROP=drop,policies=lambda:{},
+                    daemon_enrollment_preflight=lambda:(self.daemon_fixture(),{})), \
+                    patch.object(upgrade,'probe_daemon_denied',side_effect=RuntimeError('unexpected_probe')):
+                with self.assertRaisesRegex(RuntimeError,'unexpected_probe'):
+                    upgrade.enable_daemon_restart({})
+            self.assertFalse(drop.exists());self.assertFalse((root/upgrade.DAEMON_POLICY).exists())
+
 
 if __name__ == '__main__':
     unittest.main()
