@@ -29,7 +29,7 @@ import {
 import { resolveCallerAuth, deriveLockers, parseBearer, safeEqualString, isResolvedCallerAuth } from "./cogentia-mcp-auth.js";
 import { captureMemoryForSurface, MEMORY_CAPTURE_MAX_BYTES } from "./memory-capture-surface.js";
 import { observeWork } from "./work-observation.js";
-import { judgmentStorePath,judgmentRegistryRoot } from "./judgment-notebook.js";
+import { judgmentStorePath,judgmentRegistryRoot } from "./continuation-paths.mjs";
 import { respondJudgment } from "./judgment-response.js";
 import { compareMandateAttenuation } from "./mandate-attenuation.js";
 import { assessProportionateRisk } from "./proportionate-risk.js";

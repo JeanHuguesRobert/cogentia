@@ -6,10 +6,12 @@
  * conditional, revision-bound mutation. An unversioned overwrite fails closed.
  * Archived JSON originals are imported separately and never used as live state.
  */
-import {homedir,hostname} from 'node:os';
-import {resolve,join} from 'node:path';
+import {hostname} from 'node:os';
+import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {createPrimitiveContinuationStore} from './primitive-continuations.mjs';
+import {continuationDatabasePath} from './continuation-paths.mjs';
+export {continuationDatabasePath} from './continuation-paths.mjs';
 
 const REVISION=Symbol.for('cogentia.continuation.sqlite_revision');
 const LOCATOR=Symbol.for('cogentia.continuation.sqlite_locator');
@@ -18,16 +20,6 @@ const sha=s=>createHash('sha256').update(s).digest('hex');
 const isId=x=>typeof x==='string'&&/^[a-zA-Z0-9_.:-]{1,200}$/.test(x);
 const plain=x=>x?.body?.source_format==='json-continuation'&&x.body.original
   ?x.body.original:x?.body;
-export function continuationDatabasePath(registryRoot){
-  if(typeof registryRoot!=='string'||!registryRoot.trim())throw Error('registry_root_required');
-  if(process.env.COGENTIA_CONTINUATIONS_DB){
-    if(!resolve(process.env.COGENTIA_CONTINUATIONS_DB))throw Error('invalid_continuations_db');
-    return resolve(process.env.COGENTIA_CONTINUATIONS_DB);
-  }
-  const root=resolve(registryRoot);
-  return join(homedir(),'.local','state','cogentia','continuations',
-    sha(root.toLowerCase()).slice(0,20)+'.sqlite');
-}
 function decorate(record,row,location){
   if(!record||typeof record!=='object')throw Error('invalid_continuation_record');
   Object.defineProperty(record,REVISION,{value:row.revision,writable:true,configurable:true});

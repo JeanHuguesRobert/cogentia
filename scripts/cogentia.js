@@ -84,7 +84,7 @@ import { replaceIndexCatalog, stripIndexCatalog } from "./lib/research-index-nav
 import { listAgentSkills, getAgentSkill } from "./lib/cogentia-agent-skills.js";
 import { registerModule, invokeCapability } from "./lib/v3-modules.js";
 import { observeWork } from "./lib/work-observation.js";
-import { judgmentStorePath,judgmentRegistryRoot } from "./lib/judgment-notebook.js";
+import { judgmentStorePath,judgmentRegistryRoot } from "./lib/continuation-paths.mjs";
 import { respondJudgment } from "./lib/judgment-response.js";
 import "./lib/memory-capture.js";
 import { captureMemoryForSurface, readMemoryCaptureStdin } from "./lib/memory-capture-surface.js";

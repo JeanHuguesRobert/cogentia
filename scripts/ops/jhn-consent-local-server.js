@@ -14,7 +14,7 @@ import {CONSENT_LINK_TTL_MS} from '../lib/jhn-canonical-consent-workflow.js';
 import {createJhnCanonicalConsentWorkflow} from '../lib/jhn-canonical-consent-workflow.js';
 import {observeWork} from '../lib/work-observation.js';
 import {respondJudgment} from '../lib/judgment-response.js';
-import {judgmentRegistryRoot,judgmentStorePath} from '../lib/judgment-notebook.js';
+import {judgmentRegistryRoot,judgmentStorePath} from '../lib/continuation-paths.mjs';
 import {createJhnConsentHttpHandler} from '../lib/jhn-consent-http-handler.js';
 import {agentMailMandatePlan,agentMailDecommissionPlan} from './jhn-agent-mail-consent-cli.js';
 import {johnContinuationMandatePlan} from '../lib/jhn-continuation-mandate-plan.js';

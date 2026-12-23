@@ -1,18 +1,8 @@
 import {DatabaseSync} from 'node:sqlite';
-import {dirname} from 'node:path';
-import {continuationDatabasePath} from './continuation-sqlite-repository.mjs';
-import {judgmentOptions} from './judgment-response.js';
-import {judgmentAddress} from './judgment-addressing.js';
+import {judgmentAddress,judgmentOptions} from './judgment-addressing.js';
+// Compatibility exports; consumers needing only location import the pure module.
+export {judgmentRegistryRoot,judgmentStorePath} from './continuation-paths.mjs';
 
-// Same registry locality used by the existing production frontier; a host
-// may supply its configured registry root. No client path in HTTP or MCP.
-export function judgmentRegistryRoot(env=process.env){
- return env.COGENTIA_WORK_FRONTIER_REGISTRY_ROOT||
-   (env.COGENTIA_REGISTRY?dirname(env.COGENTIA_REGISTRY):'/srv/cogentia/repos/JeanHuguesRobert');
-}
-export function judgmentStorePath(env=process.env){
- return env.COGENTIA_CONTINUATIONS_DB||continuationDatabasePath(judgmentRegistryRoot(env));
-}
 export function readJudgmentNotebook({continuationsPath,principal_ref,identity_ref,limit=30,now=()=>new Date()}={}){
  if(typeof principal_ref!=='string'||!/^principal:[A-Za-z0-9_.:-]+$/.test(principal_ref)||
     typeof identity_ref!=='string'||!/^(?:principal|agent|logical-agent):[A-Za-z0-9_.:/-]+$/.test(identity_ref)||
