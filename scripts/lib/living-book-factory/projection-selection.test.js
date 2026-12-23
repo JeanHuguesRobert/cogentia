@@ -180,3 +180,12 @@ test('PDF long titles, chapter headings and unbroken URLs stay within measured l
   assert.equal(lines.length,2);
   assert(!pdf.includes('22.00 Tf 0.00 g 50.00 691.89 Td ('+title));
 });
+
+test('printed comparison keeps aligned cells, hides Markdown and repeats the header across pages', () => {
+  const table=['| Trip | Distance |','|---|---:|',...Array(60).fill('| **Village** | 500 km |')].join('\n');
+  const rawBody = '# Trip\n\n'+table;
+  const pdf=renderLivingBookPdf({title:'Trips',date:'2026-12-23'},[{title:'Trip',rawBody,readerBody:table}]).pdfBuffer.toString('latin1');
+  assert.equal((pdf.match(/\(500 km\) Tj/g)||[]).length,60);
+  assert.ok((pdf.match(/\(Distance\) Tj/g)||[]).length>1);
+  assert.doesNotMatch(pdf,/\|---|\*\*Village|# Trip/);
+});

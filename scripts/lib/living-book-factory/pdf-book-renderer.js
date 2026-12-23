@@ -8,6 +8,22 @@ import crypto from 'node:crypto';
 import { SimplePdfDocument } from '../living-book-press/pdf-renderer.js';
 import { addTractPage } from './living-tract.js';
 
+// Keep the full label and destination in the printable version.
+function printText(text) {
+  return text.replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/\[([^\]\n]+)\]\(([^()\s]+)\)/g, '$1 ($2)');
+}
+
+// Only convert complete simple tables. Leave complex or malformed input intact.
+function simpleRows(block) {
+  const lines = block.split('\n').map(line => line.trim());
+  if (lines.length < 3 || !lines.every(line => /^\|.*\|$/.test(line) && !line.includes('\\|') && !line.includes('\x60'))) return null;
+  const [head, rule, ...rows] = lines.map(line => line.slice(1,-1).split('|').map(v => printText(v.trim())));
+  if (head.length < 2 || head.length > 6 || ![rule,...rows].every(row => row.length === head.length)
+    || !rule.every(value => /^:?-{3,}:?$/.test(value))) return null;
+  return [head,...rows];
+}
+
 // Standard PDF Helvetica / Helvetica-Bold ASCII advance widths (1/1000 em).
 // For accented or other WinAnsi characters use a conservative full-em bound;
 // unsupported characters are rendered as '?' by SimplePdfDocument.
@@ -148,12 +164,40 @@ export function renderLivingBookPdf(bookMeta, chapters) {
     };
 
     // Split text into paragraphs
-    const paragraphs = ch.rawBody.split(/\n\s*\n/);
+    const paragraphs = (ch.readerBody ?? ch.rawBody).split(/\n\s*\n/);
 
     for (const para of paragraphs) {
       const trimmed = para.trim();
       if (!trimmed) continue;
 
+      const rows = trimmed.startsWith('|') && simpleRows(trimmed);
+      if (rows) {
+        const n = rows[0].length;
+        const widths = rows[0].map((_,i) => Math.max(50,...rows.map(row => textWidth(row[i],9,'F2')+12)));
+        const sum = widths.reduce((a,b) => a+b,0);
+        const sizes = widths.map(w => 44 + (bodyWidth - n*44)*w/sum);
+        const layout = rows.map((row,k) => row.map((cell,j) => wrapText(cell,sizes[j]-10,9,k?'F1':'F2')));
+        const heights = layout.map(row => 10 + 12*Math.max(1,...row.map(cell => cell.length)));
+        if (heights[0]+Math.max(...heights.slice(1)) < H-160) {
+          const draw = k => {
+            let x = 55;
+            layout[k].forEach((cell,j) => {
+              cell.forEach((line,i) => doc.addText(curPage,line,x,curY-12-i*12,9,k?'F1':'F2',0.1));
+              x += sizes[j];
+            });
+            curY -= heights[k];
+            doc.drawLine(curPage,50,curY,W-50,curY,k?0.8:0.35,0.6);
+          };
+          if (curY-heights[0]-heights[1] < 80) nextPage();
+          draw(0);
+          for (let k=1;k<rows.length;k++) {
+            if (curY-heights[k] < 80) { nextPage(); draw(0); }
+            draw(k);
+          }
+          curY -= 10;
+          continue;
+        }
+      }
       if (trimmed.startsWith('#')) {
         // Heading: wrap at the actual font size and leave room for following text.
         const headingText = trimmed.replace(/^#+\s*/, '');
@@ -166,7 +210,7 @@ export function renderLivingBookPdf(bookMeta, chapters) {
         }
         curY -= 2;
       } else {
-        const lines = wrapText(trimmed.replace(/\n/g, ' '),bodyWidth,10);
+        const lines = wrapText(printText(trimmed).replace(/\n/g, ' '),bodyWidth,10);
         for (let i=0;i<lines.length;i++) {
           // Avoid sending only the last line of a paragraph to the next page.
           if (curY < 80 || (i===lines.length-2 && curY-14<80)) nextPage();

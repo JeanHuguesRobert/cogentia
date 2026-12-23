@@ -302,7 +302,7 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
       sourceAnchor: repoContext ? 'source-' + crypto.createHash('sha256').update(path.relative(repoContext.root, fullPath).split(path.sep).join('/')).digest('hex').slice(0,12) : null,
       part: source.part,
       sourceSha256: crypto.createHash('sha256').update(rawContent).digest('hex'),
-      title, subtitle, frontmatter, rawBody: body, htmlBody
+      title, subtitle, frontmatter, rawBody: body, readerBody, htmlBody
     });
   }
 
