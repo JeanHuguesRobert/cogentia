@@ -6,6 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {createGatewaySession} from '../lib/navigation-assistant/gateway-session.js';
 import {createNavigator} from '../lib/navigation-assistant/cognitive-navigator.js';
+import {createTabMemoryStore} from '../lib/navigation-assistant/tab-memory.js';
 const ui=new URL('./cognitive-navigator-ui.html',import.meta.url);
 export function createNavigatorServer({navigator,token=randomBytes(32).toString('hex')}={}){
  if(!navigator||!/^[a-f0-9]{64}$/.test(token))throw Error('invalid_local_session');
@@ -34,7 +35,7 @@ export function createNavigatorServer({navigator,token=randomBytes(32).toString(
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const [browserId]=process.argv.slice(2);if(!browserId||process.argv.length!==3)throw Error('usage: node scripts/ops/cognitive-navigator.mjs BROWSER_INSTANCE');
- const navigator=createNavigator({browserId,connect:()=>createGatewaySession('ws://127.0.0.1:8776/assistant',{timeoutMs:4000})});
+ const navigator=createNavigator({browserId,memory:createTabMemoryStore(),connect:()=>createGatewaySession('ws://127.0.0.1:8776/assistant',{timeoutMs:4000})});
  const {server,token}=createNavigatorServer({navigator});
  server.listen(0,'127.0.0.1',()=>console.log(`Navigator ${browserId}: http://127.0.0.1:${server.address().port}/\nCode de session (à saisir dans la page) : ${token}\nCtrl-C : fermer cette session.`));
 }

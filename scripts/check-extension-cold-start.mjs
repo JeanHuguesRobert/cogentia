@@ -8,6 +8,7 @@ import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createNavigator} from './lib/navigation-assistant/cognitive-navigator.js';
 import {createNavigatorServer} from './ops/cognitive-navigator.mjs';
+import {createTabMemoryStore,tabMemoryRef} from './lib/navigation-assistant/tab-memory.js';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -45,7 +46,7 @@ function launch(){
 }
 async function eventually(fn,label){for(let i=0;i<60;i++){const value=await fn();if(value)return value;await delay(100);}throw Error('fixture_timeout:'+label);}
 // Only the synthetic Navigator page, never a personal browser or provider page.
-async function checkNavigatorUi(base,token,target){
+async function checkNavigatorUi(base,token,target,writeNext){
  const port=await eventually(async()=>{try{return (await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]}catch{return null;}},'CDP port');
  const ui=await eventually(async()=>{const targets=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();return targets.find(t=>t.url===base+'/');},'Navigator page');
  const ws=new WebSocket(ui.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});let seq=0;
@@ -58,6 +59,12 @@ async function checkNavigatorUi(base,token,target){
   await eventually(()=>evalUi("[...document.querySelectorAll('h2')].some(h=>h.textContent==='127.0.0.1')"),'site projection rendered');
   await evalUi("document.getElementById('query').value='Fixture B';document.getElementById('query').dispatchEvent(new Event('input'));true");
   await eventually(()=>evalUi("document.querySelectorAll('.tab').length===1 && document.querySelector('.tab').textContent==='Fixture B'"),'search rendered');
+  await eventually(()=>evalUi("document.querySelector('.memory summary')?.textContent.includes('Fixture Agent A')"),'initial memory author');
+  await evalUi("document.querySelector('.memory').open=true;true");
+  await eventually(()=>evalUi("document.querySelector('.memory pre')?.textContent.includes('initial note')"),'memory content rendered');
+  writeNext();
+  await evalUi("document.getElementById('refresh').click();true");
+  await eventually(()=>evalUi("document.querySelector('.memory summary')?.textContent.includes('Fixture Agent B') && document.querySelector('.memory pre')?.textContent.includes('updated note') && document.querySelector('.memory').textContent.includes('Fixture Agent A') && document.getElementById('recent').textContent.includes('Fixture Agent B')"),'fresh state and both contributions');
   await evalUi("document.querySelector('.tab').click();true");
   await eventually(async()=>{const x=await session.call('tabs.list',{browser_instance_id:id});return x.tabs.find(t=>t.id===target.id)?.active;},'native selection from UI');
  }finally{ws.close();}
@@ -105,7 +112,8 @@ try{
   const site='http://127.0.0.1:'+fixtureSite.address().port;
   const a=(await session.call('tabs.create',{browser_instance_id:id,url:site+'/a',active:true})).tab;
   const b=(await session.call('tabs.create',{browser_instance_id:id,url:site+'/b',active:true})).tab;
-  const navigator=createNavigator({browserId:id,connect:()=>createGatewaySession('ws://127.0.0.1:18776/assistant',{timeoutMs:3000})});
+  const memoryRoot=join(dir,'memory');await mkdir(memoryRoot,{mode:0o700});const memory=createTabMemoryStore(memoryRoot);const ref=tabMemoryRef(id,{id:b.id,url:site+'/b'});memory.patch(ref,{revision:0,patch:{summary:'initial note'},declared_author:'Fixture Agent A',source_ref:'fixture:A'});
+  const navigator=createNavigator({browserId:id,memory,connect:()=>createGatewaySession('ws://127.0.0.1:18776/assistant',{timeoutMs:3000})});
   const {server,token}=createNavigatorServer({navigator});navigatorServer=server;
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const base='http://127.0.0.1:'+server.address().port,auth={authorization:'Bearer '+token};
@@ -118,10 +126,10 @@ try{
   assert.equal(action.status,200);assert.equal((await action.json()).ok,true);
   const final=(await session.call('tabs.list',{browser_instance_id:id})).tabs;assert.equal(final.find(t=>t.id===a.id).active,true);assert.equal(final.find(t=>t.id===b.id).active,false);
   await session.call('tabs.create',{browser_instance_id:id,url:base+'/',active:true});
-  await checkNavigatorUi(base,token,b);
+  await checkNavigatorUi(base,token,b,()=>createTabMemoryStore(memoryRoot).patch(ref,{revision:1,patch:{summary:'updated note'},declared_author:'Fixture Agent B',source_ref:'fixture:B'}));
   for(const [f,bytes] of Object.entries(published))assert((await readFile(join(installedDir,f))).equals(bytes),'extension file unchanged: '+f);
   assert.equal(browser.pid,pid);assert.equal(browser.exitCode,null);const live=await observed(p=>p?.extension_version===result.installed_version);assert.equal(live.reload_pending,undefined);
-  console.log(JSON.stringify({phase:'server_navigator_verified',extension_version:live.extension_version,unchanged_runtime_files:Object.keys(published).length,browser_pid_unchanged:true,server_projections:['windows','sites','search'],native_activation_verified:true,actual_ui_verified:true}));
+  console.log(JSON.stringify({phase:'server_navigator_verified',extension_version:live.extension_version,unchanged_runtime_files:Object.keys(published).length,browser_pid_unchanged:true,server_projections:['windows','sites','search'],native_activation_verified:true,actual_ui_verified:true,tab_memory_history_ui_verified:true}));
  }
 }finally{
  await stop();

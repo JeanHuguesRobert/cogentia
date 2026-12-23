@@ -1690,3 +1690,61 @@ API, actual browser rendering and explicit login, mode/search selection and
 activation through the existing extension, the unchanged browser PID and all
 fifteen published runtime files. No personal browser
 content, profile, extension files, reload or service changes are needed.
+
+### Tab working memory — Core-side increment (2026-12-23, #341)
+
+The Principal requested a directly observable, free JSON memory for each
+native tab, with recent contributions showing who declared what, and when.
+Use the existing bridge inventory, not an inferred task ontology or a
+conversation transcript. The private local SQLite file
+`/srv/cogentia/state/tab-memory.sqlite` is created only on the first write,
+mode 0600 in the existing owner-only state root. Each transaction adds one
+revision with timestamp, exact patch, resulting JSON object, OS UID, declared
+author and optional source reference. The current state and latest five edits
+are projections of the same journal; no destructive history pruning.
+
+A cell reference is the hash of the exact browser instance, native tab ID and
+URL. It avoids exporting full arbitrary URLs and does not attach memory to a
+changed URL. This is a situated native-tab key, not a durable conversation or
+work identifier; same tuple reuse after a restart is not distinguished by the
+current bridge. Closed or navigated-away cells remain in the journal but are
+not projected on unrelated tabs. The existing public Corpus, work stores and
+extension-local records are unchanged. Top-level JSON patch keys set/replace
+values, `null` deletes a key; nested values are replaced, not recursively
+merged. The resulting object and each patch are bounded to 4096 bytes; stale
+revisions fail without mutation. No automatic readiness inference.
+
+The existing authorized MCP `host.process.run` normal route can compose the
+Core CLI without adding a specialized MCP tool or a service restart:
+
+```sh
+cd /srv/cogentia/repos/cogentia
+node scripts/ops/tab-memory.mjs list fracta2-hosted
+node scripts/ops/tab-memory.mjs read fracta2-hosted CELL_REF
+node scripts/ops/tab-memory.mjs patch fracta2-hosted CELL_REF '{"revision":0,"patch":{"next":"A bounded next step"},"declared_author":"Agent label","source_ref":"work:example"}'
+node scripts/ops/tab-memory.mjs history fracta2-hosted CELL_REF
+```
+
+Use the actual observed reference and revision. The sample values above are
+fictional. CLI list/read/patch/history require a currently observable exact
+cell; patch accepts no arbitrary path. Agent/conversation labels and supplied
+source references are **declared provenance**, not authenticated distinct
+identities; the OS UID is observed, and an authorized MCP execution has its
+own existing actor/effect receipt. A native authenticated per-contribution
+actor binding can be added if needed; do not claim cryptographic author
+verification from the current shared UID. No separate author mandate granted.
+
+The Navigator shows collapsible current JSON and the latest five patches
+under each tab, plus the eight latest edits across the displayed inventory.
+It refreshes every 15 seconds while visible, on return to the page and by
+explicit Actualiser. The interface remains loopback-only and bearer-protected.
+The old foreground Navigator must be relaunched once to use the new Core
+module; no browser reload, extension update or resident service deployment.
+Its per-launch code and address are freshly printed, while the shared memory
+survives the process. The previous statement of no persistent state applied
+to the initial pilot, not this increment.
+
+Qualification: `node --test scripts/lib/navigation-assistant/tab-memory.test.js scripts/lib/navigation-assistant/cognitive-navigator.test.js`; the existing
+isolated cold-start Navigator Reality Test now also verifies real UI rendering
+of the current JSON, two contributions by distinct declared fixture authors,
+and an independent write followed by refresh, without changing extension files.
