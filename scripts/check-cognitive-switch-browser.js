@@ -27,7 +27,7 @@ try{
  function send(method,params={},sessionId){const id=++seq;return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{waiting.delete(id);reject(Error('CDP timeout: '+method));},4000);waiting.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});}
  const targets=async()=>(await send('Target.getTargets')).targetInfos;
  async function attach(t){const {sessionId}=await send('Target.attachToTarget',{targetId:t.targetId,flatten:true});await send('Runtime.enable',{},sessionId);return sessionId;}
- async function ev(sid,expression){const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true},sid);if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
+ async function ev(sid,expression,userGesture=false){const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture},sid);if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
  const worker=await until(async()=>(await targets()).find(t=>t.type==='service_worker'&&t.url.endsWith('/background.js')),'extension worker');
  const sid=await attach(worker);const sw=expr=>ev(sid,expr);
  await until(async()=>await sw('typeof chrome!=="undefined" && !!chrome.runtime'),'worker startup');
@@ -35,7 +35,7 @@ try{
  const extUrl=new URL('cognitive-switch.html',worker.url).href;
  async function active(){return await sw('chrome.tabs.query({active:true,lastFocusedWindow:true}).then(t=>t[0])');}
  async function makeTab(n){const t=await sw(`chrome.tabs.create({url:${JSON.stringify(url(n))},active:true})`);await until(async()=>await sw(`chrome.tabs.get(${t.id}).then(t=>t.status==="complete")`),'tab load');return t;}
- async function popup(){await sw('chrome.action.openPopup()');const target=await until(async()=>(await targets()).find(t=>t.url===extUrl),'popup');const id=await attach(target);const evalPopup=e=>ev(id,e);await until(async()=>await evalPopup('document.getElementById("count")?.textContent!=="" && !!document.getElementById("current")?.textContent'),'popup ready');return {target,evalPopup};}
+ async function popup(){await sw('chrome.action.openPopup()');const target=await until(async()=>(await targets()).find(t=>t.url===extUrl),'popup');const id=await attach(target);const evalPopup=(e,gesture=false)=>ev(id,e,gesture);await until(async()=>await evalPopup('document.getElementById("count")?.textContent!=="" && !!document.getElementById("current")?.textContent'),'popup ready');return {target,evalPopup};}
  async function closePopup(p){await send('Target.closeTarget',{targetId:p.target.targetId});await until(async()=>!(await targets()).some(t=>t.targetId===p.target.targetId),'popup close');}
  async function bind(p,n,state){await p.evalPopup(`document.getElementById('ref').value='https://github.com/fixture/project/issues/${n}';document.getElementById('label').value='Work ${n}';document.getElementById('state').value=${JSON.stringify(state)};document.getElementById('bind').requestSubmit()`);await until(async()=>await p.evalPopup("document.getElementById('status').textContent.includes('enregistrée')"),'association');}
  const first=await makeTab(1);let p=await popup();assert.match(await p.evalPopup("document.getElementById('current').textContent"),/Fixture/);await bind(p,1,'waiting');await closePopup(p);
@@ -64,6 +64,38 @@ try{
  await p.evalPopup("document.getElementById('resume-delete').click();true");await until(async()=>await p.evalPopup("document.getElementById('resume-content').textContent.includes('Aucun bref')"),'brief removal');
  assert.equal((await active()).id,first.id);assert.equal(await sw(`chrome.tabs.get(${third.id}).then(t=>t.url)`),url(3));
  console.log('PASS: isolated Chromium popup, persisted associations, waiting skipped, explicit ready, real tab activation, rotation, unrelated tab unchanged, resume import/mismatch/persistence/removal');
+ // Native side panel: open from the existing popup using an explicit fixture gesture.
+ const panelUrl=extUrl+'?surface=panel';
+ await p.evalPopup("document.getElementById('open-panel').click();true",true);
+ const panelTarget=await until(async()=>(await targets()).find(t=>t.url===panelUrl),'native side panel target');
+ const panelSid=await attach(panelTarget);const panel=e=>ev(panelSid,e,true);
+ await until(async()=>await panel("document.querySelectorAll('.tab-item').length>=4"),'panel inventory');
+ assert.equal(await panel("document.getElementById('native-tabs').hidden"),false);
+ assert.equal(await panel(`!!document.querySelector('[data-tab-id="${third.id}"]')`),true);
+ await panel("const s=document.getElementById('tab-order');s.value='cognitive';s.dispatchEvent(new Event('change'));true");
+ assert.equal(await panel("document.querySelector('.tab-title').textContent"),'Work 1');
+ await panel("{const s=document.getElementById('tab-search');s.value='Work 2';s.dispatchEvent(new Event('input'));}true");
+ assert.equal(await panel("document.querySelectorAll('.tab-item').length"),1);
+ await panel("document.querySelector('.tab-title').click();true");await until(async()=>(await active())?.id===second.id,'panel activation');
+ await panel("{const s=document.getElementById('tab-search');s.value='';s.dispatchEvent(new Event('input'));}true");
+ await sw(`chrome.tabs.update(${third.id},{active:true})`);await until(async()=>await panel(`document.querySelector('[data-tab-id="${third.id}"]').classList.contains('selected')`),'external tab selection reflected');
+ await panel(`document.querySelector('[data-tab-id="${third.id}"] [aria-label^="Épingler"]').click();true`);await until(async()=>await sw(`chrome.tabs.get(${third.id}).then(t=>t.pinned)`),'pin');
+ await until(async()=>await panel("!document.getElementById('new-tab').disabled"),'pin settled');
+ const previousIds=await sw('chrome.tabs.query({}).then(ts=>ts.map(t=>t.id))');
+ await panel("document.getElementById('new-tab').click();true");
+ const newId=await until(async()=>{const t=await active();return t&&!previousIds.includes(t.id)&&t.status==='complete'&&!t.pendingUrl?t.id:null;},'new tab ready');
+ await until(async()=>await panel(`document.querySelector('[data-tab-id="${newId}"] [aria-label^="Fermer"]')?.disabled===false`),'new tab actionable');
+ // A user-confirmed close (synthetic confirmation response) exercises the real tabs API.
+ await panel(`{const original=window.confirm;window.confirm=()=>true;document.querySelector('[data-tab-id="${newId}"] [aria-label^="Fermer"]').click();window.confirm=original;}true`);
+ await until(async()=>await sw(`chrome.tabs.get(${newId}).then(()=>false,()=>true)`),'close confirmed');
+ await until(async()=>await panel(`document.querySelector('[data-tab-id="${first.id}"] [aria-label^="Descendre"]')?.disabled===false`),'close settled');
+ const beforeMove=await sw(`chrome.tabs.get(${first.id}).then(t=>t.index)`);
+ await panel(`document.querySelector('[data-tab-id="${first.id}"] [aria-label^="Descendre"]').click();true`);
+ await until(async()=>await sw(`chrome.tabs.get(${first.id}).then(t=>t.index===${beforeMove+1})`),'physical move');
+ await panel("document.getElementById('close-panel').click();true");await until(async()=>!(await targets()).some(t=>t.targetId===panelTarget.targetId),'panel close');
+ p=await popup();await p.evalPopup("document.getElementById('open-panel').click();true",true);const reopened=await until(async()=>(await targets()).find(t=>t.url===panelUrl),'panel reopen');const reopenedSid=await attach(reopened);await until(async()=>await ev(reopenedSid,"document.querySelectorAll('.tab-item').length>=4"),'reopened inventory');assert.equal(await ev(reopenedSid,"document.getElementById('tab-order').value"),'cognitive');
+ console.log('PASS: native side panel, full inventory, cognitive order/search, activation, event sync, pin, create, close, move, hide/reopen with persisted order');
+
 }finally{
  if(ws)ws.close();if(child&&child.exitCode===null){child.kill();await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(1500)]);if(child.exitCode===null)child.kill('SIGKILL');}
  if(server)server.close();await fs.rm(stage,{recursive:true,force:true,maxRetries:5,retryDelay:100});

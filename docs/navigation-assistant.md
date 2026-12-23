@@ -1545,3 +1545,47 @@ Run `node --test browser-extension/cognitive-resume.test.js` and the existing
 isolated `node scripts/check-cognitive-switch-browser.js`. The latter now
 also qualifies real popup import, wrong-reference refusal, persistence,
 preview and removal. Neither test operates on the personal browser.
+
+### Native Chromium side panel (prototype 1.0.27, #341)
+
+The existing Cognitive Navigator popup now offers an explicit button to open
+its native Chromium side panel. The panel and popup share the same extension
+page, local work associations and resume briefs. The only new manifest
+permission is `sidePanel`; existing host permissions and bridge routes are
+unchanged. No provider page content or remote readiness signal is read.
+
+The panel lists the native tab inventory (including unassociated tabs),
+with window/index order or a projection grouping declared ready, waiting,
+deferred, unknown and other tabs. Search covers display labels, browser titles
+and work references. Associated labels replace the displayed title only in our
+panel; neither the actual browser title nor the page is modified. Duplicate
+URLs do not acquire a guessed work identity. The physical tab order is not
+changed by selecting the cognitive view.
+
+An explicit local gesture selects, creates, pins/unpins, moves or closes a tab.
+Closing requires confirmation; moving one place is confined to the same window,
+pin class and existing native group. Tab identity and current URL are
+rechecked before an action; controls are disabled while a previous action or
+pending navigation is unresolved. The native tab events refresh the inventory,
+and the panel can be hidden and reopened with its last order preference.
+Existing work management and brief editing remain accessible. The panel does
+not replace or hide Chromium's native tab strip by itself. Drag-and-drop,
+independent aliases for ordinary tabs, native group editing, automatic readiness
+and Firefox parity are outside this first prototype.
+
+Qualification in an isolated Chromium profile with a loopback fixture:
+
+```sh
+node --test browser-extension/cognitive-tabs.test.js browser-extension/cognitive-switch.test.js browser-extension/cognitive-resume.test.js browser-extension/owned-chatgpt-tabs.test.js
+node scripts/check-cognitive-switch-browser.js
+node scripts/check-navigation-assistant.js
+```
+
+The real browser fixture exercises opening the side panel from the popup,
+complete inventory, cognitive order and search, activation, native event
+synchronization, pinning, creation, confirmed close (synthetic confirmation
+response), physical move and hiding/reopening with persisted order. No personal
+browser is used. To try the prototype, converge the existing unpacked extension
+source to 1.0.27, reload it in the extension manager and select **Ouvrir le
+panneau latéral**. Chromium/Brave personal-browser ergonomics remain to be
+qualified. No Cogentia service restart is required.
