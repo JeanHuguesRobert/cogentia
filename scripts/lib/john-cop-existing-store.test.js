@@ -30,6 +30,10 @@ test('read-only attachment never invents a database or modifies canonical events
   assert.deepEqual(attached.store.listMandateEvents('mandate:test'),[expected]);
   assert.deepEqual(attached.store.eventById(expected.event_id),expected);
   assert.equal(attached.store.eventById('absent'),null);
+  assert.ok(expected.idempotency_key);
+  assert.deepEqual(attached.store.eventByIdempotency(expected.idempotency_key),expected);
+  assert.equal(attached.store.eventByIdempotency('absent'),null);
+  assert.equal(attached.store.transaction,undefined);
 
   assert.equal(attached.store.append({}).error,'read_only_cop_store');
   attached.close();

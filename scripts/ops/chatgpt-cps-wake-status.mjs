@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Read-only operational preflight for durable ChatGPT CPS return wakes. */
-import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
+import {openExistingJohnCopStore} from '../lib/john-cop-existing-store.js';
 import {resolveMandate,evaluateMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {listChatgptCpsWakes} from '../lib/chatgpt-cps-wake-consumer.js';
 import {listChatgptCpsNextSteps} from '../lib/chatgpt-cps-next-step.js';
@@ -10,7 +10,9 @@ if(process.argv.length!==3||process.argv[2]!=='--status'){
   console.error('Usage: node scripts/ops/chatgpt-cps-wake-status.mjs --status');
   process.exitCode=2;
 }else{
-  const store=createSqliteCopEventStore(path);
+  const opened=openExistingJohnCopStore(path);
+  if(!opened.ok){console.error(JSON.stringify({ok:false,error:opened.error}));process.exit(1);}
+  const store=opened.store;
   try{
     const ref='mandate:jhn:john-root';
     const mandate=resolveMandate(store,ref);
@@ -49,5 +51,5 @@ if(process.argv.length!==3||process.argv[2]!=='--status'){
       next_steps:nextCandidates.slice(0,15),
       assigned:assigned.slice(0,15),
       note:'No browser or model execution; no new COP effects.'},null,2));
-  }finally{store.close()}
+  }finally{opened.close()}
 }

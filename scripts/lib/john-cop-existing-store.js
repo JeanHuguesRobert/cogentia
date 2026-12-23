@@ -21,6 +21,7 @@ export function openExistingJohnCopStore(filename){
    db.close();return refuse('canonical_cop_schema_missing');
   }
   const byTopic=db.prepare('SELECT envelope FROM cop_events WHERE topic=? ORDER BY seq');
+  const byIdem=db.prepare('SELECT envelope FROM cop_events WHERE idem=?');
   const replay=db.prepare('SELECT envelope FROM cop_events ORDER BY topic,seq');
   const readHead=db.prepare('SELECT seq,head FROM cop_topic_commitments WHERE topic=?');
   const auditRows=db.prepare('SELECT seq,envelope FROM cop_events WHERE topic=? ORDER BY seq');
@@ -56,6 +57,7 @@ export function openExistingJohnCopStore(filename){
    kind:'canonical-inseme-readonly',
    ...createSqliteCopEventLookup(db),
    listTopic:id=>byTopic.all(id).map(row=>JSON.parse(row.envelope)),
+   eventByIdempotency:key=>{const row=byIdem.get(key);return row?JSON.parse(row.envelope):null;},
    replay:()=>replay.all().map(row=>JSON.parse(row.envelope)),
    listBudgetTopics:()=>db.prepare("SELECT topic FROM cop_topic_commitments WHERE topic LIKE 'execution-budget:%' UNION SELECT DISTINCT topic FROM cop_events WHERE topic LIKE 'execution-budget:%' ORDER BY topic").all().map(row=>row.topic),
    auditTopicCommitment,
