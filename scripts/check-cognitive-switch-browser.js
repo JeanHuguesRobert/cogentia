@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+/** Opt-in isolated Chromium fixture. No user browser, provider pages or live bridge. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import {spawn} from 'node:child_process';
+import {setTimeout as delay} from 'node:timers/promises';
+import {fileURLToPath} from 'node:url';
+const stage=await fs.mkdtemp(path.join(os.tmpdir(),'cognitive-switch-fixture-'));
+const root=fileURLToPath(new URL('../browser-extension/',import.meta.url));
+const extension=path.join(stage,'extension'),profile=path.join(stage,'profile');
+let child,ws,server;
+async function until(fn,label){for(let i=0;i<80;i++){const value=await fn();if(value)return value;await delay(100);}throw Error('fixture_timeout:'+label);}
+try{
+ await fs.cp(root,extension,{recursive:true});
+ await fs.writeFile(path.join(extension,'endpoint.json'),'{"endpoint":"ws://127.0.0.1:1/ws"}\n');
+ server=http.createServer((req,res)=>{res.setHeader('content-type','text/html');res.end('<!doctype html><title>Fixture '+req.url+'</title><h1>Local synthetic work</h1>');});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const url=n=>`http://127.0.0.1:${server.address().port}/work/${n}`;
+ child=spawn(process.env.CHROMIUM||'chromium',['--headless=new','--user-data-dir='+profile,'--disable-extensions-except='+extension,'--load-extension='+extension,'--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--no-proxy-server','about:blank'],{stdio:'ignore'});
+ const port=await until(async()=>{if(child.exitCode!==null)throw Error('chromium_exited');try{return (await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]}catch{return null;}},'chromium');
+ const v=await(await fetch('http://127.0.0.1:'+port+'/json/version')).json();ws=new WebSocket(v.webSocketDebuggerUrl);
+ await new Promise((ok,err)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',err,{once:true});});
+ let seq=0;const waiting=new Map();ws.addEventListener('message',e=>{const x=JSON.parse(e.data);if(x.id&&waiting.has(x.id)){const f=waiting.get(x.id);waiting.delete(x.id);clearTimeout(f.timer);x.error?f.reject(Error(x.error.message)):f.resolve(x.result);}});
+ function send(method,params={},sessionId){const id=++seq;return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{waiting.delete(id);reject(Error('CDP timeout: '+method));},4000);waiting.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});}
+ const targets=async()=>(await send('Target.getTargets')).targetInfos;
+ async function attach(t){const {sessionId}=await send('Target.attachToTarget',{targetId:t.targetId,flatten:true});await send('Runtime.enable',{},sessionId);return sessionId;}
+ async function ev(sid,expression){const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true},sid);if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
+ const worker=await until(async()=>(await targets()).find(t=>t.type==='service_worker'&&t.url.endsWith('/background.js')),'extension worker');
+ const sid=await attach(worker);const sw=expr=>ev(sid,expr);
+ await until(async()=>await sw('typeof chrome!=="undefined" && !!chrome.runtime'),'worker startup');
+ const action=await sw('chrome.runtime.getManifest().action');assert.equal(action.default_popup,'cognitive-switch.html');
+ const extUrl=new URL('cognitive-switch.html',worker.url).href;
+ async function active(){return await sw('chrome.tabs.query({active:true,lastFocusedWindow:true}).then(t=>t[0])');}
+ async function makeTab(n){const t=await sw(`chrome.tabs.create({url:${JSON.stringify(url(n))},active:true})`);await until(async()=>await sw(`chrome.tabs.get(${t.id}).then(t=>t.status==="complete")`),'tab load');return t;}
+ async function popup(){await sw('chrome.action.openPopup()');const target=await until(async()=>(await targets()).find(t=>t.url===extUrl),'popup');const id=await attach(target);const evalPopup=e=>ev(id,e);await until(async()=>await evalPopup('document.getElementById("count")?.textContent!=="" && !!document.getElementById("current")?.textContent'),'popup ready');return {target,evalPopup};}
+ async function closePopup(p){await send('Target.closeTarget',{targetId:p.target.targetId});await until(async()=>!(await targets()).some(t=>t.targetId===p.target.targetId),'popup close');}
+ async function bind(p,n,state){await p.evalPopup(`document.getElementById('ref').value='https://github.com/fixture/project/issues/${n}';document.getElementById('label').value='Work ${n}';document.getElementById('state').value=${JSON.stringify(state)};document.getElementById('bind').requestSubmit()`);await until(async()=>await p.evalPopup("document.getElementById('status').textContent.includes('enregistrée')"),'association');}
+ const first=await makeTab(1);let p=await popup();assert.match(await p.evalPopup("document.getElementById('current').textContent"),/Fixture/);await bind(p,1,'waiting');await closePopup(p);
+ const second=await makeTab(2);p=await popup();await bind(p,2,'ready');assert.equal(await p.evalPopup("document.getElementById('next').disabled"),true);await closePopup(p);
+ const third=await makeTab(3);p=await popup();assert.equal(await p.evalPopup("document.getElementById('count').textContent"),'2');assert.equal(await p.evalPopup("document.getElementById('next').disabled"),false);
+ await p.evalPopup("document.getElementById('next').click();true");await until(async()=>(await active())?.id===second.id,'next-ready activation');
+ // Actual browser popup closes on tab change. Explicitly close only if still open.
+ if((await targets()).some(t=>t.targetId===p.target.targetId))await closePopup(p);
+ p=await popup();await p.evalPopup("const s=document.querySelector('[aria-label=\"État : Work 1\"]');s.value='ready';s.dispatchEvent(new Event('change'));true");await until(async()=>await p.evalPopup("!document.getElementById('next').disabled"),'manual ready');await p.evalPopup("document.getElementById('next').click();true");await until(async()=>(await active())?.id===first.id,'rotation activation');
+ if((await targets()).some(t=>t.targetId===p.target.targetId))await closePopup(p);
+ // Reopening retains both user-authored states, with no change to unrelated third tab.
+ p=await popup();assert.equal(await p.evalPopup("document.querySelector('[aria-label=\"État : Work 1\"]').value"),'ready');assert.equal(await p.evalPopup("document.querySelector('[aria-label=\"État : Work 2\"]').value"),'ready');assert.equal(await sw(`chrome.tabs.get(${third.id}).then(t=>t.url)`),url(3));
+ console.log('PASS: isolated Chromium popup, persisted associations, waiting skipped, explicit ready, real tab activation, rotation, unrelated tab unchanged');
+}finally{
+ if(ws)ws.close();if(child&&child.exitCode===null){child.kill();await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(1500)]);if(child.exitCode===null)child.kill('SIGKILL');}
+ if(server)server.close();await fs.rm(stage,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+}

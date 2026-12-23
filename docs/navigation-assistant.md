@@ -3,7 +3,7 @@ title: "Navigation Assistant — local Brave and hosted browser operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-07"
-last_modified_at: "2026-12-14"
+last_modified_at: "2026-12-23"
 status: working-paper
 license: MIT
 language: en
@@ -1455,3 +1455,50 @@ identifiant et lien vérifiés ; les deux sélecteurs du parent sont comparés
 sans ambiguïté. Réconciliation préparée, non écrite : audience publique
 non démontrée et journal public inadapté à cette observation.
 L'écriture persistante et le rattachement Inseme #204 restent distincts.
+
+
+## Cognitive Navigator — local work-tab switch (2026-12-23, #341)
+
+Extension 1.0.25 adds an operator-facing popup to the existing Navigation
+Assistant icon, without new browser permissions or a new scheduler. The
+operator associates the active web tab with an existing GitHub Issue or
+COP packet reference and a short label, and declares a local navigation hint:
+unknown, waiting, ready, or deferred. These hints are not COP work states,
+provider readiness, or agent ownership. Only explicitly associated tabs are
+listed. The popup selects the next ready available tab in association order,
+rotating after the current tab. Missing or ambiguous exact-URL matches are
+shown as such rather than opened or guessed. The operator can open an available
+association directly, change its hint, or remove the association without closing
+the tab. The association follows the exact URL, not a recycled tab ID.
+
+The local extension-page storage holds only the operator-selected URLs,
+references, labels and hints. No synchronization, new network endpoint,
+provider-page read, prompt injection, inference request or automated submission
+is introduced. A popup gesture sends a local runtime message; the existing
+background worker revalidates the target tab and activates it, including its
+window. Existing navigation bridge events are unchanged. The popup's local
+records are not transmitted to that bridge. No automatic observation of agent
+readiness is claimed.
+
+Qualification (isolated fixtures, no personal browser):
+
+```sh
+node --test browser-extension/cognitive-switch.test.js browser-extension/owned-chatgpt-tabs.test.js
+node scripts/check-navigation-assistant.js
+node scripts/check-cognitive-switch-browser.js
+```
+
+The final command runs a disposable Chromium profile with a loopback synthetic
+website and a deliberately disconnected bridge. It exercises the real popup,
+persistence across reopening, waiting exclusion, explicit ready declaration,
+rotation, actual tab activation and preservation of an unrelated tab. It
+requires Chromium (override executable with `CHROMIUM`).
+
+For the operator's own Chromium-based browser, converge its existing unpacked
+extension source to the reviewed mainline, then reload the extension in the
+browser's extension manager. The version must read 1.0.25; the icon then opens
+the Cognitive Navigator. There is no requirement to restart Cogentia or to
+register another browser. This checkpoint does not reload the operator's actual
+extension. Qualify usability on a small set of real work references before
+adding genuine CPS/COP readiness projections or parent-work drill-down. Firefox
+packaging is not qualified by this Chromium fixture. See #341 and #349.

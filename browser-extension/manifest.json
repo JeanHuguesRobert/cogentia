@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Cogentia Navigation Assistant",
-  "version": "1.0.24",
+  "version": "1.0.25",
   "description": "Outbound multi-tab bridge for the Cogentia navigation assistant.",
   "permissions": [
     "debugger",
@@ -39,7 +39,8 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Cogentia Navigation Assistant"
+    "default_title": "Cogentia Navigation Assistant",
+    "default_popup": "cognitive-switch.html"
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'; connect-src ws://127.0.0.1:8765 ws://127.0.0.1:8776 ws://127.0.0.1:18776 ws://100.84.109.87:8776"

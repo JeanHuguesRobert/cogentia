@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cognitive Navigator</title><link rel="stylesheet" href="cognitive-switch.css"></head>
+<body><header><h1>Cognitive Navigator</h1><p>Vos repères de travail, dans ce navigateur.</p></header>
+<main><button type="button" id="next" class="primary" disabled>Prochain travail prêt</button><p id="status" role="status" aria-live="polite"></p>
+<section aria-labelledby="list-title"><h2 id="list-title">Travaux associés <span id="count"></span></h2><div id="rows"></div></section>
+<details id="association"><summary>Associer l'onglet actif</summary><form id="bind"><p id="current"></p><label for="ref">Référence du travail (Issue GitHub ou paquet COP)</label><input id="ref" required maxlength="500" placeholder="https://github.com/…/issues/341"><label for="label">Libellé court</label><input id="label" required maxlength="120" placeholder="Cognitive Bandwidth"><label for="state">Votre état de reprise</label><select id="state"><option value="unknown">À préciser</option><option value="waiting">En attente</option><option value="ready">Prêt à reprendre</option><option value="deferred">Différé</option></select><button type="submit" id="save">Enregistrer</button></form></details>
+<footer>États déclarés par vous, non détectés auprès des agents. Aucun contenu de page lu par ce panneau.</footer></main>
+<script type="module" src="cognitive-switch-popup.js"></script></body></html>

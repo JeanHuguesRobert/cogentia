@@ -1,3 +1,4 @@
+import {activateHint} from './cognitive-switch.js';
 import { createOwnedChatgptTabs } from "./owned-chatgpt-tabs.js";
 import {safeFormFocusCode,validFormText} from "./form-field-focus.js";
 import { selectTargetTab, ensureExpectedUrl } from "./tab-target.js";
@@ -411,3 +412,13 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === RECONNECT_ALARM && !socket && !retryTimer) wakeConnection();
 });
 chrome.alarms.create(RECONNECT_ALARM, { periodInMinutes: 0.5 });
+
+// Popup-local gesture only. No WebSocket command or content-script entrypoint.
+chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+  if(message?.type!=='cognitive-switch.activate')return false;
+  if(sender.id!==chrome.runtime.id||sender.url!==chrome.runtime.getURL('cognitive-switch.html')||sender.tab){reply({ok:false,error:'popup_required'});return false;}
+  const {url,tabId,windowId}=message;
+  if(typeof url!=='string'||!Number.isSafeInteger(tabId)||!Number.isSafeInteger(windowId)){reply({ok:false,error:'invalid_target'});return false;}
+  activateHint(chrome,{url,availability:'available',tab:{id:tabId,windowId}}).then(()=>reply({ok:true}),e=>reply({ok:false,error:String(e.message)}));
+  return true;
+});
