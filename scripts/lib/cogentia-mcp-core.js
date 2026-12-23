@@ -1228,6 +1228,7 @@ export const TOOLS = [
       type: "object",
       properties: {
         work_ref: { type: "string", description: "Exact reference to an already commissioned work; host resolves its existing packet and funding." },
+        submission_key: {type:"string",minLength:1,maxLength:128,pattern:"^[A-Za-z0-9_.:-]+$",description:"Optional stable identity for a direct normal standing act. Choose before sending; identical retry returns its restricted durable result or reconciliation status. The result is retained in the restricted COP journal. A shell judgment request is returned but not automatically emitted. Not a mandate or effect grant; incompatible with work_ref, super or individual grants."},
         wait_timeout_ms: { type: "integer", minimum: 1, maximum: 120000, description: "Optional wait after durable admission of a commissioned act. Does not change its execution timeout or identity; retry the same turn to recover its receipt." },
         work_turn: { type: "object", description: "For a commissioned multi-turn work only. Unique turn ids; acts are agent-selected within the commissioned route. A finish reports judgment without a command.", properties: {
           id: { type: "string", minLength: 1, maxLength: 128 },
@@ -3339,6 +3340,7 @@ export function createMcpCore(env = process.env, extras = {}) {
       }
       case "cogentia_host_process_run": {
         if(args.work_ref!=null){
+          if(args.submission_key!==undefined)throw Error("standing_act_incompatible_with_work_ref");
           const runWork=extras.runCommissionedWork??extras.runCommissionedHostWork;
           if(typeof runWork!=="function")
             throw Error("commissioned_work_runtime_not_enabled");
@@ -3351,6 +3353,11 @@ export function createMcpCore(env = process.env, extras = {}) {
         if (args.command.length > 32768) throw new Error("command too long");
         const result = await callHostCapability("host.process.run", args, auth);
         if (result?.judgment?.status !== "needs_judgment") return result;
+        // A replay of a durable provider receipt is an observation, not a new
+        // act. The automatic legacy emission is a separate effect and has no
+        // binding to this stable identity. Return the request without emitting.
+        if(args.submission_key!==undefined)return {...result,judgment:{...result.judgment,
+          continuation_status:"not_emitted_requires_separate_admission"}};
         // Shell output is untrusted: it requests review but cannot authorize
         // itself or declare a continuation resolved.
         const request = result.judgment.request;

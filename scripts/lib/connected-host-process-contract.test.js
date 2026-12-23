@@ -31,6 +31,16 @@ test('connector publication artifact tracks the canonical server without drift',
  }
 });
 
+test('a connector without stable direct act identity or wait policy is still stale',()=>{
+ const client=structuredClone(serverTools);
+ const schema=client.find(t=>t.name==='cogentia_host_process_run').inputSchema.properties;
+ delete schema.submission_key;delete schema.wait_timeout_ms;
+ const r=audit({serverTools,connectedTools:client});
+ assert.equal(r.ok,false);
+ for(const field of ['submission_key','wait_timeout_ms'])
+   assert.ok(r.tools[1].differences.some(d=>d.field===field&&d.kind==='missing_property'));
+});
+
 test('a connector with work_ref but no work_turn is still stale',()=>{
  const client=structuredClone(serverTools);
  delete client.find(t=>t.name==='cogentia_host_process_run').inputSchema.properties.work_turn;

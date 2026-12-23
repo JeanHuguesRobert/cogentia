@@ -231,6 +231,8 @@ export function createHostCapabilityRouter(options = {}) {
     delete argsIn.side_effect_authorization;
     delete argsIn.authorization;
     delete argsIn.mandate;
+    const submissionKey=argsIn.submission_key;
+    delete argsIn.submission_key;
 
     const actor = ctx.actor || ctx.auth?.actor || null;
     const principal = ctx.principal || ctx.auth?.principal_ref || null;
@@ -325,6 +327,11 @@ export function createHostCapabilityRouter(options = {}) {
       // Super is a general-purpose script executor behind a distinct
       // privileged broker. Authority comes from COP, not command allowlists.
       const isSuper = capability === "host.process.run" && argsIn.execution_mode === "super";
+      if(submissionKey!==undefined&&(typeof submissionKey!=="string"||
+        !/^[A-Za-z0-9_.:-]{1,128}$/.test(submissionKey)||capability!=="host.process.run"||
+        isSuper||ctx.authorization||ctx.packet_ref!=null||rawArgs.work_ref!=null))
+        throw Object.assign(new Error("standing_act_invalid_submission"),{error_class:"standing_act_invalid_submission"});
+
       if (isSuper && typeof options.privilegedExecutor?.invoke !== "function") {
         const err = new Error("super_requires_independent_privileged_executor");
         err.error_class = "privileged_executor_unavailable";
@@ -389,6 +396,8 @@ export function createHostCapabilityRouter(options = {}) {
             actor, principal, mandate, capability, target, provider: providerName,
             execution_mode: argsIn.execution_mode ?? "normal",
             payload_hash: canonicalPayloadHash(payload),
+            ...(submissionKey!==undefined?{submission_key:submissionKey,
+              argument_hash:argumentHash(capability,argsIn)}:{}),
             // Never derive the authenticated Principal from tool args.
             // The original branded MCP auth object is kept separate from
             // the lock-enabled router copy, whose spread loses its WeakSet brand.
@@ -397,11 +406,19 @@ export function createHostCapabilityRouter(options = {}) {
             // Internal handler context only; never take a packet ID from tool args.
             packet_ref: ctx.packet_ref ?? null,
           },{onDenied:code=>{denialCode=code;}});
+          if (missionAuthority?.replay_only===true){
+            const result=missionAuthority.result;
+            missionAuthority=null;
+            return {...result,duplicate:true};
+          }
           if (!missionAuthority) {
-            const err = new Error(denialCode==="budget_exhausted"?"budget_exhausted: standing execution budget depleted":"authorization_missing: no verified mission or effect grant");
+            const err = new Error(denialCode==="budget_exhausted"?"budget_exhausted: standing execution budget depleted":denialCode==="authorization_missing"?"authorization_missing: no verified mission or effect grant":denialCode);
             err.error_class = denialCode;
             throw err;
           }
+          if(submissionKey!==undefined&&typeof missionAuthority.recordResult!=="function")
+            throw Object.assign(new Error("standing_act_durable_receipt_unavailable"),
+              {error_class:"standing_act_durable_receipt_unavailable"});
         }
       }
 
@@ -553,7 +570,13 @@ export function createHostCapabilityRouter(options = {}) {
           }
           : { ok: true },
       });
-      return { ...result, trace };
+      const response={...result,trace};
+      if(missionAuthority?.recordResult){
+        const saved=missionAuthority.recordResult(response);
+        if(!saved.ok)throw Object.assign(new Error(saved.error||"standing_act_receipt_unresolved"),
+          {error_class:saved.error||"standing_act_receipt_unresolved"});
+      }
+      return response;
     } catch (err) {
       // FBF: a reserved standing mission must not leak its hard budget if a
       // path/provider fails before dispatch. An attempted process may already

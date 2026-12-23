@@ -12,6 +12,8 @@
  * Do not replace general execution with task-specific effect tools.
  */
 import { randomUUID } from "node:crypto";
+import { hashPayload } from "../../../inseme/packages/cop-core/src/cop-event-envelope.js";
+import { createGovernedDispatchJournal } from "../../../inseme/packages/cop-core/src/governed-dispatch.js";
 import {reserveStandingStep,finishStandingStep} from './john-standing-step-accounting.js';
 import { createEventSourcedExecutionBudgetLedger } from
   "../../../inseme/packages/cop-core/src/execution-budget.js";
@@ -108,6 +110,12 @@ export function createCanonicalStandingMissionResolver({
           mandate_ref,mandate_version:mandate.version,capability:request.capability,budget_id});
       }catch{return null}
     }
+    const submissionKey=request.submission_key;
+    if(submissionKey!==undefined&&(typeof submissionKey!=="string"||
+       !/^[A-Za-z0-9_.:-]{1,128}$/.test(submissionKey)||request.packet_ref!=null||
+       request.capability!=="host.process.run"||
+       !/^sha256:[a-f0-9]{64}$/.test(request.argument_hash||"")))
+      return denied("standing_act_invalid_submission");
     if(request.packet_ref!=null){
       if(typeof request.packet_ref!=="string"||!request.packet_ref||request.packet_ref.length>255)
         return denied("standing_packet_context_unverified");
@@ -136,10 +144,45 @@ export function createCanonicalStandingMissionResolver({
 
     // One hard-budget unit per actual technical invocation. A new event
     // reservation is required for *every* effect, not a new human mandate.
-    const reservationKey="standing:"+randomUUID();
+    const reservationKey=submissionKey===undefined?"standing:"+randomUUID():
+      "standing-act:"+hashPayload({principal:auth.principal_ref,actor:auth.actor,
+        capability:request.capability,submissionKey});
+    let journal=null,intent=null;
+    if(submissionKey!==undefined){
+      const topic_id="governed:"+reservationKey;
+      journal=createGovernedDispatchJournal({store,topic_id,idempotency_key:reservationKey,
+        binding:{budget_id,reservation_key:reservationKey,principal_ref:auth.principal_ref,
+          mandate_ref,mandate_version:mandate.version,logical_agent_ref:auth.actor,
+          handler_id:"handler:standing-host-process/v1",capability:request.capability,
+          input_hash:hashPayload({payload_hash:request.payload_hash,argument_hash:request.argument_hash}),
+          demand_hash:hashPayload({max_steps:1})}});
+      const prior=journal.inspect();
+      if(!prior.ok)return denied(prior.error);
+      const state=prior.status==="new"?journal.prepare():prior;
+      if(!state.ok)return denied(state.error);
+      if(state.status==="outcome_unknown")return denied("governed_dispatch_outcome_unknown");
+      if(state.status==="provider_observed"){
+        if(store.auditTopicCommitment(topic_id)?.ok!==true||
+           store.auditTopicCommitment("execution-budget:"+budget_id)?.ok!==true)
+          return denied("governed_dispatch_commitment_invalid");
+        // Historical result, never an executable authority.
+        return {allowed:false,verified:true,replay_only:true,
+          principal:auth.principal_ref,actor:auth.actor,mandate:request.mandate,
+          capability:request.capability,target:request.target,payload_hash:request.payload_hash,
+          argument_hash:request.argument_hash,submission_key:submissionKey,
+          result:state.result.payload.observation.effect};
+      }
+    }
     const reserved=reserveStandingStep(ledger,{idempotency_key:reservationKey});
     if (!reserved?.ok) return denied(reserved?.error || "standing_budget_denied");
     const reservationId=reserved.reservation.reservation_id;
+    if(journal){
+      // Serialized intent is the fence. A contender must never release the
+      // winner's reservation. A crash before intent is safe to resume.
+      const claimed=journal.begin(reservationId);
+      if(!claimed.ok)return denied(claimed.error);
+      intent=claimed.intent;
+    }
     let finished=false;
     return {
       allowed:true,verified:true,authority_id:reservationId,
@@ -152,6 +195,11 @@ export function createCanonicalStandingMissionResolver({
       issuer_ref:mandate_ref,mandate_version:mandate.version,
       expires_at:mandate.valid_until,
       ...accountingContext,
+      ...(journal?{recordResult(result){
+        if(!finished)return {ok:false,error:"standing_act_accounting_not_finalized"};
+        return journal.observe(intent.event_id,{outcome:result.ok===true?"ok":"failed",
+          effect:result,error:null});
+      }}:{}),
       async beforeDispatch() {
         // A previous reservation is NOT authority to execute after the
         // Principal revokes or amends the standing mandate. Revalidate

@@ -13,6 +13,18 @@ export async function resolveHostMissionAuthority(resolver, request, {onDenied=(
     onDenied('budget_exhausted');
     return null;
   }
+  if(request.submission_key!==undefined&&verdict?.verified===true&&
+     verdict.allowed===false&&verdict.replay_only===true&&
+     verdict.actor===request.actor&&verdict.principal===request.principal&&
+     verdict.mandate===request.mandate&&verdict.capability===request.capability&&
+     verdict.target===request.target&&verdict.payload_hash===request.payload_hash&&
+     verdict.argument_hash===request.argument_hash&&verdict.submission_key===request.submission_key&&
+     verdict.result&&typeof verdict.result==="object")
+    return Object.freeze({replay_only:true,result:verdict.result});
+  if(request.submission_key!==undefined&&verdict?.allowed===false&&verdict.verified===false&&
+     /^(governed_dispatch_[a-z_]+|standing_act_[a-z_]+|legacy_reservation_requires_reconciliation)$/.test(verdict.reason||"")){
+    onDenied(verdict.reason);return null;
+  }
   if (!verdict || verdict.allowed !== true || verdict.verified !== true
       || typeof verdict.authority_id !== 'string' || !verdict.authority_id
       || verdict.actor !== request.actor || verdict.mandate !== request.mandate
@@ -46,6 +58,7 @@ export async function resolveHostMissionAuthority(resolver, request, {onDenied=(
       ? {finalize:verdict.finalize,
         ...(typeof verdict.beforeDispatch === 'function'
           ? {beforeDispatch:verdict.beforeDispatch} : {}),
+        ...(typeof verdict.recordResult==='function'?{recordResult:verdict.recordResult}:{}),
         canonical_cop:true,
         mandate_version:verdict.mandate_version,
         reservation_id:verdict.authority_id} : {}),

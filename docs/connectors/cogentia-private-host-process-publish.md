@@ -73,14 +73,43 @@ The regression test in john-commission-existing-work.test.js uses
 disposable signed fixture stores and real Unix child processes, with two
 SIGKILL boundaries on either side of turn receipt persistence.
 
-The direct standing route without work_ref is different: its canonical
-step reservation currently uses a fresh random key per invocation. A lost
-reply cannot be made safe by blindly repeating the command. Do not silently
-create an assignment or allocation to simulate continuity. The remaining
-design problem is to bind a stable requester act identity to the existing
-governed receipt/claim protocol while retaining all scope and budget checks,
-or explicitly commission the actual work through the existing route.
-See #295 and #108.
+The ordinary direct standing route still uses a fresh random key when the
+caller does not request durable identity. A lost reply on that legacy route
+cannot be made safe by blindly repeating the command.
+
+### Direct standing act identity
+
+The optional tool argument `submission_key` now opts into the existing COP
+governed-dispatch journal in the canonical authority store, without creating
+a work assignment or child allocation. Choose and retain the key before
+sending the first request (1–128 ASCII letters, digits, dot, underscore,
+colon or hyphen). It is scoped to the verified Principal, actor and
+capability. Normal standing execution only: do not combine this option
+with work_ref, a separate effect grant or super. The journal binds the
+exact effective arguments and current mandate version, reserves one step,
+and serializes dispatch intent before the provider may run.
+
+Repeat the same key and arguments under the same verified current authority
+to retrieve the committed result, including the original trace, with
+`duplicate:true`. A changed payload or mandate version conflicts; a prior
+dispatch intent without a committed result requires reconciliation, never
+a second provider call. If the process disappears between intent and
+provider invocation, the state is conservatively uncertain as well.
+A restricted provider observation retains the bounded result (including
+stdout/stderr) by explicit opt-in; ordinary calls do not change their
+output retention policy. The budget settlement contains only its existing
+hash-bound evidence. Replay needs no additional budget reservation.
+A shell judgment request is returned in the result with
+`continuation_status:not_emitted_requires_separate_admission`; legacy
+automatic emission is a distinct effect, not part of this receipt.
+
+The existing two process-death tests in john-standing-mission-authority.test.js
+exercise real Unix effects, exact retrieval and refusal of replay across
+SIGKILL before and after the provider result is committed. A separate
+concurrency test verifies one dispatch, payload conflict, exhausted-budget
+replay and revocation. No new mandate or store. The exported schema is
+source-derived; an actual connected client must expose the new argument
+before using it. See #295 and #108.
 
 ## Standing mission and exact-grant invocation — 2026-12-09
 

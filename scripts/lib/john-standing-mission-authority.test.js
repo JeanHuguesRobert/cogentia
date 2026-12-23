@@ -50,8 +50,8 @@ const request=(caller=auth(),extra={})=>({
   caller_auth:caller,...extra,
 });
 function fixture({actions=true,standing=true,general=false,steps=8,issuerValid=true,
-  until="2027-01-01T00:00:00Z",resolvePacketContext=null}={}){
-  const store=createSqliteCopEventStore(":memory:");
+  until="2027-01-01T00:00:00Z",resolvePacketContext=null,storePath=":memory:"}={}){
+  const store=createSqliteCopEventStore(storePath);
   const proposal={kind:ROOT_MANDATE_KIND,mandate_id:REF,version:"v1",
     principal_ref:"principal:jhn",logical_agent_ref:"agent:jhn",
     valid_from:"2026-01-01T00:00:00Z",valid_until:until,
@@ -289,6 +289,117 @@ test("provider response is hash-bound to durable accounting, without copying its
     assert.ok(!JSON.stringify(settlement).includes("fixture-ticket"));
   }finally{await router.stop();f.store.close()}
 });
+test("direct stable act returns the same restricted result and fences conflicts/concurrent dispatch",async()=>{
+  const {createHostCapabilityRouter}=await import("./host-capability-router.js");
+  const {createMcpCore}=await import("./cogentia-mcp-core.js");
+  const f=fixture({general:true,steps:1});
+  let calls=0,release;
+  const gate=new Promise(r=>{release=r});
+  const router=createHostCapabilityRouter({cacheKey:"standing-stable-fixture",providerName:"unix-process",
+    missionAuthorityResolver:f.resolver,providerFactory:async()=>({start:async()=>{},async invoke(_capability,args){
+      calls++;assert.equal(args.submission_key,undefined);await gate;
+      return {ok:true,stdout:"fixture result",stderr:"",exit_code:0,judgment:{status:"needs_judgment",request:{question:"fixture judgment"}}};
+    }})});
+  const core=createMcpCore({COGENTIA_DAEMON_URL:"http://127.0.0.1:1"}, {hostRouter:router});
+  const caller=auth(),args={command:"hostname",provider:"unix-process",target:"node:fracta2",
+    execution_mode:"normal",timeout_ms:1000,submission_key:"fixture-stable-act"};
+  const call=(a=args,c=caller)=>core.callTool("cogentia_host_process_run",a,{auth:c});
+  try{
+    const first=call();
+    // Wait for the durable reservation and dispatch fence, not an arbitrary sleep.
+    for(let i=0;i<100&&calls===0;i++)await new Promise(r=>setTimeout(r,5));
+    assert.equal(calls,1);
+    await assert.rejects(call(),/governed_dispatch_outcome_unknown/);
+    await assert.rejects(call({...args,timeout_ms:2000}),/governed_dispatch_binding_conflict/);
+    release();
+    const result=await first;assert.equal(result.ok,true);
+    assert.equal(result.judgment.continuation_status,"not_emitted_requires_separate_admission");
+    const history=f.store.replay();
+    const duplicate=await call();
+    assert.equal(duplicate.duplicate,true);
+    assert.deepEqual({...duplicate,duplicate:undefined},{...JSON.parse(JSON.stringify(result)),duplicate:undefined});
+    assert.equal(calls,1);assert.equal(f.ledger().snapshot().settled.max_steps,1);
+    assert.deepEqual(f.store.replay(),history);
+    await assert.rejects(call({...args,submission_key:"bad key"}),/standing_act_invalid_submission/);
+    await assert.rejects(call({...args,side_effect_authorization:{}}),/standing_act_invalid_submission/);
+    await assert.rejects(call({...args,execution_mode:"super"}),/privileged_executor_unavailable|standing_act_invalid_submission/);
+    await assert.rejects(call({...args,work_ref:"untrusted"}),/standing_act_incompatible_with_work_ref/);
+    await assert.rejects(call({...args,submission_key:"new-act"}),/budget_exhausted/);
+    assert.equal(calls,1);
+    assert(f.store.auditCommitments().ok);
+    // The result is recorded in restricted provider observation, not budget evidence.
+    const observed=history.find(e=>e.payload?.profile==="cop.governed-dispatch/v1"&&e.payload.phase==="provider_observed");
+    assert.equal(observed.visibility,"restricted");
+    assert.equal(observed.payload.observation.effect.stdout,"fixture result");
+    assert.equal(recordMandateControl(f.store,{principal_ref:"principal:jhn",mandate_ref:REF,action:"revoke",reason:"fixture"}).ok,true);
+    await assert.rejects(call(),/authorization_missing/);
+    assert.equal(calls,1);
+  }finally{release();await router.stop();f.store.close()}
+});
+
+test("direct stable Unix act survives two real process deaths without another dispatch",
+ {skip:process.platform!=="linux",timeout:30000},async t=>{
+  const {mkdtempSync,readFileSync,rmSync}=await import("node:fs");
+  const {tmpdir}=await import("node:os");
+  const {join}=await import("node:path");
+  const {spawnSync}=await import("node:child_process");
+  const dir=mkdtempSync(join(tmpdir(),"standing-direct-restart-")),storePath=join(dir,"root.sqlite"),marker=join(dir,"effects");
+  const f=fixture({general:true,steps:2,storePath});
+  const urls=Object.fromEntries(["store","verifier","authority","router","core","auth"].map((k,i)=>[k,
+    new URL(["../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js",
+      "./john-offline-issuer-verifier.js","./john-standing-mission-authority.js",
+      "./host-capability-router.js","./cogentia-mcp-core.js","./cogentia-mcp-auth.js"][i],import.meta.url).href]));
+  const code=`
+import {createSqliteCopEventStore} from ${JSON.stringify(urls.store)};
+import {createOfflineJohnIssuerVerifier} from ${JSON.stringify(urls.verifier)};
+import {createCanonicalStandingMissionResolver} from ${JSON.stringify(urls.authority)};
+import {createHostCapabilityRouter} from ${JSON.stringify(urls.router)};
+import {createMcpCore} from ${JSON.stringify(urls.core)};
+import {resolveCallerAuth} from ${JSON.stringify(urls.auth)};
+import {readFileSync} from "node:fs";
+const x=JSON.parse(readFileSync(0,"utf8")),now=()=>new Date(x.now);
+const store=createSqliteCopEventStore(x.storePath),verifyIssuer=createOfflineJohnIssuerVerifier({trustedPublicKeyPem:x.pem,now});
+const resolve=createCanonicalStandingMissionResolver({store,verifyIssuer,now});
+const router=createHostCapabilityRouter({missionAuthorityResolver:async request=>{
+  const a=await resolve(request);
+  if(!a.recordResult)return a;
+  return {...a,recordResult(result){
+    if(x.cut==="before")process.kill(process.pid,"SIGKILL");
+    const saved=a.recordResult(result);
+    if(!saved.ok)throw Error(saved.error);
+    if(x.cut==="after")process.kill(process.pid,"SIGKILL");
+    return saved;
+  }};
+}});
+const auth=resolveCallerAuth({COGENTIA_MCP_JHN_MUTATE:"1",COGENTIA_MCP_JHN_TOKEN:"fixture-never-production"},
+ {headers:{authorization:"Bearer fixture-never-production"},meta:{"cogentia.actor":"agent:jhn","cogentia.mandate_ref":"mandate:chatgpt-corpus-coding"}});
+const core=createMcpCore({}, {hostRouter:router});
+let response;try{response=await core.callTool("cogentia_host_process_run",x.args,{auth});}
+catch(e){response={ok:false,error_class:e.error_class||e.message}}
+console.log(JSON.stringify(response));await router.stop();store.close();
+`;
+  const args=(key,letter)=>({command:"printf "+letter+" >> '"+marker+"'; printf "+letter,
+    submission_key:key,target:"node:fracta2",provider:"unix-process",execution_mode:"normal",timeout_ms:10000});
+  const call=(a,cut="none")=>spawnSync(process.execPath,["--input-type=module","-e",code],{
+    input:JSON.stringify({storePath,pem,now:AT.toISOString(),args:a,cut}),
+    env:{PATH:process.env.PATH,HOME:dir,LANG:"C.UTF-8"},encoding:"utf8",timeout:12000});
+  const parse=r=>{assert.ifError(r.error);assert.equal(r.status,0,r.stderr+r.stdout);return JSON.parse(r.stdout.trim().split("\n").at(-1))};
+  try{
+    const a=args("direct-receipt-durable","A"),b=args("direct-receipt-uncertain","B");
+    const first=call(a,"after");assert.ifError(first.error);assert.equal(first.signal,"SIGKILL",first.stderr+first.stdout);
+    assert.equal(readFileSync(marker,"utf8"),"A");assert.equal(f.ledger().snapshot().settled.max_steps,1);
+    const history=f.store.replay(),recovered=parse(call(a));
+    assert.equal(recovered.ok,true);assert.equal(recovered.duplicate,true);assert.equal(recovered.stdout,"A");
+    assert.deepEqual(f.store.replay(),history);
+    const second=call(b,"before");assert.ifError(second.error);assert.equal(second.signal,"SIGKILL",second.stderr+second.stdout);
+    assert.equal(readFileSync(marker,"utf8"),"AB");
+    assert.equal(parse(call(b)).error_class,"governed_dispatch_outcome_unknown");
+    assert.equal(readFileSync(marker,"utf8"),"AB");assert.equal(f.ledger().snapshot().settled.max_steps,2);
+    assert.equal(f.ledger().snapshot().reserved.max_steps,0);assert(f.store.auditCommitments().ok);
+    t.diagnostic("Two real Unix effects, two settled steps, durable result recovered and uncertain effect never replayed.");
+  }finally{f.store.close();rmSync(dir,{recursive:true,force:true})}
+});
+
 test("commissioned COP Task executes real Unix process under its local allocation, returns only summary",async()=>{
   const {createHostCapabilityRouter}=await import("./host-capability-router.js");
   const primary="sqlite:fixture-local";
