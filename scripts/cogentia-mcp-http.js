@@ -55,7 +55,6 @@ import { createAgentGatewayClient } from "./lib/agent-gateway-client.js";
 import { handleOpsNodeProxyRequest, opsReadToken } from "./lib/ona-proxy.js";
 import { handleEdgeTrapPost, handleEdgeTrapsGet } from "./lib/edge-trap-ops.js";
 import { createJhnOpenAiSurface, isTwinOpenAiPath } from "./lib/jhn-openai-surface.js";
-import { stripS7AnchorLabel, pinnedGuideProvenanceRef, fetchPinnedGuideProvenance } from "./lib/guide-s7-anchor.js";
 import { guideIssueLookupEnabled, detectIssueReference, fetchIssueAsGuideSource } from "./lib/guide-issue-lookup.js";
 import { verifyOperationalClaims } from "./lib/guide-claim-verification.js";
 import {
@@ -1945,6 +1944,7 @@ async function guideRetrievalRun(question, plan = guideHeuristicPlan(question), 
     const anchorStartedAt = performance.now();
     s7Anchor = await guideS7FetchAnchorExcerpt(s7);
     if (s7.routing_signal === "purpose_reading_path" && guideLimit >= 2 && s7Anchor?.pinned_provenance) {
+      const {fetchPinnedGuideProvenance}=await import("./lib/guide-s7-anchor.js");
       provenanceAnchor = await fetchPinnedGuideProvenance(s7Anchor.pinned_provenance, {
         readLines: args => core.callTool("cogentia_get_lines", args),
         allowed: source => sourceAllowedByProfile(source, options.profile),
@@ -2262,6 +2262,7 @@ async function guideS7ResolveAnchor(question, plan = {}) {
       const resolution = payload?.resolution || payload;
       if (!resolution?.ok) continue;
 
+      const {stripS7AnchorLabel}=await import("./lib/guide-s7-anchor.js");
       const result = resolution.result || {};
       const canonical_repo =
         resolution.canonical_repo ||
@@ -2343,7 +2344,7 @@ async function guideS7FetchAnchorExcerpt(s7) {
       source,
       context: { source_id, text: excerpt },
       ...(lines?.ok === true && lines.view === "public" && s7.routing_signal === "purpose_reading_path"
-        ? { pinned_provenance: pinnedGuideProvenanceRef(bodyText) } : {}),
+        ? { pinned_provenance: (await import("./lib/guide-s7-anchor.js")).pinnedGuideProvenanceRef(bodyText) } : {}),
     };
   } catch {
     return {

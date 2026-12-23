@@ -283,7 +283,22 @@ const envDir = fs.mkdtempSync(path.join(os.tmpdir(), "cogentia-guide-env-"));
 const envFile = path.join(envDir, ".env");
 fs.writeFileSync(envFile, "COGENTIA_GUIDE_WEB_SEARCH_API_KEY=mock-brave-key\n", "utf8");
 
-const child = spawn(process.execPath, ["scripts/cogentia-mcp-http.js"], {
+// Observe the actual HTTP child's module loading, not just the Core.
+const loadLog = path.join(envDir, "s7-loads.jsonl");
+const watched = ["guide-s7-anchor.js", "frontmatter-validator.js"];
+const preload = `
+import { registerHooks } from "node:module";
+import { appendFileSync } from "node:fs";
+const watched = ${JSON.stringify(watched)};
+registerHooks({ load(url, context, next) {
+  for (const name of watched) if (url.endsWith("/" + name))
+    appendFileSync(${JSON.stringify(loadLog)}, JSON.stringify(name) + String.fromCharCode(10));
+  return next(url, context);
+}});
+`;
+const observedLoads = () => fs.existsSync(loadLog)
+  ? fs.readFileSync(loadLog, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
+const child = spawn(process.execPath, ["--import", "data:text/javascript," + encodeURIComponent(preload), "scripts/cogentia-mcp-http.js"], {
   cwd: root,
   env: {
     ...process.env,
@@ -303,6 +318,7 @@ const child = spawn(process.execPath, ["scripts/cogentia-mcp-http.js"], {
     COGENTIA_GUIDE_OPENROUTER_FREE_FALLBACK: "1",
     COGENTIA_OPENROUTER_BASE_URL: `${daemonBase}/openrouter`,
     PORT: String(mcpPort),
+    COGENTIA_MCP_HOST: "127.0.0.1",
   },
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -312,6 +328,7 @@ child.stderr.on("data", chunk => { stderr += chunk; });
 
 try {
   await waitForMcp();
+  assert.deepEqual(observedLoads(), [], "S7 provenance engine is not needed for HTTP readiness");
 
   const serviceInfoResponse = await fetch(`${mcpBase}/service-info`);
   assert.equal(serviceInfoResponse.status, 200);
@@ -445,6 +462,8 @@ try {
   assert.equal(purpose.ok,true);
   assert.equal(purpose.sources[0].path,"CONVICTIONS.md");
   assert.equal(purpose.sources[1].source_id,provenanceId);
+  assert.deepEqual(new Set(observedLoads()), new Set(watched), "S7 provenance mobilizes the parser when needed");
+  assert.equal(observedLoads().length, watched.length);
   assert.equal(purpose.sources[1].github_url,provenanceUrl);
   assert.match(purpose.context.excerpts[1].text,/VERIFIED_ORIGINAL_DECLARATION/);
   assert.ok(purpose.warnings.includes("declared_provenance_used"));
