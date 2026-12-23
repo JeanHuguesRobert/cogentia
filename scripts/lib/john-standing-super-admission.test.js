@@ -7,12 +7,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-core/src/delegated-budget.js';
 import {validateFractalogActRecord} from '../../../inseme/packages/cop-core/src/fractalog.js';
-import {recordMandateDeclaration,recordMandateControl} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {recordMandateDeclaration,recordMandateControl,resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {recordExecutionBudgetGrant,createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {JHN_VAULT_INSTANCE_ID} from '../../../inseme/apps/platform/scripts/lib/vault-catalog.js';
 import {RESERVED_ACTIONS} from './john-root-mandate.js';
 import {resolveCallerAuth} from './cogentia-mcp-auth.js';
-import {johnStandingMandatePlan} from './jhn-standing-mandate-plan.js';
+import {STANDING_ADMIN_PROFILE,administrativePolicy} from './john-standing-host-policy.js';
 import {BROWSER_UPLOAD_POLICY} from './jhn-browser-upload-mandate-plan.js';
 import {createJhnCanonicalConsentWorkflow} from './jhn-canonical-consent-workflow.js';
 import {canonicalPayloadHash,buildEffectPayload} from './side-effect-authorization.js';
@@ -33,11 +33,16 @@ async function fixture({amend=true,steps=2}={}){
  {profile:'host.process-general/v1',capability:'host.process.run',target:'node:i7-thinkpad-jhr',provider:'windows-ssh',execution_mode:'normal'}]}}).ok,true);
  assert.equal(recordExecutionBudgetGrant(store,{budget_id:'budget:'+ref,mandate_ref:ref,principal_ref:'principal:jhn',limits:{max_steps:steps},authority_version:1}).ok,true);
  if(amend){
-  const plan=johnStandingMandatePlan({store,at_time:now});assert.equal(plan.next_version,'v8');
+  // Explicit synthetic historical fixture; no production proposal generator.
+  const prior=resolveMandate(store,ref),scope=structuredClone(prior.scope);
+  scope.standing_operations.push({...STANDING_ADMIN_PROFILE});
+  scope.administrative_policy=administrativePolicy();
+  const mandate={mandate_ref:ref,principal_ref:'principal:jhn',expected_version:'v7',
+   scope,valid_from:prior.valid_from,valid_until:prior.valid_until,reason:'fixture administrative amendment'};
   const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:owner}})}}}}}}};
   const authClient={auth:{getClaims:fixtureDirectClaims(owner),getUser:async token=>({data:{user:token==='fixture-owner'?{id:owner,email_confirmed_at:now.toISOString(),is_anonymous:false}:null}})}};
   const workflow=createJhnCanonicalConsentWorkflow({store,adminClient,authClient,clock:()=>now});
-  assert.equal((await workflow.applyAuthenticated({session:{accessToken:'fixture-owner'},mandate:plan.mandate})).ok,true);
+  assert.equal((await workflow.applyAuthenticated({session:{accessToken:'fixture-owner'},mandate})).ok,true);
  }
  const packetStore=createSqliteCopEventStore(join(dir,'packet.sqlite'));
  const packet_ref='pkt-fixture-administration';
