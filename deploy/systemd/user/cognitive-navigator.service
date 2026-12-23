@@ -1,0 +1,18 @@
+[Unit]
+Description=Cogentia Cognitive Navigator (private loopback)
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/cogentia/repos/cogentia
+ExecStart=/usr/local/bin/node /srv/cogentia/repos/cogentia/scripts/ops/cognitive-navigator.mjs --managed
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

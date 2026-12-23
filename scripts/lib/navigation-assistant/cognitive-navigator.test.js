@@ -23,14 +23,14 @@ test('activation selects one browser, revalidates snapshot, leases and verifies 
  assert(calls.filter(([m])=>m.startsWith('tabs.')).every(([,p])=>p.browser_instance_id==='fixture'));
 });
 test('local UI requires bearer for data, same origin for activation and has no arbitrary RPC',async()=>{
- const calls=[];const {server,token}=createNavigatorServer({navigator:{observe:async o=>{calls.push(o);return {total:0,groups:[]};},activate:async o=>{calls.push(o);return {ok:true};}}});
- await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;const auth={authorization:'Bearer '+token};
+ const calls=[];const {server,token,generation}=createNavigatorServer({navigator:{observe:async o=>{calls.push(o);return {total:0,groups:[]};},activate:async o=>{calls.push(o);return {ok:true};}}});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;const auth={authorization:'Bearer '+token,'x-navigator-generation':generation};
  try{
   const page=await fetch(base);assert.equal(page.status,200);assert.match(await page.text(),/Programme Core/);assert.equal(page.headers.get('cache-control'),'no-store');
   assert.equal((await fetch(base+'/api/tabs?mode=sites')).status,401);assert.equal(calls.length,0);
   assert.equal((await fetch(base+'/api/tabs?mode=sites',{headers:auth})).status,200);assert.deepEqual(calls[0],{mode:'sites',query:''});
   const post=origin=>fetch(base+'/api/activate',{method:'POST',headers:{...auth,origin,'content-type':'application/json'},body:JSON.stringify({revision:1,tabId:2})});
-  assert.equal((await post('https://other.example')).status,403);assert.equal(calls.length,1);assert.equal((await post(base)).status,200);
+  assert.equal((await post('https://other.example')).status,403);assert.equal(calls.length,1);assert.equal((await fetch(base+'/api/activate',{method:'POST',headers:{...auth,'x-navigator-generation':'old',origin:base,'content-type':'application/json'},body:JSON.stringify({revision:1,tabId:2})})).status,409);assert.equal(calls.length,1);assert.equal((await post(base)).status,200);
   assert.equal((await fetch(base+'/api/page.evaluate',{headers:auth})).status,404);assert.equal(calls.length,2);
  }finally{await new Promise(resolve=>server.close(resolve));}
 });

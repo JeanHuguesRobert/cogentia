@@ -1775,3 +1775,53 @@ Tests cover native ID/window collisions, distinct memory cells, cross-browser
 site grouping, explicit activation routing and partial inventory failure.
 The existing isolated Chromium UI test exercises the all-instance entry
 point. No extension change, new service, or new public listener.
+
+### Supervised Core updates — 2026-12-23 (#341)
+
+The Principal asks the handler to own Navigator restarts instead of asking
+him to relaunch the server for each increment. Apply Living Code §5.1:
+reuse systemd supervision and the same restart path for qualified updates
+and failure recovery. The user unit
+`deploy/systemd/user/cognitive-navigator.service` runs the all-browser
+Core on loopback under ubuntu, not root. Install the reviewed unit in
+`~/.config/systemd/user/`, enable it in the existing user manager, and
+initialize a private owner-only session file once:
+
+```sh
+node scripts/ops/cognitive-navigator.mjs --init-session PORT
+```
+
+Use the previous foreground listener's verified port when migrating; stop
+only that exact Navigator process before starting the unit. The former
+in-memory bearer is not recovered; the new session code is available only
+from an interactive local terminal:
+
+```sh
+node scripts/ops/cognitive-navigator.mjs --session-code
+```
+
+The stable address and bearer survive subsequent service restarts in
+`/srv/cogentia/state/navigator-session.json` (0600). The bearer is not
+printed by the managed process, passed in its command line, or committed.
+The persistent tab memory database is unchanged. The unit is enabled for
+the existing user manager; no change to system-wide units, root permissions
+or login linger is needed.
+
+After qualifying and publishing a Core change, the handler performs the
+targeted restart and verifies the effective release and inventory:
+
+```sh
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+systemctl --user restart cognitive-navigator.service
+systemctl --user show cognitive-navigator.service -p ActiveState -p MainPID
+```
+
+The authenticated /api/version endpoint returns release, generation and
+scope. The server loads HTML at startup, and each server generation has
+its own nonce. Visible pages detect a new generation on refresh (at most
+15 seconds under ordinary polling), reload the UI, and retain the session
+bearer. Stale activation requests from previous generations fail before
+dispatch. This is controlled deployment, not automatic loading of
+unqualified working-tree edits. No new browser permission, extension update,
+remote reload endpoint or broader supervisor authority.

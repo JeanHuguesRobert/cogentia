@@ -42,7 +42,7 @@ export function createNavigator({browserId='all',connect,memory=null}){
  if(!validBrowser(browserId)||typeof connect!=='function')throw Error('explicit_browser_required');
  let snapshot=new Map(),sequence=0,issued=0;
  async function session(fn){const s=await connect();try{return await fn(s);}finally{s.close();}}
- return {async observe(options={}){const request=++issued;return session(async s=>{
+ return {scope:browserId,async observe(options={}){const request=++issued;return session(async s=>{
   const inventories=await observeBrowserInventory(s,browserId);
   if(browserId!=='all'&&inventories[0]?.status!=='connected')throw Error('browser_unavailable');
   const observed=inventories.flatMap(b=>b.tabs),groups=projectNavigator(observed,options);

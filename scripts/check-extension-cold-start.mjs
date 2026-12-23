@@ -114,9 +114,9 @@ try{
   const b=(await session.call('tabs.create',{browser_instance_id:id,url:site+'/b',active:true})).tab;
   const memoryRoot=join(dir,'memory');await mkdir(memoryRoot,{mode:0o700});const memory=createTabMemoryStore(memoryRoot);const ref=tabMemoryRef(id,{id:b.id,url:site+'/b'});memory.patch(ref,{revision:0,patch:{summary:'initial note'},declared_author:'Fixture Agent A',source_ref:'fixture:A'});
   const navigator=createNavigator({memory,connect:()=>createGatewaySession('ws://127.0.0.1:18776/assistant',{timeoutMs:3000})});
-  const {server,token}=createNavigatorServer({navigator});navigatorServer=server;
+  const {server,token,generation}=createNavigatorServer({navigator});navigatorServer=server;
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  const base='http://127.0.0.1:'+server.address().port,auth={authorization:'Bearer '+token};
+  const base='http://127.0.0.1:'+server.address().port,auth={authorization:'Bearer '+token,'x-navigator-generation':generation};
   const get=async(mode,q='')=>{const r=await fetch(base+'/api/tabs?'+new URLSearchParams({mode,q}),{headers:auth});assert.equal(r.status,200);return r.json();};
   let windows;for(let i=0;i<30;i++){windows=await get('windows');if(windows.groups.flatMap(g=>g.tabs).some(t=>t.id===a.id&&t.title==='Fixture A')&&windows.groups.flatMap(g=>g.tabs).some(t=>t.id===b.id&&t.title==='Fixture B'))break;await delay(100);}
   assert(windows.groups.flatMap(g=>g.tabs).some(t=>t.id===a.id&&t.title==='Fixture A'));
