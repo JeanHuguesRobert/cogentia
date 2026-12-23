@@ -27,3 +27,28 @@ test('Navigator projects latest state and edits, then avoids attaching memory to
  const navigator=createNavigator({browserId:'fixture',memory:store,connect:async()=>({async call(m){if(m==='browser.instances')return {browsers:[{registered:true,browser_instance_id:'fixture',extension_version:'1.0.28'}]};return {tabs:[observed]};},close(){}})});
  const get=async()=>(await navigator.observe()).groups[0].tabs[0];assert.equal((await get()).memory.value.next,'test');store.patch(ref,{revision:1,patch:{next:'done'},declared_author:'Agent B'});assert.equal((await get()).memory.recent[0].declared_author,'Agent B');observed.url+='/changed';assert.equal((await get()).memory.revision,0);
 });
+
+test('all browsers share one projection without conflating identical native tab IDs or memory keys',async t=>{
+ const {store}=fixture(t);
+ const ids=['desktop','hosted'];
+ const tabs={desktop:[{...tab,title:'Desktop tab'}],hosted:[{...tab,title:'Hosted tab'}]};
+ for(const id of ids)store.patch(tabMemoryRef(id,tab),{revision:0,patch:{owner:id},declared_author:'Fixture'});
+ let down=false;const actions=[];
+ const navigator=createNavigator({memory:store,connect:async()=>({
+  async call(m,p){if(m==='browser.instances')return {browsers:[...ids.map(browser_instance_id=>({registered:true,browser_instance_id,extension_version:'1.0.28'})),{registered:true,browser_instance_id:'firefox',provider:{}}]};
+   if(m==='tabs.list'){if(down&&p.browser_instance_id==='desktop')throw Error('offline');return {tabs:tabs[p.browser_instance_id]};}
+   if(m==='tabs.activate'){actions.push(p);return {tab:tabs[p.browser_instance_id][0]};}throw Error(m);
+  },async withTabLease(browser,id,fn){assert.equal(browser,'hosted');assert.equal(id,1);return fn();},close(){}
+ })});
+ const view=await navigator.observe({mode:'browsers'});assert.equal(view.total,2);assert.deepEqual(view.groups.map(g=>g.label),ids);
+ assert.deepEqual(view.groups.map(g=>g.tabs[0].memory.value.owner),ids);
+ assert.notEqual(view.groups[0].tabs[0].memory_ref,view.groups[1].tabs[0].memory_ref);
+ const windows=await navigator.observe({mode:'windows'});assert.equal(windows.groups.length,2);
+ const sites=await navigator.observe({mode:'sites'});assert.equal(sites.groups.length,1);assert.equal(sites.groups[0].tabs.length,2);
+ await assert.rejects(navigator.activate({revision:sites.revision,tabId:1}),/stale_selection/);
+ assert.deepEqual(await navigator.activate({revision:sites.revision,tabId:1,browser_id:'hosted'}),{ok:true,tabId:1,browser_id:'hosted'});
+ assert.deepEqual(actions,[{browser_instance_id:'hosted',tabId:1}]);
+ down=true;const partial=await navigator.observe({mode:'browsers'});assert.equal(partial.total,1);
+ assert.equal(partial.browsers[0].status,'unavailable');assert.equal(partial.browsers[0].total,null);assert.equal(partial.browsers[1].status,'connected');
+ assert.equal(partial.groups[0].tabs[0].memory.value.owner,'hosted');
+});

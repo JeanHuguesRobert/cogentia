@@ -113,16 +113,17 @@ try{
   const a=(await session.call('tabs.create',{browser_instance_id:id,url:site+'/a',active:true})).tab;
   const b=(await session.call('tabs.create',{browser_instance_id:id,url:site+'/b',active:true})).tab;
   const memoryRoot=join(dir,'memory');await mkdir(memoryRoot,{mode:0o700});const memory=createTabMemoryStore(memoryRoot);const ref=tabMemoryRef(id,{id:b.id,url:site+'/b'});memory.patch(ref,{revision:0,patch:{summary:'initial note'},declared_author:'Fixture Agent A',source_ref:'fixture:A'});
-  const navigator=createNavigator({browserId:id,memory,connect:()=>createGatewaySession('ws://127.0.0.1:18776/assistant',{timeoutMs:3000})});
+  const navigator=createNavigator({memory,connect:()=>createGatewaySession('ws://127.0.0.1:18776/assistant',{timeoutMs:3000})});
   const {server,token}=createNavigatorServer({navigator});navigatorServer=server;
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const base='http://127.0.0.1:'+server.address().port,auth={authorization:'Bearer '+token};
   const get=async(mode,q='')=>{const r=await fetch(base+'/api/tabs?'+new URLSearchParams({mode,q}),{headers:auth});assert.equal(r.status,200);return r.json();};
   let windows;for(let i=0;i<30;i++){windows=await get('windows');if(windows.groups.flatMap(g=>g.tabs).some(t=>t.id===a.id&&t.title==='Fixture A')&&windows.groups.flatMap(g=>g.tabs).some(t=>t.id===b.id&&t.title==='Fixture B'))break;await delay(100);}
   assert(windows.groups.flatMap(g=>g.tabs).some(t=>t.id===a.id&&t.title==='Fixture A'));
+  const browsers=await get('browsers');assert.equal(browsers.browsers[0].browser_id,id);assert.equal(browsers.groups[0].label,id);
   const sites=await get('sites');assert(sites.groups.some(g=>g.label==='127.0.0.1'&&g.tabs.some(t=>t.id===a.id)&&g.tabs.some(t=>t.id===b.id)));
   const filtered=await get('sites','Fixture A');assert.deepEqual(filtered.groups.flatMap(g=>g.tabs).map(t=>t.id),[a.id]);
-  const action=await fetch(base+'/api/activate',{method:'POST',headers:{...auth,origin:base,'content-type':'application/json'},body:JSON.stringify({revision:filtered.revision,tabId:a.id})});
+  const action=await fetch(base+'/api/activate',{method:'POST',headers:{...auth,origin:base,'content-type':'application/json'},body:JSON.stringify({revision:filtered.revision,tabId:a.id,browser_id:id})});
   assert.equal(action.status,200);assert.equal((await action.json()).ok,true);
   const final=(await session.call('tabs.list',{browser_instance_id:id})).tabs;assert.equal(final.find(t=>t.id===a.id).active,true);assert.equal(final.find(t=>t.id===b.id).active,false);
   await session.call('tabs.create',{browser_instance_id:id,url:base+'/',active:true});

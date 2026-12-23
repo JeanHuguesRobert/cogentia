@@ -20,12 +20,12 @@ export function createNavigatorServer({navigator,token=randomBytes(32).toString(
    const auth=Buffer.from(req.headers.authorization||'');const expected=Buffer.from('Bearer '+token);
    if(auth.length!==expected.length||!timingSafeEqual(auth,expected))return reply(401,{error:'session_required'});
    if(req.method==='GET'&&req.url.startsWith('/api/tabs?')){
-    const u=new URL(req.url,origin);return reply(200,await navigator.observe({mode:u.searchParams.get('mode')||'windows',query:u.searchParams.get('q')||''}));
+    const u=new URL(req.url,origin);return reply(200,await navigator.observe({mode:u.searchParams.get('mode')||'browsers',query:u.searchParams.get('q')||''}));
    }
    if(req.method==='POST'&&req.url==='/api/activate'){
     if(req.headers.origin!==origin||req.headers['content-type']!=='application/json')return reply(403,{error:'local_gesture_required'});
     let body='';for await(const chunk of req){body+=chunk;if(body.length>1024)return reply(413,{error:'request_too_large'});}
-    const data=JSON.parse(body);if(!data||Object.keys(data).sort().join(',')!=='revision,tabId')return reply(400,{error:'invalid_selection'});
+    const data=JSON.parse(body);if(!data||!['revision,tabId','browser_id,revision,tabId'].includes(Object.keys(data).sort().join(',')))return reply(400,{error:'invalid_selection'});
     return reply(200,await navigator.activate(data));
    }
    return reply(404,{error:'not_found'});
@@ -34,7 +34,7 @@ export function createNavigatorServer({navigator,token=randomBytes(32).toString(
  return {server,token};
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
- const [browserId]=process.argv.slice(2);if(!browserId||process.argv.length!==3)throw Error('usage: node scripts/ops/cognitive-navigator.mjs BROWSER_INSTANCE');
+ const [browserId='all']=process.argv.slice(2);if(process.argv.length>3)throw Error('usage: node scripts/ops/cognitive-navigator.mjs [all|BROWSER_INSTANCE]');
  const navigator=createNavigator({browserId,memory:createTabMemoryStore(),connect:()=>createGatewaySession('ws://127.0.0.1:8776/assistant',{timeoutMs:4000})});
  const {server,token}=createNavigatorServer({navigator});
  server.listen(0,'127.0.0.1',()=>console.log(`Navigator ${browserId}: http://127.0.0.1:${server.address().port}/\nCode de session (à saisir dans la page) : ${token}\nCtrl-C : fermer cette session.`));

@@ -1748,3 +1748,30 @@ Qualification: `node --test scripts/lib/navigation-assistant/tab-memory.test.js 
 isolated cold-start Navigator Reality Test now also verifies real UI rendering
 of the current JSON, two contributions by distinct declared fixture authors,
 and an independent write followed by refresh, without changing extension files.
+
+### Multi-browser Navigator — 2026-12-23 (#341)
+
+The default scope is now all registered Chromium extension instances on
+the existing gateway. `node scripts/ops/cognitive-navigator.mjs` (or
+explicitly `all`) opens the unified projection; a named instance remains
+supported for a restricted view. Group by browser, window (qualified by
+browser), site or exact work reference. Search and recent contributions
+span the displayed inventory. Each tab row identifies its source browser.
+Per-instance inventory failures are reported without suppressing healthy
+instances or inventing a zero count for the unavailable instance. Only
+currently registered Chromium extension peers are discovered; disconnected
+instances and other provider types are not asserted to be observable.
+
+Activation carries the browser ID, native tab ID and projection revision;
+the existing lease and target revalidation apply to that exact instance.
+A remote desktop tab is activated in its own browser, not transplanted
+into the current browser. Memory references retain the existing
+browser/tab/URL identity; no database migration or memory copying.
+`node scripts/ops/tab-memory.mjs list` (or `list all`) returns the unified
+inventory and per-instance status for existing MCP compositions. Writes
+and individual reads still require an explicit browser and cell reference.
+
+Tests cover native ID/window collisions, distinct memory cells, cross-browser
+site grouping, explicit activation routing and partial inventory failure.
+The existing isolated Chromium UI test exercises the all-instance entry
+point. No extension change, new service, or new public listener.
