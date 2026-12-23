@@ -209,6 +209,39 @@ The optional hook is exercised through the resident composition but ONA
 production provisioning is still pending. No new mandate or grant is issued.
 
 
+### Result assimilation across receiver loss (2026-12-24, #108)
+
+The existing CPKT-2026-010 signed fixture now exercises actual OS process
+death at the MCP result commit boundary, not just a failed transport or
+reopened runtime. The child commits one canonical result observation and
+is killed at entry to `afterReceipt`. Before recognition, the local
+continuation remains active (awaiting its result), the reserved step is
+not settled, and the resident must not confirm local work. Repeating the
+same submission through the existing authenticated result ingress returns
+the original receipt and performs recognition, settlement and the
+existing scheduler wake. The parent join and resident reenter the real
+public indexer: one resumed slot, one local confirmation and a searchable
+index. Further resident reconciliation creates no new journal event.
+
+The fixture uses an independent signed test mandate, disposable stores and
+a synthetic browser answer. It does not dispatch a real browser request.
+It qualifies loss of the MCP Core process, not a network-wide migration
+or the full HTTP service configuration. The adjacent locality test uses
+a copied primitive snapshot and independent destination authority; the
+origin remains unchanged. Alan/Inox return tests independently qualify
+accepted source receipts, loss of callbacks and scheduling signals.
+
+Remaining gap: the existing ONA wake reconciler operates on recognized
+and settled returns. A crash before recognition leaves a durable
+observation whose processing currently resumes through exact requester
+resubmission. To make this phase independent of requester availability,
+extend the existing resident reconciliation from the canonical committed
+observation, under the existing authority and causal checks; do not
+invent a new scheduler, browser dispatch or receipt store. Distinguish
+recognition, settlement, wake, local assimilation and parent closure.
+This is the next seam to qualify, not a claim that the entire packet
+lifecycle is now transparent to process loss.
+
 ### Process-death Reality Test and OTP-style supervision
 
 Principal objective: high availability in the Erlang/OTP spirit, initially
