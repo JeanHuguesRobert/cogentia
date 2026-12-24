@@ -36,7 +36,8 @@ export function createManualWorkMediator({multimcp,judgment,projectNeed,assessCo
    if(result.next_action!=='multimcp')return fail('needs_judgment');
    let need;
    try{need=await projectNeed({candidate,packet_ref});}catch{return fail('disclosure_denied')}
-   if(need?.approved!==true||!txt(need.text,4500))return fail('disclosure_denied');
+   if(need?.approved!==true||!txt(need.text,4500)||
+      (exact_act!==null&&!txt(need.reviewed_effect,1500)))return fail('disclosure_denied');
    let spec;
    try{spec=await multimcp.describe({provider:'cogentia',name:toolName})}
    catch{return fail('catalog_unavailable')}
@@ -53,10 +54,18 @@ export function createManualWorkMediator({multimcp,judgment,projectNeed,assessCo
        capability:{...schema.capability,enum:capabilities},
        arguments:structuredClone(schema.arguments),
      },required:['capability','arguments'],additionalProperties:false}}}];
+   // In the exact-act case the model judges relevance of the independently
+   // reviewed semantic effect, not the general capability of its transport.
+   // The transport and arguments remain validated host-side above; the model
+   // cannot choose them. This preserves the right to abstain.
+   const exact=exact_act!==null;
+   const judgmentInput=exact?{need:need.text,reviewed_act:{effect:need.reviewed_effect,selection:toolName,arguments:{}}}:
+     {need:need.text,reviewed_routes};
    let response;
    try{response=await judgment({messages:[
-     {role:'system',content:'Choose one allowed tool call for the need. Reviewed routes are constraints, not permissions. If no act fits, explain the obstacle; never invent authority.'},
-     {role:'user',content:JSON.stringify({need:need.text,reviewed_routes})}
+     {role:'system',content:exact?'Decide whether the single host-reviewed act satisfies the need, using its reviewed semantic effect. Select it with the zero-argument function only if relevant; otherwise explain the obstacle. Selection is a proposal, not authority or execution.':
+       'Choose one allowed tool call for the need. Reviewed routes are constraints, not permissions. If no act fits, explain the obstacle; never invent authority.'},
+     {role:'user',content:JSON.stringify(judgmentInput)}
    ],tools,tool_choice:'auto',max_tokens:512});}catch{return fail('uncertain')}
    // The injected host-owned inference port must perform its own admission,
    // free-only provider selection and accounting before returning this result.

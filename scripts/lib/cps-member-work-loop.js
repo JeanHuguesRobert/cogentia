@@ -92,7 +92,9 @@ export async function runCpsMemberWorkLoop({runtime,describe,execute,describeToo
   let proposalReceipt;
   const mediate=createManualWorkMediator({
     multimcp:{describe:describeTool},
-    projectNeed:async()=>({approved:true,text:'Recover the next action from the public CPS context. Select the reviewed read-only observation of MCP memory, swap and OOM counters and unchanged service identity only if it matches the next action. No writes or restarts. Caller request (public): '+args.prompt.trim()}),
+    projectNeed:async()=>({approved:true,
+      text:'Recover the next action from the public CPS context. Select the reviewed observation only if it matches the next action. Caller request (public): '+args.prompt.trim(),
+      reviewed_effect:'Read-only observation of MCP service status and identity, memory and swap usage, limits, and OOM counters. Compare service identity before and after the observation to establish stability. The host executes a fixed commissioned read-only command through its technical process transport; selection cannot alter the command, limits, files or services, or trigger a restart. Only validated aggregate counters and active/stable booleans are returned.'}),
     assessCompletion:async()=>({kind:'unavailable',code:'needs_judgment'}),
     judgment:async q=>{
       const r=await runtime.run({...mission,mission_id:mission.mission_id+':proposal',

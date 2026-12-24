@@ -39,6 +39,7 @@ test('reconciled Worker loop with actual governed native transport: '+policy.kin
     assert.equal(body.model,'@cf/zai-org/glm-4.7-flash');assert.equal(body.max_tokens,posts===1?512:1024);
     assert.equal(body.tools[0].function.name,'cogentia_work_turn');assert.deepEqual(body.tools[0].function.parameters,{type:'object',properties:{},additionalProperties:false});
     assert(!opts.body.includes('private-checkpoint'));assert(!opts.body.includes(MCP_CGROUP_OBSERVATION_ACT.command));assert(!opts.body.includes(work_ref));
+    assert(!opts.body.includes('host.process.run'));assert(opts.body.includes('Read-only observation of MCP service status and identity'));assert.equal(body.tool_choice,'auto');
     assert.equal(root.snapshot().settled.max_steps,posts);assert.equal(root.snapshot().reserved.max_steps,1);
     const call={id:'fixture',type:'function',function:{name:'cogentia_work_turn',arguments:'{}'}};
     const kind=variant==='repeated_output_limit'?'output_limit':posts===1?variant:'accepted';

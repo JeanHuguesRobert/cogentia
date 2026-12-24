@@ -20,7 +20,7 @@ function fixture(judgment,options={}){
    }
  }}});
  return {mediate:createManualWorkMediator({multimcp,judgment,
-   projectNeed:async()=>({approved:true,text:'Read the hostname'}),
+   projectNeed:async()=>({approved:true,text:'Read the hostname',reviewed_effect:'Read-only observation of the hostname; no changes.'}),
    assessCompletion:async()=>({kind:'unavailable',code:'needs_judgment'}),...options}),
    dispatches:()=>dispatches};
 }
@@ -77,9 +77,15 @@ test('exact host-reviewed act is selected with a zero-argument native call, neve
    assert.deepEqual(q.tools[0].function.parameters,{type:'object',properties:{},additionalProperties:false});
    assert(!JSON.stringify(q.tools).includes('hostname'));
    assert(!JSON.stringify(q.messages).includes(JSON.stringify(args.arguments)));
+   assert(!JSON.stringify(q.messages).includes('host.process.run'));
+   assert.deepEqual(JSON.parse(q.messages[1].content),{need:'Read the hostname',reviewed_act:{effect:'Read-only observation of the hostname; no changes.',selection:'cogentia_work_turn',arguments:{}}});
    return choice({});
  });
  assert.deepEqual(await good.mediate({...invocation,exact_act:args}),{kind:'act',...args});
+ const noProjection=fixture(async()=>assert.fail('unreviewed semantic effect'),{projectNeed:async()=>({approved:true,text:'Read the hostname'})});
+ assert.equal((await noProjection.mediate({...invocation,exact_act:args})).code,'disclosure_denied');
+ const abstain=fixture(async()=>({ok:true,choice:{finish_reason:'stop',message:{content:'Not relevant'}}}));
+ assert.equal((await abstain.mediate({...invocation,exact_act:args})).code,'needs_judgment');
  const wrong=fixture(async()=>choice({command:'hostname'}));
  assert.equal((await wrong.mediate({...invocation,exact_act:args})).code,'refused');
  const unauthorized=fixture(async()=>{assert.fail('wrong route must not reach model')});
