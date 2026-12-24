@@ -21,6 +21,9 @@ import { verifyJohnSupabaseRuntimeBinding, resolveJohnCopViaSupabaseInstance } f
 import { JHN_VAULT_INSTANCE_ID } from "../../inseme/apps/platform/scripts/lib/vault-catalog.js";
 
 const root=fs.mkdtempSync(path.join(os.tmpdir(),"cop-governed-111-"));
+// Bind all fixture CLI and local claim operations to this disposable store.
+const previousContinuationDb=process.env.COGENTIA_CONTINUATIONS_DB;
+process.env.COGENTIA_CONTINUATIONS_DB=path.join(root,"continuations.sqlite");
 const registry=path.join(root,".cogentia.json");
 fs.writeFileSync(registry,JSON.stringify({repos:[]}));
 const cli=(...args)=>JSON.parse(execFileSync(process.execPath,
@@ -173,6 +176,8 @@ try {
   assert.equal(ledger.snapshot().settled.max_steps,2);
   console.log("inseme#111 signed COP root + budget reserve/settle/replay/exhaustion/revocation PASS");
 } finally {
+  if(previousContinuationDb===undefined)delete process.env.COGENTIA_CONTINUATIONS_DB;
+  else process.env.COGENTIA_CONTINUATIONS_DB=previousContinuationDb;
   store.close();
   fs.rmSync(root,{recursive:true,force:true});
 }

@@ -18,6 +18,9 @@ import {continuationRevision} from "./lib/continuation-terminal-settlement.js";
 import {resolveJohnCopContinuation} from "./lib/continuation-cop-governed.js";
 import {reconcileJohnCopSettlement,reconcileOrphanJohnCopReservation,scanJohnCopReconciliation} from "./lib/continuation-cop-reconcile.js";
 const root=fs.mkdtempSync(path.join(os.tmpdir(),"cop-reconcile-111-"));
+// Bind all fixture CLI and local claim operations to this disposable store.
+const previousContinuationDb=process.env.COGENTIA_CONTINUATIONS_DB;
+process.env.COGENTIA_CONTINUATIONS_DB=path.join(root,"continuations.sqlite");
 const db=path.join(root,"events.sqlite");
 const config=path.join(root,".cogentia.json");
 fs.writeFileSync(config,JSON.stringify({repos:[]}));
@@ -129,5 +132,7 @@ try {
     "COP_LEDGER_IDENTITY_MISMATCH");
   console.log("inseme#111 COP durable restart / revoked mandate accounting / idempotent reconciliation PASS");
 }finally{
+  if(previousContinuationDb===undefined)delete process.env.COGENTIA_CONTINUATIONS_DB;
+  else process.env.COGENTIA_CONTINUATIONS_DB=previousContinuationDb;
   store.close();fs.rmSync(root,{recursive:true,force:true});
 }

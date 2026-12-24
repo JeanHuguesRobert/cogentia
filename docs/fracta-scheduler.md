@@ -156,6 +156,32 @@ capable handler resolver and the existing COP mandate/budget admission
 before enabling this optional hook. The historical Corpus scheduler must not
 be treated as such an authority simply because it runs on the same node.
 
+### Disposition of the historical routing prototype (2026-12-24)
+
+[Cogentia PR #306](https://github.com/JeanHuguesRobert/cogentia/pull/306)
+explored a local resolver registry, routing proposals, acceptance, treatment,
+claims and return slots. Its useful kernel has been integrated and evolved
+under the canonical SQLite/COP mechanisms above. The former public
+`next-preview` is superseded by local `continuation placement` and governed
+work pickup; do not restore a public resolver-specific work inventory.
+The old private `routing-history` endpoint would project a prototype JSONL
+journal, not the current COP execution journal; do not restore it as an
+operational truth. The requirement for an authorized, read-only view of
+routing proposals, blocked attempts, accepted assignments and treated/returned
+outcomes remains with [Inseme #111](https://github.com/JeanHuguesRobert/inseme/issues/111)
+and [Cogentia #305](https://github.com/JeanHuguesRobert/cogentia/issues/305).
+Derive it from existing attributable COP evidence, preserving distinctions
+between proposal, claim, execution, result availability and delivery; surface
+missing evidence rather than synthesizing a hop. No new journal or authority.
+
+The adapted `scripts/check-continuation-daemon-routing.js` exercises a real
+isolated daemon, MCP inspection and two local fenced settlements, verifies
+legacy HTTP terminal rejection and preservation of both original return slots,
+and confirms that neither historical routing endpoint is publicly exposed.
+The fixtures do not establish live provider availability, an actual mandate
+or an end-to-end live multi-resolver ACP run. These remain qualification work
+in the existing packets, not grounds to maintain a divergent prototype branch.
+
 ### Two-machine execution receipt — reality test, 2026-11-16
 
 A test on Fracta2 used this **actual bounded FractaScheduler stage**, with
