@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 11
+version: 12
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -259,6 +259,24 @@ se souvenir des détails ou de les rechercher lui-même. Ne pas imposer un
 rappel artificiel à chaque contribution. La visibilité des sources et les
 décisions de rétention demeurent applicables. Aucune collecte permanente
 ni nouveau registre.
+
+### Exploration documentaire de proche en proche — orientation du 24 décembre 2026
+
+Une publication peut aussi faire découvrir des Sujets autres que son auteur.
+Lorsque leur rôle public est directement pertinent pour le dossier étudié,
+identifier les personnes et organisations nommément citées, vérifier leurs
+fonctions dans des sources indépendantes et rechercher leurs représentations
+existantes. Distinguer une simple citation, une relation institutionnelle
+établie et une affirmation attribuée à l'auteur. Dater et sourcer les relations ;
+ne pas transformer un lien documentaire en relation personnelle avec JHN.
+
+Préparer un nombre borné de candidats à partir du sujet effectivement exploré,
+sans exploration récursive automatique des personnes liées. La pertinence
+documentaire et les responsabilités publiques établies priment sur la
+popularité ou la fréquence des citations. Ni notation d'influence politique
+individuelle, ni inférence de convictions, ni dispositif de ciblage.
+Les décisions de création et de divulgation existantes demeurent applicables.
+Ce prolongement est une application de la [Cartographie Organique](https://github.com/JeanHuguesRobert/inseme/blob/main/research/cop_memory_map_territory.md#organic-cartography--principal-clarification-2026-12-24).
 
 Au retour du brouillon, signaler sobrement si la représentation existe ou non
 (et les éventuelles incertitudes matérielles). Si elle manque, proposer au
