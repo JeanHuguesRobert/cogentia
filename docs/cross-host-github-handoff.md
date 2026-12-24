@@ -88,6 +88,28 @@ Fracta2's existing cogentia-sleep-cycle.timer records the declared-repository sy
 
 The periodic safe fast-forward does not publish WIP: that requires an identified cognitive packet, privacy-aware destination and scoped commit. A public issue or commit can notify third parties or trigger CI; automatic WIP publishing is not authorized by the sync timer.
 
+### WIP signals on the existing cadence (2026-12-24, #312)
+
+`node scripts/wip.js sweep --root PATH` (also `cogentia.js wip sweep`) is a
+bounded, read-only local signal. It counts noncanonical local branches,
+secondary registered worktrees, stashes, dirty or noncanonical root checkouts,
+and canonical tips differing from cached origin. It does not count retained
+backup refs or cached deleted remote branches as living local branches.
+Missing observations are explicit; no signal authorizes pruning. Use full
+`wip inventory`, fresh remote observation, owner packets and semantic
+qualification before any disposition. Secondary worktree content and ignored
+files are not inspected by the compact sweep.
+
+The existing clean-sync receipt adds a `wip` aggregate. Published-corpus
+refresh adds the same observation on successfully fetched, declared real
+checkouts only, not audit caches; `repo-sync-cadence.json` retains its original
+observation time and whitelisted counts when the refresh is deferred. Scope,
+cache exclusions and unobserved repositories are explicit. Neither path adds
+a scheduler, GitHub mutation, file-content publication or automatic cleanup.
+A clean checkout is not proof of deployed revision; use Operium convergence
+receipts separately. Windows task activation and live receipt must be verified
+on the actual workstation.
+
 ## Événements Git et contrôle basse fréquence — CPKT #344 (23 novembre 2026)
 
 La réconciliation est **événementielle en premier** : l'auteur d'un travail

@@ -31,6 +31,8 @@ test('published audit sees remote commits, not WIP, and resumes immutable snapsh
   const refreshed=refreshPublishedCorpus(options);
   assert.equal(refreshed.status,'completed');
   assert.equal(refreshed.evidence.summary.repos,1);
+  assert.equal(refreshed.evidence.wip.scope,'published_declared');
+  assert.equal(refreshed.evidence.wip.repositories,1);
   const entries=pinPublishedCorpus(options),snapshot=snapshotIdentity(entries);
   assert.throws(()=>pinPublishedCorpus({...options,snapshot:[null]}),/published_snapshot_invalid/);
   assert.throws(()=>pinPublishedCorpus({...options,snapshot:[...snapshot,...snapshot]}),/published_snapshot_invalid/);

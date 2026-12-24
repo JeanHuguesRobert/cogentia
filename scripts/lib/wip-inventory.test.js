@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { wipInventory, wipCompare } from "./wip-inventory.js";
+import { wipInventory, wipCompare, wipSweep, summarizeWipSignals } from "./wip-inventory.js";
 function git(repo,...args){return execFileSync("git",["-C",repo,...args],{encoding:"utf8"}).trim();}
 test("inventory shows noncanonical refs, stash and dirty files invisible to git status",()=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),"wip-309-"));
@@ -33,6 +33,12 @@ test("inventory shows noncanonical refs, stash and dirty files invisible to git 
   assert.equal(r.stashes.length,1);
   assert.deepEqual(r.untracked,["local.txt"]);
   assert.deepEqual(r.unstaged,["a.txt"]);
+  git(repo,"update-ref","refs/remotes/origin/old-deleted-branch","hidden");
+  git(repo,"update-ref","refs/cognitive-backup/retained/fixture","hidden");
+  const sweep=wipSweep({root});assert.equal(sweep.summary.status,"review_needed");
+  assert.equal(sweep.summary.local_branches,1);assert.equal(sweep.summary.stashes,1);
+  assert.equal(sweep.summary.dirty_checkouts,1);assert.equal(sweep.authorizes_cleanup,false);
+  assert.doesNotMatch(JSON.stringify(sweep),/scratch.txt|local.txt|a.txt|untracked work/);
   const cmp=wipCompare({repo,ref:"hidden"});
   assert.equal(cmp.structural.ahead,1);
   assert.equal(cmp.structural.behind,0);
@@ -61,6 +67,9 @@ test("inventory follows registered symlink repos and external worktrees once",()
   fs.symlinkSync(repo,path.join(root,"alias"),"junction");fs.symlinkSync(repo,path.join(root,"second-alias"),"junction");
   git(repo,"worktree","add","--detach",external,"HEAD");
   fs.writeFileSync(path.join(external,"a.txt"),"external WIP\n");
+  const sweep=wipSweep({root});assert.equal(sweep.summary.repositories,1);
+  assert.equal(sweep.summary.secondary_worktrees,1);assert.equal(sweep.summary.dirty_checkouts,0);
+  assert.equal(sweep.summary.status,"incomplete","no cached canonical comparison");
   const report=wipInventory({root});
   assert.deepEqual(report.repositories.map(r=>r.path).sort(),[fs.realpathSync(repo),fs.realpathSync(external)].sort());
   assert.equal(report.summary.worktrees,2);assert.equal(report.summary.dirty,1);assert.equal(report.summary.errors,0);
@@ -69,4 +78,13 @@ test("inventory follows registered symlink repos and external worktrees once",()
   const missing=wipInventory({root});
   assert.equal(missing.repositories.length,1);assert.equal(missing.summary.errors,1);assert.ok(missing.discovery_errors[0].startsWith("worktree_missing:"));
  } finally {fs.rmSync(temp,{recursive:true,force:true});}
+});
+
+test("summary cannot conceal failed observation or cached comparison",()=>{
+ const clean={local_branches:0,secondary_worktrees:0,stashes:0,dirty_checkout:false,noncanonical_checkout:false,canonical_differs_from_cached:false,errors:[]};
+ assert.equal(summarizeWipSignals([clean]).status,"no_local_wip_signals");
+ assert.equal(summarizeWipSignals([clean],{unobserved:1}).status,"incomplete");
+ assert.equal(summarizeWipSignals([{...clean,canonical_differs_from_cached:null}]).status,"incomplete");
+ assert.equal(summarizeWipSignals([{...clean,secondary_worktrees:1}]).status,"review_needed");
+ assert.equal(summarizeWipSignals([{...clean,noncanonical_checkout:true}]).status,"review_needed");
 });

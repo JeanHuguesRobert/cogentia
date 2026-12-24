@@ -16,7 +16,7 @@ import {continuationRepository,continuationDatabasePath} from "./lib/continuatio
 import {PUBLIC_INDEX_REENTRY_HANDLER,resumePublicIndexJudgment,verifyPublicIndexReentry} from "./lib/public-index-judgment-reentry.mjs";
 import {livingBookArchitectureEvidence} from "./lib/living-book-factory/document-role-evidence.mjs";
 import {resourceDiscoveryEvidence,exploratoryDocument,exploratoryKey,writeExploratoryProjection,hasExploratoryProjection,verifyExploratoryProjection,publicLocalDiscoveryEvidence,readExploratorySource} from "./lib/living-book-factory/exploratory-resource-index.mjs";
-import { wipInventory, wipCompare } from "./lib/wip-inventory.js";
+import { wipInventory, wipCompare, wipSweep } from "./lib/wip-inventory.js";
 import { wipMergeInventories } from "./lib/wip-merge.js";
 import {createAgentMail} from "./lib/agent-mail.js";
 import { prepareExternalResume, discoverMagistralResume, projectResumeRouting, planGovernedResume, assessReadOnlyDelegation } from "./lib/resume-prepare.js";
@@ -530,6 +530,10 @@ async function main() {
         const data = wipInventory({ root });
         return output(data, JSON.stringify(data, null, 2));
       }
+      if (sub === "sweep") {
+        const data = wipSweep({root:valueFlag("--root") || process.cwd()});
+        return output(data, JSON.stringify(data,null,2));
+      }
       if (sub === "compare") {
         const repo = valueFlag("--repo");
         const ref = valueFlag("--ref");
@@ -543,7 +547,7 @@ async function main() {
           {maxAgeHours:Number(valueFlag("--max-age-hours")||24)});
         return output(data,JSON.stringify(data,null,2));
       }
-      throw new Error(`Unknown wip subcommand "${sub}". Use inventory, compare or merge.`);
+      throw new Error(`Unknown wip subcommand "${sub}". Use inventory, sweep, compare or merge.`);
     }
     case "git":
       return cmdGit(argv.shift() || "verify");
@@ -1317,6 +1321,7 @@ Publish commands:
 
 WIP (observational only):
   wip inventory --root <workspace>   Inventory local Git state, branches, stashes and worktrees.
+  wip sweep --root <workspace>       Compact local WIP signals; read-only, cached refs.
   wip compare --repo <path> --ref <branch> [--base origin/main]
                                      Compare structural and patch-equivalence deltas.
   wip merge --input <inventory1.json> --input <inventory2.json> [--max-age-hours 24]

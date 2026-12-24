@@ -5,6 +5,7 @@ import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {loadWeeklyRegistry} from "../registry-context.js";
 import {filterReposForView, repoVisibility} from "../privacy-views.js";
+import {observeWipSignals,summarizeWipSignals} from "../wip-inventory.js";
 import {operatorShellEnvironment} from "../unix-process-provider.js";
 
 const sha = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
@@ -64,7 +65,8 @@ export function publishedRepos({root,registryPath,view="public",scope="all",cach
 function remoteRef(repo){return `refs/remotes/origin/${repo.branch}`;}
 export function refreshPublishedCorpus(options={}) {
   const deadline=Date.now()+(options.timeoutMs??600000);
-  const results=[];
+  const results=[],wip=[],seen=new Set();
+  let cacheExcluded=0,unobserved=0;
   for(const repo of publishedRepos(options)){
     try {
       if(repo.cache && !fs.existsSync(repo.path)){
@@ -81,11 +83,22 @@ export function refreshPublishedCorpus(options={}) {
       }
       git(repo,["rev-parse","--verify",remoteRef(repo)+"^{commit}"],{deadline});
       results.push({repo:repo.name,action:"published_fetched",ok:true});
-    } catch(e) {results.push({repo:repo.name,action:"published_fetch_failed",ok:false,error:e.code||e.message,...(e.diagnostic?{diagnostic:e.diagnostic}:{})});}
+      // Observation is additive: a local scan failure cannot invalidate a successful fetch.
+      try {
+        if(repo.cache)cacheExcluded++;
+        else {
+          const physical=fs.realpathSync(repo.path);
+          if(!seen.has(physical)){
+            seen.add(physical);
+            wip.push(observeWipSignals(repo.path,{canonicalBranch:repo.branch,deadline:Math.min(deadline,Date.now()+5000)}));
+          }
+        }
+      } catch {unobserved++;}
+    } catch(e) {unobserved++;results.push({repo:repo.name,action:"published_fetch_failed",ok:false,error:e.code||e.message,...(e.diagnostic?{diagnostic:e.diagnostic}:{})});}
   }
   const blocked=results.filter(r=>!r.ok).map(r=>({repo:r.repo,status:r.action,ahead:null,behind:null,...(r.diagnostic?{diagnostic:r.diagnostic}:{})}));
   return {status:blocked.length?"completed_with_errors":"completed",error:null,evidence:{
-    repos:results,summary:{repos:results.length,ok:results.length-blocked.length,failed:blocked.length},
+    repos:results,wip:summarizeWipSignals(wip,{scope:"published_declared",unobserved,cache_excluded:cacheExcluded}),summary:{repos:results.length,ok:results.length-blocked.length,failed:blocked.length},
     health:{status:blocked.length?"attention_required":"ok",blocked_count:blocked.length,blocked}
   }};
 }

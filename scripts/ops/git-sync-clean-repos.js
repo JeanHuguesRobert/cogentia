@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {mkdir,rename,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {cleanSyncHealth} from '../lib/repo-sync-health.js';
+import {wipSweep} from '../lib/wip-inventory.js';
 
 export function runGit(repo,args,{optional=false,timeout=20000,input,raw=false}={}) {
   const p=spawnSync('git',['-C',repo,...args],{encoding:'utf8',maxBuffer:4*1024*1024,timeout,input,env:{...process.env,LC_ALL:'C',GIT_TERMINAL_PROMPT:"0",GCM_INTERACTIVE:"Never",GIT_OPTIONAL_LOCKS:"0"}});
@@ -115,10 +116,11 @@ if(invoked) {
     if(receipt){
       if(!receipt || receipt.startsWith('--'))throw Error('--receipt requires a filename');
       const target=path.resolve(receipt);
+      const wip=wipSweep({root}).summary;
       await mkdir(path.dirname(target),{recursive:true});
       const temporary=target+'.'+randomUUID()+'.tmp';
       try {
-        await writeFile(temporary,JSON.stringify({schema:'cogentia.repo_sync_receipt.v1',checked_at:new Date().toISOString(),root:r.root,apply:r.apply,summary:r.summary,health:r.health,fetch_only:r.fetchOnly,replication:r.replication},null,2)+'\n',{mode:0o600,flag:'wx'});
+        await writeFile(temporary,JSON.stringify({schema:'cogentia.repo_sync_receipt.v1',checked_at:new Date().toISOString(),root:r.root,apply:r.apply,summary:r.summary,health:r.health,fetch_only:r.fetchOnly,replication:r.replication,wip},null,2)+'\n',{mode:0o600,flag:'wx'});
         await rename(temporary,target);
       } finally {await rm(temporary,{force:true});}
     }

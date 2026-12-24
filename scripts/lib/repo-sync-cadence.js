@@ -24,6 +24,13 @@ export function repoSyncCadenceDecision(state,{now=Date.now(),scope='all',includ
  if(now>=next)return {due:true,reason:'interval_elapsed'};
  return {due:false,reason:'cadence',next_due_at:new Date(next).toISOString()};
 }
+function safeWip(value){
+ if(value?.schema!=="wip.signals/v1")return null;
+ const counts=["repositories","local_branches","secondary_worktrees","stashes","dirty_checkouts","noncanonical_checkouts","canonical_differs_from_cached","cached_comparison_unknown","incomplete","unobserved","cache_excluded"];
+ if(!counts.every(k=>Number.isSafeInteger(value[k])&&value[k]>=0)||!Number.isFinite(Date.parse(value.observed_at)))return null;
+ return {schema:value.schema,scope:["local_root","published_declared"].includes(value.scope)?value.scope:"unknown",observed_at:new Date(value.observed_at).toISOString(),
+  ...Object.fromEntries(counts.map(k=>[k,value[k]])),status:["incomplete","review_needed","no_local_wip_signals"].includes(value.status)?value.status:"incomplete"};
+}
 export async function cadencedRepoSync({
  run,now=Date.now(),scope='all',includePrivate=false,intervalMs=DEFAULT_REPO_SYNC_INTERVAL_MS,
  stateFile=defaultRepoSyncCadenceFile(),force=false
@@ -42,6 +49,7 @@ export async function cadencedRepoSync({
     last_status:old.status,
     cached:true,
     summary:old.summary||null,
+    wip:safeWip(old.wip),
     health:old.health||{status:'ok',blocked_count:0,blocked:[]}
    }
   };
@@ -69,7 +77,7 @@ export async function cadencedRepoSync({
   checked_at:new Date(now).toISOString(),
   scope,include_private:includePrivate,
   status:result.status,
-  health:safeHealth,summary:safeSummary
+  health:safeHealth,summary:safeSummary,wip:safeWip(result.evidence?.wip)
  };
  await mkdir(path.dirname(stateFile),{recursive:true,mode:0o700});
  const temp=stateFile+'.'+randomUUID()+'.tmp';

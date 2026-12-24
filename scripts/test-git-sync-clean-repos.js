@@ -59,6 +59,10 @@ test('sync advances only a clean, non-diverged canonical checkout; never overwri
   assert.equal(issued.status,0,issued.stderr);
   const receipt=JSON.parse(await readFile(receiptFile,'utf8'));
   assert.equal(receipt.schema,'cogentia.repo_sync_receipt.v1');
+  assert.equal(receipt.wip.schema,'wip.signals/v1');
+  assert.equal(receipt.wip.repositories,3);
+  assert.equal(receipt.wip.dirty_checkouts,1);
+  assert.equal(receipt.wip.status,'review_needed');
   assert.equal(receipt.health.status,'attention_required');
   assert.ok(receipt.health.blocked.some(x=>x.repo==='dirty'));
   assert.match(receipt.checked_at,/^\d{4}-\d{2}-\d{2}T/);

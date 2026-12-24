@@ -55,3 +55,15 @@ test('cadence rejects invalid future state and distinguishes manual bypass',()=>
  assert.equal(repoSyncCadenceDecision(state,{now:0}).reason,'invalid_timestamp');
  assert.equal(repoSyncCadenceDecision(state,{force:true}).reason,'explicit');
 });
+
+test('cadenced WIP aggregate is redacted and retains original observation time',async()=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'wip-cadence-'));try{
+ const stateFile=path.join(dir,'state.json');const observed_at=new Date(0).toISOString();
+ const wip={schema:'wip.signals/v1',scope:'published_declared',observed_at,repositories:1,local_branches:2,secondary_worktrees:0,stashes:0,dirty_checkouts:0,noncanonical_checkouts:0,canonical_differs_from_cached:0,cached_comparison_unknown:0,incomplete:0,unobserved:0,cache_excluded:0,status:'review_needed',filename:'must-not-persist-secret'};
+ const run=async()=>({status:'completed',evidence:{wip}});
+ await cadencedRepoSync({run,stateFile,now:0});
+ const cached=await cadencedRepoSync({run,stateFile,now:hour});
+ assert.equal(cached.evidence.wip.local_branches,2);assert.equal(cached.evidence.wip.observed_at,observed_at);
+ assert.doesNotMatch(await readFile(stateFile,'utf8'),/must-not-persist-secret/);
+ }finally{await rm(dir,{recursive:true,force:true})}
+});

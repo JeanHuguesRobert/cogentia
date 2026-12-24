@@ -9,10 +9,11 @@ import os from "node:os";
 import { execFileSync } from "node:child_process";
 
 const GIT_OPTIONS = ["--no-optional-locks", "-c", "core.quotepath=false"];
-function git(repo, ...args) {
+function git(repo, ...args) { return gitBounded(repo, 20000, ...args); }
+function gitBounded(repo, timeout, ...args) {
   try {
     return { ok: true, value: execFileSync("git", [...GIT_OPTIONS, "-C", repo, ...args], {
-      encoding: "utf8", timeout: 20000, maxBuffer: 12 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"],
+      encoding: "utf8", timeout, maxBuffer: 12 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
     }).trimEnd() };
   } catch (error) {
@@ -133,6 +134,56 @@ export function wipInventory({ root = process.cwd(), machine = os.hostname() } =
       "this report contains local paths and possibly private filenames: do not publish blindly"],
   };
 }
+// Cheap, read-only periodic observation. Count local live refs, not cached
+// remote or cognitive-backup refs. Secondary worktree contents remain unassessed.
+export function observeWipSignals(repo,{canonicalBranch,deadline=Date.now()+5000}={}) {
+  const errors=[];
+  const read=(name,...args)=>{
+    const remaining=deadline-Date.now();
+    if(remaining<=0){errors.push(name+":budget_exhausted");return null;}
+    const r=gitBounded(repo,Math.max(1,Math.min(2000,remaining)),...args);
+    if(!r.ok){errors.push(name+":observation_failed");return null;}
+    return r.value;
+  };
+  const raw=read("refs","for-each-ref","--format=%(refname)%09%(objectname)","refs/heads","refs/remotes/origin");
+  const refs=raw===null?[]:parseRefs(raw);
+  const local=refs.filter(r=>r.name.startsWith("refs/heads/"));
+  const canonical=canonicalBranch||(["main","master"].find(b=>local.some(r=>r.name==="refs/heads/"+b))||null);
+  if(!canonical)errors.push("canonical_branch_unidentified");
+  else if(raw!==null&&!local.some(r=>r.name==="refs/heads/"+canonical))errors.push("canonical_branch_missing");
+  const trees=read("worktrees","worktree","list","--porcelain","-z");
+  const stash=read("stashes","stash","list","--format=%H");
+  const status=read("status","status","--porcelain=v1","-z","--untracked-files=normal");
+  const checkout=read("checkout","branch","--show-current");
+  const localTip=canonical&&local.find(r=>r.name==="refs/heads/"+canonical)?.oid;
+  const cachedTip=canonical&&refs.find(r=>r.name==="refs/remotes/origin/"+canonical)?.oid;
+  return {canonical_branch:canonical,local_branches:raw===null||!canonical?null:local.filter(r=>r.name!=="refs/heads/"+canonical).length,
+    secondary_worktrees:trees===null?null:Math.max(0,trees.split("\0").filter(x=>x.startsWith("worktree ")).length-1),
+    stashes:stash===null?null:lines(stash).length,dirty_checkout:status===null?null:!!status,
+    noncanonical_checkout:checkout===null||!canonical?null:checkout!==canonical,
+    canonical_differs_from_cached:localTip&&cachedTip?localTip!==cachedTip:null,errors};
+}
+export function summarizeWipSignals(observations,{scope="local_root",unobserved=0,cache_excluded=0}={}) {
+  const count=(key)=>observations.reduce((n,r)=>n+(Number.isInteger(r[key])?r[key]:0),0);
+  const incomplete=observations.filter(r=>r.errors.length||r.local_branches===null||r.secondary_worktrees===null||r.stashes===null||r.dirty_checkout===null||r.noncanonical_checkout===null||r.canonical_differs_from_cached===null).length+unobserved;
+  const summary={schema:"wip.signals/v1",observed_at:new Date().toISOString(),repositories:observations.length,scope,unobserved,cache_excluded,
+    local_branches:count("local_branches"),secondary_worktrees:count("secondary_worktrees"),stashes:count("stashes"),
+    dirty_checkouts:observations.filter(r=>r.dirty_checkout===true).length,
+    noncanonical_checkouts:observations.filter(r=>r.noncanonical_checkout===true).length,
+    canonical_differs_from_cached:observations.filter(r=>r.canonical_differs_from_cached===true).length,
+    cached_comparison_unknown:observations.filter(r=>r.canonical_differs_from_cached===null).length,incomplete};
+  return {...summary,status:incomplete?"incomplete":summary.local_branches||summary.secondary_worktrees||summary.stashes||summary.dirty_checkouts||summary.noncanonical_checkouts||summary.canonical_differs_from_cached?"review_needed":"no_local_wip_signals",
+    coverage:"local root checkout and registered worktree count; cached canonical comparison only; no live remote, secondary dirty, ignored-content, or semantic assessment"};
+}
+export function wipSweep({root=process.cwd()}={}) {
+  root=canon(root);const scan=registered(root);
+  const repos=distinct(scan.paths).sort().map(repo=>({repo,...observeWipSignals(repo)}));
+  const summary=summarizeWipSignals(repos,{unobserved:scan.errors.length});
+  return {schema:"wip.sweep/v1",machine:os.hostname(),root,summary:{...summary,...(scan.errors.length?{status:"incomplete"}:{})},
+    discovery_errors:scan.errors,findings:repos.filter(r=>r.errors.length||r.local_branches||r.secondary_worktrees||r.stashes||r.dirty_checkout||r.noncanonical_checkout||r.canonical_differs_from_cached||r.canonical_differs_from_cached===null),
+    authorizes_cleanup:false};
+}
+
 export function wipCompare({ repo, ref, base = "origin/main" }) {
   if (!repo || !ref) throw new Error("wip compare requires --repo <path> --ref <ref>");
   repo = canon(repo);
