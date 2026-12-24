@@ -330,6 +330,42 @@ shared store or recovery of an unverified external effect. No live
 credentials, service, provider or budget are used. Migration to another
 FractaNode is not required by this test.
 
+### Data readiness and temporal readiness across process death (2026-12-24, #336)
+
+The existing local continuation repository, canonical event wait, resident
+pull and COP Task scheduler are qualified by two additional real OS-process
+tests in `continuation-restart-families.test.mjs`, included in the permanent
+release preflight. There is no new runtime, scheduler or production grant.
+
+Data fixture: two suspended computations with a persisted accumulator and
+input fingerprint; register both source conditions, commit an unrelated
+observation and one matching typed observation, then SIGKILL the producer
+before any dispatch. A fresh resident reads the persisted continuations,
+validates the matched data and fingerprint under explicit fixture
+admission, reenters the computation and commits a result of 42. The other
+wait remains parked until its own observation arrives; a duplicate
+observation cannot repeat the computation. A further incarnation produces
+17 for the second input and another pull changes no settled work. The
+original result and consumption reference remain durable. This exercises
+the actual local repository and event-pull adapter with fixture data,
+handler and admission, using a fixed event observation clock.
+
+Temporal fixture: two host-admitted COP Tasks retain their original
+absolute windows. SIGKILL follows atomic creation, before timer
+registration. Real wall time crosses one review boundary while no
+worker exists. The replacement recovers exactly one eligible timer at
+its original future due time, without an early claim or a requester
+retry, and completes once. The expired task remains parked without a
+claim; a third incarnation preserves both histories. These are actual
+wall-clock eligibility and review checks, not a proof of recurring
+successor-mission creation or its authorization.
+
+Both fixtures use disposable local stores and verify canonical journal
+commitments and invocation counts. They qualify independent progress
+under selected readiness conditions, not every data provider or
+temporal recurrence. Reuse these existing contracts for additional
+producer profiles rather than introduce per-profile schedulers.
+
 ### Commissioned work integration — shared allocation verification
 
 The existing standing mission resolver delegates its packet-local funding
