@@ -4,7 +4,7 @@ author: "Jean Hugues Noël Robert, baron Mariani"
 date: "2026-09-09"
 last_modified_at: "2026-12-24"
 status: "working-note"
-version: "0.8"
+version: "0.9"
 license: "CC BY-SA 4.0"
 language: "en"
 repository: "JeanHuguesRobert/cogentia"
@@ -953,7 +953,21 @@ the frequency of local checkpoints, and the frequency of permitted
 remote Hops. These may be separately adapted. Do not require per-word
 network synchronization or a universal time quantum.
 
-For an initial experiment, use the existing Inox bounded safe-point
+**Sequencing decision (Principal, 2026-12-24).** Fracta2 is currently
+the only FractaNode genuinely in production; the Principal's PC serves
+primarily for development. Do not implement inter-node migration as a
+current milestone or prerequisite for the permanent Boot. Preserve the
+possibility of future migration at selected boundaries without paying
+its implementation or runtime cost now. Continue qualifying local
+restart, durable progress and recovery on Fracta2. Keep logical identity,
+execution placement, authoritative custody and mandate distinct; preserve
+existing resumable state and reference contracts. Do not introduce a
+distributed coordinator, replication or new mobility machinery merely
+to anticipate a second production node. Revisit migration when an actual
+workload, availability need or additional operational locality justifies
+it. This confirms the sequencing of §3.1.1.
+
+For a future experiment, when justified, use the existing Inox bounded safe-point
 snapshot and canonical graph-worker claim/acceptance contract. Compare
 (a) local execution of several slices, (b) cold local reconstruction,
 (c) export at an explicit eligible cut and resume on a different worker
