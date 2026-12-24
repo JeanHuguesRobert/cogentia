@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 10
+version: 11
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -15,7 +15,7 @@ description: >
   and COP form assistance. Never submit as part of this method.
 author: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-21'
-last_modified_at: '2026-12-22'
+last_modified_at: '2026-12-24'
 license: CC BY-SA 4.0
 language: fr
 document_role: operational
@@ -237,6 +237,28 @@ l'annuaire des Subjects d'Inseme. Réutiliser une correspondance établie ;
 privilégier la référence externe sourcée plutôt que le seul nom. Distinguer
 absence constatée, recherche incomplète et identité ambiguë. Ne pas traiter une
 absence de résultat sur un seul slug comme une recherche exhaustive.
+
+### Mémoire relationnelle — clarification du Principal, 24 décembre 2026
+
+La cartographie émerge de l'exploration du Territoire : la capitalisation
+cognitive doit autant que possible être un sous-produit des activités
+ordinaires du Principal, plutôt qu'une tâche supplémentaire. À l'occasion
+d'une nouvelle contribution, lorsqu'un Double documentaire est identifié,
+consulter spontanément les références autorisées de nos échanges antérieurs
+avec ce référent, en suivant les Interaction Packets canoniques. Mobiliser
+seulement les échanges pertinents pour la discussion présente, y compris les
+questions laissées ouvertes, les objections et les réponses effectivement
+observées. Distinguer une contribution unilatérale, une réponse et un accord :
+ne jamais fabriquer une réciprocité, une proximité personnelle ou une
+adhésion. Lorsque cela apporte une valeur réelle au commentaire, rappeler
+naturellement un échange antérieur, avec sa date ou son lien si utile.
+La familiarité positive peut ainsi résulter de la continuité effective des
+échanges, sans mise en scène de familiarité ni stratégie de ciblage.
+Réutiliser les connaissances déjà acquises, sans demander au Principal de
+se souvenir des détails ou de les rechercher lui-même. Ne pas imposer un
+rappel artificiel à chaque contribution. La visibilité des sources et les
+décisions de rétention demeurent applicables. Aucune collecte permanente
+ni nouveau registre.
 
 Au retour du brouillon, signaler sobrement si la représentation existe ou non
 (et les éventuelles incertitudes matérielles). Si elle manque, proposer au
