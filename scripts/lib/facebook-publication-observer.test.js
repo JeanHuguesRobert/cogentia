@@ -45,3 +45,15 @@ test('fresh composer enrolment binds original tab; new public permalink requires
  const result=await observeFacebookPublicationFromBrowser({session,browserId:'fixture',draftTabId:7,plan,waitMs:500});
  assert.equal(result.status,'verified');assert.equal(result.entry.evidence.correlation,'bound_transition');assert.equal(reads,2);assert.equal(listener,undefined);
 });
+
+test('a unique expanded permalink dialog supersedes only truncated background duplicates',async()=>{
+ const {runInNewContext}=await import('node:vm');
+ const message=(text,dialog=false)=>({innerText:text,getClientRects:()=>[1],contains:()=>false,closest:()=>dialog?{}:null,querySelectorAll:()=>[],parentElement:null});
+ const partial=message('Neutral fixture text. … En voir plus'),full=message(preparedText,true);
+ const code=compileFacebookObservation({url,authorUrl,preparedText});
+ const run=nodes=>runInNewContext(code,{URL,location:{href:url},document:{querySelectorAll:()=>nodes}});
+ assert.equal(run([partial,full]).reason,'facebook_post_context_unconfirmed');
+ assert.equal(run([message(preparedText),full]).reason,'facebook_message_ambiguous_or_missing');
+ assert.equal(run([partial,full,message(preparedText,true)]).reason,'facebook_message_ambiguous_or_missing');
+ assert.equal(run([partial]).reason,'facebook_message_truncated');
+});

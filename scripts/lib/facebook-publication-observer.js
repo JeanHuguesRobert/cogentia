@@ -18,10 +18,15 @@ export function compileFacebookObservation({url,authorUrl,preparedText}){
  const selector='[data-ad-preview="message"],[data-ad-comet-preview="message"]';
  const found=[...document.querySelectorAll(selector)].filter(n=>n.getClientRects().length&&norm(n.innerText).startsWith(first));
  const nodes=found.filter(n=>!found.some(o=>o!==n&&n.contains(o)));
- if(nodes.length!==1)return wait('facebook_message_ambiguous_or_missing');
- const message=nodes[0];
+ const truncated=n=>/(?:En voir plus|See more)\\s*$/i.test(n.innerText.trim())||[...n.querySelectorAll('button,[role="button"]')].some(b=>/^(En voir plus|See more)$/i.test(b.innerText.trim()));
+ // A permalink may render a truncated background card and a full dialog.
+ // Prefer only a unique dialog representation; never merge distinct texts.
+ const dialogs=nodes.filter(n=>n.closest('[role="dialog"]'));
+ const candidates=dialogs.length===1&&nodes.every(n=>n===dialogs[0]||(!n.closest('[role="dialog"]')&&truncated(n)))?dialogs:nodes;
+ if(candidates.length!==1)return wait('facebook_message_ambiguous_or_missing');
+ const message=candidates[0];
  const text=message.innerText.trim();
- if(/(?:En voir plus|See more)\\s*$/i.test(text)||[...message.querySelectorAll('button,[role="button"]')].some(n=>/^(En voir plus|See more)$/i.test(n.innerText.trim())))return wait('facebook_message_truncated');
+ if(truncated(message))return wait('facebook_message_truncated');
  // Select the smallest ancestor with one message, explicit author link,
  // public audience marker, and structured preview metadata.
  for(let n=message.parentElement,i=0;n&&i<12;n=n.parentElement,i++){
