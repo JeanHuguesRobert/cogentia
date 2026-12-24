@@ -26,6 +26,7 @@ class BundleChecks(unittest.TestCase):
             self.assertIn('issuer/repos/cogentia/scripts/super/root-bounded-mcp-restart.mjs',trusted['members'])
             self.assertIn('issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/fractalog.js',trusted['members'])
+            self.assertIn('issuer/repos/inseme/packages/cop-core/src/governed-dispatch.js',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/native-observation.js',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',trusted['members'])
@@ -43,6 +44,7 @@ class BundleChecks(unittest.TestCase):
                 members={m.name:tar.extractfile(m).read() for m in tar if m.isfile()}
             manifest=json.loads(members['issuer/manifest.json'])
             for removed in [
+                'issuer/repos/inseme/packages/cop-core/src/governed-dispatch.js',
                 'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',
                 'issuer/repos/inseme/packages/cop-core/src/sqlite-append-only-budget.js',
                 'issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',
@@ -99,6 +101,8 @@ try{
  assert.equal(store.auditTopicCommitment('packet:fixture').ok,true);
  const {recordExecutionBudgetGrant}=await load(core,'execution-budget.js');
  const {readMandateEvents}=await load(core,'governed-act.js');
+ const {createGovernedDispatchJournal}=await load(core,'governed-dispatch.js');
+ assert.equal(typeof createGovernedDispatchJournal,'function');
  assert.deepEqual(readMandateEvents(store,'mandate:fixture'),[]);
  recordExecutionBudgetGrant(store,{budget_id:'fixture',mandate_ref:'mandate:fixture',
  principal_ref:'principal:fixture',limits:{max_steps:1}});

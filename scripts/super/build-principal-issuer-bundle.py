@@ -29,6 +29,7 @@ FILES = [
     'inseme/packages/cop-core/src/native-budget-dimension.js',
     'inseme/packages/cop-core/src/native-observation.js',
     'inseme/packages/cop-core/src/governed-act.js',
+    'inseme/packages/cop-core/src/governed-dispatch.js',
     'inseme/packages/cop-core/src/measured-risk.js',
     'inseme/packages/cop-core/src/resource-assessment.js',
     'inseme/packages/cop-core/src/sqlite-budget-projection.js',

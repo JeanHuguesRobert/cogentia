@@ -28,6 +28,7 @@ EXPECTED={
     'issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',
     'issuer/repos/inseme/packages/cop-core/src/native-observation.js',
     'issuer/repos/inseme/packages/cop-core/src/governed-act.js',
+    'issuer/repos/inseme/packages/cop-core/src/governed-dispatch.js',
     'issuer/repos/inseme/packages/cop-core/src/measured-risk.js',
     'issuer/repos/inseme/packages/cop-core/src/resource-assessment.js',
     'issuer/repos/inseme/packages/cop-core/src/sqlite-budget-projection.js',
@@ -38,6 +39,7 @@ EXPECTED={
 }
 # Preserve the exact historical initial-install recovery archive shape.
 PREVIOUS_EXPECTED=EXPECTED-{
+    'issuer/repos/inseme/packages/cop-core/src/governed-dispatch.js',
     'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',
     'issuer/repos/inseme/packages/cop-core/src/sqlite-append-only-budget.js',
     'issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',
