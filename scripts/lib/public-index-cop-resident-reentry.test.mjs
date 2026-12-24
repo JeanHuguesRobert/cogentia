@@ -26,6 +26,8 @@ import {resolveCallerAuth} from './cogentia-mcp-auth.js';
 import {createCanonicalMcpJudgmentResultHost,RESULT_RETURN_CAPABILITY}
   from './cogentia-mcp-judgment-result-host.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
+import {createChatgptCpsLocalWakeReconciler} from './chatgpt-cps-return-evaluator.js';
+import {runChatgptCpsResidentCycle} from '../ops/ona-chatgpt-cps-reconcile.mjs';
 import {issueVerifiedJohnRoot} from './john-root-issuance.js';
 import {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,
   proposalHash,publicKeyFingerprint} from './john-root-mandate.js';
@@ -233,7 +235,8 @@ test('COP confirmation is refused for a corrupt local reentry receipt',async()=>
 });
 
 
-test('signed COP fixture: process death after MCP receipt -> budget settlement -> resident -> real indexer',{timeout:60000,skip:process.platform!=='linux'},async t=>{
+for(const cut of ['observation','recognition','settlement'])
+ test('signed COP fixture: process death after '+cut+' -> resident -> real indexer',{timeout:60000,skip:process.platform!=='linux'},async t=>{
  const c=setup({seedAccepted:false});
  try{
   const now=new Date('2026-11-17T12:00:00Z');
@@ -292,9 +295,9 @@ test('signed COP fixture: process death after MCP receipt -> budget settlement -
     continuation_version:'1',idempotency_key:'fixture:cpkt010:mcp-return',
     result_digest:hashPayload(step_result),step_result};
   // The actual MCP Core and receipt commit port run in a disposable OS
-  // process. Kill it at entry to afterReceipt, AFTER the durable observation
-  // and BEFORE any recognition, settlement, wake or assimilation. The fixture
-  // passes only its own public issuer key, disposable journal and token.
+  // process. Kill after one of three durable boundaries, before the next:
+  // observation, recognition, settlement. The fixture passes only its
+  // own public issuer key, disposable journal and token.
   const urls=Object.fromEntries(['store','host','verifier','core','auth'].map((k,i)=>[k,
     new URL(['../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js',
       './cogentia-mcp-judgment-result-host.js','./john-offline-issuer-verifier.js',
@@ -310,7 +313,19 @@ const x=JSON.parse(readFileSync(0,'utf8'));
 const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture-token'};
 const auth=resolveCallerAuth(env,{headers:{authorization:'Bearer fixture-token'},meta:{
  'cogentia.actor':'agent:jhn','cogentia.mandate_ref':'mandate:chatgpt-corpus-coding'}});
-const store=createSqliteCopEventStore(x.path);
+const db=createSqliteCopEventStore(x.path);
+const id=x.submission.continuation_id;
+const store={...db,transaction(fn){
+ const result=db.transaction(fn);
+ if(result.ok&&x.cut==='recognition'&&db.listTopic('continuation:'+id).some(e=>e.payload?.phase==='returned'))
+   process.kill(process.pid,'SIGKILL');
+ return result;
+},append(event){
+ const result=db.append(event);
+ if(result.ok&&x.cut==='settlement'&&event.event_type==='ExecutionBudgetSettlement')
+   process.kill(process.pid,'SIGKILL');
+ return result;
+}};
 const provider=createCanonicalMcpJudgmentResultHost({store,mandate_ref:x.mandate,budget_id:x.budgetId,
  transport_mandate_label:'mandate:chatgpt-corpus-coding',
  verifyIssuer:createOfflineJohnIssuerVerifier({trustedPublicKeyPem:x.pem,now:()=>new Date(x.now)}),
@@ -321,14 +336,15 @@ const core=createMcpCore(env,{mcpContinuationResultHost:async options=>{
   const events=store.listTopic('continuation:'+s.continuation_id);
   if(!events.some(e=>e.payload?.surface==='mcp'&&e.payload?.submission_idempotency_key===s.idempotency_key))
     throw Error('fixture durable observation missing');
-  process.kill(process.pid,'SIGKILL');
+  if(x.cut==='observation')process.kill(process.pid,'SIGKILL');
+  return host.afterReceipt(s);
  }};
 }});
 const result=await core.callTool('cogentia_continuation_result_submit',x.submission,{auth});
 console.log(JSON.stringify(result));store.close();
 `;
   const crashed=spawnSync(process.execPath,['--input-type=module','-e',childCode],{
-    input:JSON.stringify({path:join(c.root,'cop.sqlite'),pem,mandate,budgetId,now:now.toISOString(),submission}),
+    input:JSON.stringify({path:join(c.root,'cop.sqlite'),pem,mandate,budgetId,now:now.toISOString(),submission,cut}),
     env:{HOME:c.root,PATH:process.env.PATH,LANG:'C.UTF-8'},encoding:'utf8',timeout:15000});
   assert.ifError(crashed.error);
   assert.equal(crashed.signal,'SIGKILL',crashed.stderr+crashed.stdout);
@@ -336,27 +352,40 @@ console.log(JSON.stringify(result));store.close();
     e.payload?.submission_idempotency_key===submission.idempotency_key);
   assert.equal(observations().length,1);
   const durable=observations()[0];
-  assert.equal(c.store.listTopic(c.child).some(e=>e.payload?.phase==='returned'),false);
-  assert.equal(ledger.snapshot().settled.max_steps,0);
-  assert.equal(ledger.snapshot().reserved.max_steps,1);
+  assert.equal(c.store.listTopic(c.child).some(e=>e.payload?.phase==='returned'),cut!=='observation');
+  assert.equal(c.store.listTopic(c.child).some(e=>e.payload?.phase==='pending_scheduler_review'),false);
+  assert.equal(ledger.snapshot().settled.max_steps,cut==='settlement'?1:0);
+  assert.equal(ledger.snapshot().reserved.max_steps,cut==='settlement'?0:1);
   const stillPending=c.repo();
   assert.equal(stillPending.load(c.id).status,'active');stillPending.close();
   assert.equal((await c.settle({resolveCli:async()=>{throw Error('unrecognized_result_must_not_resume')}})).settled,0);
-  // Same submission, same receipt, normal recovery in another process;
-  // no new browser action or result observation.
-  const first=await core.callTool('cogentia_continuation_result_submit',submission,{auth});
-  assert.equal(first.ok,true,JSON.stringify(first));
-  assert.equal(first.duplicate,true);
-  assert.equal(first.receipt_ref,'cop:event:'+durable.event_id);
-  assert.equal(first.continuation_status,'returned',JSON.stringify(first));
-  assert.equal(ledger.snapshot().settled.max_steps,1);
-  const retry=await core.callTool('cogentia_continuation_result_submit',submission,{auth});
-  assert.equal(retry.duplicate,true);
-  assert.equal(retry.receipt_ref,first.receipt_ref);
+  // No transport retry, token or reconstructed caller in the resident.
+  const historyBefore=c.store.replay();
+  const denied=await createChatgptCpsLocalWakeReconciler({store:c.store,
+    mandate_ref:mandate,budget_id:budgetId,verifyIssuer:()=>({verified:false})})({max_steps:3});
+  assert.equal(denied.ok,false);
+  assert.equal(denied.status,'observation_reconciliation_required');
+  assert.deepEqual(c.store.replay(),historyBefore);
+  const reconcile=createChatgptCpsLocalWakeReconciler({store:c.store,
+    mandate_ref:mandate,budget_id:budgetId,verifyIssuer});
+  const resumed=await runChatgptCpsResidentCycle({store:c.store,reconcile,env:{}});
+  assert.equal(resumed.external_effects,0);
+  assert.equal(resumed.autonomous_browser_worker,false);
+  assert.equal(resumed.parent_packet_completed,false);
+  assert.ok(resumed.parent_notifications>=1,JSON.stringify(resumed));
+  assert.equal(resumed.ok,true,JSON.stringify(resumed));
+  assert.equal(resumed.observation_recovery.returned,1);
+  assert.equal(resumed.steps_completed,1);
   assert.equal(observations().length,1);
+  assert.equal(observations()[0].event_id,durable.event_id);
   assert.equal(ledger.snapshot().settled.max_steps,1);
-  const joins=await reconcilePacketParentContinuations(c.store);
-  assert.ok(joins.notified>=1,JSON.stringify(joins));
+  assert.equal(ledger.snapshot().reserved.max_steps,0);
+  assert.equal(c.store.listTopic(c.child).filter(e=>e.payload?.phase==='handler_completed').length,1);
+  const recoveredHistory=c.store.replay();
+  const idle=await reconcile({max_steps:3});
+  assert.equal(idle.observation_recovery.processed,0);
+  assert.equal(idle.steps_completed,0);
+  assert.deepEqual(c.store.replay(),recoveredHistory);
   const r=await c.settle({resolveCli:async({continuation_id,payload})=>{
     const out=c.run('continuation','resolve',continuation_id,
       '--payload-json',JSON.stringify(payload));
@@ -374,8 +403,13 @@ console.log(JSON.stringify(result));store.close();
   const afterAssimilation=c.store.replay();
   assert.equal((await c.settle({resolveCli:async()=>{throw Error('unexpected_repeat')}})).settled,0);
   assert.deepEqual(c.store.replay(),afterAssimilation);
+  // Only after assimilation has been proved does a late requester reconnect.
+  const retry=await core.callTool('cogentia_continuation_result_submit',submission,{auth});
+  assert.equal(retry.duplicate,true);
+  assert.equal(retry.receipt_ref,'cop:event:'+durable.event_id);
+  assert.deepEqual(c.store.replay(),afterAssimilation);
   assert.equal(c.store.auditCommitments().ok,true);
-  t.diagnostic('SIGKILL after durable observation; one receipt, one settlement, one indexer reentry, no replay after assimilation.');
+  t.diagnostic('SIGKILL after '+cut+'; resident alone recognizes, settles, wakes and resumes indexer; late requester receives original receipt.');
  }finally{c.cleanup()}
 });
 

@@ -12,6 +12,7 @@ import {assessJohnCopAuthority} from './john-cop-authority-preflight.js';
 import {projectCognitivePacketProgress} from './cognitive-packet-progress.js';
 import {consumeChatgptCpsWake} from './chatgpt-cps-wake-consumer.js';
 import {runChatgptCpsWakeBatch} from './chatgpt-cps-wake-batch.js';
+import {advanceCommittedChatgptReturn,isCommittedMcpObservation} from './chatgpt-cps-return-wake.js';
 
 const HANDLER='handler:chatgpt-browser-result-observer';
 /**
@@ -87,8 +88,8 @@ export function createChatgptCpsReturnEvaluator({
 
 
 /**
- * After a process crash, reconcile only ALREADY RETURNED and SETTLED
- * ChatGPT MCP continuations through the same original COPScheduler handler.
+ * After a process crash, recover committed MCP observations through the
+ * same recognition/settlement/wake seam and original COPScheduler handler.
  * This is not a browser trigger, a new grant or a second scheduler. The
  * model/result was admitted earlier by an authenticated MCP result host.
  * A resident caller supplies a separately pinned, independently verified
@@ -100,7 +101,7 @@ export function createChatgptCpsLocalWakeReconciler({store,mandate_ref,budget_id
    typeof verifyIssuer!=='function')
    throw new TypeError('canonical_local_reconciler_configuration_required');
  const scheduler=createReturnScheduler();
- const admit=async({continuation,settlement})=>{
+ const currentAuthority=()=>{
    const latest=resolveMandate(store,mandate_ref);
    if(!latest)return {granted:false};
    let issuer;
@@ -112,6 +113,11 @@ export function createChatgptCpsLocalWakeReconciler({store,mandate_ref,budget_id
      version_pin:latest.version,expected_principal_ref:'principal:jhn',
      expected_actor_ref:'agent:jhn',capability:'cogentia.continuation.result.submit'});
    if(mandate.granted!==true)return {granted:false};
+   return {granted:true,authorization_ref:mandate_ref+'@'+latest.version};
+ };
+ const admit=async({continuation,settlement})=>{
+   const authority=currentAuthority();
+   if(!authority.granted)return authority;
    // A settlement under some other budget or a model-fabricated reservation
    // cannot unlock this consumer. No new budget is reserved for local review.
    const realSettlement=store.listTopic('execution-budget:'+budget_id)
@@ -119,10 +125,41 @@ export function createChatgptCpsLocalWakeReconciler({store,mandate_ref,budget_id
        e.payload?.reservation_id===continuation.budget_reservation_id&&
        e.idempotency_key===settlement.idempotency_key);
    if(!realSettlement)return {granted:false};
-   return {granted:true,authorization_ref:mandate_ref+'@'+latest.version,
-     handler_ref:continuation.resumeTo};
+   return {...authority,handler_ref:continuation.resumeTo};
  };
  return async function reconcile({max_steps=3}={}){
-   return runChatgptCpsWakeBatch({store,scheduler,admit,max_steps});
+   if(!Number.isSafeInteger(max_steps)||max_steps<1||max_steps>20)
+     return {ok:false,status:'invalid_batch'};
+   const rows=store.replay(),declarations=new Map(),finished=new Set(),wakes=new Set();
+   for(const e of rows){
+     const p=e.payload;
+     if(p?.profile==='cop/continuation'&&p.continuation)
+       declarations.set(p.continuation.continuation_id,p.continuation);
+     if(p?.profile==='cop.continuation-result/v1'&&['rejected','late'].includes(p.phase))
+       finished.add(p.observation_key);
+     if(p?.profile==='cop.continuation-scheduler-wake/v1'&&p.phase==='pending_scheduler_review')
+       wakes.add(p.continuation_id);
+   }
+   const observationRecovery={processed:0,returned:0,not_returned:0,needs_reconciliation:0,pending:0};
+   for(const e of rows){
+     if(!isCommittedMcpObservation(e))continue;
+     const id=e.payload.candidate_result.continuation_id,c=declarations.get(id);
+     if(c?.provider!=='chatgpt'||c.channel!=='browser'||c.resumeTo!==HANDLER||
+        wakes.has(id)||finished.has('observation:'+e.payload.observation_id))continue;
+     if(observationRecovery.processed>=max_steps){observationRecovery.pending++;continue;}
+     if(!currentAuthority().granted){observationRecovery.needs_reconciliation++;break;}
+     observationRecovery.processed++;
+     try{
+       const r=advanceCommittedChatgptReturn({store,observation_ref:e.idempotency_key,budget_id});
+       if(!r.ok)observationRecovery.needs_reconciliation++;
+       else if(r.status==='returned'){observationRecovery.returned++;wakes.add(id);}
+       else observationRecovery.not_returned++;
+     }catch{observationRecovery.needs_reconciliation++;}
+   }
+   const result=await runChatgptCpsWakeBatch({store,scheduler,admit,max_steps});
+   return {...result,ok:result.ok&&observationRecovery.needs_reconciliation===0&&observationRecovery.pending===0,
+     status:observationRecovery.needs_reconciliation?'observation_reconciliation_required':
+       observationRecovery.pending?'observation_batch_pending':result.status,
+     observation_recovery:observationRecovery};
  };
 }

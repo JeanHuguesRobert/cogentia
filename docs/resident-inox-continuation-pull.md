@@ -211,17 +211,34 @@ production provisioning is still pending. No new mandate or grant is issued.
 
 ### Result assimilation across receiver loss (2026-12-24, #108)
 
-The existing CPKT-2026-010 signed fixture now exercises actual OS process
-death at the MCP result commit boundary, not just a failed transport or
-reopened runtime. The child commits one canonical result observation and
-is killed at entry to `afterReceipt`. Before recognition, the local
-continuation remains active (awaiting its result), the reserved step is
-not settled, and the resident must not confirm local work. Repeating the
-same submission through the existing authenticated result ingress returns
-the original receipt and performs recognition, settlement and the
-existing scheduler wake. The parent join and resident reenter the real
-public indexer: one resumed slot, one local confirmation and a searchable
-index. Further resident reconciliation creates no new journal event.
+The existing CPKT-2026-010 signed fixture exercises actual OS process
+death at three MCP result boundaries: after durable observation, after
+recognition, and after budget settlement but before the scheduler wake.
+At each cut, the local continuation remains suspended awaiting its result
+and the resident must not confirm local work prematurely.
+
+The receiver and the existing ONA resident now share the same
+recognition/settlement/wake implementation in
+`chatgpt-cps-return-wake.js`. It reads the scoped, digest-bound MCP receipt
+from the canonical journal, checks the declared continuation and its
+execution binding, recognizes under the existing transaction fence,
+settles the existing reservation once and records the existing wake.
+The resident discovers only committed observations for the ChatGPT
+browser observer and verifies current canonical authority using its
+independently configured issuer. It does not reconstruct the sender's
+authentication or dispatch another browser turn. Recovery advances at
+most the configured number of observations per cycle, and exposes
+`observation_recovery` counts through the existing ONA report.
+
+The Reality Test runs the existing resident cycle without provider
+dispatch, after each SIGKILL and without retransmission by the sender.
+An invalid issuer is refused without modifying the journal. The existing
+parent join and resident reenter the real public indexer: one resumed
+slot, one local confirmation and a searchable index. Subsequent
+reconciliation creates no new journal event; a late sender retrieves the
+original receipt. Recognition, settlement, wake, assimilation and closure
+remain distinct; neither queue drainage nor transport completion proves
+parent closure.
 
 The fixture uses an independent signed test mandate, disposable stores and
 a synthetic browser answer. It does not dispatch a real browser request.
@@ -230,17 +247,9 @@ or the full HTTP service configuration. The adjacent locality test uses
 a copied primitive snapshot and independent destination authority; the
 origin remains unchanged. Alan/Inox return tests independently qualify
 accepted source receipts, loss of callbacks and scheduling signals.
-
-Remaining gap: the existing ONA wake reconciler operates on recognized
-and settled returns. A crash before recognition leaves a durable
-observation whose processing currently resumes through exact requester
-resubmission. To make this phase independent of requester availability,
-extend the existing resident reconciliation from the canonical committed
-observation, under the existing authority and causal checks; do not
-invent a new scheduler, browser dispatch or receipt store. Distinguish
-recognition, settlement, wake, local assimilation and parent closure.
-This is the next seam to qualify, not a claim that the entire packet
-lifecycle is now transparent to process loss.
+Other result-provider profiles and arbitrary migration remain separate
+qualification frontiers. An uncertain handler dispatch intent is still
+reconciled, not blindly replayed.
 
 ### Process-death Reality Test and OTP-style supervision
 

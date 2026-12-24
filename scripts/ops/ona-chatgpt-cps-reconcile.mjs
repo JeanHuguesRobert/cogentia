@@ -218,6 +218,7 @@ export async function runChatgptCpsResidentCycle({store,reconcile,env={},
     parent_join_waiting:parentResults.waiting,
     pending_count:result.pending_count,
     needs_reconciliation:result.needs_reconciliation,
+    ...(result.observation_recovery?{observation_recovery:result.observation_recovery}:{}),
     external_effects:0,parent_packet_completed:false,...overview};
   if(!parentResults.ok)return {ok:false,status:'parent_join_reconciliation_failed',...common,
     parent_reconciliation_status:parentResults.status,

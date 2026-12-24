@@ -17,7 +17,7 @@ import { assessJohnCopAuthority } from "./john-cop-authority-preflight.js";
 import { resolveMandate } from "../../../inseme/packages/cop-core/src/governed-act.js";
 import { isResolvedCallerAuth } from "./cogentia-mcp-auth.js";
 import { projectCognitivePacketProgress } from "./cognitive-packet-progress.js";
-import { recordChatgptReturnWake } from "./chatgpt-cps-return-wake.js";
+import { advanceCommittedChatgptReturn } from "./chatgpt-cps-return-wake.js";
 import { createChatgptCpsReturnEvaluator } from "./chatgpt-cps-return-evaluator.js";
 import { resumeContinuationFromReturnedEvent } from
   "../../../inseme/packages/cop-kernel/src/continuation.js";
@@ -77,43 +77,15 @@ export function createCanonicalMcpJudgmentResultHost({
         // observation, channel or executable continuation descriptor.
         const observation = records.find(e => e.payload?.surface === "mcp" &&
           e.payload?.candidate_result?.continuation_id === id &&
-          e.payload?.submission_idempotency_key === submission.idempotency_key);
+          e.payload?.submission_idempotency_key === submission.idempotency_key &&
+          e.actor_ref===auth?.actor && e.payload?.attempt_id===submission.attempt_id);
         if (!continuation || !observation) return { status: "processing_pending" };
-        const context = continuationContextFromRecords(
-          records.filter(e => e.payload?.profile === "cop/continuation"),
-          records.filter(e => e.payload?.profile === "cop.continuation-result/v1"),
-        );
-        const recognized = observeContinuationResult(observation, context);
-        if (recognized.proposed_events.length) {
-          const appended = store.appendBatch(recognized.proposed_events);
-          if (!appended.ok) throw new Error(appended.error || "recognition_commit_failed");
-        }
-        records = store.listTopic(topic);
-        const returned = records.find(e => e.payload?.profile ===
-          "cop.continuation-result/v1" && e.payload.phase === "returned");
-        if (!returned) return { status: "processing_pending" };
-        // A browser ChatGPT return is a durable result, not permission to
-        // invent or dispatch its next prompt. Release its actual, already
-        // reserved one-step COP budget once, and let the CPS observer route
-        // the verified return under the parent mandate separately.
-        if (continuation.provider === "chatgpt" &&
-            continuation.channel === "browser") {
-          const settlementKey="chatgpt-browser:"+id+":settled";
-          if (!store.eventByIdempotency(settlementKey)) {
-            const ledger=createEventSourcedExecutionBudgetLedger({
-              store,budget_id,require_authority_grant:true});
-            const settled=ledger.settle({
-              reservation_id:continuation.budget_reservation_id,
-              expected_version:ledger.snapshot().version,
-              idempotency_key:settlementKey,
-              usage:{max_steps:1},
-            });
-            if (!settled.ok) throw new Error(
-              settled.error || "chatgpt_result_budget_settlement_failed");
-          }
-          const wake=recordChatgptReturnWake({store,continuation:{...continuation,
-            continuation_id:id},returned,budget_id});
-          if(!wake.ok)throw new Error(wake.error||"chatgpt_scheduler_wake_failed");
+        if (continuation.provider === "chatgpt" && continuation.channel === "browser") {
+          const advanced=advanceCommittedChatgptReturn({store,
+            observation_ref:observation.idempotency_key,budget_id});
+          if(!advanced.ok)throw Error(advanced.error);
+          if(advanced.status!=="returned")return {status:"processing_pending"};
+          const {returned,wake}=advanced;
           // Evaluation is local and safe to perform after the MCP return
           // has been durably recorded. No new browser/API turn is launched.
           const evaluate=createChatgptCpsReturnEvaluator({
@@ -151,6 +123,19 @@ export function createCanonicalMcpJudgmentResultHost({
             ...(programResumeStatus!=="not_applicable"
               ? {multimcp_resume_status:programResumeStatus}:{})};
         }
+        const context = continuationContextFromRecords(
+          records.filter(e => e.payload?.profile === "cop/continuation"),
+          records.filter(e => e.payload?.profile === "cop.continuation-result/v1"),
+        );
+        const recognized = observeContinuationResult(observation, context);
+        if (recognized.proposed_events.length) {
+          const appended = store.appendBatch(recognized.proposed_events);
+          if (!appended.ok) throw new Error(appended.error || "recognition_commit_failed");
+        }
+        records = store.listTopic(topic);
+        const returned = records.find(e => e.payload?.profile ===
+          "cop.continuation-result/v1" && e.payload.phase === "returned");
+        if (!returned) return { status: "processing_pending" };
         // Dispatch only the trusted, no-external-effects local fixture handler.
         // Production agents need a separately configured governed resolver.
         if (continuation.provider !== "local-fixture" ||
