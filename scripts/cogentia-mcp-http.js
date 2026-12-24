@@ -36,6 +36,7 @@ import {createMcpJudgmentResultRuntime} from "./lib/cogentia-mcp-judgment-result
 import {createMcpStandingMissionRuntime} from "./lib/cogentia-mcp-standing-mission-runtime.js";
 import { aiRouterHealth } from "./lib/ai-router-client.js";
 import { mergeGuideRetrievalFromPacks } from "./lib/guide-retrieval-merge.js";
+import {retrieveManifestGuide,usesManifestRetrieval} from "./lib/guide-manifest-retrieval.js";
 import { runAgentJohnV2SurfaceTurn, resolveGuideReasoningLoopV2, sanitizeSurfaceAnswer } from "./lib/agent-jhn-reasoning-loop-v2.js";
 import { retrievalSupabaseConfigured, retrievalSupabasePackBatch } from "./lib/retrieval-supabase.js";
 import {
@@ -1164,8 +1165,8 @@ async function produceGuideTurn(question, history, payload = {}, options = {}) {
             } else {
               const activeLocale = v2Intent.detected_language || defaultLocale;
               const resolvedQuestion = v2Intent.resolved_search_query || question;
-              v2Orientation = await guideCorpusOrientation(resolvedQuestion);
-              v2Plan = await guidePlanningRun(resolvedQuestion, activeLocale);
+              v2Orientation = usesManifestRetrieval(profile)?{ok:false,skipped:"manifest_local"}:await guideCorpusOrientation(resolvedQuestion);
+              v2Plan = usesManifestRetrieval(profile)?guideHeuristicPlan(resolvedQuestion,"manifest_local"):await guidePlanningRun(resolvedQuestion, activeLocale);
             }
             return { orientation: v2Orientation, plan: v2Plan };
           },
@@ -1236,7 +1237,7 @@ async function produceGuideTurn(question, history, payload = {}, options = {}) {
       plan = options.v2Evidence.plan;
       retrieval = options.v2Evidence.retrieval;
     } else {
-      const usePlanner = guidePlannerEnabled && chatCap.available;
+      const usePlanner = !usesManifestRetrieval(profile) && guidePlannerEnabled && chatCap.available;
       plan = usePlanner
         ? await guidePlanningRun(resolvedQuestion, activeLocale)
         : guideHeuristicPlan(resolvedQuestion, chatCap.available ? "planner_disabled" : "chat_unavailable");
@@ -1533,7 +1534,7 @@ async function handleGuideChatStream(res, question, locale, history = [], payloa
       web = { attempted: false, ok: false, sources: [] };
     } else {
       emit("guide_status", guideProgress(locale, "planning"));
-      const usePlanner = guidePlannerEnabled && chatCap.available;
+      const usePlanner = !usesManifestRetrieval(profile) && guidePlannerEnabled && chatCap.available;
       plan = usePlanner
         ? await guidePlanningRun(resolvedQuestion, locale)
         : guideHeuristicPlan(resolvedQuestion, chatCap.available ? "planner_disabled" : "chat_unavailable");
@@ -1550,7 +1551,7 @@ async function handleGuideChatStream(res, question, locale, history = [], payloa
 
       emit("guide_status", guideProgress(locale, "retrieval"));
       // Stream and JSON use the same public structural source anchors.
-      const orientation = resolveGuideReasoningLoopV2(payload, process.env)
+      const orientation = !usesManifestRetrieval(profile) && resolveGuideReasoningLoopV2(payload, process.env)
         ? await guideCorpusOrientation(resolvedQuestion) : null;
       retrieval = await guideRetrievalRun(resolvedQuestion, plan, { progress: emit, locale, rawQuestion: question, profile, orientation });
       observeGuideSemanticRetrieval(retrieval);
@@ -1903,6 +1904,14 @@ function extractJsonObject(content) {
 }
 
 async function guideRetrievalRun(question, plan = guideHeuristicPlan(question), options = {}) {
+  if(usesManifestRetrieval(options.profile)){
+    emitGuideProgress(options,"guide_status",{stage:"retrieval_batch",backend:"local-public-librarian",query_count:1,message:guideProgress(options.locale,"retrieval_batch",{count:1}).message});
+    const result=await retrieveManifestGuide(options.rawQuestion||question,options.profile,{
+      readLines:args=>core.callTool("cogentia_get_lines",args),
+      allowed:sourceAllowedByProfile,limit:guideLimit,budget:Math.min(guideBudget,4000),
+    });
+    return {...result,planner:{strategy:plan.strategy,source:plan.source,objective:plan.objective,notes:plan.notes||[]},query_limit:1};
+  }
   const startedAt = performance.now();
   const timings_ms = {};
   const orientation = options.orientation || null;
@@ -2796,6 +2805,7 @@ function guideRetrievalPrompt(locale, retrieval) {
 }
 
 function observeGuideSemanticRetrieval(retrieval) {
+  if(retrieval?.strategy==="guide-manifest-local-v1")return; // lexical by design, not a failed semantic attempt
   const semantic = summarizeGuideSemanticRetrieval(retrieval?.attempts || []);
   const warnings = Array.isArray(retrieval?.warnings) ? retrieval.warnings : [];
   const degraded = semantic.attempted !== true
@@ -3685,6 +3695,7 @@ function summarizeGuideContext(context = {}, retrieval = null, web = null) {
       strategy: retrieval.strategy,
       retrieval_backend: retrieval.retrieval_backend,
       timings_ms: retrieval.timings_ms,
+      manifest: retrieval.manifest,
       s7: retrieval.s7,
       orientation: retrieval.orientation || null,
       planner: retrieval.planner,

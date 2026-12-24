@@ -409,6 +409,7 @@ function memoiresProfile(options = {}) {
     {fr: "Ce brouillon reste à relire et à envoyer par vos soins.", en: "Review and send this draft yourself."});
   return {
     id: "memoires", surfaceId, bindsSurface: true, usesCanonicalCache: false, webSearch: "explicit",
+    retrievalStrategy: "manifest-local",
     mandate: Object.freeze({...CAPABLE_MANDATE, profile: "memoires", instance_id: surfaceId}),
     act_templates: [draft("submit-contribution", "Contribution"), draft("report-correction", "Correction")],
     sourceScope,
