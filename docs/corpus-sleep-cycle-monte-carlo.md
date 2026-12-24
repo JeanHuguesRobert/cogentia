@@ -159,6 +159,8 @@ to replenish the budget. The owner should restore the ordinary cadence when
 catch-up cannot progress; retained reservations require their own effect
 witnesses before release or settlement.
 
+Flag lifecycle owner: [Cogentia #338](https://github.com/JeanHuguesRobert/cogentia/issues/338), with [#124](https://github.com/JeanHuguesRobert/cogentia/issues/124) owning the Sleep Cycle consumer. The temporary backfill-only mode belongs to #338 and exits when catch-up completes or can no longer progress under the current budget (restore normal cadence and clear the temporary setting). The ordinary embeddings enable switch must be explicitly classified at qualification: remove if it is only a rollout gate, or retain as justified durable host configuration if the host-specific admission and resource needs warrant it. Never confuse it with authority or quota controls. Record actual observed settings and receipts in the owning packet.
+
 Activation is an operational effect owned by Operium and the node owner;
 a published source or passing fixture does not establish that the real
 Sleep Cycle service has been configured or that autonomous inference has

@@ -98,7 +98,7 @@ node scripts/guide-eval.js report --runs <legacy.json>,<v2.json>
 ```
 
 Do not set `COGENTIA_REASONING_LOOP_V2=true` on fracta until that report is
-reviewed. See Operium issue #45.
+reviewed. See [Operium #45](https://github.com/JeanHuguesRobert/operium/issues/45), the cognitive packet owning both temporary V2 rollout flags (`COGENTIA_REASONING_LOOP_V2` and `COGENTIA_GUIDE_ALLOW_V2_PROBE`). Activation/qualification requires the packet's comparative evidence and applicable authority. Exit criterion: choose the qualified default, verify the live path and dispose of the temporary global/probe switches (remove, explicitly transfer, or justify a durable evaluation configuration). Actual deployed settings and receipts belong in the packet, not in this normative guide.
 
 The review should decide whether quality changed because of model power,
 retrieval, planner behavior, prompt shape, corpus coverage, language quality, or
