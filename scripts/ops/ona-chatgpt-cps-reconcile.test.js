@@ -78,3 +78,27 @@ test('existing ONA 60s cycle notifies linked parent after accepted child transit
     assert.equal(store.auditCommitments().ok,true);
   }finally{store.close()}
 });
+
+test('ONA detail carries bounded receipt recovery counts on success and unresolved work',async()=>{
+ const store=createSqliteCopEventStore(':memory:');
+ try{
+  const observation_recovery={processed:3,returned:2,not_returned:1,needs_reconciliation:0,pending:0};
+  const base={ok:true,status:'queue_drained',steps_completed:2,pending_count:0,needs_reconciliation:0};
+  const cycle=async result=>runChatgptCpsResidentCycle({store,env:{},reconcile:async()=>result});
+  const first=await cycle({...base,observation_recovery});
+  assert.equal(first.ok,true);
+  assert.deepEqual(first.observation_recovery,observation_recovery);
+  assert.equal(first.detail,'CPS receipt recovery: observation_processed=3; observation_returned=2; observation_not_returned=1; observation_needs_reconciliation=0; observation_pending=0');
+  const pending=await cycle({...base,ok:false,status:'observation_reconciliation_required',
+    observation_recovery:{...observation_recovery,needs_reconciliation:1,pending:4}});
+  assert.equal(pending.ok,false);
+  assert.match(pending.detail,/observation_needs_reconciliation=1; observation_pending=4$/);
+  assert.equal(pending.autonomous_browser_worker,false);
+  const legacy=await cycle(base);
+  assert.equal(legacy.detail,undefined);
+  assert.equal(legacy.observation_recovery,undefined);
+  const invalid=await cycle({...base,observation_recovery:{...observation_recovery,processed:'unexpected content'}});
+  assert.equal(invalid.detail,undefined);
+  assert.deepEqual(store.replay(),[]);
+ }finally{store.close()}
+});

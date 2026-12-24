@@ -375,6 +375,7 @@ console.log(JSON.stringify(result));store.close();
   assert.ok(resumed.parent_notifications>=1,JSON.stringify(resumed));
   assert.equal(resumed.ok,true,JSON.stringify(resumed));
   assert.equal(resumed.observation_recovery.returned,1);
+  assert.match(resumed.detail,/observation_processed=1; observation_returned=1; observation_not_returned=0; observation_needs_reconciliation=0; observation_pending=0/);
   assert.equal(resumed.steps_completed,1);
   assert.equal(observations().length,1);
   assert.equal(observations()[0].event_id,durable.event_id);

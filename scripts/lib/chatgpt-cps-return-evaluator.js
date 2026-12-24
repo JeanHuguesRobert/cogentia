@@ -142,10 +142,12 @@ export function createChatgptCpsLocalWakeReconciler({store,mandate_ref,budget_id
    }
    const observationRecovery={processed:0,returned:0,not_returned:0,needs_reconciliation:0,pending:0};
    for(const e of rows){
+     // Historical completed results are not recovery candidates. Avoid
+     // rehashing their entire answer payload at each resident heartbeat.
+     const p=e.payload,id=p?.candidate_result?.continuation_id,c=declarations.get(id);
+     if(p?.surface!=='mcp'||c?.provider!=='chatgpt'||c.channel!=='browser'||c.resumeTo!==HANDLER||
+        wakes.has(id)||finished.has('observation:'+p.observation_id))continue;
      if(!isCommittedMcpObservation(e))continue;
-     const id=e.payload.candidate_result.continuation_id,c=declarations.get(id);
-     if(c?.provider!=='chatgpt'||c.channel!=='browser'||c.resumeTo!==HANDLER||
-        wakes.has(id)||finished.has('observation:'+e.payload.observation_id))continue;
      if(observationRecovery.processed>=max_steps){observationRecovery.pending++;continue;}
      if(!currentAuthority().granted){observationRecovery.needs_reconciliation++;break;}
      observationRecovery.processed++;

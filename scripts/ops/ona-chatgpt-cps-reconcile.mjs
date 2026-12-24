@@ -212,7 +212,15 @@ export async function runChatgptCpsResidentCycle({store,reconcile,env={},
     assigned_parked:assigned.filter(x=>x.status==='parked').length,
     pending_next_actions:next.filter(x=>x.status==='pending_admission').length,
     next_needs_reconciliation:next.filter(x=>x.status==='needs_reconciliation').length};
-  const common={steps_completed:result.steps_completed,
+  // ONA's existing script-job journal retains result.detail, not arbitrary
+  // top-level fields. Keep only the bounded aggregate counters there, on
+  // success as well as deferral/refusal. No result content or packet IDs.
+  const recovery=result.observation_recovery;
+  const recoveryDetail=recovery&&['processed','returned','not_returned','needs_reconciliation','pending']
+    .every(key=>Number.isSafeInteger(recovery[key])&&recovery[key]>=0)
+    ? 'CPS receipt recovery: '+['processed','returned','not_returned','needs_reconciliation','pending']
+      .map(key=>'observation_'+key+'='+recovery[key]).join('; '):null;
+  const common={...(recoveryDetail?{detail:recoveryDetail}:{}),steps_completed:result.steps_completed,
     parent_notifications:parentResults.notified,
     parent_join_resumptions:parentResults.resumed,
     parent_join_waiting:parentResults.waiting,
