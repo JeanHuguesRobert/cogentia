@@ -648,6 +648,16 @@ repeated situated use / verified reinforcement
 
 **Glacial** denotes very low-cost, low-activation preservation, potentially offline, for historical, evidentiary or posterity purposes. It is **not** a synonym for erased, obsolete, inaccessible or immutable: these are independent policy dimensions. The term complements the Corpus Sleep Cycle's existing Hot/Warm/Cold/Frozen/Obsolete/Forgettable taxonomy; **Frozen** denotes a preservation constraint, while **Glacial** describes an extreme temperature / placement condition. A legally frozen source can be hot in use; glacial material can be restored into a hot projection without altering source authority.
 
+**Organic cartography (Principal clarification, 2026-12-24).** A map
+growing through ordinary exploration is itself a medium of stigmergic
+coordination. Preserve the dates of map modifications and distinguish
+observation, recording, revision and substantive reinforcement, so that
+later evaporation can lower operational salience without rewriting
+history or treating an editorial touch as revalidation. Reuse existing
+dated events and provenance before adding metadata. See
+[COP Memory — Organic cartography](https://github.com/JeanHuguesRobert/inseme/blob/main/research/cop_memory_map_territory.md#organic-cartography-and-stigmergic-evaporation--2026-12-24).
+No universal decay law or automatic deletion is implied.
+
 ### Temperature as access effort
 
 **The colder a memory materialization, the more work may be required to make it effectively accessible again.** Temperature therefore describes not only operational salience and likely reuse but an *access-effort profile*: discovery, authorization, retrieval, transfer, decoding, verification, reconstruction, contextualization and reintegration into a task. A hot item may already be in a process context; a glacial item may require locating an offline archive, restoring its representation, checking provenance and rebuilding an admissible local projection.
