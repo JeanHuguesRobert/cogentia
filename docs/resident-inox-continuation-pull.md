@@ -306,6 +306,30 @@ supervision, restart-to-progress latency and isolation of a persistently failing
 packet. Preserve a clear escalation path for committed-but-unsettled claims
 whose authority or cancellation state changes before recovery.
 
+### Independent progress across HTTP process death (2026-12-24)
+
+The existing `http-restart-recovery.test.mjs` now qualifies three
+independent MCP Tasks in the same actual HTTP process and disposable
+canonical COP store. One Task completes durably. A second real read-only
+handler returns but its result is deliberately not committed; the third
+Task is atomically admitted, then the fixture kills the HTTP process
+before scheduling or acknowledging that admission.
+
+A fresh HTTP process recovers the third Task to completion without any
+requester resubmission (the test oracle only reads its identity). The
+second retains its single claim and gains exactly one reconciliation
+requirement, with no second handler invocation. The first retains its
+original history. Late submission-key retries recover the same identities;
+a third process incarnation preserves all three histories, with three
+handler invocations in total and valid journal commitments. The same
+permanent release preflight includes this test.
+
+This qualifies independent progress in the presence of a claimed Task
+whose result is unknown, not arbitrary failure isolation of a corrupt
+shared store or recovery of an unverified external effect. No live
+credentials, service, provider or budget are used. Migration to another
+FractaNode is not required by this test.
+
 ### Commissioned work integration — shared allocation verification
 
 The existing standing mission resolver delegates its packet-local funding

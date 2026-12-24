@@ -30,16 +30,18 @@ const rss=pid=>{
  catch{return null;}
 };
 
-test('real HTTP process death after COP admission recovers pending work without replaying completed work',
+test('real HTTP process death isolates uncertain work and autonomously recovers pending work without replay',
  {timeout:40000,skip:process.platform!=='linux'},async t=>{
  const dir=mkdtempSync(join(tmpdir(),'cogentia-http-restart-'));
  const db=join(dir,'fixture.sqlite'),marker=join(dir,'committed.json'),preload=join(dir,'fault.mjs');
+ const uncertainMarker=join(dir,'uncertain.json'),handlerLog=join(dir,'handlers.log'),returnedMarker=join(dir,'handler-returned');
  let child;
  try{
   createSqliteCopEventStore(db).close();
   const port=await freePort(),base='http://127.0.0.1:'+port;
   const watched=['john-run.js','john-handoff.js','john-handoff-transport.js'];
-  // Inject only at the existing boundary AFTER atomic creation and BEFORE
+  // Park one real read-only handler AFTER it returns but BEFORE its result
+  // commits. Then kill the process AFTER another atomic creation and BEFORE
   // scheduling. The actual HTTP child, store, scheduler and recovery are real.
   // Never inject into a live service or use its database/credentials.
   writeFileSync(preload,`
@@ -47,6 +49,8 @@ import {registerHooks} from 'node:module';
 import {appendFileSync} from 'node:fs';
 const watched=${JSON.stringify(watched)};
 const needle='      const receipt = await pilot.adapter.create(context);';
+const invoke='      const result = await handler(created.args, {taskId,auth,';
+const returned='      if (result?.type === "cop.task.reconciliation/v1" && verifyClaimedResult) {';
 registerHooks({load(url,c,next){
  const result=next(url,c);
  for(const name of watched)if(url.endsWith('/'+name))appendFileSync(process.env.FIXTURE_LOAD_LOG,name+String.fromCharCode(10));
@@ -54,7 +58,17 @@ registerHooks({load(url,c,next){
   const source=String(result.source);
   if(source.split(needle).length!==2)throw Error('fixture crash boundary no longer unique');
   return {...result,source:'let fixtureCreations=0;'+source.replace(needle,needle+
-   '\\n      if(++fixtureCreations===2){(await import("node:fs")).writeFileSync(process.env.FIXTURE_MARKER,JSON.stringify(receipt));process.kill(process.pid,"SIGKILL");}')};
+   '\\n      if(++fixtureCreations===2)(await import("node:fs")).writeFileSync(process.env.FIXTURE_UNCERTAIN,JSON.stringify(receipt));'+
+   '\\n      if(fixtureCreations===3){(await import("node:fs")).writeFileSync(process.env.FIXTURE_MARKER,JSON.stringify(receipt));process.kill(process.pid,"SIGKILL");}')};
+ }
+ if(url.endsWith('/mcp-tasks-cop-pilot.mjs')){
+  const source=String(result.source);
+  if(source.split(invoke).length!==2||source.split(returned).length!==2)throw Error('fixture handler boundary no longer unique');
+  return {...result,source:source.replace(invoke,
+   '      (await import("node:fs")).appendFileSync(process.env.FIXTURE_HANDLER_LOG,taskId+String.fromCharCode(10));\\n'+invoke)
+   .replace(returned,'      if(process.env.FIXTURE_CRASH==="1"){const fs=await import("node:fs");'+
+    'if(fs.existsSync(process.env.FIXTURE_UNCERTAIN)&&JSON.parse(fs.readFileSync(process.env.FIXTURE_UNCERTAIN,"utf8")).taskId===taskId){'+
+    'fs.writeFileSync(process.env.FIXTURE_RETURNED,taskId);await new Promise(()=>{});}}\\n'+returned)};
  }
  return result;
 }});
@@ -67,7 +81,8 @@ registerHooks({load(url,c,next){
      COGENTIA_DAEMON_URL:'http://127.0.0.1:1',COGENTIA_MCP_TASKS_COP_ENABLED:'1',
      COGENTIA_MCP_TASKS_COP_DATABASE:db,COGENTIA_MCP_LOCAL_INSTANCE_REF:'instance:restart-fixture',
      COGENTIA_MCP_LOCAL_STORE_ID:'sqlite:restart-fixture',COGENTIA_MCP_JHN_MUTATE:'1',
-     COGENTIA_MCP_JHN_TOKEN:token,FIXTURE_CRASH:crash?'1':'0',FIXTURE_MARKER:marker,FIXTURE_LOAD_LOG:log},
+     COGENTIA_MCP_JHN_TOKEN:token,FIXTURE_CRASH:crash?'1':'0',FIXTURE_MARKER:marker,FIXTURE_LOAD_LOG:log,
+     FIXTURE_UNCERTAIN:uncertainMarker,FIXTURE_HANDLER_LOG:handlerLog,FIXTURE_RETURNED:returnedMarker},
     stdio:['ignore','pipe','pipe']});
    let diagnostics='';
    proc.stderr.on('data',b=>{diagnostics=(diagnostics+b).slice(-12000)});
@@ -115,12 +130,23 @@ registerHooks({load(url,c,next){
   const outcome=await warm.json();assert.equal(outcome.status,'failed');
   assert.deepEqual(new Set(first.loads()),new Set(watched.slice(0,2)));
   const warmRss=rss(first.pid);
-  // The HTTP response is intentionally lost after durable admission.
+  // This real handler has run, but its result is not yet a durable fact.
+  const uncertainKey='fixture-uncertain-work';
+  const uncertain=await submit(uncertainKey);
+  const uncertainId=uncertain.result?.taskId;
+  assert.equal(uncertain.result?.resultType,'task',JSON.stringify(uncertain));
+  await until(()=>existsSync(returnedMarker)&&readFileSync(returnedMarker,'utf8')===uncertainId,'uncertain handler return');
+  const uncertainBefore=history(uncertainId);
+  assert.equal(uncertainBefore.filter(e=>e.payload?.phase==='claimed').length,1);
+  assert.equal(uncertainBefore.filter(e=>e.payload?.phase==='completed').length,0);
+  // Another task is durably admitted but not dispatched; its HTTP reply is lost.
   const key='fixture-pending-work';
   await assert.rejects(submit(key));
   const dead=await child.exit;assert.deepEqual(dead,[null,'SIGKILL']);child=null;
   const lost=JSON.parse(readFileSync(marker,'utf8')).taskId;
   assert.notEqual(lost,accepted.result.taskId);
+  assert.notEqual(lost,uncertainId);
+  assert.deepEqual(history(uncertainId),uncertainBefore);
   const pending=history(lost);
   assert.equal(pending.filter(e=>e.payload?.phase==='created').length,1);
   assert.equal(pending.filter(e=>e.payload?.phase==='claimed').length,0);
@@ -129,10 +155,21 @@ registerHooks({load(url,c,next){
   const restartStarted=performance.now();
   const second=await start('second');assert.notEqual(second.pid,first.pid);
   assert.deepEqual(second.loads(),[]);
-  // The requester knows only its submission key, not the lost taskId.
-  const retry=await submit(key);assert.equal(retry.result?.taskId,lost,JSON.stringify(retry));
-  const resumed=await completed(retry.result.taskId);
+  // The test oracle knows the lost id, but the requester has not retried.
+  // Read only: startup recovery, not a resubmission, must advance this work.
+  const resumed=await completed(lost);
   const resumeMs=Math.round(performance.now()-restartStarted);
+  const parked=await get(uncertainId);
+  assert.equal(parked.result?.status,'working');
+  assert.equal(parked.result?.statusMessage,'outcome_unknown_reconciliation_required');
+  const uncertainAfter=history(uncertainId);
+  assert.equal(uncertainAfter.filter(e=>e.payload?.phase==='claimed').length,1);
+  assert.equal(uncertainAfter.filter(e=>e.payload?.phase==='completed').length,0);
+  assert.equal(uncertainAfter.filter(e=>e.payload?.phase==='reconciliation_required').length,1);
+  // Late requester reattaches to the existing identities without redispatch.
+  const retry=await submit(key);assert.equal(retry.result?.taskId,lost,JSON.stringify(retry));
+  const uncertainRetry=await submit(uncertainKey);assert.equal(uncertainRetry.result?.taskId,uncertainId);
+  assert.deepEqual(history(uncertainId),uncertainAfter);
   const after=history(lost);
   assert.equal(after.filter(e=>e.payload?.phase==='claimed').length,1);
   assert.equal(after.filter(e=>e.payload?.phase==='completed').length,1);
@@ -146,6 +183,10 @@ registerHooks({load(url,c,next){
   const again=await submit(key);assert.equal(again.result?.taskId,lost);
   assert.deepEqual(history(lost),after);
   assert.deepEqual(history(accepted.result.taskId),before);
+  assert.deepEqual(history(uncertainId),uncertainAfter);
+  assert.equal((await get(uncertainId)).result?.statusMessage,'outcome_unknown_reconciliation_required');
+  const handlerCalls=readFileSync(handlerLog,'utf8').trim().split('\n');
+  assert.deepEqual(handlerCalls,[accepted.result.taskId,uncertainId,lost]);
   assert.deepEqual(third.loads(),[]);
   assert((await submit('invalid key')).error);
   assert((await rpc('tools/call',{name:'cogentia_skill_list',arguments:{}},true,'unsupported')).error);
@@ -153,6 +194,7 @@ registerHooks({load(url,c,next){
    first_ready_ms:first.ready_ms,restart_ready_ms:second.ready_ms,resumed_ms:resumeMs,
    third_ready_ms:third.ready_ms,cold_rss:first.rss,warm_rss:warmRss,restart_rss:second.rss,
    third_rss:third.rss,completed_before_replayed:false,claims_after_restart:1,completion_after_restart:1,
+   requester_retry_needed:false,uncertain_reconciliation_required:true,uncertain_replayed:false,handler_calls:handlerCalls.length,
    warmed_modules_after_restart:second.loads().length}));
  }finally{
   if(child){if(child.proc.exitCode===null&&child.proc.signalCode===null)child.proc.kill('SIGKILL');await child.exit.catch(()=>{});}
