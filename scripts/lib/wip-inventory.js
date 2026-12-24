@@ -21,14 +21,14 @@ function git(repo, ...args) {
 }
 const lines = value => value?.split(/\r?\n/).filter(Boolean) || [];
 const canon = p => path.resolve(p);
-function distinct(values) { return [...new Set(values.map(canon))]; }
+function distinct(values) { return [...new Set(values.map(p => fs.realpathSync(p)))]; }
 function registered(root) {
   const paths = [];
   if (fs.existsSync(path.join(root, ".git"))) paths.push(root);
   if (!fs.existsSync(root)) return { paths, errors: ["root_missing"] };
   try {
     for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
       const candidate = path.join(root, entry.name);
       if (fs.existsSync(path.join(candidate, ".git"))) paths.push(candidate);
     }
@@ -39,16 +39,17 @@ function discover(root) {
   const scan = registered(root);
   const paths = [...scan.paths];
   const errors = [...scan.errors];
-  for (const repo of scan.paths) {
-    const w = git(repo, "worktree", "list", "--porcelain");
+  for (const repo of distinct(scan.paths)) {
+    const w = git(repo, "worktree", "list", "--porcelain", "-z");
     if (!w.ok) { errors.push(`worktree:${repo}:${w.error}`); continue; }
-    for (const line of lines(w.value)) {
+    for (const line of w.value.split("\0")) {
       if (!line.startsWith("worktree ")) continue;
       const candidate = canon(line.slice(9));
-      if (fs.existsSync(candidate) && (candidate === root || candidate.startsWith(root + path.sep))) paths.push(candidate);
+      if (fs.existsSync(path.join(candidate, ".git"))) paths.push(candidate);
+      else errors.push(`worktree_missing:${candidate}`);
     }
   }
-  return { paths: distinct(paths).sort(), errors, coverage: "root and immediate Git children plus registered worktrees within root; no recursive unregistered clones" };
+  return { paths: distinct(paths).sort(), errors, coverage: "root and immediate Git children including symlinks, plus their registered worktrees anywhere; deduplicated physical paths; no recursive unregistered clones" };
 }
 function parseRefs(output) {
   return lines(output).map(line => {

@@ -48,3 +48,25 @@ test("missing root is reported, not silently treated as empty inventory",()=>{
  const report=wipInventory({root});
  assert.ok(report.discovery_errors.includes("root_missing"));
 });
+
+
+test("inventory follows registered symlink repos and external worktrees once",()=>{
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),"wip-309-linked-"));
+ const root=path.join(temp,"registry"),repo=path.join(temp,"actual repo"),external=path.join(temp,"outside worktree");
+ fs.mkdirSync(root);fs.mkdirSync(repo);
+ try {
+  git(repo,"init","-q","-b","main");
+  git(repo,"config","user.name","Fixture");git(repo,"config","user.email","fixture@example.invalid");
+  fs.writeFileSync(path.join(repo,"a.txt"),"base\n");git(repo,"add","a.txt");git(repo,"commit","-qm","base");
+  fs.symlinkSync(repo,path.join(root,"alias"),"junction");fs.symlinkSync(repo,path.join(root,"second-alias"),"junction");
+  git(repo,"worktree","add","--detach",external,"HEAD");
+  fs.writeFileSync(path.join(external,"a.txt"),"external WIP\n");
+  const report=wipInventory({root});
+  assert.deepEqual(report.repositories.map(r=>r.path).sort(),[fs.realpathSync(repo),fs.realpathSync(external)].sort());
+  assert.equal(report.summary.worktrees,2);assert.equal(report.summary.dirty,1);assert.equal(report.summary.errors,0);
+  assert.deepEqual(report.repositories.find(r=>r.path===fs.realpathSync(external)).unstaged,["a.txt"]);
+  fs.rmSync(external,{recursive:true});
+  const missing=wipInventory({root});
+  assert.equal(missing.repositories.length,1);assert.equal(missing.summary.errors,1);assert.ok(missing.discovery_errors[0].startsWith("worktree_missing:"));
+ } finally {fs.rmSync(temp,{recursive:true,force:true});}
+});
