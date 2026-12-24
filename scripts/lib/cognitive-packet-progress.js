@@ -50,3 +50,25 @@ export function projectCognitivePacketProgress({
     ? "acceptance_not_declared" : "acceptance_not_verified",
     agent_claim_non_authoritative:agentClaim==="completed"};
 }
+
+/**
+ * Common recovery projection for ONE already identified causal transition.
+ * References must come from the caller's existing authoritative, scoped
+ * history, not an unverified claim or an arbitrary event of another stage.
+ * A completion here completes the transition, not necessarily its Packet.
+ * An outstanding intent may be live or uncertain; this projection never
+ * authorizes its replay. No clock, store, scheduler, class or authority.
+ */
+export function projectContinuationTransition({
+  completion_ref = null, intent_ref = null, readiness = "unknown",
+} = {}) {
+  const validRef = x => x === null || (typeof x === "string" && x.trim().length > 0);
+  if (!validRef(completion_ref) || !validRef(intent_ref) ||
+      !["ready", "waiting", "review_required", "unknown"].includes(readiness))
+    throw new TypeError("invalid_continuation_transition_evidence");
+  if (completion_ref !== null)
+    return {state:"settled", evidence_ref:completion_ref};
+  if (intent_ref !== null)
+    return {state:"intent_pending", evidence_ref:intent_ref};
+  return {state:readiness === "ready" ? "candidate" : readiness};
+}

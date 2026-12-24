@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {projectCognitivePacketProgress as projectMandateProgress} from "./cognitive-packet-progress.js";
+import {projectCognitivePacketProgress as projectMandateProgress,projectContinuationTransition} from "./cognitive-packet-progress.js";
 test("agent's untrusted completed claim cannot complete a packet without acceptance evidence",()=>{
   assert.equal(projectMandateProgress({agentClaim:"completed"}).status,"open");
   assert.equal(projectMandateProgress({acceptance:["build","deploy"],
@@ -42,4 +42,35 @@ test("agent next step is a bounded proposal, not an executable grant",()=>{
   assert.equal(verdict.status,"continue");
   assert.equal(verdict.next_action,"inspect-commit");
   assert.equal(projectMandateProgress({agentNextAction:"inspect-commit"}).status,"open");
+});
+
+// The classes name reasons for externalization, not seven runtime machines.
+// These are contract examples, not claims of live provider qualification.
+test("seven producer families share the same local transition recovery algebra",()=>{
+  const examples=[
+    ["judgment_boundary","typed-answer"],
+    ["data_dependency","consumed-input"],
+    ["external_capability_wait","verified-capability"],
+    ["checkpoint_resume","checkpoint-advance"],
+    ["temporal_recurrence","successor-materialized"],
+    ["composition","parent-join-advanced"],
+    ["external_io","correlated-effect-receipt"],
+  ];
+  for(const [family,receipt] of examples){
+    const ref="event:"+family+":"+receipt;
+    assert.deepEqual(projectContinuationTransition({readiness:"waiting"}),{state:"waiting"});
+    assert.deepEqual(projectContinuationTransition({readiness:"ready"}),{state:"candidate"});
+    assert.deepEqual(projectContinuationTransition({intent_ref:"intent:"+family,readiness:"ready"}),
+      {state:"intent_pending",evidence_ref:"intent:"+family});
+    assert.deepEqual(projectContinuationTransition({completion_ref:ref,intent_ref:"intent:"+family,readiness:"unknown"}),
+      {state:"settled",evidence_ref:ref});
+  }
+  assert.deepEqual(projectContinuationTransition(),{state:"unknown"});
+  assert.deepEqual(projectContinuationTransition({readiness:"review_required"}),{state:"review_required"});
+  assert.deepEqual(projectContinuationTransition({intent_ref:"event:claimed",readiness:"review_required"}),
+    {state:"intent_pending",evidence_ref:"event:claimed"});
+  assert.throws(()=>projectContinuationTransition({completion_ref:true}),/invalid_continuation_transition_evidence/);
+  assert.throws(()=>projectContinuationTransition({readiness:"authorized"}),/invalid_continuation_transition_evidence/);
+  // A settled local transition is not evidence that the whole packet is done.
+  assert.equal(projectMandateProgress({acceptance:["parent-accepted"]}).status,"open");
 });

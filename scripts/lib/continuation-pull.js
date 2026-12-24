@@ -13,6 +13,7 @@
 import {createHash} from 'node:crypto';
 import {projectContinuationPlacement} from './continuation-placement.js';
 import {projectEventWait} from './continuation-event-wait.js';
+import {projectContinuationTransition} from './cognitive-packet-progress.js';
 import {COPScheduler} from '../../../inseme/packages/cop-kernel/src/scheduler.js';
 import {COPBus} from '../../../inseme/packages/cop-kernel/src/bus.js';
 import {EventStorePacketClaimCoordinator} from '../../../inseme/packages/cop-kernel/src/packetCoordination.js';
@@ -33,6 +34,15 @@ const fact=(topic,id,phase,details,causal_refs=[])=>({
   idempotency_key:id,causal_refs,
   payload:{profile:CONTINUATION_PULL_PROFILE,phase,...details},
 });
+// Both preflight and transactional fence use the same local transition
+// projection. The existing journal remains the authority for these refs.
+function dispatchProgress(store,ids){
+  return projectContinuationTransition({
+    completion_ref:store.eventByIdempotency(ids.settled)?.event_id??null,
+    intent_ref:store.eventByIdempotency(ids.intent)?.event_id??null,
+    readiness:"ready",
+  });
+}
 function tempReady(store,refs){
   for(const packet_ref of refs){
     const t=projectPacketTemperature(store,{packet_ref});
@@ -81,9 +91,10 @@ export async function pullReadyContinuations({store,continuations=[],handlers=[]
       execute:async args=>{
         const ids=cont._work_ids,topic=cont.topicId;
         const intent=store.transaction(tx=>{
-          if(tx.eventByIdempotency(ids.settled))
+          const progress=dispatchProgress(tx,ids);
+          if(progress.state==='settled')
             return {ok:true,status:'already_settled'};
-          if(tx.eventByIdempotency(ids.intent))
+          if(progress.state==='intent_pending')
             return {ok:false,status:'needs_reconciliation'};
           // At this point COPScheduler has acquired PacketClaim. The next
           // event is an intent written before any handler side effect.
@@ -158,10 +169,11 @@ export async function pullReadyContinuations({store,continuations=[],handlers=[]
     if(!warm.admitted){findings.push({continuation_id:entry.continuation_id,
       status:warm.reason});continue;}
     const version=String(original.version??1),ids=planned(entry.continuation_id,version);
-    if(store.eventByIdempotency(ids.settled)){
+    const progress=dispatchProgress(store,ids);
+    if(progress.state==='settled'){
       findings.push({continuation_id:entry.continuation_id,status:'already_settled'});continue;
     }
-    if(store.eventByIdempotency(ids.intent)){
+    if(progress.state==='intent_pending'){
       findings.push({continuation_id:entry.continuation_id,status:'needs_reconciliation'});continue;
     }
     const admission=await admit({continuation:original,packet_ref:packetRef,

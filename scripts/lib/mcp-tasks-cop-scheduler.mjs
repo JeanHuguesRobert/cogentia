@@ -11,23 +11,30 @@ import { COPScheduler } from "../../../inseme/packages/cop-kernel/src/scheduler.
 import { COPJobScheduler } from "../../../inseme/packages/cop-kernel/src/jobScheduler.js";
 import { packetTopicForMcpTask, mcpTaskIdFromPacketTopic, temporalWorkEligibility } from "./mcp-tasks-cop-pilot.mjs";
 
+import { projectContinuationTransition } from "./cognitive-packet-progress.js";
+
 const PROFILE = "cogentia.mcp-tasks-cop-pilot/v1";
 const createdEvent = event => event.payload?.profile === PROFILE &&
   event.payload?.phase === "created";
 const terminalPhases = new Set(["completed", "failed", "cancelled"]);
 function stageEligibility(rows) {
-  if (rows.some(x=>terminalPhases.has(x.payload?.phase))) return "terminal";
+  const terminal=rows.find(x=>terminalPhases.has(x.payload?.phase));
   const waiting=rows.findLast(x=>x.payload?.phase==="input_required");
-  if (!waiting)
-    return rows.some(x=>x.payload?.phase==="claimed")
-      ? "claimed_or_uncertain" : "ready";
-  const answer=rows.find(x=>x.payload?.phase==="input_received" &&
+  const answer=waiting&&rows.find(x=>x.payload?.phase==="input_received" &&
     x.payload?.suspension_event_ref===waiting.event_id);
-  if (!answer) return "waiting_input";
-  if (rows.some(x=>x.payload?.phase==="claimed" &&
-      x.payload?.resume_from_event===answer.event_id))
-    return "claimed_or_uncertain";
-  return "ready";
+  // Only the claim for THIS stage is relevant, not the claim that produced
+  // its suspension. A newer stage may be ready even when an older one ran.
+  const claim=waiting
+    ? answer&&rows.find(x=>x.payload?.phase==="claimed" &&
+      x.payload?.resume_from_event===answer.event_id)
+    : rows.find(x=>x.payload?.phase==="claimed");
+  const progress=projectContinuationTransition({
+    completion_ref:terminal?.event_id??null,
+    intent_ref:claim?.event_id??null,
+    readiness:waiting&&!answer?"waiting":"ready",
+  });
+  return {settled:"terminal",intent_pending:"claimed_or_uncertain",
+    waiting:"waiting_input",candidate:"ready"}[progress.state];
 }
 
 export function createCopMcpTasksScheduledPilot({

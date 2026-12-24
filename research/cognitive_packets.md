@@ -411,6 +411,51 @@ In particular `return_contract` must not be mistaken for a runnable handler;
 `resume.command = "continuation resolve ..."` only writes an answer slot.
 The source owner must still be notified or re-entered under its own contract.
 
+**Common progression contract — incremental qualification (2026-12-24, #336).**
+The seven production families differ in the reason for suspension and in the
+evidence that makes a particular transition meaningful. They need not have
+seven recovery engines. The Packet/Continuation Machine (§3 and §10) permits
+zero, one or several successors; the contract below applies to **one
+identified causal transition**, not a mandatory linear global state machine.
+
+| Durable fact or current condition | Local progression |
+|---|---|
+| Verified completion of this transition | Settled; preserve its receipt, do not repeat it |
+| Outstanding claim or dispatch intent for this transition | Intent pending; observe/reconcile, do not blindly redispatch |
+| No completion or intent, condition satisfied | Candidate for execution; ordinary admission and commit fence still apply |
+| No completion or intent, condition unsatisfied | Wait |
+| Relevance boundary elapsed | Review required before a new dispatch |
+| Insufficient evidence to determine readiness | Unknown; do not infer executability |
+
+A claim for an earlier stage is not a claim for a successor stage. A
+returned result is not automatically an assimilated result. A settled
+transition is not necessarily a completed Packet. Neither priority,
+authority, provider availability nor the meaning of the transition follows
+from this projection.
+
+The common pure function `projectContinuationTransition` now lives beside
+`projectCognitivePacketProgress` in
+`scripts/lib/cognitive-packet-progress.js`. It accepts a scoped completion
+reference, an outstanding intent reference and a readiness observation.
+The caller supplies those facts from its existing authoritative history.
+It creates no persistent state and does not verify references itself.
+The existing MCP Tasks stage recovery and generic resident event pull
+reuse this projection (including the latter's transactional dispatch
+fence); their identity, admission, claims, temporal checks, receipts and
+wire statuses remain unchanged. Other producers retain their existing
+implementation until a useful adapter is qualified.
+
+The common algebra is tested for all seven reasons for suspension; the
+existing process-death tests separately establish concrete behavior for
+selected paths. In particular a weekly successor may be materialized from
+a completed local mission without new COP authority, whereas an uncertain
+external effect requires its actual receipt or reconciliation. A
+capability declaration or clarification answer alone is insufficient to
+demonstrate the required capability became accessible. The full
+`external_capability_wait` return-to-origin scenario and autonomous
+cross-week catch-up are distinct remaining experimental frontiers.
+See [resident qualification](../docs/resident-inox-continuation-pull.md).
+
 **Reality snapshot (Fracta2 local registry, 2026-11-17):** 473 stored records:
 274 `index.document_role_judgment`, 123 `semantic-search`, 63
 `guide_answer_judgment`, 11 `embeddings-index`, and 2 `routing`. Aggregating
