@@ -33,6 +33,7 @@ import { once } from "node:events";
 import { finished } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import {searchExactSemanticSnapshot,validSearchVector} from "./lib/exact-semantic-retrieval.js";
+import {rebuildQualifiedVec,qualifiedVecStatus,searchQualifiedVecSnapshot} from "./lib/qualified-semantic-vec.js";
 import {chunkMarkdown,MARKDOWN_CHUNK_POLICY} from "./lib/markdown-chunker.js";
 import {createDeltaIndexWriter} from "./lib/index-delta-projection.js";
 import { createGunzip, createGzip } from "node:zlib";
@@ -13880,19 +13881,6 @@ CREATE INDEX IF NOT EXISTS idx_query_semantic_results_lookup
   ON query_semantic_results(query_hash, provider, model_name, dimensions, policy, view, repo, index_hash);
 `;
 
-const VEC_EMBEDDING_INDEXES_SCHEMA = `
-CREATE TABLE IF NOT EXISTS vec_embedding_indexes (
-  table_name TEXT PRIMARY KEY,
-  dimensions INTEGER NOT NULL,
-  row_count INTEGER NOT NULL,
-  index_hash TEXT NOT NULL,
-  provider_count INTEGER NOT NULL,
-  model_count INTEGER NOT NULL,
-  sqlite_vec_version TEXT NOT NULL,
-  created_at TEXT NOT NULL
-);
-`;
-
 const DEFAULT_EMBEDDING_EXCLUDED_ROLES = Object.freeze([
   "index",
   "operational",
@@ -13918,10 +13906,6 @@ async function ensureQueryEmbeddingsTable(db) {
 
 async function ensureQuerySemanticResultsTable(db) {
   db.exec(QUERY_SEMANTIC_RESULTS_TABLE_SCHEMA);
-}
-
-async function ensureVecEmbeddingIndexesTable(db) {
-  db.exec(VEC_EMBEDDING_INDEXES_SCHEMA);
 }
 
 function embeddingProfilesConfig(ctx) {
@@ -14755,210 +14739,34 @@ function pushSample(list, value, limit = 8) {
 }
 
 function inspectVectorCacheHealth(db, state = null, knownTables = null) {
-  const tables = knownTables || db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table','virtual')").all().map(row => row.name);
-  const tableSet = new Set(tables);
-  if (!tableSet.has("embeddings")) {
-    return {
-      ok: true,
-      status: "not_required",
-      built: false,
-      embedding_rows: 0,
-      indexes: [],
-      warnings: [],
-    };
-  }
-
-  const embeddingGroups = db.prepare(`
-    SELECT dimensions, COUNT(*) AS row_count
-    FROM embeddings
-    GROUP BY dimensions
-    ORDER BY dimensions
-  `).all();
-  const embeddingRows = embeddingGroups.reduce((total, row) => total + Number(row.row_count || 0), 0);
-  if (!embeddingRows) {
-    return {
-      ok: true,
-      status: "not_required",
-      built: false,
-      embedding_rows: 0,
-      indexes: [],
-      warnings: [],
-    };
-  }
-
-  const indexState = state || (tableSet.has("index_state") ? readIndexState(db) : {});
-  const metadata = tableSet.has("vec_embedding_indexes")
-    ? db.prepare("SELECT table_name, dimensions, row_count, index_hash, provider_count, model_count, sqlite_vec_version, created_at FROM vec_embedding_indexes ORDER BY dimensions").all()
-    : [];
-  const byDimension = new Map(metadata.map(row => [Number(row.dimensions), row]));
-  const indexes = [];
-  const warnings = [];
-
-  for (const group of embeddingGroups) {
-    const dimensions = Number(group.dimensions || 0);
-    const embeddingCount = Number(group.row_count || 0);
-    const tableName = vecEmbeddingTableName(dimensions);
-    const meta = byDimension.get(dimensions) || null;
-    const tableExists = tableSet.has(tableName);
-    const indexHash = meta?.index_hash || "";
-    const currentHash = indexState.index_hash || "";
-    const stale = Boolean(indexHash && currentHash && indexHash !== currentHash);
-    const rowMismatch = Boolean(meta && Number(meta.row_count || 0) !== embeddingCount);
-    const missing = !tableExists || !meta;
-    const status = missing ? "missing" : stale ? "stale" : rowMismatch ? "row_mismatch" : "unqualified";
-    if (status !== "ok") {
-      warnings.push(`sqlite-vec ${tableName} ${status}; exact search retained until projection qualification`);
-    }
-    indexes.push({
-      table_name: tableName,
-      dimensions,
-      embedding_rows: embeddingCount,
-      vec_rows: meta ? Number(meta.row_count || 0) : 0,
-      exists: tableExists,
-      index_hash: indexHash,
-      current_index_hash: currentHash,
-      sqlite_vec_version: meta?.sqlite_vec_version || "",
-      created_at: meta?.created_at || "",
-      status,
-    });
-  }
-
-  return {
-    ok: warnings.length === 0,
-    status: warnings.length ? "unqualified_projection" : "ok",
-    built: indexes.length > 0 && indexes.every(item => item.status === "ok"),
-    embedding_rows: embeddingRows,
-    indexes,
-    warnings,
-  };
+  const tables=knownTables||db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row=>row.name);
+  if(!tables.includes("embeddings"))return {ok:true,status:"not_required",built:false,embedding_rows:0,indexes:[],warnings:[]};
+  const embedding_rows=Number(db.prepare("SELECT count(*) n FROM embeddings").get().n);
+  if(!embedding_rows)return {ok:true,status:"not_required",built:false,embedding_rows,indexes:[],warnings:[]};
+  const status=qualifiedVecStatus(db);
+  return {...status,built:status.qualified_for_search,embedding_rows,
+    warnings:status.ok?[]:["Qualified public vector projection "+status.status+"; exact fallback retained."]};
 }
 
 async function vecEmbeddingsStatus(ctx) {
-  const opened = await openIndexDatabase({ create: false, readOnly: true, loadVec: true });
-  if (!opened.ok) {
-    return {
-      ok: false,
-      available: false,
-      path: opened.path,
-      error: opened.code || opened.error,
-      message: opened.message || opened.error || opened.code,
-    };
-  }
-  const { db, path: dbPath } = opened;
-  try {
-    const version = db.prepare("SELECT vec_version() AS version").get()?.version || "";
-    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row => row.name);
-    const hasMeta = tables.includes("vec_embedding_indexes");
-    const indexes = hasMeta
-      ? db.prepare("SELECT table_name, dimensions, row_count, index_hash, provider_count, model_count, sqlite_vec_version, created_at FROM vec_embedding_indexes ORDER BY dimensions").all()
-      : [];
-    return {
-      ok: true,
-      available: true,
-      path: dbPath,
-      sqlite_vec_version: version,
-      built: indexes.length > 0,
-      qualified_for_search:false,
-      search_status:"unqualified_projection",
-      indexes,
-    };
-  } catch (error) {
-    return { ok: false, available: true, path: dbPath, error: "vec_status_failed", message: error.message };
-  } finally {
-    closeIndexDatabase(db);
-  }
+  const opened=await openIndexDatabase({create:false,readOnly:true,loadVec:true});
+  if(!opened.ok)return {ok:false,available:false,path:opened.path,error:opened.code||opened.error};
+  try{
+    const version=opened.db.prepare("SELECT vec_version() AS version").get()?.version;
+    const status=qualifiedVecStatus(opened.db);
+    return {...status,ok:true,available:true,path:opened.path,sqlite_vec_version:version,
+      built:status.qualified_for_search,search_status:status.status};
+  }finally{closeIndexDatabase(opened.db)}
 }
 
 async function rebuildVecEmbeddings(ctx, options = {}) {
-  const opened = await openIndexDatabase({ create: false, loadVec: true });
-  if (!opened.ok) {
-    return {
-      ok: false,
-      available: false,
-      path: opened.path,
-      error: opened.code || opened.error,
-      message: opened.message || opened.error || opened.code,
-    };
-  }
-  const { db, path: dbPath } = opened;
-  const rebuilt = [];
-  try {
-    await ensureVecEmbeddingIndexesTable(db);
-    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='embeddings'").all();
-    if (!tables.length) return { ok: false, available: true, path: dbPath, error: "no_embeddings_table" };
-    const requestedDimensions = options.dimensions ? Number(options.dimensions) : 0;
-    const dimensions = requestedDimensions
-      ? [{ dimensions: requestedDimensions, count: Number(db.prepare("SELECT count(*) AS count FROM embeddings WHERE dimensions = ?").get(requestedDimensions)?.count || 0) }]
-      : db.prepare("SELECT dimensions, COUNT(*) AS count FROM embeddings GROUP BY dimensions ORDER BY dimensions").all();
-    const state = readIndexState(db);
-    const sqliteVecVersion = db.prepare("SELECT vec_version() AS version").get()?.version || "";
-
-    for (const group of dimensions.filter(item => Number(item.dimensions || 0) > 0 && Number(item.count || 0) > 0)) {
-      const dim = Number(group.dimensions);
-      const tableName = vecEmbeddingTableName(dim);
-      const quoted = quoteSqlIdentifier(tableName);
-      db.exec("BEGIN");
-      try {
-        db.exec(`DROP TABLE IF EXISTS ${quoted}`);
-        db.exec(`CREATE VIRTUAL TABLE ${quoted} USING vec0(embedding float[${dim}])`);
-        const rows = db.prepare("SELECT id, embedding FROM embeddings WHERE dimensions = ? ORDER BY id").all(dim);
-        const insert = db.prepare(`INSERT INTO ${quoted}(rowid, embedding) VALUES (?, ?)`);
-        let inserted = 0;
-        for (const row of rows) {
-          const vector = parseEmbeddingVector(row.embedding);
-          if (vector.length !== dim || vector.some(value => !Number.isFinite(value))) continue;
-          insert.run(BigInt(row.id), new Float32Array(vector));
-          inserted++;
-        }
-        const providerCount = Number(db.prepare("SELECT COUNT(DISTINCT provider) AS count FROM embeddings WHERE dimensions = ?").get(dim)?.count || 0);
-        const modelCount = Number(db.prepare("SELECT COUNT(DISTINCT model_name) AS count FROM embeddings WHERE dimensions = ?").get(dim)?.count || 0);
-        db.prepare(`
-          INSERT INTO vec_embedding_indexes
-          (table_name, dimensions, row_count, index_hash, provider_count, model_count, sqlite_vec_version, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(table_name) DO UPDATE SET
-            dimensions = excluded.dimensions,
-            row_count = excluded.row_count,
-            index_hash = excluded.index_hash,
-            provider_count = excluded.provider_count,
-            model_count = excluded.model_count,
-            sqlite_vec_version = excluded.sqlite_vec_version,
-            created_at = excluded.created_at
-        `).run(tableName, dim, inserted, state.index_hash || "", providerCount, modelCount, sqliteVecVersion, new Date().toISOString());
-        db.exec("COMMIT");
-        rebuilt.push({ table_name: tableName, dimensions: dim, row_count: inserted, source_rows: rows.length });
-      } catch (error) {
-        try { db.exec("ROLLBACK"); } catch {}
-        throw error;
-      }
-    }
-    checkpointIndexDatabase(db);
-    return {
-      ok: true,
-      available: true,
-      path: dbPath,
-      sqlite_vec_version: sqliteVecVersion,
-      qualified_for_search:false,
-      search_status:"unqualified_projection",
-      rebuilt,
-    };
-  } catch (error) {
-    return { ok: false, available: true, path: dbPath, error: "vec_rebuild_failed", message: error.message, rebuilt };
-  } finally {
-    closeIndexDatabase(db);
-  }
-}
-
-function vecEmbeddingTableName(dimensions) {
-  const dim = Number(dimensions || 0) || 0;
-  if (!Number.isInteger(dim) || dim <= 0 || dim > 100000) throw new Error(`invalid vector dimensions: ${dimensions}`);
-  return `vec_embeddings_${dim}`;
-}
-
-function quoteSqlIdentifier(identifier) {
-  const clean = String(identifier || "");
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(clean)) throw new Error(`invalid SQL identifier: ${identifier}`);
-  return `"${clean.replace(/"/g, '""')}"`;
+  const opened=await openIndexDatabase({create:false,loadVec:true});
+  if(!opened.ok)return {ok:false,available:false,path:opened.path,error:opened.code||opened.error};
+  try{
+    const result=rebuildQualifiedVec(opened.db,options);
+    if(result.ok&&result.rebuilt?.length)checkpointIndexDatabase(opened.db);
+    return {...result,available:true,path:opened.path};
+  }finally{closeIndexDatabase(opened.db)}
 }
 
 // Semantic search using cosine similarity on stored embeddings
@@ -15034,13 +14842,18 @@ async function semanticSearchWithEmbedding(ctx, queryEmbedding, options = {}) {
   const fail=error=>({ok:false,error,query:q,mode:"semantic"});
   if(!validSearchVector(queryEmbedding,dimensions))return fail("invalid_query_embedding_vector");
   return withIndexDatabaseLock(async()=>{
-    const opened=await openIndexDatabase({create:false,readOnly:true});
+    const useVec=!options.disableVec&&view!==FULL_VIEW;
+    let opened=await openIndexDatabase({create:false,readOnly:true,loadVec:useVec});
+    if(!opened.ok&&useVec&&!options.requireVec)opened=await openIndexDatabase({create:false,readOnly:true});
     if(!opened.ok)return fail(opened.code||"index_unavailable");
     const {db}=opened;
     try{
-      const exact=searchExactSemanticSnapshot(db,queryEmbedding,{provider,model_name,dimensions,policy,publicOnly:view!==FULL_VIEW,repo,limit});
-      if(!exact.ok)return fail(exact.error);
-      const {rows,...evidence}=exact;
+      const args={provider,model_name,dimensions,policy,publicOnly:view!==FULL_VIEW,repo,limit};
+      const accelerated=useVec&&opened.vecLoaded?searchQualifiedVecSnapshot(db,queryEmbedding,args):{ok:false,error:"sqlite_vec_not_selected"};
+      if(options.requireVec&&!accelerated.ok)return fail(accelerated.error);
+      const selected=accelerated.ok?accelerated:searchExactSemanticSnapshot(db,queryEmbedding,args);
+      if(!selected.ok)return fail(selected.error);
+      const {rows,...evidence}=selected;
       const results=rows.map(({chunk_id,text,...row})=>({
         ...row,
         id:contextSourceId(row),
@@ -15049,37 +14862,16 @@ async function semanticSearchWithEmbedding(ctx, queryEmbedding, options = {}) {
         github_url:row.github_url?row.github_url+"#L"+row.start_line+"-L"+row.end_line:"",
         ...(options.includeText?{text}:{}),
       }));
-      return {...evidence,query:q,mode:"semantic",view,repo,count:results.length,results,retrieval_backend:"exact-cosine",
-        warnings:["Semantic retrieval used exact cosine scan; legacy sqlite-vec projection and ranked-result cache are unqualified.",
-          ...(!exact.coverage_complete?["Embedding coverage is partial ("+exact.examined+"/"+exact.eligible_chunks+")."]:[])]};
+      return {...evidence,query:q,mode:"semantic",view,repo,count:results.length,results,retrieval_backend:accelerated.ok?"sqlite-vec":"exact-cosine",
+        warnings:[accelerated.ok?"Semantic retrieval used qualified sqlite-vec candidates with exact cosine re-ranking.":"Semantic retrieval used exact cosine scan ("+accelerated.error+").",
+          ...(!selected.coverage_complete?["Embedding coverage is partial ("+selected.examined+"/"+selected.eligible_chunks+")."]:[])]};
     }catch(error){return {...fail("semantic_search_failed"),...(view===FULL_VIEW?{message:error.message}:{})};}
     finally{closeIndexDatabase(db);}
   });
 }
 
 async function semanticSearchWithVecEmbedding(ctx, queryEmbedding, options = {}) {
-  // A dimension-only projection, post-KNN filters and a document-only hash
-  // cannot certify the requested top-K. Retain the derived data, not its use.
-  return {ok:false,error:"sqlite_vec_unqualified_projection"};
-}
-
-function formatVecFallbackReason(error) {
-  switch (error) {
-    case "sqlite_vec_index_missing":
-      return "index missing";
-    case "sqlite_vec_index_stale":
-      return "index stale";
-    case "sqlite_vec_mixed_embedding_spaces":
-      return "mixed spaces require model-scoped index";
-    case "sqlite_vec_filtered_candidates_insufficient":
-      return "candidate window incomplete";
-    case "sqlite_vec_search_failed":
-      return "search failed";
-    case "sqlite_vec_unavailable":
-      return "unavailable";
-    default:
-      return `unavailable (${error || "unknown"})`;
-  }
+  return semanticSearchWithEmbedding(ctx,queryEmbedding,{...options,requireVec:true});
 }
 
 async function benchmarkSemanticRetrieval(ctx, options = {}) {
@@ -15118,6 +14910,7 @@ async function benchmarkSemanticRetrieval(ctx, options = {}) {
       provider: queryCache.provider,
       modelName: queryCache.model_name,
       dimensions: queryCache.dimensions,
+      policy: queryCache.policy,
     });
   }));
   trials.push(await measureSemanticStrategy("javascript-scan", iterations, async () => {
@@ -16348,7 +16141,7 @@ function formatVecEmbeddingsStatus(result) {
   lines.push("Status: available");
   lines.push(`Version: ${result.sqlite_vec_version || "-"}`);
   lines.push(`Built: ${result.built ? "yes" : "no"}`);
-  lines.push("Qualified for search: no (exact reference retained)");
+  lines.push("Qualified public projections: "+(result.qualified_for_search?"yes":"no")+" (exact reference retained)");
   if (result.indexes?.length) {
     lines.push("");
     lines.push("Indexes:");
