@@ -366,6 +366,37 @@ under selected readiness conditions, not every data provider or
 temporal recurrence. Reuse these existing contracts for additional
 producer profiles rather than introduce per-profile schedulers.
 
+### Recurring mission handoff across process death (2026-12-24, #336)
+
+The existing weekly consolidation producer illustrates a temporal
+recurrence distinct from a single absolute timer. Its durable completion
+names the following ISO-week mission, but the original producer wrote
+completion and successor in separate transactions. A crash between
+these writes previously caused the entire consolidation to run again.
+
+The ordinary same-week invocation now completes only that missing
+handoff when the existing five-step completion, registry fingerprint,
+required nonempty outputs and exact successor relation qualify it.
+Creation reuses the established next-week identity and descriptor;
+it preserves an existing successor, including its independent progress.
+A conflicting identity is not overwritten. The repaired descriptor
+retains the original completion timestamp. Missing outputs or incomplete
+completion still follow the existing full-run path.
+
+The existing producer-specific integration check executes the real CLI
+and actual consolidation against disposable repositories and SQLite.
+SIGKILL is injected after the W39 completion and before W40 creation.
+Two concurrent fresh invocations both recover successfully: W40 exists
+at revision zero, without rewriting the parent record, any output bytes
+or modification times. A later invocation preserves the successor even
+after its status changes to dormant.
+
+This qualifies same-week recovery of a local recurring mission descriptor
+under the existing producer invocation, not autonomous cross-week
+catch-up, a new scheduled job, or a governed COP mandate or budget grant.
+The existing timer and admission mechanisms remain unchanged; the
+descriptor is not itself authority to execute the successor.
+
 ### Commissioned work integration — shared allocation verification
 
 The existing standing mission resolver delegates its packet-local funding

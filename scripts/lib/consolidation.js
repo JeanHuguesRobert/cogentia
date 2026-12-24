@@ -25,6 +25,44 @@ import {
   isPublicRepo,
 } from "./privacy-views.js";
 
+// Local recurring mission metadata, not an execution grant. A retry of
+// the weekly producer may complete the missing handoff without repeating
+// the completed consolidation. Never reset a successor already present.
+function ensureWeeklySuccessor(continuationStore, sprintTag, nextSprintTag, timestamp) {
+  const scheduledNextPacket = {
+    id: `ctn_weekly_consolidation_${nextSprintTag}`,
+    packet_id: `CPKT-${nextSprintTag}-CONSOLIDATION`,
+    kind: "cognitive_packet_journey",
+    subject: "sunday_corpus_consolidation_scheduled",
+    status: "active",
+    scheduled_for_sprint: nextSprintTag,
+    created_at: timestamp,
+    origin_home: "https://jhn.baronsmariani.org/",
+    destination: "https://cogentia.fractavolta.com/mcp",
+    mandate: {
+      mission: `Scheduled Sunday Corpus De-Entropy & Sprint Wrap-Up for ${nextSprintTag}`,
+      budget_units: 200,
+      continuation_parent: `CPKT-${sprintTag}-CONSOLIDATION`
+    }
+  };
+  const existing = () => {
+    const row=continuationStore.load(scheduledNextPacket.id);
+    if(row&&(row.id!==scheduledNextPacket.id||row.packet_id!==scheduledNextPacket.packet_id||
+      row.kind!==scheduledNextPacket.kind))throw Error("weekly_successor_identity_conflict");
+    return row;
+  };
+  if(existing())return false;
+  try {
+    continuationStore.save(scheduledNextPacket);
+    return true;
+  } catch(error) {
+    // Another incarnation may have won the create race. Only recognize
+    // the same successor identity, never overwrite its progress.
+    if(["continuation_identity_conflict","continuation_revision_conflict"].includes(error.message)&&existing())return false;
+    throw error;
+  }
+}
+
 /**
  * Executes the 5-phase Sunday Corpus Consolidation Pipeline.
  * Always produces dual results:
@@ -69,13 +107,24 @@ export async function runWeeklyConsolidation(options = {}) {
     && completedPacket.status === "completed"
     && completedPacket.execution_steps_completed === 5
     && completedPacket.registry_fingerprint === registryFingerprint
-    && scheduledNext !== null
     && requiredOutputs.every(file => fs.existsSync(file) && fs.statSync(file).isFile() && fs.statSync(file).size > 0);
-  if (!options.force && complete) {
+  // A completion receipt naming its next mission is sufficient to finish
+  // this producer's existing handoff, even if the process died before
+  // creating that record. Retain the former full-run behavior for missing
+  // outputs, stale registry fingerprints or incomplete legacy receipts.
+  if (!options.force && complete && (scheduledNext !== null ||
+      (completedPacket.kind === "cognitive_packet_journey"
+       && completedPacket.subject === "sunday_corpus_consolidation"
+       && completedPacket.packet_id === `CPKT-${sprintTag}-CONSOLIDATION`
+       && completedPacket.continuation_scheduled === `CPKT-${nextSprintTag}-CONSOLIDATION`
+       && Number.isFinite(Date.parse(completedPacket.updated_at))))) {
+    const successorRecovered=ensureWeeklySuccessor(continuationStore,sprintTag,nextSprintTag,
+      completedPacket.updated_at || timestamp);
     return {
       ok: true,
       skipped: true,
       reason: "already_consolidated_this_week",
+      ...(successorRecovered?{successor_recovered:true,next_sprint_tag:nextSprintTag}:{}),
       sprint_tag: sprintTag,
       digest_path: probeDigestPath,
     };
@@ -266,25 +315,7 @@ export async function runWeeklyConsolidation(options = {}) {
 
   // 4. Auto-Schedule Next Week's Consolidation Mission Packet
   const nextCtnPath=`sqlite:${continuationStore.path}#ctn_weekly_consolidation_${nextSprintTag}`;
-  const scheduledNextPacket = {
-    id: `ctn_weekly_consolidation_${nextSprintTag}`,
-    packet_id: `CPKT-${nextSprintTag}-CONSOLIDATION`,
-    kind: "cognitive_packet_journey",
-    subject: "sunday_corpus_consolidation_scheduled",
-    status: "active",
-    scheduled_for_sprint: nextSprintTag,
-    created_at: timestamp,
-    origin_home: "https://jhn.baronsmariani.org/",
-    destination: "https://cogentia.fractavolta.com/mcp",
-    mandate: {
-      mission: `Scheduled Sunday Corpus De-Entropy & Sprint Wrap-Up for ${nextSprintTag}`,
-      budget_units: 200,
-      continuation_parent: `CPKT-${sprintTag}-CONSOLIDATION`
-    }
-  };
-  // Never reset an already advanced or completed next-week packet.
-  if(!continuationStore.load(scheduledNextPacket.id))
-    continuationStore.save(scheduledNextPacket);
+  ensureWeeklySuccessor(continuationStore, sprintTag, nextSprintTag, timestamp);
 
   console.log(`✓ Current Consolidation Packet completed: ${ctnPath}`);
   console.log(`✓ Next Sprint Consolidation Packet scheduled [${nextSprintTag}]: ${nextCtnPath}`);

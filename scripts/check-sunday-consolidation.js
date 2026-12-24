@@ -6,7 +6,8 @@ import fs from "node:fs";
 import {createContinuationSqliteRepository} from "./lib/continuation-sqlite-repository.mjs";
 import os from "node:os";
 import path from "path";
-import { spawnSync } from "node:child_process";
+import { spawnSync, execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { runWeeklyConsolidation } from "./lib/consolidation.js";
 import { validateFrontmatterText } from "./lib/frontmatter-validator.js";
@@ -277,6 +278,69 @@ async function runSundayConsolidationTest() {
   });
   if (invocation.status !== 0 || !fs.readFileSync(publicDigest, "utf8").includes("2026-09-20T21:00:00.000Z")) {
     throw new Error(`Service command did not generate a weekly digest: ${invocation.stderr}`);
+  }
+
+  // Real process death in the existing producer: all W39 outputs and its
+  // completion are committed, but W40 has not been materialized.
+  const crashAt="2026-09-27T18:00:00.000Z";
+  const completedW39="ctn_weekly_consolidation_2026-W39", nextW40="ctn_weekly_consolidation_2026-W40";
+  const preload=path.join(fixtureBase,"kill-after-week-completion.mjs");
+  const needle='  // 4. Auto-Schedule Next Week';
+  fs.writeFileSync(preload,[
+    'import {registerHooks} from "node:module";',
+    'const needle='+JSON.stringify(needle)+';',
+    'registerHooks({load(url,c,next){const r=next(url,c);if(!url.endsWith("/lib/consolidation.js"))return r;',
+    'const s=String(r.source);if(s.split(needle).length!==2)throw Error("fixture cut no longer unique");',
+    'return {...r,source:s.replace(needle,\'  process.kill(process.pid,"SIGKILL");\\n\'+needle)};}});'
+  ].join("\n"));
+  if(process.platform==="linux"){
+    const crash=spawnSync(process.execPath,["--import",preload,cli,...serviceCommand.slice(2),"--at",crashAt,"--json"],{
+      cwd:fixtureRoot,encoding:"utf8",timeout:30000,
+      env:{...process.env,COGENTIA_REGISTRY:fixtureRegistry}
+    });
+    if(crash.error||crash.signal!=="SIGKILL")throw Error("Expected real SIGKILL: "+crash.stderr+"\n"+crash.stdout);
+    const completion=continuationStore.load(completedW39);
+    if(completion?.status!=="completed"||completion.execution_steps_completed!==5||
+       completion.continuation_scheduled!=="CPKT-2026-W40-CONSOLIDATION"||continuationStore.load(nextW40))
+      throw Error("Crash must leave completed parent and absent successor");
+    const parentBefore=continuationStore.inspect(completedW39);
+    const outputsW39=[
+      path.join(fixtureRoot,"research/sprints/weekly_digest_2026-W39.md"),
+      path.join(fixtureRoot,".cogentia/sprints/weekly_digest_full_2026-W39.md"),
+      ...trackedOutputs.filter(p=>!p.includes("weekly_digest_"))
+    ].map(p=>[p,fs.readFileSync(p,"utf8"),fs.statSync(p).mtimeMs]);
+    const recover=async()=>runWeeklyConsolidation({root:fixtureRoot,now:"2026-09-27T19:00:00.000Z",fanOut:false});
+    // Two fresh incarnations may attempt the same handoff concurrently.
+    // The existing SQLite identity/CAS is sufficient; no extra lock.
+    const producer=new URL("./lib/consolidation.js",import.meta.url).href;
+    const resumeCode="import {runWeeklyConsolidation} from "+JSON.stringify(producer)+
+      ";console.log(JSON.stringify(await runWeeklyConsolidation({root:process.cwd(),now:'2026-09-27T19:00:00.000Z',fanOut:false})));";
+    const results=await Promise.all([0,1].map(async()=>JSON.parse((await promisify(execFile)(
+      process.execPath,["--input-type=module","-e",resumeCode],
+      {cwd:fixtureRoot,timeout:30000,env:{...process.env,COGENTIA_REGISTRY:fixtureRegistry}}
+    )).stdout.trim())));
+    const repaired=results.find(r=>r.successor_recovered);
+    const successor=continuationStore.load(nextW40);
+    if(!results.every(r=>r.ok&&r.skipped)||!repaired||repaired.next_sprint_tag!=="2026-W40"||
+       successor?.status!=="active"||successor.mandate.continuation_parent!=="CPKT-2026-W39-CONSOLIDATION"||
+       successor.created_at!==completion.updated_at)throw Error("Missing handoff was not recovered");
+    const successorBefore=continuationStore.inspect(nextW40);
+    if(successorBefore.revision!==0)throw Error("Concurrent recovery rewrote successor");
+    if((await recover()).successor_recovered||
+       JSON.stringify(continuationStore.inspect(nextW40))!==JSON.stringify(successorBefore))
+      throw Error("Repeated recovery changed successor");
+    // The existing descriptor may progress independently; never reset it.
+    successor.status="dormant";
+    continuationStore.save(successor);
+    const advanced=continuationStore.inspect(nextW40);
+    if(!(await recover()).skipped||
+       JSON.stringify(continuationStore.inspect(nextW40))!==JSON.stringify(advanced))
+      throw Error("Recovery reset the successor");
+    if(JSON.stringify(continuationStore.inspect(completedW39))!==JSON.stringify(parentBefore))
+      throw Error("Recovery rewrote completed parent");
+    for(const [p,bytes,mtime] of outputsW39)
+      if(fs.readFileSync(p,"utf8")!==bytes||fs.statSync(p).mtimeMs!==mtime)throw Error("Recovery rewrote "+p);
+    console.log("REAL_PROCESS_DEATH_WEEKLY_SUCCESSOR_PASS: W39 unchanged, W40 created once; no output rewrite");
   }
 
   console.log(`\n✓ Public digest:  ${publicDigest} (${fs.statSync(publicDigest).size} bytes)`);
