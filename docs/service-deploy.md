@@ -320,6 +320,28 @@ and focused tests. Reused sibling releases must already have this output;
 the check never builds inside a previous release through a symlink.
 
 
+### Living Code and CI qualification tuple (2026-12-24, Operium #87)
+
+Living Code uses the current canonical source tuple observed and qualified by
+ONA; the archived-release lock remains an exact, reproducible source tuple
+for CI and the legacy release path, not an instruction to roll back a live
+canonical checkout. When Cogentia adopts a sibling API absent from the pinned
+revision, advance the lock in the same scoped publication to a verified
+published tuple. Do not silently substitute upstream HEAD during CI. Before
+publishing a refreshed lock, verify clean canonical inputs, the relevant
+startup observations, required imports and dependency closure. Keep immutable
+package locks unchanged unless the dependency requirements actually change.
+CI must qualify its pinned tuple independently; the live startup observation
+alone is not proof of CI success or of an archived-release installation.
+
+The 24 December failure at 5a57b4d9 exposed missing Inseme interfaces
+`createGovernedDispatchJournal` and `resolveLogicalMissionAttempt`. CI now
+checks both in its authority/budget import preflight. The lock is refreshed
+from the matching MCP/consent startup observations for acd1b232; the narrow
+Inseme npm runtime lock digest is unchanged. No archived release is created
+by this change. Continued synchronization of qualification and live source
+tuples belongs to the existing convergence work, Operium #87/#86.
+
 ## Owner update of the already installed broker (#342)
 
 Do not repeat initial delegation installation to update an existing broker.

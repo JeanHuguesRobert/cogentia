@@ -81,11 +81,15 @@ jobs:
           node --input-type=module <<'JS'
           import assert from "node:assert/strict";
           import {readMandateEvents} from "../inseme/packages/cop-core/src/governed-act.js";
+          import {createGovernedDispatchJournal} from "../inseme/packages/cop-core/src/governed-dispatch.js";
+          import {resolveLogicalMissionAttempt} from "../inseme/packages/cop-core/src/logical-agent-mission.js";
           import {createSqliteCopEventLookup} from "../inseme/packages/cop-core/src/sqlite-cop-event-lookup.js";
           import {createSqliteCopEventStore} from "../inseme/packages/cop-core/src/sqlite-cop-event-store.js";
           import "./scripts/lib/john-cop-existing-store.js";
           import "./scripts/lib/john-protected-standing-issuer.js";
           assert.equal(typeof readMandateEvents, "function");
+          assert.equal(typeof createGovernedDispatchJournal, "function");
+          assert.equal(typeof resolveLogicalMissionAttempt, "function");
           assert.equal(typeof createSqliteCopEventLookup, "function");
           const store = createSqliteCopEventStore(":memory:", {guardBudgetHistory: true});
           try {
