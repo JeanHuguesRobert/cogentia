@@ -254,6 +254,23 @@ redémarrage autorisé et la supervision existante (#87), sans ajouter
 d'éviction fine ni de politique automatique tant que leur nécessité
 n'est pas observée.
 
+**Proportionnalité de la convergence — précision du Principal, 2026-12-24.**
+Ne pas complexifier le contrôle des dépendances dans le seul but d'éviter
+des redémarrages que le Boot permanent rend peu coûteux. Distinguer une
+qualification nécessaire pour éviter un déploiement incorrect ou un
+blocage injustifié d'une optimisation visant seulement à éviter un
+redémarrage. Préférer le mécanisme simple lorsque le coût constaté de la
+reprise est faible ; n'affiner la granularité que si un bénéfice
+opérationnel le justifie. Sur Fracta2, le journal systemd du 24 décembre
+montre 14 redémarrages MCP, de la demande d'arrêt à la remise en écoute
+HTTP : médiane 745,5 ms, minimum 698 ms, maximum 1 213 ms. Consent :
+467 ms (un redémarrage). Dernier cycle de convergence MCP : 35,729 s
+(incluant le contrôle Consent), dont environ 30,9 s avant l'arrêt MCP.
+Ces mesures ne confondent pas écoute HTTP, santé vérifiée et reprise
+effective de tous les travaux. Elles orientent l'effort vers la
+préparation et la robustesse, plutôt que vers l'évitement systématique
+des redémarrages. Aucun seuil automatique nouveau.
+
 ### 5.3. La maintenance du Code Vivant comme travail paquetisé — orientation du Principal, 2026-12-22
 
 Appliquer récursivement la [Commutation de Paquets Cognitifs](cognitive_packet_switching.md)
