@@ -133,8 +133,9 @@ export function createTwinCompositeRuntime({
     if(!selectedRouter||typeof selectedRouter.chatCompletions!=='function')
       return refuse('model_handler_unavailable');
     const selectedModel=successor?nativeJudgment.model:cfg.model;
+    const verifyRejectedProposal=nativeJudgment?.verifyRejectedProposal;
     const execution=resolveLogicalMissionAttempt({store,packet_ref,mission_id,
-      budget_id:cfg.budget_id,prior_settlement_ref});
+      budget_id:cfg.budget_id,prior_settlement_ref,verifyRejectedProposal});
     if(!execution.ok)return refuse(execution.error);
     if(typeof resume_local!=='boolean')return refuse('invalid_resume_local');
     let context=null;
@@ -148,7 +149,7 @@ export function createTwinCompositeRuntime({
       (nativeTools?'. Select at most one offered function as a proposal; the host independently admits and executes it. Never claim execution.':
        '. Produce a concise factual analysis. Do not use tools or make external commitments.')+
       ' You do not hold independent authority.';
-    const request={model:selectedModel,stream:false,max_tokens:nativeTools?512:280,
+    const request={model:selectedModel,stream:false,max_tokens:nativeTools?(execution.attempt?.prior_rejected_act_ref?1024:512):280,
       messages:[{role:'system',content:systemText},{role:'user',content:userText}],
       ...(nativeTools?{tools:nativeTools,tool_choice:'auto'}:{})};
     const local_context=context?{checkpoint_ref:context.checkpoint_ref,projection_ref:context.projection_ref,
@@ -175,7 +176,8 @@ export function createTwinCompositeRuntime({
       // A settled mission is recovered from the canonical journal. An
       // uncertain/ongoing reservation is never silently dispatched again.
       const invocation=store.listTopic(packet_ref).filter(e=>e.payload?.kind==='CapabilityInvocation'&&
-        e.payload.input?.mission_id===mission_id);
+        e.payload.input?.mission_id===mission_id&&(!execution.attempt||
+          hashPayload(e.payload.input?.mission_attempt)===hashPayload(execution.attempt)));
       if(invocation.length){
         if(invocation.length!==1||store.auditTopicCommitment(packet_ref)?.ok!==true||
            store.auditTopicCommitment('execution-budget:'+cfg.budget_id)?.ok!==true)
@@ -278,7 +280,7 @@ export function createTwinCompositeRuntime({
         mandate_ref:cfg.mandate_ref,
         logical_agent_ref:cfg.coordinator_ref,version_pin:check.version},
       capability:'host.process.run',handler,ledger,demand:{max_steps:1},
-      input,prior_settlement_ref,
+      input,prior_settlement_ref,verifyRejectedProposal,
     });
     return output(result);
   };
@@ -290,6 +292,13 @@ export function createTwinCompositeRuntime({
     const settled=store.eventByIdempotency?.('execution-budget:settle:'+cfg.budget_id+':'+base+':settle');
     if(settled?.payload?.evidence?.kind!=='historical_provider_consumption_reconciliation')
       return {ok:true,prior_settlement_ref:null};
+    const first='attempt:'+hashPayload({packet_ref,mission_id,prior_settlement_ref:settled.event_id}).slice(7);
+    const predecessor=store.eventByIdempotency?.('execution-budget:settle:'+cfg.budget_id+':'+base+':'+first+':settle');
+    if(predecessor){
+      const verified=resolveLogicalMissionAttempt({store,packet_ref,mission_id,budget_id:cfg.budget_id,
+        prior_settlement_ref:predecessor.event_id,verifyRejectedProposal:nativeJudgment?.verifyRejectedProposal});
+      if(verified.ok)return {ok:true,prior_settlement_ref:predecessor.event_id};
+    }
     const r=resolveLogicalMissionAttempt({store,packet_ref,mission_id,budget_id:cfg.budget_id,prior_settlement_ref:settled.event_id});
     return r.ok?{ok:true,prior_settlement_ref:settled.event_id}:r;
   };

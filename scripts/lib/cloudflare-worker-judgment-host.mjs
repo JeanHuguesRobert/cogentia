@@ -22,9 +22,9 @@ const rootTopic='execution-budget:'+STANDING_BUDGET_ID;
 const reviewedTool={type:'function',function:{name:'cogentia_work_turn',
  description:'Select the single host-reviewed observation. No arguments may be supplied. The host decides admission.',
  parameters:{type:'object',properties:{},additionalProperties:false}}};
-function boundedRequest(q){
+function boundedRequest(q,attempt=null){
  return exactKeys(q,['model','stream','max_tokens','messages','tools','tool_choice'])&&q.model===CF_FREE_CHAT_MODEL&&
-   q.stream===false&&q.max_tokens===512&&q.tool_choice==='auto'&&equal(q.tools,[reviewedTool])&&
+   q.stream===false&&q.max_tokens===(attempt?.prior_rejected_act_ref?1024:512)&&q.tool_choice==='auto'&&equal(q.tools,[reviewedTool])&&
    Array.isArray(q.messages)&&q.messages.length===2&&q.messages.every((m,i)=>
      exactKeys(m,['role','content'])&&m.role===(i===0?'system':'user')&&typeof m.content==='string'&&
      m.content.trim()&&m.content.length<=4000);
@@ -32,13 +32,69 @@ function boundedRequest(q){
 const wireHash=request=>createHash('sha256').update(JSON.stringify(JSON.stringify({
  ...request,model:CF_FREE_CHAT_MODEL,temperature:0,stream:false}))).digest('hex');
 
+// A rejected native proposal is not an uncertain provider effect. Recover the
+// independently measured receipt by the original exact request/attempt key,
+// including the historical case before failure effects retained that receipt.
+// This is read-only evidence, never authority or an independent budget grant.
+export function verifyRejectedCloudflareProposal(store,{packet_ref,mission_id,invocation,trace}={}){
+ const denied=()=>({ok:false,error:'native_rejected_proposal_receipt_unverified'});
+ const inv=invocation?.payload,q=inv?.input?.model_request;
+ const error=trace?.payload?.effect?.error;
+ if(inv?.handler_instance_ref!==id||inv?.principal_ref!=='principal:jhn'||
+    inv?.mandate_ref!==STANDING_MANDATE_REF||inv?.logical_agent_ref!=='agent:jhn'||
+    inv?.capability!==route.capability||inv.input?.assigned_agent_ref!=='agent:jhn.subagent:worker'||
+    inv.input?.mission_id!==mission_id||inv.input?.disclosure_class!=='public'||
+    !boundedRequest(q)||!/^magistral_invalid_tool_choice(?:_(?:output_limit|finish_reason_invalid|finish_reason_conflict|missing_call|multiple_calls|malformed_call))?$/.test(error||''))return denied();
+ const attempt_ref=inv.input.mission_attempt?.attempt_ref;
+ if(!/^attempt:[a-f0-9]{64}$/.test(attempt_ref||''))return denied();
+ const at=Date.parse(invocation.time?.recorded_at),day=86400000;
+ if(!Number.isFinite(at)||typeof store.listBudgetTopics!=='function')return denied();
+ const key='cloudflare-native:'+createHash('sha256').update(JSON.stringify({packet_ref,attempt_ref,consumer:'judgment'})).digest('hex');
+ const request={messages:q.messages,tools:q.tools,tool_choice:q.tool_choice,max_tokens:q.max_tokens};
+ const requestHash=wireHash(request), candidates=[];
+ for(const topic of store.listBudgetTopics()){
+   const match=/^execution-budget:(budget:cloudflare:cf-[a-f0-9]{64}:(\d+))$/.exec(topic);
+   if(!match||Math.abs(Number(match[2])-Math.floor(at/day)*day)>day)continue;
+   const budget=match[1];
+   const start=store.eventByIdempotency('execution-budget:observe-start:'+budget+':'+key)||
+     store.eventByIdempotency('execution-budget:reserve:'+budget+':'+key);
+   if(!start)continue;
+   const observed=start.event_type==='ExecutionBudgetObservationStarted';
+   const rid='reservation:'+budget+':'+key,oid='observation:'+budget+':'+key;
+   if(start.topic.id!==topic||(observed?(start.payload?.observation_id!==oid||start.payload.request_hash!=='sha256:'+requestHash):
+     (start.event_type!=='ExecutionBudgetReservation'||start.payload?.reservation?.reservation_id!==rid)))return denied();
+   const receipt=store.eventByIdempotency(observed?'execution-budget:observe-record:'+budget+':'+oid:
+     'execution-budget:settle:'+budget+':settle:'+rid);
+   const e=receipt?.payload?.evidence;
+   if(receipt?.topic.id!==topic||receipt.topic.seq<=start.topic.seq||
+      (observed?(receipt.event_type!=='ExecutionBudgetObservationRecorded'||receipt.payload.observation_id!==oid):
+       (receipt.event_type!=='ExecutionBudgetSettlement'||receipt.payload.reservation_id!==rid))||
+      e?.evidence_ref!=='cop:event:'+start.event_id||e.http_status!==200||
+      e.measurement?.status!=='measured'||e.measurement.resource_type!=='compute/cloudflare_neurons'||
+      e.accounting_rounding!=='ceiling_at_grant_scale'||
+      e.observation_hash!==createHash('sha256').update(JSON.stringify({request_hash:requestHash,measurement:e.measurement,
+        accounting_quantity:e.accounting_quantity,status:e.http_status})).digest('hex')||
+      store.auditTopicCommitment(topic)?.ok!==true)return denied();
+   const grant=store.listTopic(topic).find(x=>x.event_type==='ExecutionBudgetGrant'&&x.topic.seq<start.topic.seq);
+   if(grant?.payload?.principal_ref!==inv.principal_ref||grant?.payload?.mandate_ref!==inv.mandate_ref||
+      !Object.keys(receipt.payload.usage||{}).length)return denied();
+   candidates.push('cop:event:'+receipt.event_id);
+ }
+ if(candidates.length!==1)return denied();
+ const retained=trace.payload.effect.resource_assessments?.find(a=>a.resource_type==='compute/cloudflare_neurons');
+ if(error!=='magistral_invalid_tool_choice'&&retained?.evidence_ref!==candidates[0])return denied();
+ if(retained?.evidence_ref&&retained.evidence_ref!==candidates[0])return denied();
+ return {ok:true,receipt_ref:candidates[0]};
+}
+
 export function createCloudflareWorkerJudgmentHost({store,verifyIssuer,getVault,describeExactAct,fetchImpl=fetch,timeoutMs=90000}={}){
  if(store?.kind!=='sqlite'||[verifyIssuer,getVault,describeExactAct,fetchImpl].some(f=>typeof f!=='function')||
     !Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000)throw TypeError('trusted_worker_judgment_host_required');
  const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:STANDING_BUDGET_ID,require_authority_grant:true});
  return function forCaller(auth){
+   const verifyRejectedProposal=evidence=>verifyRejectedCloudflareProposal(store,evidence);
    async function review(q,ctx){
-     if(!boundedRequest(q)||auth?.actor!=='agent:jhn'||ctx?.agent_ref!=='agent:jhn.subagent:worker'||
+     if(!boundedRequest(q,ctx?.mission_attempt)||auth?.actor!=='agent:jhn'||ctx?.agent_ref!=='agent:jhn.subagent:worker'||
         ctx.mandate_ref!==STANDING_MANDATE_REF||!/^pkt-mcp-[a-f0-9-]{36}$/.test(ctx.work_ref||'')||
         !/^packet:https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/issues\/\d+$/.test(ctx.packet_ref||'')||
         typeof ctx.mission_id!=='string'||!ctx.mission_id.endsWith(':proposal'))return null;
@@ -52,8 +108,13 @@ export function createCloudflareWorkerJudgmentHost({store,verifyIssuer,getVault,
    }
    function execution(ctx){
      const r=resolveLogicalMissionAttempt({store,packet_ref:ctx.packet_ref,mission_id:ctx.mission_id,
-       budget_id:STANDING_BUDGET_ID,prior_settlement_ref:ctx.mission_attempt?.prior_settlement_ref??null});
-     return r.ok&&r.attempt&&equal(r.attempt,ctx.mission_attempt)?r:null;
+       budget_id:STANDING_BUDGET_ID,prior_settlement_ref:ctx.mission_attempt?.prior_settlement_ref??null,verifyRejectedProposal});
+     if(!r.ok||!r.attempt||!equal(r.attempt,ctx.mission_attempt))return null;
+     if(r.attempt.prior_rejected_act_ref){
+       const previous=store.listTopic(ctx.packet_ref).find(e=>e.payload?.kind==='CapabilityInvocation'&&e.payload.act_id===r.attempt.prior_rejected_act_ref);
+       if(!equal(previous?.payload?.input?.work_binding,{work_ref:ctx.work_ref})||previous?.payload?.input?.assigned_agent_ref!==ctx.agent_ref)return null;
+     }
+     return r;
    }
    function activeDispatch(q,ctx,r){
      const input=ctx.governed_input;
@@ -113,6 +174,6 @@ export function createCloudflareWorkerJudgmentHost({store,verifyIssuer,getVault,
          resource_assessments:cloudflareJudgmentResourceAssessments(result)};
      }catch{return deny('member_native_dispatch_uncertain')}
    }
-   return Object.freeze({id,model:CF_FREE_CHAT_MODEL,preflight,chatCompletions});
+   return Object.freeze({id,model:CF_FREE_CHAT_MODEL,preflight,chatCompletions,verifyRejectedProposal});
  };
 }
