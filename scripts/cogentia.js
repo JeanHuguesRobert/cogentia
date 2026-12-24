@@ -36,6 +36,7 @@ import {validSearchVector} from "./lib/exact-semantic-retrieval.js";
 import {rebuildQualifiedVec,qualifiedVecStatus,searchSemanticSnapshot} from "./lib/qualified-semantic-vec.js";
 import {chunkMarkdown,MARKDOWN_CHUNK_POLICY} from "./lib/markdown-chunker.js";
 import {createDeltaIndexWriter} from "./lib/index-delta-projection.js";
+import {observeLocalIndexSources} from "./lib/index-local-source-witness.js";
 import { createGunzip, createGzip } from "node:zlib";
 import * as js_yaml from "js-yaml";
 import { DAEMON_PLUGINS, DAEMON_PLUGIN_ROUTES, loadDaemonPlugins, dispatchPluginRoute } from "./daemon_plugins/registry.js";
@@ -1136,7 +1137,7 @@ Index commands:
                            Markdown + synced GitHub Issues (.cogentia/issues/).
                            gh unavailability defers to a capability-delegation
                            continuation rather than failing the rebuild.
-  index update             Same coverage as rebuild, incremental.
+  index update             Same coverage as rebuild, incremental; --reconcile observes local documentary sources.
   index search <query>     Search the local FTS5 index. Flags: --repo <name|all>
   index explore <query>    Local discovery of unclassified resources (no authority).
   index qualify <repo/path.md>  Request judgment on a discovered document, on demand.
@@ -8479,7 +8480,7 @@ async function cmdIndex(sub) {
       return output(result, formatIndexRebuild(result));
     }
     case "update": {
-      const result = await indexRebuild(ctx, { mode: "update" });
+      const result = await indexRebuild(ctx, { mode: "update", reconcile: takeFlag("--reconcile") });
       return output(result, formatIndexRebuild(result));
     }
     case "qualify": {
@@ -9068,6 +9069,11 @@ async function indexStatus(ctx) {
         index_hash: state.index_hash || "",
         indexing_policy_version: state.indexing_policy_version || "",
         updated_at: state.updated_at || "",
+        source_scope:state.source_scope||"",
+        source_observation_hash:state.source_observation_hash||"",
+        source_repo_count:Number(state.source_repo_count||0),
+        source_cached_drift:Number(state.source_cached_drift||0),
+        source_cached_unknown:Number(state.source_cached_unknown||0),
         mode: state.mode || "",
         registry: state.registry || ctx.configPath,
         documents,
@@ -9542,6 +9548,8 @@ function summarizeEstimate(files, keyFn = null) {
 
 async function indexRebuild(ctx, options = {}) {
   const mode = options.mode || "rebuild";
+  const sourceBefore=options.reconcile?observeLocalIndexSources(ctx):null;
+  if(sourceBefore&&!sourceBefore.ok)return {ok:false,mode,code:"index_source_deferred",source:sourceBefore};
   const opened = await openIndexDatabase({ create: true });
   if (!opened.ok) {
     return { ok: false, mode, path: opened.path, error: opened.error || opened.code, code: opened.code };
@@ -9685,6 +9693,18 @@ async function indexRebuild(ctx, options = {}) {
         indexState.issue_packets_ok = String(issueResult.ok ? 1 : 0);
         indexState.issue_packets_errors = String((issueResult.errors || []).length);
       }
+      if(sourceBefore){
+        const sourceAfter=observeLocalIndexSources(ctx);
+        if(!sourceAfter.ok||sourceAfter.source_observation_hash!==sourceBefore.source_observation_hash)
+          throw Error("index_source_changed_during_update");
+        Object.assign(indexState,{
+          source_scope:sourceAfter.scope,
+          source_observation_hash:sourceAfter.source_observation_hash,
+          source_repo_count:String(sourceAfter.source_repo_count),
+          source_cached_drift:String(sourceAfter.cached_drift),
+          source_cached_unknown:String(sourceAfter.cached_unknown),
+        });
+      }
       writeIndexState(db, indexState);
       const vectorCache = inspectVectorCacheHealth(db, indexState);
       db.exec("COMMIT");
@@ -9698,6 +9718,11 @@ async function indexRebuild(ctx, options = {}) {
         schema_version: INDEX_SCHEMA_VERSION,
         index_hash: indexHash,
         updated_at: startedAt,
+        source_scope:indexState.source_scope||"",
+        source_observation_hash:indexState.source_observation_hash||"",
+        source_repo_count:Number(indexState.source_repo_count||0),
+        source_cached_drift:Number(indexState.source_cached_drift||0),
+        source_cached_unknown:Number(indexState.source_cached_unknown||0),
         embedding_retention: embeddingRetention,
         documents: indexedDocuments,
         chunks: indexedChunks,
