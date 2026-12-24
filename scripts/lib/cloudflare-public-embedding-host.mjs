@@ -10,7 +10,8 @@ import {createCloudflareNativePoolGate,cloudflareQuantity} from './cloudflare-na
 import {createSqliteCloudflareEmbeddingProjection,runCloudflareEmbeddingBatch,requestCloudflareSearchVectors,CF_EMBEDDING_MODEL,CF_EMBEDDING_DIMENSIONS,CF_EMBEDDING_POLICY,CF_EMBEDDING_MAX_BATCH,CF_EMBEDDING_MAX_INPUT_BYTES,CF_EMBEDDING_DOCUMENT_PREFIX,embeddingInputBytes} from './cloudflare-governed-embedding-provider.js';
 
 import {queryEmbeddingHash,storeQueryEmbedding,normalizeEmbeddingQuery} from './query-embedding-cache.js';
-import {searchExactSemanticSnapshot,validSearchVector} from './exact-semantic-retrieval.js';
+import {validSearchVector} from './exact-semantic-retrieval.js';
+import {searchSemanticSnapshot} from './qualified-semantic-vec.js';
 
 const PREFIX='cogentia-internal public-embedding-';
 const VERSION=PREFIX+'v1 ';
@@ -83,7 +84,7 @@ function parse(command){
  }catch{return null;}
 }
 export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault,
- openIndex=()=>new DatabaseSync('/var/lib/cogentia/.cogentia/index/corpus.sqlite',{timeout:5000}),
+ openIndex=({allowExtension=false}={})=>new DatabaseSync('/var/lib/cogentia/.cogentia/index/corpus.sqlite',{timeout:5000,allowExtension}),
  fetchImpl=fetch,backgroundGate=()=>null}={}){
  if(store?.kind!=='sqlite'||typeof verifyIssuer!=='function'||typeof getVault!=='function')
   throw TypeError('trusted_public_embedding_host_required');
@@ -105,7 +106,7 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
    const start=performance.now();
    const live=async()=>!deadline.aborted&&await missionAuthority.beforeDispatch()===true;
    if(!await live())return fail('standing_authority_changed');
-   const db=openIndex();
+   const db=openIndex({allowExtension:Boolean(search)});
    try{
     const profile=PROFILE;
     const projection=createSqliteCloudflareEmbeddingProjection(db);
@@ -160,12 +161,16 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
       const hasCache=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='query_embeddings'").get();
       const existing=hasCache&&db.prepare("SELECT embedding,source FROM query_embeddings WHERE query_hash=? AND provider='cloudflare' AND model_name=? AND dimensions=? AND policy=?")
         .get(query_hash,profile.model,profile.dimensions,profile.policy);
+      let vecLoaded=false;
+      if(search&&db.prepare("SELECT 1 FROM sqlite_master WHERE name='semantic_vec_projections' AND type='table'").get()){
+        try{(await import('sqlite-vec')).load(db);vecLoaded=true;}catch{}
+      }
       const rank=vector=>{
         if(!search)return {ok:true};
-        const exact=searchExactSemanticSnapshot(db,vector,{provider:'cloudflare',model_name:profile.model,dimensions:profile.dimensions,
-          policy:profile.policy,repo:search.repo,publicOnly:true,limit:search.limit});
-        if(!exact.ok)return fail(exact.error);
-        const {rows,...evidence}=exact;
+        const selected=searchSemanticSnapshot(db,vector,{provider:'cloudflare',model_name:profile.model,dimensions:profile.dimensions,
+          policy:profile.policy,repo:search.repo,publicOnly:true,limit:search.limit},{accelerate:vecLoaded});
+        if(!selected.ok)return fail(selected.error);
+        const {rows,...evidence}=selected;
         return {...evidence,repo:search.repo,results:rows.map(({chunk_id,text,...row})=>({
           ...row,id:row.repo+':'+row.path+'#L'+row.start_line+'-L'+row.end_line,
           fragment_id:row.repo+':'+row.path+'#L'+row.start_line+'-L'+row.end_line+'#fragment:'+row.content_hash,

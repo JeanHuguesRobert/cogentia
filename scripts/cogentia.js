@@ -32,8 +32,8 @@ import {projectAgentToSupabase} from "./lib/agent-supabase-projection.js";
 import { once } from "node:events";
 import { finished } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
-import {searchExactSemanticSnapshot,validSearchVector} from "./lib/exact-semantic-retrieval.js";
-import {rebuildQualifiedVec,qualifiedVecStatus,searchQualifiedVecSnapshot} from "./lib/qualified-semantic-vec.js";
+import {validSearchVector} from "./lib/exact-semantic-retrieval.js";
+import {rebuildQualifiedVec,qualifiedVecStatus,searchSemanticSnapshot} from "./lib/qualified-semantic-vec.js";
 import {chunkMarkdown,MARKDOWN_CHUNK_POLICY} from "./lib/markdown-chunker.js";
 import {createDeltaIndexWriter} from "./lib/index-delta-projection.js";
 import { createGunzip, createGzip } from "node:zlib";
@@ -14849,9 +14849,7 @@ async function semanticSearchWithEmbedding(ctx, queryEmbedding, options = {}) {
     const {db}=opened;
     try{
       const args={provider,model_name,dimensions,policy,publicOnly:view!==FULL_VIEW,repo,limit};
-      const accelerated=useVec&&opened.vecLoaded?searchQualifiedVecSnapshot(db,queryEmbedding,args):{ok:false,error:"sqlite_vec_not_selected"};
-      if(options.requireVec&&!accelerated.ok)return fail(accelerated.error);
-      const selected=accelerated.ok?accelerated:searchExactSemanticSnapshot(db,queryEmbedding,args);
+      const selected=searchSemanticSnapshot(db,queryEmbedding,args,{accelerate:useVec&&opened.vecLoaded,requireVec:options.requireVec});
       if(!selected.ok)return fail(selected.error);
       const {rows,...evidence}=selected;
       const results=rows.map(({chunk_id,text,...row})=>({
@@ -14862,8 +14860,8 @@ async function semanticSearchWithEmbedding(ctx, queryEmbedding, options = {}) {
         github_url:row.github_url?row.github_url+"#L"+row.start_line+"-L"+row.end_line:"",
         ...(options.includeText?{text}:{}),
       }));
-      return {...evidence,query:q,mode:"semantic",view,repo,count:results.length,results,retrieval_backend:accelerated.ok?"sqlite-vec":"exact-cosine",
-        warnings:[accelerated.ok?"Semantic retrieval used qualified sqlite-vec candidates with exact cosine re-ranking.":"Semantic retrieval used exact cosine scan ("+accelerated.error+").",
+      return {...evidence,query:q,mode:"semantic",view,repo,count:results.length,results,retrieval_backend:selected.retrieval_backend,
+        warnings:[selected.retrieval_backend==="sqlite-vec"?"Semantic retrieval used qualified sqlite-vec candidates with exact cosine re-ranking.":"Semantic retrieval used exact cosine scan ("+selected.vec_fallback+").",
           ...(!selected.coverage_complete?["Embedding coverage is partial ("+selected.examined+"/"+selected.eligible_chunks+")."]:[])]};
     }catch(error){return {...fail("semantic_search_failed"),...(view===FULL_VIEW?{message:error.message}:{})};}
     finally{closeIndexDatabase(db);}

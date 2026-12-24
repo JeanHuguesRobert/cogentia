@@ -6,7 +6,7 @@
  * the exact scan. No provider dispatch, query persistence, or private access.
  */
 import {createHash} from 'node:crypto';
-import {validSearchVector,legacyQueryPolicy} from './exact-semantic-retrieval.js';
+import {validSearchVector,legacyQueryPolicy,searchExactSemanticSnapshot} from './exact-semantic-retrieval.js';
 
 const VERSION='v0.1.9';
 const FORMAT=1;
@@ -168,4 +168,13 @@ export function searchQualifiedVecSnapshot(db,queryVector,{provider,model_name,d
   const index_hash=db.prepare("SELECT value FROM index_state WHERE key='index_hash'").get()?.value||'';
   return {ok:true,...space,index_hash,examined,eligible_chunks:eligible,coverage_complete:examined===eligible,rows:ranked.slice(0,limit),projection_generation:generation,candidates:k};
  }catch{return fail('sqlite_vec_search_failed')}finally{db.exec('ROLLBACK')}
+}
+
+// All local callers share this choice; the exact reference is never removed.
+export function searchSemanticSnapshot(db,queryVector,args,{accelerate=true,requireVec=false}={}){
+ const candidate=accelerate?searchQualifiedVecSnapshot(db,queryVector,args):fail('sqlite_vec_not_selected');
+ if(candidate.ok)return {...candidate,retrieval_backend:'sqlite-vec'};
+ if(requireVec)return candidate;
+ const exact=searchExactSemanticSnapshot(db,queryVector,args);
+ return exact.ok?{...exact,retrieval_backend:'exact-cosine',vec_fallback:candidate.error}:exact;
 }
