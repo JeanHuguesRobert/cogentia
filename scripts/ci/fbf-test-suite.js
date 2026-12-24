@@ -20,6 +20,8 @@ const commands=[
  ['node','--test','browser-extension/owned-chatgpt-tabs.test.js','scripts/test-navigation-owned-close.mjs'],
  ['node','--test','scripts/lib/chatgpt-mcp-lifecycle.test.mjs','scripts/lib/chatgpt-cps-assignment.test.js','scripts/lib/browser-chatgpt-turn.test.js','scripts/lib/chatgpt-cps-john-dispatch.test.js','scripts/lib/john-cop-chatgpt-turn-execution.test.js'],
  ['node','--test','scripts/test-chatgpt-mcp-fifo.mjs','scripts/test-primitive-continuations.mjs','scripts/test-chatgpt-openai-provider.mjs','scripts/test-chatgpt-provider-bootstrap.mjs','scripts/test-conversation-adapters.mjs','scripts/lib/navigation-assistant/tab-close.test.js'],
+ ['node','scripts/check-resolver-registry.js'],
+ ['node','scripts/check-continuation-acp-capability.js'],
  ['node','--test','scripts/lib/jhn-continuation-mandate-plan.test.js'],
  ['node','--test','scripts/ops/jhn-continuation-consent-cli.test.js'],
  ['node','scripts/check-mcp-risk-assess.js'],
