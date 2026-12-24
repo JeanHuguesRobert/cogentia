@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 12
+version: 13
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -269,6 +269,15 @@ fonctions dans des sources indépendantes et rechercher leurs représentations
 existantes. Distinguer une simple citation, une relation institutionnelle
 établie et une affirmation attribuée à l'auteur. Dater et sourcer les relations ;
 ne pas transformer un lien documentaire en relation personnelle avec JHN.
+
+Pour l'annuaire corse de JHN, le Principal précise le 24 décembre 2026
+que la pertinence territoriale s'apprécie à l'échelle de la Corse :
+une notoriété extérieure ne justifie pas à elle seule une inscription.
+Privilégier les liens documentaires pertinents avec les affaires corses
+et les interlocuteurs choisis par le Principal. Une source extérieure
+peut enrichir le dossier étudié sans devenir un Sujet de l'annuaire.
+Ce périmètre ne constitue ni une notation d'influence politique ni
+une autorisation de profilage individuel.
 
 Préparer un nombre borné de candidats à partir du sujet effectivement exploré,
 sans exploration récursive automatique des personnes liées. La pertinence
