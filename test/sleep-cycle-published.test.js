@@ -53,7 +53,45 @@ test('published audit sees remote commits, not WIP, and resumes immutable snapsh
   assert.deepEqual(result.checkpoint.published_snapshot,snapshot);
   assert.equal(git(local,'status','--porcelain'),before);
   git(local,'remote','set-url','origin',path.join(base,'missing.git'));
-  assert.equal(refreshPublishedCorpus(options).status,'completed_with_errors');
+  const failed=refreshPublishedCorpus(options);
+  assert.equal(failed.status,'completed_with_errors');
+  const diagnostic=failed.evidence.health.blocked[0].diagnostic;
+  assert.equal(diagnostic.operation,'fetch');
+  assert.equal(diagnostic.cause,'repository_missing_or_invalid');
+  assert.notEqual(diagnostic.exit_status,0);
+  assert.ok(diagnostic.stderr_bytes>0);
+  assert.match(diagnostic.stderr_sha256,/^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify(failed).includes(base));
+  const {cadencedRepoSync}=await import('../scripts/lib/repo-sync-cadence.js');
+  const stateFile=path.join(base,'cadence.json');
+  const first=await cadencedRepoSync({run:()=>failed,stateFile,now:0});
+  assert.equal(first.cadence.next_due_at,'1970-01-01T02:00:00.000Z');
+  const cached=await cadencedRepoSync({run:()=>{throw Error('must defer')},stateFile,now:1});
+  assert.deepEqual(cached.evidence.health.blocked[0].diagnostic,diagnostic);
+});
+
+test('published Git subprocess uses operator environment without modifying parent proxy', t=>{
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'sleep-git-env-'));
+  t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+  const bin=path.join(base,'bin');fs.mkdirSync(bin);
+  const repo=path.join(base,'repo');fs.mkdirSync(repo);
+  const registryPath=path.join(base,'.cogentia.json');
+  fs.writeFileSync(registryPath,JSON.stringify({repos:[{name:'cogentia',path:repo,branch:'main'}]}));
+  // Controlled child observes its inherited environment; no network or credentials.
+  fs.writeFileSync(path.join(bin,'git'),`#!/bin/sh
+if [ -n "$HTTPS_PROXY$HTTP_PROXY$ALL_PROXY$https_proxy$http_proxy$all_proxy" ]; then exit 91; fi
+exit 0
+`,{mode:0o700});
+  const keys=['PATH','HTTPS_PROXY','http_proxy'];
+  const old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+  try{
+    process.env.PATH=bin+path.delimiter+old.PATH;
+    process.env.HTTPS_PROXY='http://localhost:8889';process.env.http_proxy='http://localhost:8889';
+    const result=refreshPublishedCorpus({root:repo,registryPath,view:'public'});
+    assert.equal(result.status,'completed');
+    assert.equal(process.env.HTTPS_PROXY,'http://localhost:8889');
+    assert.equal(process.env.http_proxy,'http://localhost:8889');
+  }finally{for(const k of keys)if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}
 });
 
 test('partial clone enumerates without fetching binary; batched text prefetch and warm read', async t=>{

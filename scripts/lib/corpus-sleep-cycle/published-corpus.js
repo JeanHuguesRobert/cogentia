@@ -5,18 +5,47 @@ import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {loadWeeklyRegistry} from "../registry-context.js";
 import {filterReposForView, repoVisibility} from "../privacy-views.js";
+import {operatorShellEnvironment} from "../unix-process-provider.js";
 
 const sha = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
+// Diagnostic projection: classify Git's stderr at the failure boundary. Never
+// forward arbitrary remote text, URLs, paths or credentials to public receipts.
+function gitDiagnostic(result, operation, elapsedMs, timeoutMs) {
+  const stderr=Buffer.from(result.stderr||[]), text=stderr.toString('utf8');
+  const causes=[
+    [/no space left on device/i,'no_space_left_on_device'],
+    [/dubious ownership/i,'dubious_ownership'],
+    [/permission denied \(publickey\)|authentication failed|could not read (?:username|password)|terminal prompts disabled|http.*(?:401|403)/i,'authentication_failed'],
+    [/could not resolve host|temporary failure in name resolution|name or service not known/i,'dns_resolution_failed'],
+    [/connection (?:timed out|reset|refused)|failed to connect|network is unreachable/i,'network_connection_failed'],
+    [/ssl certificate|certificate verification|tls handshake/i,'tls_failed'],
+    [/couldn.t find remote ref/i,'remote_ref_missing'],
+    [/cannot lock ref|unable to create .*lock|could not lock/i,'ref_lock_failed'],
+    [/not a git repository|does not appear to be a git repository|does not exist/i,'repository_missing_or_invalid'],
+    [/repository not found/i,'repository_not_found'],
+    [/permission denied/i,'permission_denied'],
+    [/early eof|index-pack failed|invalid index-pack|remote end hung up/i,'pack_or_transport_failed'],
+    [/rate limit|too many requests|http.*429/i,'rate_limited'],
+  ];
+  const code=result.error?.code;
+  const cause=code==='ETIMEDOUT'?'execution_timeout':code==='ENOBUFS'?'output_limit':code?'spawn_failed':causes.find(([pattern])=>pattern.test(text))?.[1]||'git_failure_unclassified';
+  return {operation,cause,spawn_code:code||null,exit_status:result.status??null,signal:result.signal??null,elapsed_ms:elapsedMs,timeout_ms:timeoutMs,stderr_bytes:stderr.length,stderr_sha256:createHash('sha256').update(stderr).digest('hex'),stderr_detail:'classified_only_sensitive_text_omitted'};
+}
 function git(repo,args,{deadline=Infinity,input,maxBuffer=64*1024*1024,noLazy=false,localOnly=false}={}) {
-  const remaining=deadline-Date.now();
-  if(remaining<=0) throw Object.assign(Error("published_corpus_deadline"),{code:"AUDIT_DEADLINE"});
+  const started=Date.now(),remaining=deadline-started;
+  if(remaining<=0) throw Object.assign(Error("published_corpus_deadline"),{code:"AUDIT_DEADLINE",diagnostic:{operation:args[0],cause:"budget_exhausted_before_execution",elapsed_ms:0,timeout_ms:0}});
+  const timeout=Number.isFinite(remaining)?Math.max(1,remaining):60000;
   const result=spawnSync("git",["-C",repo.path,...args],{
-    input,maxBuffer,timeout:Number.isFinite(remaining)?Math.max(1,remaining):60000,
-    env:{...process.env,GIT_OPTIONAL_LOCKS:"0",GIT_TERMINAL_PROMPT:"0",...(localOnly?{GIT_NO_REPLACE_OBJECTS:"1",GIT_ALLOW_PROTOCOL:""}:{}),...(noLazy?{GIT_NO_LAZY_FETCH:"1"}:{})}
+    input,maxBuffer,timeout,
+    // Git uses the local operator transport, not the unrelated service proxy.
+    env:{...operatorShellEnvironment(),GIT_OPTIONAL_LOCKS:"0",GIT_TERMINAL_PROMPT:"0",...(localOnly?{GIT_NO_REPLACE_OBJECTS:"1",GIT_ALLOW_PROTOCOL:""}:{}),...(noLazy?{GIT_NO_LAZY_FETCH:"1"}:{})}
   });
-  if(result.error?.code==="ETIMEDOUT" && Date.now()>=deadline)
-    throw Object.assign(Error("published_corpus_deadline"),{code:"AUDIT_DEADLINE"});
-  if(result.status!==0 || result.error) throw Error(`published_git_${args[0]}_failed:${repo.name}`);
+  if(result.status!==0 || result.error) {
+    const diagnostic=gitDiagnostic(result,args[0],Date.now()-started,timeout);
+    if(result.error?.code==="ETIMEDOUT" && Date.now()>=deadline)
+      throw Object.assign(Error("published_corpus_deadline"),{code:"AUDIT_DEADLINE",diagnostic});
+    throw Object.assign(Error(`published_git_${args[0]}_failed:${repo.name}`),{code:result.error?.code||"PUBLISHED_GIT_FAILED",diagnostic});
+  }
   return result.stdout;
 }
 export function publishedRepos({root,registryPath,view="public",scope="all",cacheRoot,cacheOnly=false}) {
@@ -52,9 +81,9 @@ export function refreshPublishedCorpus(options={}) {
       }
       git(repo,["rev-parse","--verify",remoteRef(repo)+"^{commit}"],{deadline});
       results.push({repo:repo.name,action:"published_fetched",ok:true});
-    } catch(e) {results.push({repo:repo.name,action:"published_fetch_failed",ok:false,error:e.code||e.message});}
+    } catch(e) {results.push({repo:repo.name,action:"published_fetch_failed",ok:false,error:e.code||e.message,...(e.diagnostic?{diagnostic:e.diagnostic}:{})});}
   }
-  const blocked=results.filter(r=>!r.ok).map(r=>({repo:r.repo,status:r.action,ahead:null,behind:null}));
+  const blocked=results.filter(r=>!r.ok).map(r=>({repo:r.repo,status:r.action,ahead:null,behind:null,...(r.diagnostic?{diagnostic:r.diagnostic}:{})}));
   return {status:blocked.length?"completed_with_errors":"completed",error:null,evidence:{
     repos:results,summary:{repos:results.length,ok:results.length-blocked.length,failed:blocked.length},
     health:{status:blocked.length?"attention_required":"ok",blocked_count:blocked.length,blocked}

@@ -55,7 +55,10 @@ export async function cadencedRepoSync({
   blocked:(result.evidence?.health?.blocked||[]).map(x=>({
    repo:x.repo,status:x.status,
    ahead:Number.isInteger(x.ahead)?x.ahead:null,
-   behind:Number.isInteger(x.behind)?x.behind:null
+   behind:Number.isInteger(x.behind)?x.behind:null,
+   // Only the typed Git diagnostic projection, never arbitrary error strings.
+   ...(x.diagnostic?{diagnostic:Object.fromEntries(Object.entries(x.diagnostic).filter(([key,value])=>
+     ['operation','cause','spawn_code','exit_status','signal','elapsed_ms','timeout_ms','stderr_bytes','stderr_sha256','stderr_detail'].includes(key) && (value===null||Number.isFinite(value)||(typeof value==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(value)))))}:{})
   }))
  };
  const s=result.evidence?.summary||{};
@@ -75,5 +78,5 @@ export async function cadencedRepoSync({
   await rename(temp,stateFile);
  }finally{await rm(temp,{force:true})}
  return {...result,cadence:{checked_at:receipt.checked_at,next_due_at:new Date(now+
-  (result.status==='failed'?Math.min(intervalMs,FAILED_RETRY_MS):intervalMs)).toISOString(),cached:false}};
+  (['failed','completed_with_errors'].includes(result.status)?Math.min(intervalMs,FAILED_RETRY_MS):intervalMs)).toISOString(),cached:false}};
 }
