@@ -366,14 +366,15 @@ try {
     assert.match(preflight.headers.get("access-control-allow-headers") || "", /Content-Type/i);
     assert.match(preflight.headers.get("vary") || "", /Origin/i);
   }
-  const corsicaOrigin = "https://2038.baronsmariani.org";
-  for (const route of ["/guide/chat", "/guide/prepare-act", "/mcp", "/guide/v1/chat/completions"]) {
-    const pre = await fetch(mcpBase + route, {method:"OPTIONS",headers:{
-      Origin:corsicaOrigin,"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"content-type"}});
-    assert.equal(pre.headers.get("access-control-allow-origin"),
-      ["/guide/chat","/guide/prepare-act"].includes(route) ? corsicaOrigin : null);
-    assert.doesNotMatch(pre.headers.get("access-control-allow-headers") || "", /authorization/i);
-    assert.equal(pre.headers.get("access-control-allow-credentials"),null);
+  for (const guideOrigin of ["https://2038.baronsmariani.org", "https://memoires.baronsmariani.org"]) {
+    for (const route of ["/guide/chat", "/guide/prepare-act", "/mcp", "/guide/v1/chat/completions"]) {
+      const pre = await fetch(mcpBase + route, {method:"OPTIONS",headers:{
+        Origin:guideOrigin,"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"content-type"}});
+      assert.equal(pre.headers.get("access-control-allow-origin"),
+        ["/guide/chat","/guide/prepare-act"].includes(route) ? guideOrigin : null);
+      assert.doesNotMatch(pre.headers.get("access-control-allow-headers") || "", /authorization/i);
+      assert.equal(pre.headers.get("access-control-allow-credentials"),null);
+    }
   }
   const forbiddenOrigin = await fetch(`${mcpBase}/guide/chat`, {
     method: "OPTIONS", headers: { Origin: "https://untrusted.invalid", "Access-Control-Request-Method": "POST" },

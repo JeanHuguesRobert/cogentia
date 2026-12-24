@@ -36,6 +36,19 @@ assert.equal(resolvePublicGuideProfile("2038",{corsica2038ManifestPath:"/nonexis
 assert.equal(preparePublicGuideAct({profile:"2038",act:"report-correction",text:"Test"}).body.prepared_act.to,"institutmariani@gmail.com");
 assert.ok(corse.retrievalQueries("Combien de kilomètres si je dors trois nuits en ville ?").includes("Habiter travailler transmettre"));
 assert.deepEqual(corse.retrievalQueries("Comment décider des priorités énergétiques ?"), []);
+const memoiresPrefix = "projects/une-vie-parmi-les-possibles/";
+const memoires = resolvePublicGuideProfile("memoires", {memoiresManifestText: "sources:\n" +
+  ["manuscript/n1/00-ouverture.md", "annexes/chronologie.md", "journals/private.md", "manuscript/n1/../../private.md"].map(p => '  - "' + memoiresPrefix + p + '"').join("\n") +
+  '\n  - "research/private.md"'}).profile;
+assert.equal(memoires.surfaceId, "memoires-public-guide");
+assert.equal(memoires.sourceScopeSummary.manifest_path_count, 2);
+assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:memoiresPrefix+"manuscript/n1/00-ouverture.md"},memoires),true);
+assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:memoiresPrefix+"manuscript/n1/unselected.md"},memoires),false);
+assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:memoiresPrefix+"journals/private.md"},memoires),false);
+assert.equal(sourceAllowedByProfile({repo:"registre-mariani",path:memoiresPrefix+"annexes/chronologie.md"},memoires),false);
+assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:"research/private.md"},memoires),false);
+assert.equal(resolvePublicGuideProfile("memoires",{memoiresManifestPath:"/nonexistent/memoires.yml"}).profile.sourceScope.mode,"fail_closed");
+assert.equal(preparePublicGuideAct({profile:"memoires",act:"report-correction",text:"Test"}).body.prepared_act.executed,false);
 const capableMissing = resolvePublicGuideProfile("capable", { capableManifestPath: "/nonexistent/capable-guide-profile.yml" });
 assert.equal(capableMissing.ok, true);
 assert.equal(capableMissing.profile.sourceScope.mode, "fail_closed");
@@ -349,7 +362,7 @@ assert.equal(fs.existsSync(path.join(siteRoot, "editions", "2026-09-17", "index.
 
 console.log(JSON.stringify({
   ok: true,
-  profiles: ["fractavolta", "suicide-corse", "privai", "capable", "2038"],
+  profiles: ["fractavolta", "suicide-corse", "privai", "capable", "2038", "memoires"],
   capable_scope: capable.profile.sourceScopeSummary.mode,
   prepare_act: true,
   suicide_corse_scope: live.profile.sourceScopeSummary.mode,

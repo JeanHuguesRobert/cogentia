@@ -4003,9 +4003,9 @@ function applyCors(req, res) {
   // CORS is origin-specific: shared intermediary caches must not reuse an
   // allowed or rejected preflight for another site's Origin.
   if (origin) res.setHeader("Vary", "Origin");
-  // Corsica2038 uses just the two public, credential-free Guide operations.
+  // Documentary Living Books use the two public, credential-free Guide operations.
   // Keep the server-wide MCP origin list and its authorization headers separate.
-  if (origin === "https://2038.baronsmariani.org" &&
+  if (["https://2038.baronsmariani.org", "https://memoires.baronsmariani.org"].includes(origin) &&
       ["/guide/chat", "/guide/prepare-act"].includes(req.url) &&
       ["POST", "OPTIONS"].includes(req.method)) {
     res.setHeader("Access-Control-Allow-Origin", origin);

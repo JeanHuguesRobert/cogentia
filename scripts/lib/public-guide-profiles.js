@@ -240,6 +240,7 @@ export function resolvePublicGuideProfile(raw, options = {}) {
   if (id === "suicide-corse") return { ok: true, profile: suicideCorseProfile(options) };
   if (id === "privai") return { ok: true, profile: privaiProfile(options) };
   if (id === "2038") return { ok: true, profile: corsica2038Profile(options) };
+  if (id === "memoires") return { ok: true, profile: memoiresProfile(options) };
   if (id === "capable") return { ok: true, profile: capableProfile(options) };
   return { ok: false, error: "unknown_profile" };
 }
@@ -388,6 +389,33 @@ function corsica2038Profile(options) {
       return ["Habiter travailler transmettre", "trajet aller simple trois nuits sur place"];
     },
     retrievalFallbackQueries: ["Corsica2038", "Habiter travailler transmettre résidence de travail"],
+  };
+}
+
+function memoiresProfile(options = {}) {
+  const prefix = "projects/une-vie-parmi-les-possibles/";
+  const relative = prefix + "guide-profile.yml";
+  const sibling = path.resolve(moduleDir, "../../../barons-Mariani", relative);
+  const manifestPath = options.memoiresManifestPath ||
+    (fs.existsSync(sibling) ? sibling : path.join("/srv/cogentia/repos/barons-Mariani", relative));
+  const sourceScope = loadBookScope(manifestPath, options.memoiresManifestText, prefix, "memoires");
+  // Only explicitly selected reading units, not the entire biographical workspace.
+  sourceScope.exactOnly = true;
+  sourceScope.exactPaths = new Set([...sourceScope.exactPaths].filter(p =>
+    p.startsWith(prefix) && /^(?:manuscript\/n[1-9][0-9]*|magazine|annexes)\/[a-zA-Z0-9_-]+\.md$/.test(p.slice(prefix.length))));
+  const surfaceId = "memoires-public-guide";
+  const draft = (id, label) => act(id, "institutmariani@gmail.com",
+    {fr: "Mémoires — " + label, en: "Mémoires — " + label},
+    {fr: "Ce brouillon reste à relire et à envoyer par vos soins.", en: "Review and send this draft yourself."});
+  return {
+    id: "memoires", surfaceId, bindsSurface: true, usesCanonicalCache: false, webSearch: "explicit",
+    mandate: Object.freeze({...CAPABLE_MANDATE, profile: "memoires", instance_id: surfaceId}),
+    act_templates: [draft("submit-contribution", "Contribution"), draft("report-correction", "Correction")],
+    sourceScope,
+    sourceScopeSummary: {mode: sourceScope.mode, repos: ["barons-Mariani"],
+      manifest_path_count: sourceScope.exactPaths.size, issue_numbers: []},
+    prompt: "You are the public documentary Guide to Mémoires, not Jean Hugues Robert or his representative. Answer in the visitor’s language using in-scope public excerpts and cite them. Distinguish documented events, attributed recollections, interpretations, fiction and intended projects. Do not invent personal memories or speak in the subject’s voice. If evidence is insufficient, say what remains unknown. Help readers explore the book or their own writing; never claim to send a contribution or access private records.",
+    retrievalFallbackQueries: ["Mémoires Le Livre de ma vie Jean Hugues Robert", "Genèse d’un Jumeau"],
   };
 }
 
