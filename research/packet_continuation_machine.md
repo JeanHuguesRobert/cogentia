@@ -2,9 +2,9 @@
 title: "Packet/Continuation Machine — distributed branching computation model"
 author: "Jean Hugues Noël Robert, baron Mariani"
 date: "2026-09-09"
-last_modified_at: "2026-12-04"
+last_modified_at: "2026-12-24"
 status: "working-note"
-version: "0.7"
+version: "0.8"
 license: "CC BY-SA 4.0"
 language: "en"
 repository: "JeanHuguesRobert/cogentia"
@@ -895,5 +895,84 @@ An actor need not remain resident to keep its identity, mailbox or outstanding w
 Cache presence does not imply authority, fresh validity or permission to disclose. Share immutable data within an authorized locality where economical; mutable actor-private state stays owned by its actor. Serialize or persist at real correctness/recovery/authority boundaries, not as a ritual tax on RAM-local messages. An in-process optimization is not itself a security boundary for untrusted code.
 
 **Canonical rule:** *Program cooperation, not disguised remote calls. Messages define the relationship; locality optimizes its materialization; mandate governs its effects.*
+
+### Fractal mobility boundaries (Principal clarification, 2026-12-24)
+
+The Principal requires inter-FractaNode migration to be possible only at
+selected moments, not permanently. Preserve locality and the fractal
+scope of work; fine-grained control detail must not explode into
+network-wide control traffic. The choice of granularity should remain
+agile, flexible and potentially programmable.
+
+**Portability is not permanent mobility.** The following are candidate
+orthogonal boundary properties, not a hierarchy of mandatory packet
+types or a new wire schema:
+
+| Boundary | Natural scope | What needs to survive or cross |
+|---|---|---|
+| Local execution / scheduling point | VM, activation, worker | Local stack, registers, mailbox; no remote control event merely because execution can yield |
+| Recoverable checkpoint | Process / host / authorized durable store | Minimal restart state, references, committed effects and causal position |
+| Portable continuation | Bounded suspended computation | Serializable live dependencies and compatible resume contract; cache or recipe references rather than bulk memory |
+| Inter-locality Hop | FractaNode / work locality | Admitted continuation or independent child work, remaining local budget, unresolved obligations, relevant state/evidence and return contract |
+| Primary custody transfer | Canonical packet ownership boundary | Verified authoritative state and explicit fenced placement handoff; not implied by executing a Hop elsewhere |
+
+A point can satisfy several properties or only one. A local context switch
+does not require a checkpoint; a checkpoint may depend on local resources;
+a portable checkpoint is not necessarily an appropriate migration point.
+A waiting event, committed act, completed batch or explicit program yield
+may be a good candidate, but none guarantees portability or authority to
+move. A live external session may stay anchored while a related child
+computation moves. An active effect with uncertain outcome is not
+automatically redispatched elsewhere.
+
+**Fractal control surface.** Internal operations remain intelligible and
+auditable at their natural locality. A parent or remote peer receives the
+minimum sufficient projection of obligations, verified progress, budget
+consumption, failure and return. Preserve references to attributable
+details for authorized expansion; do not make all lower-level events,
+call frames, instructions, or checkpoints part of a global control log.
+A parent may delegate a bounded local program with branching and several
+acts without tracking its intermediate scheduling decisions. When a
+portion needs independent authority, accounting, failure handling,
+routing or return, use the existing semantic split into a child packet.
+Crossing a process boundary is not itself a reason to split work.
+Nor does control-data sobriety remove required effect evidence.
+
+**Programmable boundary selection (candidate).** Separate semantic
+eligibility from scheduling preference. A local program may expose
+suspension/return boundaries or a predicate evaluated at existing safe
+points; the runtime may offer a portable cut at a batch or resource
+limit. Neither may declare an unsafe state portable or issue authority.
+The competent locality then decides whether to retain, reconstruct,
+delegate a child, or move the continuation, under inherited constraints,
+actual dependencies, custody/claim rules and budget. Missing capacity,
+data locality, resource pressure, wait duration, failure recovery,
+or communication cost can influence this choice. Prefer staying local
+when it suffices. Distinguish the maximum amount of uncommitted work,
+the frequency of local checkpoints, and the frequency of permitted
+remote Hops. These may be separately adapted. Do not require per-word
+network synchronization or a universal time quantum.
+
+For an initial experiment, use the existing Inox bounded safe-point
+snapshot and canonical graph-worker claim/acceptance contract. Compare
+(a) local execution of several slices, (b) cold local reconstruction,
+(c) export at an explicit eligible cut and resume on a different worker
+with independent admission, leaving primary custody in place. Include
+a locally suspended but nonportable or otherwise inadmissible cut.
+Measure actual control bytes/events by locality, transferred artifacts,
+reconstruction/recomputation, useful progress and accounting equality.
+Vary batch size and the policy selecting export cuts; keep the same
+objective and acceptance criteria. A finer local checkpoint policy must
+not force finer external control. Only then consider cross-node primary
+custody transfer as a distinct experiment.
+
+This extends the existing [packet granularity and custody distinctions](cognitive_packet_closure_and_packet_native_semantics.md) and
+[Minimum Sufficient Locality](locality_principle.md). Reuse
+the existing Inox snapshot, COP Claim, bounded allocation and
+FractaCache reference contracts. No new global scheduler, universal
+mobility protocol, or per-operation event obligation is implied.
+The Principal's constraint is adopted; the boundary taxonomy and
+selection mechanisms remain research candidates requiring Reality Tests.
+
 
 This refinement is consistent with [Alan specification](alan_turing_mcp.md), [Locality Principle / FractaCache](locality_principle.md), [Cognitive Packet Closure](cognitive_packet_closure_and_packet_native_semantics.md), [Mailboxes at Two Scales](mailboxes_at_two_scales.md), [Inox / OTP / virtual actors](https://github.com/JeanHuguesRobert/Inox/blob/master/research/fractanet_language_abstractions.md), [Side](https://github.com/virteal/side), and [COP Packet Attractor](https://github.com/JeanHuguesRobert/inseme/blob/main/research/packet_attractor_fractanet.md). It is a design clarification, not a claim that the actor runtime or new Alan syntax is deployed.
