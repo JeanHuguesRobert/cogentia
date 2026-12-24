@@ -14,6 +14,7 @@ import {
   listResolvers,
   findCapableResolvers,
   findCapableResolversForAll,
+  observeResolverDeclarations,
   claimAdmissibleResolver,
   claimContinuation,
   getClaim,
@@ -25,12 +26,24 @@ const previousDb=process.env.COGENTIA_CONTINUATIONS_DB;
 process.env.COGENTIA_CONTINUATIONS_DB=path.join(root,"test-continuations.sqlite");
 
 try {
+  const dbPath=process.env.COGENTIA_CONTINUATIONS_DB;
+  assert.equal(observeResolverDeclarations(root,["image_view"]).status,"registry_observation_unavailable");
+  assert.equal(fs.existsSync(dbPath),false,"observation must not initialize a missing registry");
   // Registration is idempotent and readable back.
   registerResolver(root, "claude-session-a", ["corpus_research", "tool_use"]);
   registerResolver(root, "human-jhrobert", ["corpus_research", "image_view", "legal_judgment"]);
   const all = listResolvers(root);
   assert.equal(all.length, 2, "both resolvers should be listed");
 
+  const observed=observeResolverDeclarations(root,["corpus_research","image_view"]);
+  assert.equal(observed.status,"declared_match");
+  assert.equal(observed.matching_count,1);
+  assert.equal(observed.availability_verified,false);
+  assert.equal(observed.authority_verified,false);
+  assert.equal(observeResolverDeclarations(root,["image_view","tool_use"]).status,"no_declared_capable_resolver");
+  assert.equal(observeResolverDeclarations(root,[]).status,"no_explicit_requirement");
+  assert.equal(observeResolverDeclarations(root,[null]).status,"registry_observation_unavailable");
+  assert.deepEqual(listResolvers(root),all);
   // Capability matching.
   const capable = findCapableResolvers(root, "image_view");
   assert.equal(capable.length, 1);

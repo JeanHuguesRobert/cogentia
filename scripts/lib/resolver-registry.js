@@ -75,16 +75,41 @@ export function findCapableResolvers(cogentiaRoot, requiredCapability) {
  * Fail closed on malformed requirements; callers must separately verify
  * freshness, mandate and the scope of every consequential effect.
  */
-export function findCapableResolversForAll(cogentiaRoot, requiredCapabilities) {
+function normalizeRequiredCapabilities(requiredCapabilities) {
   if (!Array.isArray(requiredCapabilities) ||
-      requiredCapabilities.some((c) => typeof c !== "string" || !c.trim())) {
-    throw new TypeError("requiredCapabilities must be an array of nonempty strings");
+      requiredCapabilities.some(c => typeof c !== 'string' || !c.trim())) {
+    throw new TypeError('requiredCapabilities must be an array of nonempty strings');
   }
-  const required = [...new Set(requiredCapabilities.map((c) => c.trim()))];
-  return listResolvers(cogentiaRoot).filter((resolver) =>
-    Array.isArray(resolver.capabilities) &&
-    required.every((capability) => resolver.capabilities.includes(capability))
-  );
+  return [...new Set(requiredCapabilities.map(c => c.trim()))];
+}
+function matchesRequired(resolver, required) {
+  return Array.isArray(resolver.capabilities) && required.every(cap => resolver.capabilities.includes(cap));
+}
+
+// Experimental observation (#111/#305), never a claim, liveness probe or
+// authorization. Do not initialize a missing registry merely to diagnose it.
+export function observeResolverDeclarations(root, requiredCapabilities) {
+  const base = {owner_packet:'https://github.com/JeanHuguesRobert/inseme/issues/111',
+    basis:'local_registry_declarations_only', availability_verified:false, authority_verified:false};
+  let db;
+  try {
+    const required = normalizeRequiredCapabilities(requiredCapabilities);
+    if (!required.length) return {...base,status:'no_explicit_requirement'};
+    db = new DatabaseSync(continuationDatabasePath(root), {readOnly:true});
+    const rows = db.prepare('SELECT capabilities_json FROM resolver_registry').all();
+    const resolvers = rows.map(row => ({capabilities:JSON.parse(row.capabilities_json)}));
+    if (resolvers.some(r=>!Array.isArray(r.capabilities)||r.capabilities.some(c=>typeof c!=='string'||!c.trim())))
+      return {...base,status:'registry_observation_unavailable'};
+    const count = resolvers.filter(r=>matchesRequired(r,required)).length;
+    return {...base,status:count?'declared_match':'no_declared_capable_resolver',matching_count:count,required_capabilities:required};
+  } catch (error) {
+    return {...base,status:'registry_observation_unavailable',reason:typeof error.code==='string'?error.code:'invalid_or_unavailable_registry'};
+  } finally {db?.close();}
+}
+
+export function findCapableResolversForAll(cogentiaRoot, requiredCapabilities) {
+  const required = normalizeRequiredCapabilities(requiredCapabilities);
+  return listResolvers(cogentiaRoot).filter(resolver=>matchesRequired(resolver,required));
 }
 
 

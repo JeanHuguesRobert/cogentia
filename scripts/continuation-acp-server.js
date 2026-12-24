@@ -144,8 +144,23 @@ async function waitForResolution(sessionId, continuationId, streaming) {
     await sleep(POLL_INTERVAL_MS);
   }
   if (streaming) notifyProgress(sessionId, `Continuation ${continuationId} timed out unresolved.`);
+  // Observe the same registry through the existing CLI context. The
+  // diagnostic is additive: a local declaration is not proof of availability,
+  // and a failed observation must never be reported as absence of a resolver.
+  let resolverDiagnostic = {status:"registry_observation_unavailable"};
+  try {
+    const observed = await runCogentia(["continuation", "inspect", continuationId, "--resolver-diagnostic"]);
+    if (observed.continuation?.status === "resolved") return observed.continuation;
+    if (observed.continuation?.status === "cancelled") throw acpError(-32603, "Continuation was cancelled before resolution", {
+      continuationErrorInfo: CONTINUATION_ERROR_INFO.CANCELLED, continuationId,
+      reason: observed.continuation.resolution?.reason || "(no reason given)" });
+    if (observed.resolver_diagnostic) resolverDiagnostic = observed.resolver_diagnostic;
+  } catch (error) {
+    if (error.acpCode) throw error;
+  }
   throw acpError(-32603, "Timed out waiting for a resolver to answer the continuation", {
     continuationErrorInfo: CONTINUATION_ERROR_INFO.RESOLUTION_TIMEOUT,
+    resolverDiagnostic,
     continuationId,
     waitedMs: WAIT_TIMEOUT_MS,
   });

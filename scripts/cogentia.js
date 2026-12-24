@@ -110,6 +110,7 @@ import { auditDocumentRoleDebt, planRoleSupersession, recheckRoleSupersession } 
 import {planSemanticDemandReview} from "./lib/semantic-demand-review.mjs";
 import { isScheduledWeekly } from "./lib/continuation-maintenance-review.js";
 import { projectContinuationPlacement } from "./lib/continuation-placement.js";
+import { observeResolverDeclarations } from "./lib/resolver-registry.js";
 import { runMonteCarloAudit, SleepCycleReviewQueue, REVIEW_DECISIONS } from "./lib/corpus-sleep-cycle/index.js";
 import {
   runSenatorialesIocSuite,
@@ -1242,7 +1243,7 @@ Continuation commands:
   continuation export     Export markdown views (default: alive, like open issues).
                            Flags: --full --status <filter> --kind <filter> --output <path>
                            Liveness filters: alive|open|awake, hibernating|dormant, closed|all
-  continuation inspect <id>
+  continuation inspect <id> [--resolver-diagnostic]
   continuation review --observation-file <json>  Project conditional review candidates (no effects).
   continuation review --document-roles          Audit document Judgment debt (no effects).
   continuation reconcile --semantic-search --before <ISO> [--apply]  Review historical optional hybrid requests.
@@ -7275,7 +7276,11 @@ function cmdContinuationReview(ctx) {
 function cmdContinuationInspect(ctx, id) {
   if (!id) throw new Error("Usage: continuation inspect <id>");
   const continuation = loadContinuation(ctx, id);
-  output({ ok: true, continuation }, formatContinuationInspect(continuation));
+  const diagnostic = hasFlag("--resolver-diagnostic")
+    ? observeResolverDeclarations(ctx.registryRoot, continuation?.required_capabilities ??
+      (continuation?.required_capability ? [continuation.required_capability] : [])) : null;
+  output({ ok: true, continuation, ...(diagnostic ? {resolver_diagnostic:diagnostic} : {}) },
+    diagnostic ? `${formatContinuationInspect(continuation)}Resolver declarations: ${diagnostic.status}\n` : formatContinuationInspect(continuation));
 }
 
 function writeLatentSovereignMaterialization(ctx, continuation) {
