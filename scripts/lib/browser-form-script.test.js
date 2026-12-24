@@ -74,3 +74,41 @@ test('replacement cannot confirm a detached element even when its old value matc
  const out=runInNewContext(compileNonSecretFormFill({fieldIndex:0,text:'new',expectedUrl:'https://example.org/test'}),{document:doc,location:{href:'https://example.org/test'}});
  assert.equal(out.ok,false);assert.equal(out.reason,'document_or_element_changed_after_edit');
 });
+
+test('draft preparation writes only a verified empty field and preserves existing text and whitespace',async()=>{
+ const {compileNonSecretDraftPreparation:compile}=await import('./browser-form-script.js');
+ const epoch='a'.repeat(32),uid=epoch+':1',target={browser_instance_id:'fixture',tab_id:42,frame_id:'top',document_epoch:epoch,uid};
+ const expectedUrl='https://example.org/draft',text='First draft';
+ for(const [initial,focusText,selectionText,reason] of [
+  ['','','',null],['existing','','','existing_draft_preserved'],
+  [' ','','','existing_draft_preserved'],['','typed on focus','','existing_draft_preserved'],
+  ['','','typed during selection','existing_draft_preserved']]){
+  let writes=0,focuses=0;
+  const field={tagName:'TEXTAREA',type:'textarea',isConnected:true,disabled:false,readOnly:false,value:initial,
+   focus(){focuses++;doc.activeElement=this;if(focusText)this.value=focusText},
+   setSelectionRange(){if(selectionText)this.value=selectionText}};
+  const doc={activeElement:null,execCommand(command,ui,value){assert.equal(command,'insertText');assert.equal(ui,false);writes++;field.value=value;return true}};
+  const registry={epoch,resolveElementUid:x=>x===uid?field:null};
+  const result=runInNewContext(compile({elementTarget:target,expectedUrl,text}),{document:doc,location:{href:expectedUrl},window:{__cogentiaNavigationAssistant:{elementIdentity:registry}}});
+  assert.equal(result.submitted,false);
+  if(reason){assert.equal(result.reason,reason);assert.equal(writes,0);assert.equal(field.value,focusText||selectionText||initial);if(initial)assert.equal(focuses,0);}
+  else{assert.equal(result.ok,true);assert.equal(writes,1);assert.equal(field.value,text);}
+ }
+ assert.throws(()=>compile({expectedUrl,text}),/form_script_invalid_input/);
+ assert.throws(()=>compile({elementTarget:{...target,frame_id:'child'},expectedUrl,text}),/draft_preparation_target_invalid/);
+});
+
+test('rich-text draft preparation treats only conservative empty placeholders as empty',async()=>{
+ const {compileNonSecretDraftPreparation:compile}=await import('./browser-form-script.js');
+ const epoch='b'.repeat(32),uid=epoch+':1',elementTarget={browser_instance_id:'fixture',tab_id:42,frame_id:'top',document_epoch:epoch,uid};
+ const expectedUrl='https://example.org/draft',text='New draft';
+ for(const [html,content,blank] of [['','',true],['<p><br></p>','',true],['<p>old</p>','old',false],['<p> </p>',' ',false],['<img src="local.png">','',false],['<div contenteditable="false"></div>','',false]]){
+  let writes=0;
+  const field={tagName:'DIV',isConnected:true,isContentEditable:true,innerHTML:html,textContent:content,innerText:content,getAttribute:k=>k==='contenteditable'?'true':null,focus(){doc.activeElement=this}};
+  const doc={activeElement:null,getSelection:()=>({removeAllRanges(){},addRange(){}}),createRange:()=>({selectNodeContents(){}}),execCommand(command,ui,value){assert.equal(command,'insertText');writes++;field.innerText=field.textContent=value;field.innerHTML=value;return true}};
+  const registry={epoch,resolveElementUid:x=>x===uid?field:null};
+  const result=runInNewContext(compile({elementTarget,expectedUrl,text,fieldKind:'contenteditable'}),{document:doc,location:{href:expectedUrl},window:{__cogentiaNavigationAssistant:{elementIdentity:registry}}});
+  assert.equal(result.ok,blank);assert.equal(result.submitted,false);assert.equal(writes,blank?1:0);
+  assert.equal(field.innerHTML,blank?text:html);
+ }
+});

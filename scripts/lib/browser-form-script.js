@@ -6,13 +6,19 @@ import {isLexicalCandidate,replaceLexicalText} from '../../browser-stdlib/lexica
  * No caller-provided JavaScript; non-secret ordinary text inputs only.
  * The input text is embedded in the CDP RPC: NEVER use this for secrets.
  */
-export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeIndex,expectedFrameOrigin,fieldKind="plain",elementTarget,allowLoopbackFixture=false,originOnly=false,semanticRole,lexicalOnly=false}={}){
+export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeIndex,expectedFrameOrigin,fieldKind="plain",elementTarget,allowLoopbackFixture=false,originOnly=false,semanticRole,lexicalOnly=false,onlyIfEmpty=false}={}){
  const uidMode=elementTarget!==undefined;
  const fixtureUrl=allowLoopbackFixture&&typeof expectedUrl==='string'&&/^http:\/\/127\.0\.0\.1:\d+\//.test(expectedUrl);
  if((uidMode?(fieldIndex!==undefined||!validElementTarget(elementTarget,{allowFrame:true})):(!Number.isInteger(fieldIndex)||fieldIndex<0||fieldIndex>79))||
    !validFormText(text)||
    typeof expectedUrl!=='string'||(!expectedUrl.startsWith('https://')&&!fixtureUrl)||expectedUrl.length>4096)throw Error('form_script_invalid_input');
  if(!['plain','contenteditable'].includes(fieldKind))throw Error('form_script_field_kind_invalid');
+ // Draft preparation is deliberately narrower than replacement: an exact
+ // top-document UID and ordinary editable field, without alternate editor
+ // engines, frame fallbacks or caller-supplied code.
+ if(typeof onlyIfEmpty!=='boolean'||(onlyIfEmpty&&(!uidMode||!validElementTarget(elementTarget)||
+    iframeIndex!==undefined||expectedFrameOrigin!==undefined||originOnly||
+    semanticRole!==undefined||lexicalOnly)))throw Error('draft_preparation_target_invalid');
  const scoped=iframeIndex!==undefined||expectedFrameOrigin!==undefined;
  if(scoped && (!Number.isInteger(iframeIndex)||iframeIndex<0||iframeIndex>19||
     typeof expectedFrameOrigin!=='string'||!expectedFrameOrigin.startsWith('https://')||
@@ -60,12 +66,16 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  ${site?`const siteEditorRole=${site.matcher};`:''}
  ${roleCheck}
  const value=${encoded};
+ ${onlyIfEmpty?`const emptyDraft=()=>kind==='plain'?el.value==='':
+   el.textContent===''&&['','<br>','<p></p>','<p><br></p>','<div></div>','<div><br></div>'].includes(el.innerHTML);
+ if(!emptyDraft())return {ok:false,reason:'existing_draft_preserved',submitted:false};`:''}
  const useLexical=${lexicalPolicy?'('+isLexicalCandidate.toString()+')(el)':'false'};
  ${lexicalPolicy?`if(!useLexical&&${Boolean(lexicalPolicy.required||lexicalOnly)})
   return {ok:false,reason:${JSON.stringify(lexicalPolicy.required?'lexical_editor_unavailable':'lexical_engine_absent')},submitted:false};`:''}
  if(${documentLocation}!==${urlLiteral})return {ok:false,reason:'document_url_changed'};
  el.focus({preventScroll:true});
  if(targetDocument.activeElement!==el)return {ok:false,reason:'focus_denied'};
+ ${onlyIfEmpty?`if(!emptyDraft())return {ok:false,reason:'existing_draft_preserved',submitted:false};`:''}
  if(!useLexical&&kind==='contenteditable'){
    const selection=targetDocument.getSelection();
    if(!selection)return {ok:false,reason:'selection_unavailable'};
@@ -82,6 +92,9 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  registry.resolveElementUid(${JSON.stringify(elementTarget.uid)})!==el)
  return {ok:false,reason:'element_uid_stale'};`:''}
  ${roleCheck}
+ ${onlyIfEmpty?`if(!emptyDraft())return {ok:false,reason:'existing_draft_preserved',submitted:false};
+ if(el.disabled||el.readOnly||el.getAttribute?.('aria-disabled')==='true'||el.getAttribute?.('aria-readonly')==='true')
+  return {ok:false,reason:'field_unavailable',submitted:false};`:''}
  let inserted;
  ${lexicalPolicy?`
  if(useLexical){
@@ -121,4 +134,10 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
    ${scoped?`iframeIndex:${iframeIndex},`:''}
    ${uidMode?`document_epoch:registry.epoch,uid:${JSON.stringify(elementTarget.uid)},`:''}submitted:false};
 })()`;
+}
+
+// A composable Core recipe, not an authority grant or a provider adapter.
+// The caller uses the existing admitted UID form transport.
+export function compileNonSecretDraftPreparation({elementTarget,expectedUrl,text,fieldKind='plain',allowLoopbackFixture=false}={}){
+ return compileNonSecretFormFill({elementTarget,expectedUrl,text,fieldKind,allowLoopbackFixture,onlyIfEmpty:true});
 }

@@ -14,6 +14,8 @@ import {join,resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createNavigationGateway} from './ops/navigation-assistant-gateway.js';
 import {createGatewaySession} from './lib/navigation-assistant/gateway-session.js';
+import {compileUidStructure,projectElementTarget,callUidFormFill} from './lib/browser-element-target.js';
+import {compileNonSecretDraftPreparation} from './lib/browser-form-script.js';
 import {installNavigationExtension,releaseFiles,runtimeFiles} from './ops/install-navigation-extension.mjs';
 
 const baseline=process.argv[2];
@@ -129,7 +131,7 @@ try{
  console.log(JSON.stringify({phase:'cold_start_verified',version:after.extension_version,reload_supported:after.reload_supported}));
  if(process.argv.includes('--navigator')){
   const published=releaseFiles(repo,desired),pid=browser.pid;
-  fixtureSite=createServer((req,res)=>{res.writeHead(200,{'content-type':'text/html'});res.end('<!doctype html><title>Fixture '+(req.url==='/a'?'A':'B')+'</title>Local test');});
+  fixtureSite=createServer((req,res)=>{res.writeHead(200,{'content-type':'text/html'});res.end('<!doctype html><title>Fixture '+(req.url==='/a'?'A':'B')+'</title>Local test'+(req.url==='/a'?'<form onsubmit="window.fixtureSubmissions=(window.fixtureSubmissions||0)+1;return false"><textarea></textarea><div contenteditable="true"><p><br></p></div><div contenteditable="true">Existing draft</div><button type="submit">Send</button></form>':''));});
   await new Promise(resolve=>fixtureSite.listen(0,'127.0.0.1',resolve));
   const site='http://127.0.0.1:'+fixtureSite.address().port;
   const a=(await session.call('tabs.create',{browser_instance_id:id,url:site+'/a',active:true})).tab;
@@ -142,6 +144,32 @@ try{
   const get=async(mode,q='')=>{const r=await fetch(base+'/api/tabs?'+new URLSearchParams({mode,q}),{headers:auth});assert.equal(r.status,200);return r.json();};
   let windows;for(let i=0;i<30;i++){windows=await get('windows');if(windows.groups.flatMap(g=>g.tabs).some(t=>t.id===a.id&&t.title==='Fixture A')&&windows.groups.flatMap(g=>g.tabs).some(t=>t.id===b.id&&t.title==='Fixture B'))break;await delay(100);}
   assert(windows.groups.flatMap(g=>g.tabs).some(t=>t.id===a.id&&t.title==='Fixture A'));
+  // Exercise the new library recipe only against our synthetic page.
+  // Existing browser transport and exact UID, no new extension methods.
+  await session.call('tabs.activate',{browser_instance_id:id,tabId:a.id});
+  const fixtureUrl=site+'/a';
+  const inspect=await session.withTabLease(id,a.id,peer=>peer.call('page.evaluate',{
+    browser_instance_id:id,tabId:a.id,expectedUrl:fixtureUrl,code:compileUidStructure(fixtureUrl)}));
+  const prepare=async(index,text,fieldKind)=>{
+    const target=projectElementTarget(inspect.value,index,id,a.id);
+    assert(target);
+    return callUidFormFill({session,target,expectedUrl:fixtureUrl,code:compileNonSecretDraftPreparation({
+      elementTarget:target,expectedUrl:fixtureUrl,text,fieldKind,allowLoopbackFixture:true})});
+  };
+  const plain=await prepare(0,'Fixture plain draft','plain');
+  assert.equal(plain.ok,true);assert.equal(plain.submitted,false);
+  const duplicate=await prepare(0,'Must not replace','plain');
+  assert.equal(duplicate.reason,'existing_draft_preserved');
+  const rich=await prepare(1,'Fixture rich draft','contenteditable');
+  assert.equal(rich.ok,true);assert.equal(rich.submitted,false);
+  const existing=await prepare(2,'Must not replace','contenteditable');
+  assert.equal(existing.reason,'existing_draft_preserved');
+  const contents=await session.withTabLease(id,a.id,peer=>peer.call('page.evaluate',{
+    browser_instance_id:id,tabId:a.id,expectedUrl:fixtureUrl,
+    code:"({plain:document.querySelector('textarea').value,rich:Array.from(document.querySelectorAll('[contenteditable=true]')).map(e=>e.innerText.trim()),submissions:window.fixtureSubmissions||0})"}));
+  assert.deepEqual(contents.value,{plain:'Fixture plain draft',rich:['Fixture rich draft','Existing draft'],submissions:0});
+  console.log(JSON.stringify({phase:'generic_draft_preparation_verified',empty_fields_prepared:2,existing_drafts_preserved:2,submission_count:0,fixture_only:true}));
+  await session.call('tabs.activate',{browser_instance_id:id,tabId:b.id});
   const browsers=await get('browsers');assert.equal(browsers.browsers[0].browser_id,id);assert.equal(browsers.groups[0].label,id);
   const sites=await get('sites');assert(sites.groups.some(g=>g.label==='127.0.0.1'&&g.tabs.some(t=>t.id===a.id)&&g.tabs.some(t=>t.id===b.id)));
   const filtered=await get('sites','Fixture A');assert.deepEqual(filtered.groups.flatMap(g=>g.tabs).map(t=>t.id),[a.id]);

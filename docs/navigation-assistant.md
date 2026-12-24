@@ -3,7 +3,7 @@ title: "Navigation Assistant — local Brave and hosted browser operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-07"
-last_modified_at: "2026-12-23"
+last_modified_at: "2026-12-24"
 status: working-paper
 license: MIT
 language: en
@@ -2001,3 +2001,39 @@ loopback fixture in its disposable profile. The initial combined-action
 test timed out before confirming activation; the qualified test explicitly
 waits for the previous inventory refresh and establishes fixture clipboard
 permission. No production clipboard permissions are changed.
+
+
+### Generic draft preparation — 2026-12-24 (#341)
+
+The Principal requests direct draft preparation on first explicit
+activation of a conversation, instead of an additional clipboard
+workflow. See [the updated specification](https://github.com/JeanHuguesRobert/cogentia/issues/341#issuecomment-8023994906).
+
+The reusable Core library now exposes `compileNonSecretDraftPreparation`
+in `scripts/lib/browser-form-script.js`. It composes the existing trusted
+form compiler and exact top-document element identity. The caller must
+use an independently admitted form transport; `callUidFormFill` already
+provides the exact browser/tab lease and URL-bound receipt verification.
+There is no new gateway method, extension permission or effect grant.
+
+Unlike replacement, the draft recipe accepts only an empty ordinary
+non-secret field, including conservative empty rich-text placeholders.
+It refuses existing text (including whitespace) or nonempty markup,
+and rechecks emptiness after focus and immediately before insertion
+within the same compiled operation. It verifies the resulting text
+and does not invoke a submit action. It deliberately does not support
+site-specific editor engines or alternate frame routes. An uncertain
+result is not an invitation to retry or replace the draft.
+
+Qualification: 17 focused form/compiler/gateway tests; an isolated
+Chromium test on a synthetic loopback page through the existing
+extension/gateway verifies actual insertion into a textarea and a
+contenteditable, preservation of both existing drafts, and zero form
+submissions. All 15 extension runtime files remain unchanged.
+The generic library is qualified, not a deployed ChatGPT composer
+integration. No production conversation, draft or permissions were
+modified. A target-specific, authorized integration and first real
+contribution still need qualification. Do not treat the historical
+transcript-access refusal in #167 as a new refusal of this precise
+operation, or use the library to evade an applicable access control.
+The existing Navigator UI remains unchanged.
