@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as jsYaml from 'js-yaml';
 import { loadManifest, validateManifest } from './manifest.js';
+import { loadWorkingSelection } from './projection-selection.js';
 
 export function inspectLivingBook(targetPath) {
   let projectDir = path.resolve(targetPath);
@@ -208,6 +209,11 @@ export function inspectLivingBook(targetPath) {
   const hasGuideProfile = fs.existsSync(path.join(projectDir, 'guide-profile.yml'));
   check('operational_surfaces', 'guide_profile', 'Cogentia Guide profile (guide-profile.yml)', hasGuideProfile, '⚠');
 
+  const coverage = checkResourceIndexCoverage(projectDir, manifest);
+  if (coverage) check('operational_surfaces', 'resource_index_coverage',
+    'Reader selection covered by declared public resource indexes', coverage.length === 0, '⚠',
+    coverage.length ? coverage.join('; ') : 'Every selected document in a resource-indexed section has an admitted resource route');
+
   const hasDeployDir = fs.existsSync(path.join(projectDir, 'deploy'));
   let deployDetail = 'Not deployed (prepared state)';
   if (hasDeployDir) {
@@ -216,6 +222,37 @@ export function inspectLivingBook(targetPath) {
   check('operational_surfaces', 'deployment_perimeter', 'Deployment perimeter prepared without live claims', true, '✓', deployDetail);
 
   return report;
+}
+
+// Resource-based indexes can intentionally differ from the integrated reader.
+// Report omissions for editorial review, never publish or promote a source.
+export function checkResourceIndexCoverage(projectDir, manifest) {
+  const config = path.join(projectDir, 'site/editorial-indexes.json');
+  if (!fs.existsSync(config) || !manifest.projection?.selection) return null;
+  try {
+    const cfg = JSON.parse(fs.readFileSync(config, 'utf8'));
+    if (cfg.source_selection !== 'resources') return null;
+    const parts = {chapters:'Livre', magazine:'Magazine', cases:'Cas du Réel', annexes:'Annexes'};
+    const indexes = cfg.indexes.filter(x => x.target === 'resource' && Object.hasOwn(parts, x.section));
+    if (!indexes.length) return null;
+    const reader = loadWorkingSelection(projectDir, manifest);
+    const resources = loadWorkingSelection(projectDir,
+      {...manifest, projection:{selection:'projections/resources-working.yml'}}, {resourcesOnly:true});
+    const admitted = new Set(resources.resources.map(x => x.absolute));
+    const missing = new Set();
+    const projectReal = fs.realpathSync(projectDir);
+    const root = path.basename(path.dirname(projectReal)) === 'projects' ? path.resolve(projectReal, '..', '..') : projectReal;
+    for (const index of indexes) {
+      for (const source of reader.sources.filter(x => x.part === parts[index.section])) {
+        const rel = path.relative(root, source.absolute).split(path.sep).join('/');
+        if ((index.exclude_prefixes || []).some(prefix => rel.startsWith(prefix))) continue;
+        if (!admitted.has(source.absolute)) missing.add(index.section + ': ' + rel);
+      }
+    }
+    return [...missing];
+  } catch (error) {
+    return ['Cannot qualify resource-index coverage: ' + error.message];
+  }
 }
 
 export function formatInspectReport(report) {

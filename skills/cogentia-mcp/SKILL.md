@@ -1,12 +1,12 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.cogentia-mcp
-version: 4
+version: 5
 status: "working-paper — experimental"
 author: unknown
 affiliation: unknown
 date: 2026-12-21
-last_modified_at: 2026-12-23
+last_modified_at: 2026-12-25
 license: CC BY-SA 4.0
 language: en
 update_policy: UP-DEFAULT-REVIEWED
@@ -65,8 +65,11 @@ This Skill is a method, not a mandate. Use the Cogentia server selected for this
 For an authorized personal browser task:
 
 - Load the hosted-browser-fracta Skill.
-- Discover registered instances through
-  cogentia_john_run using browser.navigation.instances.
+- If the native client can only list/read tabs, discover our registered browsers
+  before reporting inability to prepare a draft. The canonical read convenience
+  call is `cogentia_john_run({prompt:"List registered browser instances",capability:"browser.navigation.instances",read_arguments:{},exposure:"read_only"})`.
+  Let the authenticated transport supply its mandate and default canonical read
+  budget; do not guess mandate labels or override the budget unnecessarily.
 - Inspect the selected instance and tab through
   browser.hosted.inspect.
 - Distinguish transport limitations, provider availability,

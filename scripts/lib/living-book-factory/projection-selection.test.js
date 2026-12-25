@@ -189,3 +189,30 @@ test('printed comparison keeps aligned cells, hides Markdown and repeats the hea
   assert.ok((pdf.match(/\(Distance\) Tj/g)||[]).length>1);
   assert.doesNotMatch(pdf,/\|---|\*\*Village|# Trip/);
 });
+
+
+test('inspection detects reader articles missing from resource-based public indexes', async()=>{
+ const {checkResourceIndexCoverage}=await import('./inspector.js');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'lbf-index-coverage-'));
+ try {
+  const project=path.join(root,'projects','fixture');
+  const write=(rel,text)=>{const p=path.join(project,rel);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,typeof text==='string'?text:JSON.stringify(text));};
+  for(const name of ['chapter.md','magazine/one.md','magazine/two.md','annex.md'])write(name,'---\ntitle: Fixture\nvisibility: public\n---\nText');
+  const manifest={book:{id:'fixture'},projection:{selection:'projections/reader-working.yml'}};
+  write('projections/reader-working.yml',{status:'working',chapters:['chapter.md'],magazine:['magazine/one.md','magazine/two.md'],annexes:['annex.md']});
+  const cfg={source_selection:'resources',indexes:[{target:'resource',section:'magazine'}]};
+  write('site/editorial-indexes.json',cfg);
+  const one={id:'one',route:'/ressources/one.html',source:'projects/fixture/magazine/one.md'};
+  const two={id:'two',route:'/ressources/two.html',source:'projects/fixture/magazine/two.md'};
+  write('projections/resources-working.yml',{resources:[one]});
+  assert.deepEqual(checkResourceIndexCoverage(project,manifest),['magazine: projects/fixture/magazine/two.md']);
+  const alias=path.join(root,'alias');fs.symlinkSync(root,alias,'dir');
+  assert.deepEqual(checkResourceIndexCoverage(path.join(alias,'projects','fixture'),manifest),['magazine: projects/fixture/magazine/two.md']);
+  write('site/editorial-indexes.json',{...cfg,indexes:[{...cfg.indexes[0],exclude_prefixes:['projects/fixture/magazine/']}]});
+  assert.deepEqual(checkResourceIndexCoverage(project,manifest),[]);
+  write('site/editorial-indexes.json',cfg);write('projections/resources-working.yml',{resources:[one,two]});
+  assert.deepEqual(checkResourceIndexCoverage(project,manifest),[]);
+  write('site/editorial-indexes.json',{indexes:[{target:'reader',section:'magazine'}]});
+  assert.equal(checkResourceIndexCoverage(project,manifest),null);
+ } finally {fs.rmSync(root,{recursive:true,force:true});}
+});

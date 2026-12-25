@@ -48,6 +48,21 @@ A freeze is a separately authorized editorial act, not a side effect of `render`
 
 Versioned sources, tags, small manifests and release asset SHA-256 records enable a later migration off GitHub without new storage now.
 
+### Reader-facing completion (Mémoires n1, 2026-12-25)
+
+The Principal clarified that freezing entails effective public publication. Distinguish the immutable archive, the authoritative registry transition, and reader-facing availability. All three are required before declaring the publishing objective complete. Do not reinterpret a successful registry transaction as proof that the canonical public site has converged.
+
+Reuse this ordered handoff rather than reconstructing it for each issue:
+
+1. Inspect the active selection and identity; review the actual candidate, including the Magazine and Guide/resource coverage. `inspect` reports missing resource-index entries as editorial warnings, not automatic publication. Resolve or explicitly account for omissions; intentional differences may remain. Text markers test visible text, not link destinations: test HTML/EPUB hrefs and the printed PDF URL separately when a link is decisive.
+2. Prepare the exact package; retain it across the distinct editorial acceptance boundary. Obtain acceptance for the named candidate. A changed candidate needs its own review. Use the existing `review --expect-manifest-sha256` on the flat package before attaching it to a draft release.
+3. Download and compare the draft attachments, publish the release under the precise source tag, then independently read the public release and all assets without authentication. Compare the bytes with the accepted manifest/receipt, including the manifest's own digest. Reconcile existing effects before retrying a failed step.
+4. Use the existing registry transition and verify the single successor, then reconcile the live selection and identity, edition index and public navigation. Preserve the frozen tag and assets. Do not render a new candidate just to finish a previously accepted publication. Keep the archived preparation receipt unchanged; the registry records the actual freeze.
+5. Follow the ordinary deployment path. Verify the canonical homepage actually links to the frozen archive; follow that link anonymously, check the frozen files and the distinct working edition identity, and test the public surfaces affected by the last editorial change. Record outstanding convergence if the site has not yet caught up. Once verified, retire only redundant temporary staging. A subsequent announcement on a social network is a distinct act; prepare it and record its actual permalink if the Principal publishes it.
+
+Reality Test: [Mémoires n1 — freeze receipt](https://github.com/JeanHuguesRobert/barons-Mariani/issues/185#issuecomment-8064843979), [reader access verification](https://github.com/JeanHuguesRobert/barons-Mariani/issues/185#issuecomment-8067692638). No new release or registry service is required.
+
+
 ### Independent mechanical candidate review (2026-12-23)
 
 The Factory provides a read-only `review` command for isolated `render --final-candidate` output, or a flat frozen release archive. The optional independent review environment is separate from the renderer and production runtime. QR decoding uses a grayscale PDFium bitmap directly in ZXing (with explicit row stride); Pillow is not required. Install the pinned review requirements in a dedicated Python virtual environment (do not change system Python or the Factory's Node dependency closure):
