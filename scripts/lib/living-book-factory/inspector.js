@@ -156,11 +156,23 @@ export function inspectLivingBook(targetPath) {
   let editionsDetail = 'missing editions/index.md';
   if (hasEditions) {
     const edText = fs.readFileSync(path.join(projectDir, 'editions', 'index.md'), 'utf8');
-    if (/aucun|none/i.test(edText)) {
-      editionsDetail = 'living projection active (no frozen edition yet)';
-    } else {
-      editionsDetail = 'frozen editions registered';
-    }
+    // The index is documentary evidence, not the authoritative edition registry.
+    // Recognize explicit status declarations only; unrelated negations and
+    // references to working/future editions cannot establish freeze state.
+    const lines = edText.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')
+      .split(/\r?\n/)
+      .map(line => line.replace(/[*_]/g, '').trim());
+    const frozen = lines.some(line =>
+      /^(?:[-+]\s+)?(?:statut\s*:\s*)?édition gelée(?:,\s*publication vérifiée le|\s+le|\s+sur décision explicite du)\s+\d/i.test(line) ||
+      /^(?:[-+]\s+)?(?:status\s*:\s*)?frozen edition\s+(?:on\s+)?\d/i.test(line));
+    const empty = lines.some(line =>
+      /^(?:[-+]\s+)?(?:éditions gelées\s*:\s*)?aucune édition\b[^.!?\n]*\bgelée\b/i.test(line) ||
+      /^(?:[-+]\s+)?(?:frozen editions\s*:\s*)?no frozen editions?\b/i.test(line));
+    editionsDetail = frozen && !empty
+      ? 'frozen editions declared in index (not independently verified)'
+      : empty && !frozen
+        ? 'no frozen edition declared in index (not independently verified)'
+        : 'freeze state undetermined from index; consult authoritative registry';
   }
   check('epistemic_surfaces', 'frozen_editions', 'Frozen edition registry (editions/index.md)', hasEditions, '⚠', editionsDetail);
 

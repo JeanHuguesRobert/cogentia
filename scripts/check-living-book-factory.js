@@ -193,6 +193,34 @@ try {
   assert.equal(report.invariants.site.status, '✓');
   assert.equal(report.invariants.editorial_responsibility.status, '✓');
   assert.equal(report.epistemic_surfaces.frozen_editions.status, '✓');
+  assert.equal(report.epistemic_surfaces.frozen_editions.details,
+    'no frozen edition declared in index (not independently verified)');
+  const editionIndex = path.join(bookDir, 'editions', 'index.md');
+  const originalIndex = fs.readFileSync(editionIndex, 'utf8');
+  try {
+    const cases = [
+      ['**Édition gelée, publication vérifiée le 22 décembre 2026.**\nAucune revue indépendante n’est revendiquée.\n## n°2 — en préparation',
+        'frozen editions declared in index (not independently verified)'],
+      ['**Statut : édition gelée le 18 septembre 2026.**\n- **Tag / release :** aucun tag Git créé.\n**Statut : en préparation. Pas une édition gelée.**',
+        'frozen editions declared in index (not independently verified)'],
+      ["Aucune édition gelée définitive n'est arrêtée à ce jour.",
+        'no frozen edition declared in index (not independently verified)'],
+      ["## Release candidate\nLe jalon n'est pas une release gelée.",
+        'freeze state undetermined from index; consult authoritative registry'],
+      ["Aucun PDF disponible.\nRègle : une édition gelée reste immuable.",
+        'freeze state undetermined from index; consult authoritative registry'],
+      ["**Édition gelée le 22 décembre 2026.**\nAucune édition n'est encore gelée.",
+        'freeze state undetermined from index; consult authoritative registry'],
+    ];
+    for (const [content, expected] of cases) {
+      fs.writeFileSync(editionIndex, content, 'utf8');
+      const result = inspectLivingBook(manifestPath).epistemic_surfaces.frozen_editions;
+      assert.equal(result.details, expected, content);
+    }
+  } finally {
+    fs.writeFileSync(editionIndex, originalIndex, 'utf8');
+  }
+
   assert.equal(report.epistemic_surfaces.three_axis_grammar.status, '✓');
   assert.equal(report.epistemic_surfaces.projection_lineage.status, '✓');
   assert.ok(report.summary.passed >= 8, 'Summary should have high pass count');
