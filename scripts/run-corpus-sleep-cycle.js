@@ -16,6 +16,7 @@ import { cadencedRepoSync, DEFAULT_REPO_SYNC_INTERVAL_MS } from "./lib/repo-sync
 import { assessSleepCycleCompletion, sleepCycleCliExitCode } from "./lib/repo-sync-health.js";
 import { runConfiguredInteractions } from "./lib/corpus-sleep-cycle/configured-interactions.js";
 import { runConfiguredEmbeddings } from "./lib/corpus-sleep-cycle/configured-embeddings.mjs";
+import {consumeEmbeddingWake,embeddingWakeEnvironment} from "./lib/corpus-sleep-cycle/embedding-wake.mjs";
 import { runConfiguredBudgetAudit } from "./lib/corpus-sleep-cycle/configured-budget-audit.mjs";
 import { runConfiguredContinuationReview } from "./lib/corpus-sleep-cycle/configured-continuation-review.mjs";
 
@@ -131,7 +132,8 @@ export async function runCorpusSleepCycle(options = {}) {
   // Explicit temporary catch-up mode on the SAME timer. Do not accelerate
   // unrelated local audits or weekly consolidation at the catch-up cadence.
   // Local load qualification remains in force for the normal cycle.
-  if (!options.interactionsOnly && process.env.COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY === "1") {
+  const eventWake=options.embeddingWake===true;
+  if (!options.interactionsOnly && (eventWake || process.env.COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY === "1")) {
     const qualify = options.remoteEmbeddingQualification || (() => qualifyRemoteEmbeddingAvailability({
       activeRequests: options.activeRequests ?? null,
     }));
@@ -140,12 +142,12 @@ export async function runCorpusSleepCycle(options = {}) {
     const remaining = budget.maxWallTimeMs === null ? 110000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
     const run = options.embeddingRunner || runConfiguredEmbeddings;
     const receipt = remote.is_idle
-      ? await run({maxWallTimeMs:Math.min(110000,remaining),isIdle:()=>qualify().is_idle})
+      ? await run({...(eventWake?{env:embeddingWakeEnvironment()}:{}),maxWallTimeMs:Math.min(110000,remaining),isIdle:()=>qualify().is_idle})
       : {status:"deferred",code:"remote_resources_busy",phase:"public_embedding_fill"};
     phases.push({name:"public_embedding_fill",status:receipt.status,evidence:receipt});
     const attention = receipt.status==="failed" || receipt.status==="skipped";
     return {status:attention?"completed_partial":receipt.status,
-      attention_required:attention,mode:"embedding_backfill_only",
+      attention_required:attention,mode:eventWake?"embedding_event_wake":"embedding_backfill_only",
       complete_eligible:receipt.complete_eligible===true,availability,budget:budgetStatus(budget),phases};
   }
 
@@ -527,6 +529,7 @@ function parseCliArgs() {
 
 if (process.argv[1] && process.argv[1].includes("run-corpus-sleep-cycle.js")) {
   const cliOptions = parseCliArgs();
+  if(!cliOptions.interactionsOnly&&!cliOptions.continuationReviewOnly)cliOptions.embeddingWake=consumeEmbeddingWake();
   runCorpusSleepCycle(cliOptions).then((res) => {
     if (cliOptions.json) {
       console.log(JSON.stringify(res, null, 2));

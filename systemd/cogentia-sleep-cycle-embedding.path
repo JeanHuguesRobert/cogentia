@@ -1,0 +1,11 @@
+[Unit]
+Description=Wake the existing Corpus Sleep Cycle on an eligible embedding backlog
+
+[Path]
+PathExists=/var/lib/cogentia/.ops/sleep-embedding-wake
+Unit=cogentia-sleep-cycle.service
+TriggerLimitIntervalSec=10min
+TriggerLimitBurst=3
+
+[Install]
+WantedBy=multi-user.target

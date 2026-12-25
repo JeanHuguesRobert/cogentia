@@ -159,6 +159,22 @@ to replenish the budget. The owner should restore the ordinary cadence when
 catch-up cannot progress; retained reservations require their own effect
 witnesses before release or settlement.
 
+For ongoing incremental convergence, the owner can enroll the event wake
+by installing `systemd/cogentia-sleep-cycle-embedding.path` and the
+`systemd/cogentia-sleep-cycle-event-embeddings.conf` drop-in for the
+existing Sleep Cycle service. ONA's verified documentary-index reconciliation
+then checks the current eligible queue and, only while the path unit is active,
+creates the coalesced marker `/var/lib/cogentia/.ops/sleep-embedding-wake`.
+The same oneshot service consumes the marker once, runs only its existing
+embedding phase (at most eight batches of up to 128 chunks, 110 seconds),
+and retains all existing resource, identity, quota, foreground-reserve,
+source and COP checks. The ordinary two-hour timer is unchanged. No marker
+is emitted for an empty eligible queue; a failed or deferred wake can be
+reconsidered on a subsequent index reconciliation. A signal supplies no
+authority. The owner installs the two systemd files, not a second service
+or new credential. Without this enrollment, ONA reports `not_enrolled`
+and the existing timer continues normally.
+
 Flag lifecycle owner: [Cogentia #338](https://github.com/JeanHuguesRobert/cogentia/issues/338), with [#124](https://github.com/JeanHuguesRobert/cogentia/issues/124) owning the Sleep Cycle consumer. The temporary backfill-only mode belongs to #338 and exits when catch-up completes or can no longer progress under the current budget (restore normal cadence and clear the temporary setting). The ordinary embeddings enable switch must be explicitly classified at qualification: remove if it is only a rollout gate, or retain as justified durable host configuration if the host-specific admission and resource needs warrant it. Never confuse it with authority or quota controls. Record actual observed settings and receipts in the owning packet.
 
 Activation is an operational effect owned by Operium and the node owner;

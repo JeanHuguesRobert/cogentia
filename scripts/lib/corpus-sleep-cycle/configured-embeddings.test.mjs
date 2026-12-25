@@ -83,3 +83,21 @@ test('exhausted standing budget defers without claiming completion; other denial
  assert.equal(r.status,'deferred');assert.equal(r.code,'standing_budget_exhausted');assert.equal(r.complete_eligible,false);
  assert.equal((await run('authorization_missing')).status,'failed');
 });
+
+test('owner-enrolled event wake consumes only the existing bounded embedding phase',async()=>{
+ const {runCorpusSleepCycle}=await import('../../run-corpus-sleep-cycle.js');
+ const keys=['COGENTIA_SLEEP_EMBEDDINGS_ENABLED','COGENTIA_SLEEP_EMBEDDINGS_EVENT_WAKE_ENABLED'];
+ const old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ try{
+  for(const k of keys)process.env[k]='1';
+  const r=await runCorpusSleepCycle({json:true,embeddingWake:true,maxWallTimeMs:180000,
+   remoteEmbeddingQualification:()=>({is_idle:true}),embeddingRunner:async({env,maxWallTimeMs})=>{
+    assert.equal(env.COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY,'1');
+    assert.equal(env.COGENTIA_SLEEP_EMBEDDINGS_MAX_BATCHES,'8');
+    assert.equal(env.COGENTIA_SLEEP_EMBEDDINGS_BATCH_SIZE,'128');
+    assert.equal(maxWallTimeMs,110000);
+    return {status:'completed',stored:128,complete_eligible:false};
+   },candidateLearningHook:()=>assert.fail('unrelated audit')});
+  assert.equal(r.mode,'embedding_event_wake');assert.equal(r.phases.at(-1).evidence.stored,128);
+ }finally{for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k]}}
+});
