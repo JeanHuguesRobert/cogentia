@@ -2,7 +2,7 @@
   "schema": "operium.mcp-release-dependencies/v1",
   "revisions": {
     "Inox": "952950b82569614560c352d47f5ac50ccd024119",
-    "inseme": "e2db4f9f7c1b1784e5ac07f19b0572f78a60209c",
+    "inseme": "a876fa34a827cc115abb07c75a90a352cc3ae200",
     "operium": "897243db222a0e6ad921e02c0d29db7cb39e8e24"
   },
   "inseme_runtime_lock_sha256": "0d7009df7e090dd5c93bf54aca632dc1a160df54bff2f8a785fab0d5a287a4d1"
