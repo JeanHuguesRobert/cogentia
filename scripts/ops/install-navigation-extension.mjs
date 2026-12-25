@@ -2,8 +2,10 @@
 /** Owner-local distribution of the unpacked extension from published Git.
  * No browser profile writes, code from a gateway, or implicit rollback.
  */
-import {execFileSync} from 'node:child_process';
-import {readFile,lstat,writeFile,rename,unlink,realpath} from 'node:fs/promises';
+import {execFileSync,spawnSync} from 'node:child_process';
+import {constants} from 'node:fs';
+import {uptime} from 'node:os';
+import {readFile,lstat,writeFile,rename,unlink,realpath,open} from 'node:fs/promises';
 import {isAbsolute,join,resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
@@ -78,6 +80,37 @@ function historicalMatch(repo,baseline,revision,f,b){
  }
  return false;
 }
+/** Linux owner-local distributor: kernel lifetime, not a persistent PID sentinel.
+ * Keep one inode across invocations; unlinking a flock file permits two owners.
+ * Quiesce legacy writers at deployment. Migrate their PID-only record only
+ * when its process is absent or the record demonstrably predates this boot.
+ */
+export async function acquireInstallationLock(lock){
+ if(process.platform!=='linux')throw Error('extension_install_lock_requires_linux');
+ const handle=await open(lock,constants.O_CREAT|constants.O_RDWR|constants.O_NOFOLLOW,0o600);
+ try{
+  const st=await handle.stat();
+  if(!st.isFile()||st.size>64)throw Error('unexpected_install_lock');
+  // The child inherits the open file description; the parent retains the
+  // kernel lock when flock exits. Closing the descriptor (or dying) releases it.
+  const r=spawnSync('flock',['-n','-E','75','3'],{stdio:['ignore','ignore','pipe',handle.fd],timeout:3000});
+  if(r.status===75)throw Error('extension_install_busy');
+  if(r.error||r.status!==0)throw Error('extension_install_lock_unavailable');
+  const current=await lstat(lock);
+  if(current.dev!==st.dev||current.ino!==st.ino)throw Error('extension_install_lock_changed');
+  const legacy=(await handle.readFile('utf8')).trim();
+  if(legacy){
+   if(!/^[1-9][0-9]{0,9}$/.test(legacy))throw Error('unexpected_legacy_install_lock');
+   if(st.mtimeMs>=Date.now()-uptime()*1000-2000){
+    let alive=true;
+    try{process.kill(Number(legacy),0);}catch(e){if(e.code==='ESRCH')alive=false;else if(e.code!=='EPERM')throw e;}
+    if(alive)throw Error('legacy_extension_install_busy');
+   }
+   await handle.truncate(0);
+  }
+  return handle;
+ }catch(e){await handle.close();throw e;}
+}
 export async function installNavigationExtension({repo,installedDir,baseline,fetchMain=true}={}){
  if(!isAbsolute(repo||'')||!isAbsolute(installedDir||'')||!sha.test(baseline||''))throw Error('absolute_paths_and_baseline_required');
  if(resolve(await realpath(installedDir))!==resolve(installedDir))throw Error('installation_path_not_canonical');
@@ -87,9 +120,8 @@ export async function installNavigationExtension({repo,installedDir,baseline,fet
  const desired=git(repo,['rev-parse','refs/remotes/origin/main']).toString().trim();
  if(!sha.test(desired))throw Error('invalid_desired_revision');
  const mp=join(installedDir,marker),lock=mp+'.lock';
- // The lock spans all changes, including the durable forward-repair marker.
- // A crashed process leaves its lock visible for local owner reconciliation.
- await writeFile(lock,String(process.pid)+'\n',{flag:'wx',mode:0o600});
+ // Keep the ephemeral kernel lock across all durable forward-repair changes.
+ const held=await acquireInstallationLock(lock);
  try{
   let state;
   try{state=JSON.parse(await regular(mp));}
@@ -131,7 +163,7 @@ export async function installNavigationExtension({repo,installedDir,baseline,fet
   }
   if(legacy||state.installed_revision!==desired||!(await lstat(mp).catch(()=>null)))await atomic(mp,JSON.stringify({schema:V2,installed_revision:desired,pending_revision:null})+'\n');
   return {ok:true,state:'files_current',desired_revision:desired,installed_revision:desired,installed_version:targetVersion,desired_version:targetVersion,verified_runtime_files:Object.keys(target).length};
- }finally{await unlink(lock);}
+ }finally{await held.close();}
 }
 export async function runScheduledHeartbeat({args=[]}={}){
  if(args.length!==3)throw Error('usage: install-navigation-extension.mjs ABS_REPO ABS_INSTALLED_DIR BASELINE_SHA');

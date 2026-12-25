@@ -1181,8 +1181,14 @@ installed baseline, preserves endpoint.json, rejects local source changes
 runtime source. A small installation marker records an interrupted transition;
 the next run completes that transition before moving to a newer mainline.
 The manifest is written last. No automatic rollback or backup tree is created.
-An abandoned process lock requires owner reconciliation; an ordinary failed
-invocation releases its lock. Neither a Git fetch nor installed files prove
+On Linux the installation lock is an advisory `flock` on a stable local
+inode, retained by the owner's process descriptor. Normal exit, crash and
+reboot release it automatically; the durable pending revision, not the lock,
+records incomplete work. Never unlink the active lock inode. Quiesce the
+legacy PID-sentinel writer at migration; a prior-boot sentinel or a dead
+legacy PID can be reconciled, a live same-boot PID remains busy. The
+Windows checkout route below is separate. The Linux owner distribution
+requires util-linux `flock`. Neither a Git fetch nor installed files prove
 that a browser has loaded the new code.
 
 The adapter exposes the same scheduled job interface as the observation

@@ -295,3 +295,30 @@ test('repair false v1 convergence at unchanged version; verify new resources, pr
   await unlink(join(installedDir,'panel.css'));await assert.rejects(run(),/local_extension_change:panel.css/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+
+test('Linux extension lock excludes concurrent owners and is released on process death', {skip:process.platform!=='linux'}, async()=>{
+ const {acquireInstallationLock}=await import('./ops/install-navigation-extension.mjs');
+ const {mkdtemp,writeFile,utimes,readFile,rm}=await import('node:fs/promises');
+ const {tmpdir,uptime}=await import('node:os');const {join}=await import('node:path');
+ const {spawn}=await import('node:child_process');
+ const dir=await mkdtemp(join(tmpdir(),'extension-lock-')), lock=join(dir,'install.lock');
+ let held,child;
+ try{
+  await writeFile(lock,String(process.pid)+'\n',{mode:0o600});
+  await assert.rejects(acquireInstallationLock(lock),/legacy_extension_install_busy/);
+  const old=new Date(Date.now()-uptime()*1000-60000);await utimes(lock,old,old);
+  held=await acquireInstallationLock(lock);
+  assert.equal(await readFile(lock,'utf8'),'');
+  await assert.rejects(acquireInstallationLock(lock),/extension_install_busy/);
+  await held.close();held=null;
+  const moduleUrl=new URL('./ops/install-navigation-extension.mjs',import.meta.url).href;
+  child=spawn(process.execPath,['--input-type=module','-e',`import {acquireInstallationLock} from ${JSON.stringify(moduleUrl)}; const h=await acquireInstallationLock(process.argv[1]); console.log('locked'); setInterval(()=>{},1000);`,lock],{stdio:['ignore','pipe','pipe']});
+  const exited=once(child,'exit');
+  await Promise.race([once(child.stdout,'data'),exited.then(()=>{throw Error('fixture exited before acquiring lock');}),new Promise((_,reject)=>{const t=setTimeout(()=>reject(Error('fixture lock timeout')),5000);t.unref();})]);
+  await assert.rejects(acquireInstallationLock(lock),/extension_install_busy/);
+  child.kill('SIGKILL');await exited;child=null;
+  held=await acquireInstallationLock(lock);await held.close();held=null;
+  assert.equal(await readFile(lock,'utf8'),'','stable inode remains, kernel ownership gone');
+ }finally{if(child){child.kill('SIGKILL');await once(child,'exit').catch(()=>{});}if(held)await held.close();await rm(dir,{recursive:true,force:true});}
+});
