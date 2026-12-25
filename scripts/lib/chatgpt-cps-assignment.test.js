@@ -277,6 +277,12 @@ test('generic assignment retains the exact ChatGPT compatibility identity and re
   assert.equal(old.duplicate,true);
   assert.equal(old.continuation_id,a.continuation_id);
   const c=store.listTopic('continuation:'+a.continuation_id)[0].payload.continuation;
+  const binding=c.state.magistral_binding;
+  assert.equal(binding.schema,'magistral.execution-binding/v1');
+  assert.equal(binding.intelligence_ref,'assistant:chatgpt');
+  assert.equal(binding.delivery_mode,'automatic');assert.equal(binding.result_timing,'deferred');
+  assert.equal(binding.requirement_ref,task_ref);assert.equal(binding.packet_claim_ref,c.claim.claim_id);
+  assert.equal(binding.claim_epoch,c.claim.epoch);assert.equal(binding.mandate_ref,undefined);
   const recipe=buildAssignedBrowserCpsPrompt(c,registeredBrowserCpsRoute('chatgpt'));
   assert.deepEqual(recipe,buildAssignedChatgptCpsPrompt(c));
   const args=JSON.parse(recipe.prompt.split('\n').find(line=>line.startsWith('{')));
@@ -285,4 +291,19 @@ test('generic assignment retains the exact ChatGPT compatibility identity and re
   assert.equal(buildAssignedBrowserCpsPrompt({...c,provider:'mistral'},registeredBrowserCpsRoute('chatgpt')).ok,false);
   assert.equal(buildAssignedBrowserCpsPrompt(c,null).ok,false);
  }finally{store.close()}
+});
+
+
+test('Magistral resolves the actual native and conversational offer on one common catalog',async()=>{
+ const {createCapabilityCatalog}=await import('../../../inseme/packages/magistral/src/capabilities.js');
+ const {CF_FREE_CHAT_NODE,cloudflareFreeJudgmentOffer}=await import('../../../inseme/packages/magistral/src/cloudflare-free-chat.js');
+ const browser=registeredBrowserCpsRoute('chatgpt').offer;
+ const native=cloudflareFreeJudgmentOffer(CF_FREE_CHAT_NODE,'host:fracta2');
+ const catalog=createCapabilityCatalog({offers:[native,browser]});
+ const resolve=constraints=>catalog.resolve({capability:'judgment',...constraints}).map(o=>o.id);
+ assert.deepEqual(resolve({result_timing:'synchronous'}),[native.id]);
+ assert.deepEqual(resolve({result_timing:'deferred'}),[browser.id]);
+ assert.deepEqual(resolve({intelligence_ref:browser.intelligence_ref}),[browser.id]);
+ assert.deepEqual(resolve({delivery_mode:'manual'}),[]); // not yet an implemented delivery route
+ assert.deepEqual(resolve({execution_surface:'http',provider_ref:browser.provider_ref}),[]);
 });

@@ -7,14 +7,21 @@ import {createGovernedDispatchJournal} from '../../../inseme/packages/cop-core/s
 import {resolveLogicalMissionAttempt} from '../../../inseme/packages/cop-core/src/logical-agent-mission.js';
 import {resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
-import {CF_FREE_CHAT_MODEL} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
+import {CF_FREE_CHAT_MODEL,CF_FREE_CHAT_NODE,cloudflareFreeJudgmentOffer} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
+import {createCapabilityCatalog} from '../../../inseme/packages/magistral/src/capabilities.js';
 import {assessJohnCopAuthority} from './john-cop-authority-preflight.js';
 import {STANDING_BUDGET_ID,STANDING_MANDATE_REF,STANDING_TRANSPORT_LABEL,STANDING_GENERAL_HOST_PROFILE,matchesStandingOperation} from './john-standing-host-policy.js';
 import {resolveJohnDailyNativePool} from './john-native-resource-policy.mjs';
 import {matchesReviewedMcpCgroupWork} from './cps-member-work-loop.js';
 import {runAdmittedCloudflareNativeJudgment,cloudflareJudgmentResourceAssessments} from './cloudflare-free-judgment-cop.mjs';
 import {exactKeys} from './commissioned-work-routes.js';
-const id='handler:magistral:cloudflare-workers-free';
+// The exact supervised mission still pins the approved free provider.
+// Resolve the same Magistral offer as the public Judgment port; no fallback.
+const [offer]=createCapabilityCatalog({offers:[cloudflareFreeJudgmentOffer(CF_FREE_CHAT_NODE,'host:fracta2')]}).resolve({
+ capability:'judgment',provider_ref:'provider:cloudflare-workers-free',
+ intelligence_ref:'model:'+CF_FREE_CHAT_MODEL,execution_surface:'http',
+ delivery_mode:'automatic',result_timing:'synchronous'});
+const id=offer.handler_instance_ref;
 const deny=error=>({ok:false,error});
 const equal=(a,b)=>hashPayload(a)===hashPayload(b);
 const route={capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'};

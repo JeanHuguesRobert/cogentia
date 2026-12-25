@@ -3,6 +3,7 @@
  * be selected. New provider names do not inherit ChatGPT's signed scope.
  */
 import {createHash,randomUUID} from 'node:crypto';
+import {bindCapabilityOffer} from '../../../inseme/packages/magistral/src/execution.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {EventStorePacketClaimCoordinator} from '../../../inseme/packages/cop-kernel/src/packetCoordination.js';
 import {declaredContinuationRecord} from '../../../inseme/packages/cop-core/src/continuation-result.js';
@@ -64,6 +65,9 @@ export async function prepareAssignedBrowserCpsContinuation({store,task_ref,ques
     resumeTo:route.resumeTo,
     expected_result:{schema:'cogentia.step_result/v1'},
     state:{assignment_ref:task_ref,dispatch_mode:route.dispatchMode,
+      // Describe the selected access path, not an additional claim or grant.
+      magistral_binding:bindCapabilityOffer(route.offer,{requirement_ref:task_ref,
+        packet_claim_ref:claim.claim.claim_id,claim_epoch:claim.claim.epoch}),
       question,hop_count},
   };
   const prompt=buildAssignedBrowserCpsPrompt(continuation,route);

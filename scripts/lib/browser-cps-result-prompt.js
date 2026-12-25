@@ -1,7 +1,9 @@
 /** Provider-neutral result prompt; no dispatch or admission.
- * Registry deliberately contains only the existing ChatGPT route. Claude and
- * Mistral require their own reviewed route, authority and return composition.
+ * Only implemented route-specific COP protocol adapters are composed here.
+ * Magistral resolves the offer; the COP adapter retains mandate policy and
+ * result correlation. A registered offer is not channel permission.
  */
+import {createCapabilityCatalog} from '../../../inseme/packages/magistral/src/capabilities.js';
 const CHATGPT=Object.freeze({
   provider:'chatgpt',channel:'browser',idPrefix:'ctn_chatgpt_browser_',
   receiptPrefix:'chatgpt-browser:',capability:'browser.chatgpt.turn',
@@ -10,8 +12,21 @@ const CHATGPT=Object.freeze({
   mandateError:'signed_chatgpt_turn_mandate_required',
   hopError:'signed_chatgpt_turn_hop_limit',
 });
+const routeAdapters=new Map([['offer:chatgpt:browser:automatic',CHATGPT]]);
+const catalog=createCapabilityCatalog({offers:[{
+  id:'offer:chatgpt:browser:automatic',runtime_id:'runtime:chatgpt:browser',
+  host_ref:'host:fracta2',handler_instance_ref:'handler:chatgpt-browser-judgment',
+  provider_ref:'provider:chatgpt',intelligence_ref:'assistant:chatgpt',
+  capability:'judgment',execution_surface:'browser',delivery_mode:'automatic',
+  result_timing:'deferred',context_inheritance:'ambient-host',
+  recovery:'portable-cop-continuation',enabled:true,
+}]});
 export function registeredBrowserCpsRoute(provider){
-  return provider==='chatgpt'?CHATGPT:null;
+  if(typeof provider!=='string'||!provider)return null;
+  const [offer]=catalog.resolve({capability:'judgment',provider_ref:'provider:'+provider,
+    execution_surface:'browser',delivery_mode:'automatic',result_timing:'deferred'});
+  const adapter=offer&&routeAdapters.get(offer.id);
+  return adapter?{...adapter,offer}:null;
 }
 const ID=id=>typeof id==='string'&&/^ctn_[a-zA-Z0-9_]{3,120}$/.test(id);
 const valid=x=>typeof x==='string'&&x.length>0&&x.length<=180;
