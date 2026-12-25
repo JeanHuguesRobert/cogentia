@@ -223,6 +223,18 @@ test('Instagram refuses missing state API, rejected restore and lost visible new
  assert.equal(receipt.ok,false);assert.equal(receipt.insertedLength,0);assert.equal(el.innerText,'onetwo');
 });
 
+test('French standalone post prompt variant is recognized only on the visible creation editor',()=>{
+ const href='https://www.facebook.com/post/create',postRole='facebook.post-composer';
+ const post=node('Que voulez-vous dire\u00a0?'),comment=node('Comment as fixture'),chat=node('Aa'),hidden=node('Que voulez-vous dire ?'),other=node('Que voulez-vous dire au sujet de ce commentaire ?');
+ const nodes=[post,comment,chat,hidden,other];
+ for(const n of nodes){n.ownerDocument={location:new URL(href)};n.getClientRects=()=>[{}];}
+ hidden.getClientRects=()=>[];
+ const env=environment(nodes,href);
+ assert.deepEqual(Array.from(runInNewContext(compileUidStructure(href),env).fields,f=>f.semantic_role),[postRole,role,null,null,null]);
+ post.ownerDocument.location=new URL('https://www.facebook.com/');
+ assert.equal(runInNewContext(compileUidStructure(href),env).fields[0].semantic_role,null);
+});
+
 test('Facebook comment and post use the same Lexical engine as Instagram when observed on the bound target',()=>{
  for(const [href,semanticRole,label] of [[url,role,'Comment as fixture'],
   ['https://www.facebook.com/post/create','facebook.post-composer','Quoi de neuf, fixture ?']]){

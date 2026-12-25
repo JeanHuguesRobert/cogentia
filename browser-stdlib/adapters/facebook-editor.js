@@ -4,12 +4,12 @@ export function editorRole(node) {
   if (!node?.matches?.('[role="textbox"][contenteditable="true"]')) return null;
   const label = node.getAttribute('aria-label') || '';
   if (/^(Commenter en tant que|Comment as )/i.test(label)) return 'facebook.comment-composer';
-  // The standalone post creation route was observed with the French prompt
-  // "Quoi de neuf, … ?". Never identify an arbitrary textbox or chat editor.
+  // Recognize the standalone post prompts, including the French variant
+  // "Que voulez-vous dire ?". Never identify an arbitrary textbox or chat editor.
   const loc = node.ownerDocument?.location;
   if (loc?.pathname !== '/post/create' || !node.getClientRects?.().length) return null;
   const prompts = [label, node.getAttribute('aria-placeholder'), node.getAttribute('data-placeholder')];
-  if (prompts.some(value => /^(Quoi de neuf|What's on your mind)(?:[\s,?]|$)/i.test(value || '')))
+  if (prompts.some(value => /^(?:Quoi de neuf(?:[\s,?]|$)|What's on your mind(?:[\s,?]|$)|Que voulez-vous dire\s*\?\s*$)/i.test(value || '')))
     return 'facebook.post-composer';
   return null;
 }
