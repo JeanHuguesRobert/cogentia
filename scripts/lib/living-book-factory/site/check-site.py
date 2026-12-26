@@ -69,6 +69,24 @@ editorial:
     assert 'mailto:institutmariani@gmail.com' not in (site/"contribuer.html").read_text()
     assert 'id="btn-email"' not in (site/"contribuer.html").read_text()
     assert not (site/"assistants.html").exists()
+    # Opt-in audience is driven by the book identity, not an external tracker.
+    cfg2=json.loads((site/"homepage.json").read_text())
+    cfg2["audience"]={"source_manifest":"living-book.yml"}
+    (site/"homepage.json").write_text(json.dumps(cfg2))
+    manifest=dest/"living-book.yml"
+    manifest.write_text(manifest.read_text().replace("  canonical_host: other.example", "  canonical_host: other.example\n  target_audience: 'Tous & lecteurs'"))
+    rendered=home.render(site/"homepage.json")[site/"index.html"]
+    assert 'id="audience"' in rendered and 'Tous &amp; lecteurs' in rendered
+    assert 'value="https://other.example/"' in rendered
+    assert '/.well-known/living-book-audience.json' in rendered
+    assert 'Aucune mesure disponible' in rendered and 'navigator.share({url:link.value})' in rendered
+    assert 'credentials:\'omit\'' in rendered
+    assert 'capable.acorsica.org' not in rendered
+    manifest.write_text(manifest.read_text().replace('other.example','wrong.example'))
+    try: home.render(site/"homepage.json")
+    except ValueError: pass
+    else: raise AssertionError("Mismatched audience canonical origin accepted")
+
 # Same index capability for a root magazine, nested site and standalone resources.
 index=module("render-editorial-index")
 a=index.source_anchor("projects/first/magazine/story.md")

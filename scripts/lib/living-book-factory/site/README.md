@@ -36,6 +36,23 @@ declared political/editorial extensions. External consumers should use an
 explicit immutable Factory revision, not a local copy of these modules.
 
 
+## Audience (optional)
+
+A homepage may declare `"audience": {"source_manifest": "manifest.yml"}`
+(or `living-book.yml`). The manifest owns `book.id`, `book.canonical_host`
+and `book.target_audience` (string or list). The Factory projects a neutral
+readership description, an observation section and ordinary copy/native-share
+controls for the canonical book URL. It never sends a share automatically,
+counts a share initiation as reception, or inserts a tracking identifier.
+
+The independently refreshed same-origin `/.well-known/living-book-audience.json`
+uses `living-book.audience/v1`: `book_id`, `canonical_url`, `state` (`observed`
+or `partial`), `generated_at`, `observed_from`, `observed_until`, and `counts`
+with nonnegative integer `pages`, `pdf`, `epub`. The counts are HTTP requests
+rather than unique readers or completed downloads. Unknown, mismatched,
+unavailable or stale data is not displayed as zero. The observation file does
+not belong in an immutable book release or in the editorial manifest.
+
 ## Editorial navigation
 
 `render-editorial-index.py` projects an ordered, already admitted editorial

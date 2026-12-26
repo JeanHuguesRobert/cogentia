@@ -128,6 +128,50 @@ def heading(data, id):
     return f'<p class="eyebrow">{e(data["eyebrow"])}</p><h2 id="{id}">{e(data["title"])}</h2>'
 
 
+def audience(cfg):
+    """Optional neutral public observation, independent of immutable book releases."""
+    a=cfg.get("audience")
+    if not a:
+        return ""
+    book_id=e(a["book_id"])
+    url=e(cfg["canonical_base"]+"/")
+    readers=" · ".join(e(x) for x in a["target_audience"])
+    return f'''<section id="audience" aria-labelledby="audience-title" data-book-id="{book_id}">
+ <h2 id="audience-title">Audience du Livre Vivant</h2>
+ <h3>Public visé</h3><p>{readers}</p>
+ <h3>Audience observée</h3>
+ <p id="audience-status" role="status">Aucune mesure disponible pour le moment.</p>
+ <dl class="principle-grid"><div><dt>Accès aux pages</dt><dd id="audience-pages">—</dd></div><div><dt>Requêtes PDF</dt><dd id="audience-pdf">—</dd></div><div><dt>Requêtes EPUB</dt><dd id="audience-epub">—</dd></div></dl>
+ <p>Requêtes HTTP, non lecteurs uniques. Les robots peuvent être compris dans ces mesures.</p>
+ <h3>Lien du Livre Vivant</h3>
+ <p><label for="audience-link">Adresse canonique</label> <input id="audience-link" type="url" readonly value="{url}"></p>
+ <div class="action-row"><button type="button" class="action-secondary" id="audience-copy">Copier le lien</button><button type="button" class="action-secondary" id="audience-share" hidden>Partager</button></div>
+ <p id="audience-share-status" role="status" aria-live="polite"></p>
+</section>
+<script>
+(() => {{
+ const el=id=>document.getElementById(id);
+ const link=el('audience-link');
+ const status=el('audience-share-status');
+ el('audience-copy').addEventListener('click',async()=>{{
+  try {{await navigator.clipboard.writeText(link.value);status.textContent='Lien copié.';}}
+  catch {{link.focus();link.select();status.textContent='Lien sélectionné ; vous pouvez le copier.';}}
+ }});
+ if(typeof navigator.share==='function'){{
+  const button=el('audience-share');button.hidden=false;
+  button.addEventListener('click',async()=>{{try{{await navigator.share({{url:link.value}});}}catch{{}}}});
+ }}
+ const valid=n=>Number.isSafeInteger(n)&&n>=0;
+ fetch('/.well-known/living-book-audience.json',{{cache:'no-store',credentials:'omit',redirect:'error'}}).then(r=>{{if(!r.ok)throw Error();return r.json();}}).then(x=>{{
+  if(x.schema!=='living-book.audience/v1'||x.book_id!==el('audience').dataset.bookId||x.canonical_url!==link.value||!['observed','partial'].includes(x.state)||!Number.isFinite(Date.parse(x.observed_from))||!Number.isFinite(Date.parse(x.observed_until))||!Number.isFinite(Date.parse(x.generated_at))||Date.parse(x.observed_until)<Date.parse(x.observed_from)||Date.parse(x.generated_at)<Date.parse(x.observed_until)||Date.parse(x.generated_at)>Date.now()+60000||Date.now()-Date.parse(x.generated_at)>900000||!['pages','pdf','epub'].every(k=>valid(x.counts?.[k])))return;
+  for(const k of ['pages','pdf','epub'])el('audience-'+k).textContent=x.counts[k].toLocaleString('fr-FR');
+  el('audience-status').textContent='Période observée (UTC) : '+x.observed_from+' — '+x.observed_until+(x.state==='partial'?' · couverture partielle':'')+'.';
+ }}).catch(()=>{{}});
+}})();
+</script>
+'''
+
+
 def home(cfg):
     actions = "".join(anchor(cfg[k], css, arrow=True) for k, css in
                       (("primary_action","action-primary"),("secondary_action","action-secondary")) if cfg.get(k))
@@ -172,7 +216,7 @@ def home(cfg):
  <p class="reading-link">Pour approfondir : {links(h.get("links",[]))}</p>
 </section>
 '''
-    return layout(cfg,cfg["name"]+" — "+cfg["headline"],cfg["lead"],body)
+    return layout(cfg,cfg["name"]+" — "+cfg["headline"],cfg["lead"],body+audience(cfg))
 
 
 def assistants(cfg):
@@ -260,6 +304,18 @@ def render(config_path):
     if not re.fullmatch(r"https://[a-z0-9.-]+",base):
         raise ValueError("canonical_base must identify an HTTPS origin")
     site=config_path.parent
+    if cfg.get("audience") is not None:
+        import yaml
+        opt=cfg["audience"]
+        if not isinstance(opt,dict) or set(opt)!={"source_manifest"} or opt["source_manifest"] not in ("manifest.yml","living-book.yml") or cfg.get("navigation_only"):
+            raise ValueError("Invalid audience declaration")
+        m=yaml.safe_load((site.parent/opt["source_manifest"]).read_text(encoding="utf-8"))
+        b=m["book"]
+        readers=b.get("target_audience")
+        if isinstance(readers,str): readers=[readers]
+        if m.get("schema")!="living-book/v1" or b.get("id")!=site.parent.name or not re.fullmatch(r"[a-z0-9][a-z0-9-]*",b["id"]) or base!="https://"+b["canonical_host"] or not isinstance(readers,list) or not readers or len(readers)>16 or not all(isinstance(x,str) and 0<len(x.strip())<=300 for x in readers):
+            raise ValueError("Invalid audience identity or intended readership")
+        cfg["audience"]={"book_id":b["id"],"target_audience":readers}
     if cfg.get("navigation_only") is True:
         if cfg.get("assistant") or cfg.get("detail_pages"):
             raise ValueError("Navigation-only mode cannot generate additional pages")
