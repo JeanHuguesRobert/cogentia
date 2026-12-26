@@ -4,7 +4,7 @@ subtitle: "Du constat à l'effectivité : une méthode d'hygiène intellectuelle
 author: "Jean Hugues Noël Robert"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., Corte, Corsica"
 date: '2026-12-20'
-last_modified_at: '2026-12-20'
+last_modified_at: '2026-12-26'
 version: '0.1'
 status: "working-paper — formalisation initiale (qualification expérimentale en attente)"
 license: CC BY-SA 4.0
@@ -67,6 +67,8 @@ L'extraction de citations et le contrôle de références peuvent être outillé
 Une finalité sans solution démontrée est un résultat légitime. Ne pas déguiser un souhait en solution, une hypothèse en engagement, un engagement en garantie d'effet.
 
 Pour chaque mécanisme, préciser les étapes, le responsable, les compétences et moyens, les dépendances externes, les incitations, le résultat attendu, le critère observable de réussite et la preuve de réalisation. Distinguer livrables sous contrôle propre et effets dépendant d'autrui. Distinguer activité, production, résultat et impact attribuable : taper du pied pour appeler la pluie ne démontre aucun mécanisme causal.
+
+**Formules pédagogiques complémentaires (26 décembre 2026).** Le Principal valide la formule « Souhaiter qu’il pleuve n’est pas proposer un système d’irrigation » et sa déclinaison interrogative : « Sur la nécessité qu’il pleuve, nous sommes d’accord. Pourrions-nous maintenant parler d’irrigation ? » La première distingue D3 (finalité) de D4 (mécanisme) ; « taper du pied pour appeler la pluie » interroge le lien causal d’un moyen annoncé avec son effet. L’irrigation illustre une famille de moyens à qualifier, non une garantie de résultat. Appliquer le test symétriquement à nos propres propositions : la critique d’un moyen inefficace n’est pas elle-même une solution.
 
 Les états expérimentaux repris de Corsica2038 décrivent la maturité de la proposition, dans un périmètre donné :
 
