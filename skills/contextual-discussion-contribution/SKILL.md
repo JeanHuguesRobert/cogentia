@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 16
+version: 17
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -183,6 +183,27 @@ approfondissement et les hashtags explicitement choisis #Capable #Suvranu
 lorsqu'ils correspondent au sujet. Les liens doivent être vérifiés ; les
 hashtags relèvent du choix éditorial, pas du profil de l'interlocuteur.
 Ne pas transformer un commentaire en publicité sans rapport avec le sujet.
+
+### Destination des liens — préférence du Principal, 26 décembre 2026
+
+Distinguer l'adresse de lecture et la référence de provenance. Pour un
+lecteur ordinaire, privilégier la publication éditorialisée effectivement
+accessible (article du blog, chronique ou chapitre de Livre Vivant),
+plutôt que son fichier source GitHub. Vérifier la correspondance du sujet,
+du contenu et, si elle importe, de la version, ainsi que l'accès réel
+et l'ancre précise. Si le texte intégral est nécessaire et que la
+publication éditorialisée n'en offre qu'une synthèse, le portail public
+du Corpus peut fournir une vue de lecture du document source ; à défaut,
+conserver le lien GitHub. Pour une référence scientifique externe, le DOI
+ou la page de publication restent pertinents. Ne pas substituer une page
+d'accueil générique ou une publication seulement prévue au document visé.
+
+Dans le paquet de mémoire, préserver séparément les références canoniques
+et versionnées utiles à la provenance et à la reconstruction, ainsi que
+le locateur réellement publié. Une URL de lecture ne remplace pas
+l'identité de la source. Ne pas modifier rétroactivement un commentaire
+publié sans décision du Principal. Ce choix éditorial ne change ni la
+politique de divulgation ni l'autorité de publication.
 
 ### Capitalisation documentaire pour Corsica2038
 
