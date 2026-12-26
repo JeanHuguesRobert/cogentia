@@ -1,9 +1,15 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fractanet Ops</title>
+  <title>La NASA — Observatoire public de FractaNet</title>
+  <meta name="description" content="Présentation et observations publiques de la santé de FractaNet, de Cogentia et des agents. Lecture seule.">
+  <link rel="canonical" href="https://cogentia.fractavolta.com/ops/dashboard">
+  <meta name="robots" content="index, follow">
+  <meta property="og:title" content="La NASA — Observatoire public de FractaNet">
+  <meta property="og:description" content="Présentation et observations publiques de la santé de FractaNet, de Cogentia et des agents. Lecture seule.">
+  <meta property="og:url" content="https://cogentia.fractavolta.com/ops/dashboard">
   <style>
     :root {
       --bg: #0f1419;
@@ -118,12 +124,24 @@
 <body>
   <header>
     <div>
-      <h1>Fractanet Ops</h1>
-      <div class="subtitle">Packet attractor blackboard and Guide stack</div>
+      <h1>La NASA — Observatoire public de FractaNet</h1>
+      <div class="subtitle">Networked Agency Situational Awareness · Lecture seule</div>
     </div>
     <div class="subtitle" id="refresh-label">Loading…</div>
   </header>
   <main>
+    <section aria-labelledby="presentation-title">
+      <h2 id="presentation-title">Observer FractaNet</h2>
+      <p>La NASA rend observables les services et agents de FractaNet. Cette entrée publique présente les informations déjà publiées sur leur fonctionnement. Elle s'adresse à toute personne intéressée par FractaNet et les systèmes multi-agents.</p>
+      <p><a href="https://corpus.fractavolta.com/operium/docs/la-nasa.md">Comprendre La NASA</a> · <a href="https://jhn.baronsmariani.org/nasa">Cockpit authentifié</a></p>
+    </section>
+    <section id="audience" aria-labelledby="audience-title" class="card">
+      <h2 id="audience-title">Audience de cette surface publique</h2>
+      <p id="audience-status" role="status">Aucune mesure disponible pour le moment.</p>
+      <p><strong id="audience-count">—</strong> accès HTTP à cette page. Requêtes et non visiteurs uniques ; robots et sondes compris. Les rafraîchissements automatiques des données ne sont pas comptés.</p>
+      <p><label for="audience-link">Adresse canonique</label> <input type="url" id="audience-link" readonly value="https://cogentia.fractavolta.com/ops/dashboard"> <button type="button" id="audience-copy">Copier le lien</button> <button type="button" id="audience-share" hidden>Partager</button> <span id="audience-share-status" role="status"></span></p>
+      <p><a href="/ops/dashboard/audience.json">Observation JSON</a></p>
+    </section>
     <div id="error" hidden></div>
     <div class="grid" id="cards"></div>
     <section>
@@ -230,6 +248,28 @@
       }
     }
 
+    const element = id => document.getElementById(id);
+    const audienceLink = element('audience-link');
+    element('audience-copy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(audienceLink.value); element('audience-share-status').textContent = 'Lien copié.'; }
+      catch { audienceLink.focus(); audienceLink.select(); }
+    });
+    if (typeof navigator.share === 'function') {
+      const button = element('audience-share'); button.hidden = false;
+      button.addEventListener('click', async () => { try { await navigator.share({url: audienceLink.value}); } catch {} });
+    }
+    async function refreshAudience() {
+      try {
+        const r = await fetch('/ops/dashboard/audience.json', {cache:'no-store', credentials:'omit', redirect:'error'});
+        if (!r.ok) throw Error();
+        const x = await r.json(), now = Date.now(), stamp = Date.parse(x.generated_at), first = Date.parse(x.observed_from), last = Date.parse(x.observed_until);
+        if (x.schema !== 'public-surface.audience/v1' || x.surface_id !== 'nasa-public' || x.canonical_url !== audienceLink.value || !['observed','partial'].includes(x.state) || ![stamp,first,last].every(Number.isFinite) || first > last || last > stamp || stamp > now + 60000 || now-stamp > 900000 || !Number.isSafeInteger(x.counts?.pages) || x.counts.pages < 0) throw Error();
+        element('audience-count').textContent = x.counts.pages.toLocaleString('fr-FR');
+        element('audience-status').textContent = 'Période observée (UTC) : ' + x.observed_from + ' — ' + x.observed_until + (x.state === 'partial' ? ' · couverture partielle' : '') + '.';
+      } catch { element('audience-count').textContent='—'; element('audience-status').textContent='Observation indisponible ou ancienne.'; }
+    }
+    refreshAudience();
+    setInterval(refreshAudience, 300000);
     refresh();
     setInterval(refresh, 30000);
   </script>
