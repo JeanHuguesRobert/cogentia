@@ -8,3 +8,6 @@
 - Line 6 split committee claim D1 from unjustified causal/outcome claim; activity not effect.
 - No global score, invented evidence, inferred hidden motive or automatic political decision.
 - State uncertainty and concrete next tests; retain quoted line numbers.
+
+- Line 7: distinguish the binding-vote end, announcement act, ex-ante procedural infeasibility within the stated route, observed attention and absence of documented preparations; do not infer knowledge or motive. Converging indicators support a provisional procedure characterization, not a verdict about the person. A lawful alternative route or proof of timely notice would materially change the assessment.
+- Line 8: conditional proposal, documented preparations and external refusal; failure alone is not evidence of a Gascon offer. Distinguish the two cases without using a global score.

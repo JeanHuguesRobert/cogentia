@@ -5,7 +5,7 @@ author: "Jean Hugues Noël Robert"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., Corte, Corsica"
 date: '2026-12-20'
 last_modified_at: '2026-12-26'
-version: '0.1'
+version: '0.2'
 status: "working-paper — formalisation initiale (qualification expérimentale en attente)"
 license: CC BY-SA 4.0
 language: fr
@@ -27,11 +27,8 @@ provenance:
     - https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/2038/annexes/sources-et-programme.md
     - https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/capable/capable-test.md
 review:
-  status: reviewed
-  reviewed_by:
-    - Jean Hugues Noël Robert
-  reviewed_at: "2026-12-20T16:16:00+01:00"
-  reviewed_ref: f450a6706038d81d40c0450f28146b7bda33bf47
+  status: unreviewed
+  reviewed_by: []
 ---
 
 # Grille des Quatre Discours (G4D)
@@ -69,6 +66,26 @@ Une finalité sans solution démontrée est un résultat légitime. Ne pas dégu
 Pour chaque mécanisme, préciser les étapes, le responsable, les compétences et moyens, les dépendances externes, les incitations, le résultat attendu, le critère observable de réussite et la preuve de réalisation. Distinguer livrables sous contrôle propre et effets dépendant d'autrui. Distinguer activité, production, résultat et impact attribuable : taper du pied pour appeler la pluie ne démontre aucun mécanisme causal.
 
 **Formules pédagogiques complémentaires (26 décembre 2026).** Le Principal valide la formule « Souhaiter qu’il pleuve n’est pas proposer un système d’irrigation » et sa déclinaison interrogative : « Sur la nécessité qu’il pleuve, nous sommes d’accord. Pourrions-nous maintenant parler d’irrigation ? » La première distingue D3 (finalité) de D4 (mécanisme) ; « taper du pied pour appeler la pluie » interroge le lien causal d’un moyen annoncé avec son effet. L’irrigation illustre une famille de moyens à qualifier, non une garantie de résultat. Appliquer le test symétriquement à nos propres propositions : la critique d’un moyen inefficace n’est pas elle-même une solution.
+
+### Test de l’offre de Gascon
+
+**Décision du Principal, 26 décembre 2026.** Ajouter à D4 un examen du procédé par lequel une proposition peut produire des bénéfices propres à son énonciation, indépendamment de sa réalisation. Une offre de Gascon, au sens opératoire retenu ici, est une offre dont la non-réalisation prévisible peut permettre de bénéficier de l'apparence de l'engagement sans en supporter le coût. Le test porte sur le procédé et ses effets, non sur la preuve d'une intention cachée.
+
+Examiner :
+
+1. La faisabilité **ex ante**, à la date de l'annonce : compétences, droit applicable, délais, ressources, conditions explicites et voies alternatives ; distinguer impossible, improbable, conditionnel et incertain.
+2. Les informations raisonnablement accessibles au proposant compte tenu de ses fonctions et moyens, sans assimiler leur accessibilité à la preuve qu'il les connaissait.
+3. Les bénéfices et coûts possibles de l'annonce seule, de la réalisation et du rejet ou de l'échec ; distinguer effets escomptés (hypothèses) et effets effectivement observés, y compris les retours contraires (« l'arroseur arrosé »).
+4. Les actes vérifiables accomplis pour faire aboutir la proposition : préparation, recherche de soutiens, démarches auprès des autorités compétentes, négociation, mise en œuvre, suivi ou révision ; tenir compte des dépendances externes.
+5. Les résultats, écarts et explications concurrentes : un échec, un rejet ou une audience importante ne suffisent pas isolément à caractériser le procédé.
+
+**Test du Canard — raisonnement abductif.** Si plusieurs indices pertinents et suffisamment indépendants convergent vers le même fonctionnement observable, on peut retenir provisoirement cette caractérisation du procédé, en précisant les indices, les contre-indices et ce qui la ferait réviser. L'analogie du canard n'est ni une preuve déductive ni une attribution de duplicité à une personne. La convergence ne nécessite pas de connaître son intention subjective. Une proposition audacieuse, une démarche de négociation explicitement annoncée et une promesse dont une condition nécessaire était absente dès l'origine ne doivent pas être confondues.
+
+Question discriminante : **que rapporte l'annonce si la proposition n'aboutit pas ?** Question complémentaire : **quels actes rendent son aboutissement effectivement plus probable ?**
+
+Ces trois tests se complètent : irrigation (D3 distinct de D4), piétinement (lien causal entre moyen et résultat), offre de Gascon (rapport entre les effets propres de l'annonce et les actes orientés vers sa réalisation). Le Test du Canard est une heuristique de convergence des indices, non un quatrième test obligatoire ni un cinquième discours. Appliquer le tout symétriquement à nos propres engagements, sans score global ni verdict automatique.
+
+### Maturité des mécanismes
 
 Les états expérimentaux repris de Corsica2038 décrivent la maturité de la proposition, dans un périmètre donné :
 
