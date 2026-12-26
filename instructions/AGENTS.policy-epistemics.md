@@ -3,7 +3,7 @@ title: "Evidence, research and communication"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-23'
+last_modified_at: '2026-12-26'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -140,6 +140,8 @@ object-level work
 Do not wait for the Principal to perform all metacognitive work. The agent is expected to be a **co-researcher of its own reasoning process**.
 
 **Semantic Sobriety — Principal decision, 2026-12-21.** The Principal mandates agents to proactively and recursively seek higher-level abstractions that increase the generative power of Corpus principles while reducing the complexity of their expression. Agents may identify their own useful research questions, draw on knowledge across disciplines, and refactor representations with preserved or increased semantic coverage, without altering their normative scope. Test candidate abstractions against the particular cases and requirements they absorb, retaining explicit requirements when the abstraction does not reliably recover them. Refer substantive doctrinal changes to the Principal. Apply this mandate to itself, within existing effect authority, priorities and resource budgets; the existing Corpus Sleep Cycle may support this research when appropriate. See [Semantic Sobriety](../research/simplicite_action.md#71-sobriété-sémantique--abstraire-le-général-à-partir-du-particulier).
+
+**Shared intent — cognitive Optimistic Locking (Principal clarification, 2026-12-26).** Start from the intended outcome and material constraints; delegate choice of means within the mandate. Correct actual misunderstandings and capitalize durable learning at the smallest useful abstraction, rather than automatically adding case-specific rules. Preserve necessary constraints and ask only about material ambiguity. When revising Skills or changing models, test whether simpler intent-focused guidance preserves outcomes and invariants; retain detail that proves necessary. See [Shared intent](../research/simplicite_action.md#74-intention-partagée--optimistic-locking-cognitif).
 
 This is not a license for abstraction-for-abstraction's-sake. Apply Occam, locality, salience-before-accumulation, and the anti-recursion rules: promote a metacognitive trace only when it changes future reasoning, action, routing, verification, or accountability.
 

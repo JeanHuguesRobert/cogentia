@@ -4,10 +4,10 @@ subtitle: KISS, Small is beautiful, Worse is better — éthique de l'action con
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-06-01'
-status: working-paper — note méthodologique v0.9 (Occam Procédural, sobriété sémantique, Boot cognitif et Janus)
+status: working-paper — note méthodologique v0.10 (Occam Procédural / sobriété sémantique / Boot cognitif / Janus / intention partagée)
 language: fr
-version: '0.9'
-last_modified_at: '2026-12-22'
+version: '0.10'
+last_modified_at: '2026-12-26'
 license: CC BY-SA 4.0
 ai_assisted_by:
   - Claude — articulation, 2026-05-30 ; absorption insight anti-capture (2026-06-01)
@@ -190,6 +190,20 @@ L'abstraction acquise lors de l'apprentissage (des cas vers les principes) perme
 **Correspondance Janus — orientation du Principal, 22 décembre 2026.** Le double cheminement du simple vers le complexe et du particulier vers le général est structurellement isomorphe à la double orientation du Principe Janus : vers le passé, les réalisations et leurs traces permettent de reconstruire les invariants et d'en abstraire des principes ; vers l'avenir, ces principes et les capacités élémentaires permettent de construire des réalisations nouvelles. Le présent articule ces deux mouvements. Les réalisations nouvelles, confrontées au Réel, deviennent à leur tour des cas susceptibles d'enrichir ou de corriger les principes. Cette correspondance est une analogie structurelle, non une identité formelle ni une confusion des régimes de preuve : voir le [profil Janus des Livres Vivants](living_book_factory.md#8-the-janus-profile) et la [note fondatrice du Musée Janus](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/musee-mariani/musee_janus_note_fondatrice.md). Le [pattern COP Janus](janus_cognitive_gatekeeper.md) propose une instrumentation expérimentale du retour des preuves futures vers les assertions prospectives.
 
 **Application :** [mandat de sobriété sémantique](../instructions/AGENTS.policy-epistemics.md#metacognitive-initiative--reason-about-the-reasoning), adopté le même jour.
+
+### 7.4 Intention partagée — Optimistic Locking cognitif
+
+**Orientation du Principal, 26 décembre 2026.** À mesure que les capacités des modèles augmentent, il devient possible de privilégier l'expression de l'intention plutôt que la prescription détaillée des moyens. La méthode proposée est volontairement simple : **formuler l'intention, corriger les incompréhensions**. Le Principal délègue le Judgment et le choix des moyens dans le mandat effectif ; il peut observer, intervenir et corriger. Il applique explicitement cette méthode à la propagation de cette orientation dans le Corpus.
+
+> Prescrire l'intention, non le raisonnement. Corriger l'incompréhension, non la liberté de choisir les moyens.
+
+La compréhension partagée se construit par la coopération : exprimer la finalité et les contraintes réellement pertinentes, laisser l'agent mobiliser ses connaissances et ses capacités, confronter le résultat à l'intention et au Réel, puis capitaliser les corrections durables au niveau d'abstraction utile. Il ne s'agit pas d'une procédure à dérouler mécaniquement à chaque interaction. Une correction locale n'exige pas nécessairement une nouvelle règle ; distinguer incompréhension de l'intention, erreur d'exécution ou de connaissance, et changement de l'intention elle-même. Ne pas généraliser une préférence située au-delà de son domaine sans fondement.
+
+L'Optimistic Locking porte ici sur la compréhension et le Judgment, pas sur l'élargissement de l'autorité. Une intention concise peut être riche de sens grâce au contexte partagé et au Corpus ; les finalités, contraintes, exigences non déductibles et frontières du mandat restent préservées. L'agent demande une clarification lorsque l'ambiguïté change matériellement le résultat ou l'autorité, non simplement parce que le Principal n'a pas prescrit un moyen. L'explicitation d'une procédure reste utile lorsque sa valeur est démontrée : capacité insuffisante, reproductibilité, interdépendances, contrôle nécessaire, ou erreur effectivement constatée.
+
+**Hypothèse de maturation à éprouver.** À intention, contexte, contraintes et qualité de résultat comparables, l'accroissement de la capacité cognitive devrait permettre de réduire la complexité des prescriptions nécessaires à l'action. Lors d'un changement de modèle ou d'une refactorisation de Skill, comparer une formulation centrée sur la finalité à la procédure détaillée existante sur les mêmes cas et critères : qualité, couverture des invariants, corrections nécessaires, attention humaine, coût et latence. Conserver les prescriptions dont l'absence entraîne une régression significative. L'hypothèse n'est pas une loi empirique déjà qualifiée ni une obligation de raccourcir tout prompt.
+
+**Cas source :** le [Bullshit Test de premier niveau](grille_quatre_discours.md#bullshit-test-de-premier-niveau--optimistic-locking-appliqué-au-judgment), rapporté par le Principal, délègue le choix des critères de Judgment ; la G4D explicite l'analyse quand utile et Redactor/Reviewer organise sa confrontation et sa correction. Ces moyens sont complémentaires. Voir aussi la [Calculette de l'esprit](calculette_of_the_mind.md#31-offload-the-deterministic-first), la [délégation optimiste du Judgment](../instructions/AGENTS.policy-execution.md#principal-attention-presumed-authority-and-continuation-cogentia-285) et la [projection opérationnelle du mandat de sobriété sémantique](../instructions/AGENTS.policy-epistemics.md#metacognitive-initiative--reason-about-the-reasoning).
 
 ---
 
