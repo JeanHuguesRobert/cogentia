@@ -33,6 +33,23 @@ function currentRevision(repo) {
   if (!sha.test(ref)) throw Error('invalid_revision');
   return ref;
 }
+// Observe the executing checkout once, independently of the changing document
+// refs. Only an admitted, clean, already published identity may be exposed.
+// This is a startup source observation, not a loaded dependency attestation.
+export function observeCorpusStartupSource(root,reader) {
+  const repo={path:root,branch:'main'};
+  try {
+    const admitted=reader.listRepos().find(r=>r.name==='cogentia'&&r.branch===repo.branch);
+    if(!admitted||origin(repo)?.toLowerCase()!==admitted.origin.toLowerCase())return null;
+    const read=cmd=>git(repo,cmd).toString().trim();
+    const revision=read(['rev-parse','HEAD']);
+    if(!sha.test(revision)||revision!==admitted.revision||
+       read(['branch','--show-current'])!==repo.branch||
+       read(['status','--porcelain=v1','--untracked-files=all'])||
+       read(['rev-parse','HEAD'])!==revision||currentRevision(repo)!==revision)return null;
+    return Object.freeze({branch:repo.branch,revision,origin:admitted.origin});
+  }catch{return null;}
+}
 function metadataPublic(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return true;
   for (const key of ['visibility', 'privacy_level', 'confidentiality', 'privacy']) {

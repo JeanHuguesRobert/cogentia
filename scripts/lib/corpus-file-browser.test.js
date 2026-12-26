@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { createPublicResourceReader, readPublicOriginAttestation } from './corpus-file-browser.js';
+import { createPublicResourceReader, readPublicOriginAttestation, observeCorpusStartupSource } from './corpus-file-browser.js';
 import { createCorpusFileBrowser } from './corpus-file-browser-http.js';
 
 function git(repo,...args) {
@@ -204,4 +204,31 @@ test('public origin attestation expires and rejects invalid or future evidence',
   assert.throws(()=>readPublicOriginAttestation(proof,{now,maxAgeMs:1000}),/stale/);
   assert.throws(()=>readPublicOriginAttestation({...proof,verified_at:new Date(now+1000).toISOString()},{now}),/stale/);
   assert.throws(()=>readPublicOriginAttestation({origins:proof.origins},{now}),/stale/);
+});
+
+
+test('health distinguishes startup source from changing document refs and never exposes unqualified source',async t=>{
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'corpus-startup-'));
+  t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+  const repo=makeRepo(base,'cogentia',{'README.md':'Initial'});
+  const first=git(repo,'rev-parse','HEAD');
+  let admitted=true;
+  const reader={listRepos:()=>admitted?[{name:'cogentia',branch:'main',revision:git(repo,'rev-parse','refs/remotes/origin/main'),origin:'fixture/cogentia'}]:[]};
+  const startupSource=observeCorpusStartupSource(repo,reader);
+  assert.deepEqual(startupSource,{branch:'main',revision:first,origin:'fixture/cogentia'});
+  fs.writeFileSync(path.join(repo,'README.md'),'Changed');
+  assert.equal(observeCorpusStartupSource(repo,reader),null);
+  git(repo,'add','README.md');git(repo,'commit','-m','new revision');
+  assert.equal(observeCorpusStartupSource(repo,reader),null);
+  git(repo,'update-ref','refs/remotes/origin/main','HEAD');
+  assert.notEqual(observeCorpusStartupSource(repo,reader).revision,first);
+  const server=createCorpusFileBrowser(reader,{startupSource});
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const health=()=>fetch('http://127.0.0.1:'+server.address().port+'/health');
+  assert.deepEqual((await (await health()).json()).source_at_startup,{cogentia:{branch:'main',revision:first}});
+  admitted=false;
+  assert.equal(observeCorpusStartupSource(repo,reader),null);
+  const revoked=await health();assert.equal(revoked.status,503);
+  assert.deepEqual((await revoked.json()).source_at_startup,{cogentia:null});
 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { createPublicResourceReader, verifyPublicOrigins, readPublicOriginAttestation } from './lib/corpus-file-browser.js';
+import { createPublicResourceReader, verifyPublicOrigins, readPublicOriginAttestation, observeCorpusStartupSource } from './lib/corpus-file-browser.js';
 import { createCorpusFileBrowser } from './lib/corpus-file-browser-http.js';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -22,6 +22,7 @@ if(!originFile) throw Error('CORPUS_PUBLIC_ORIGINS_FILE is required (verified pu
 const admittedOrigins=()=>readPublicOriginAttestation(JSON.parse(readFileSync(originFile,'utf8')), {maxAgeMs:Number(process.env.CORPUS_PUBLIC_ORIGINS_MAX_AGE_MS || 86400000)});
 admittedOrigins();
 const reader=createPublicResourceReader({root:process.cwd(),registryPath,admittedOrigins});
+const startupSource=observeCorpusStartupSource(process.cwd(),reader);
 const port=Number(process.env.CORPUS_PORT || 8799);
 if(!Number.isInteger(port) || port<0 || port>65535) throw Error('invalid_port');
 const publicBaseUrl=process.env.CORPUS_PUBLIC_BASE_URL || (process.env.CORPUS_NODE_ID==='fracta2'?'https://corpus.fractavolta.com':undefined);
@@ -31,7 +32,7 @@ let observer;
 const observerError=()=>console.error('Corpus discovery observer: aggregate state unavailable');
 if(observationFile)try{observer=createDiscoveryObserver({file:observationFile,base:publicBaseUrl,onError:observerError});}catch{observerError();}
 const server=createCorpusFileBrowser(reader,{search:createPublicPortalSearch(reader,{baseUrl:process.env.CORPUS_PUBLIC_SEARCH_URL || 'http://127.0.0.1:8790'}),nodeId:process.env.CORPUS_NODE_ID || 'unspecified',
-  publicBaseUrl,observeRequest:observer?.observe,
+  publicBaseUrl,startupSource,observeRequest:observer?.observe,
   onError:error=>console.error('Corpus File Browser:',error.message)});
 if(observer){
   const flush=()=>{try{observer.flush();}catch{observerError();}};

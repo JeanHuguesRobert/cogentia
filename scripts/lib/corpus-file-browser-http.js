@@ -144,7 +144,7 @@ function discoveryPage(req,res,format,model,body,{base,route,indexable=false,for
 }
 const json = (req,res,value) => send(req,res,200,JSON.stringify(value,null,2)+'\n','application/json; charset=utf-8');
 const page = (req,res,value,headers={}) => send(req,res,200,value,'text/html; charset=utf-8',headers);
-export function createCorpusFileBrowser(reader,{nodeId='unspecified',onError=()=>{},publicBaseUrl,search,observeRequest}={}) {
+export function createCorpusFileBrowser(reader,{nodeId='unspecified',onError=()=>{},publicBaseUrl,search,observeRequest,startupSource=null}={}) {
   const base=normalizePublicBase(publicBaseUrl);
   return http.createServer(async (req,res)=>{
     if(observeRequest)observeRequest(req,res);
@@ -200,7 +200,13 @@ export function createCorpusFileBrowser(reader,{nodeId='unspecified',onError=()=
         const xml='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+entries.map(e=>'<url><loc>'+escape(e.loc)+'</loc>'+(e.lastmod?'<lastmod>'+escape(e.lastmod)+'</lastmod>':'')+'</url>').join('\n')+'\n</urlset>\n';
         send(req,res,200,xml,'application/xml; charset=utf-8');return;
       }
-      if (parts.length===1 && parts[0]==='health') {const count=reader.listRepos().length;send(req,res,count?200:503,JSON.stringify({ok:count>0,service:'corpus-file-browser',node:nodeId,repositories:count})+'\n','application/json; charset=utf-8');return;}
+      if (parts.length===1 && parts[0]==='health') {
+        const repos=reader.listRepos(),count=repos.length;
+        // Do not leak a formerly admitted origin after its admission is revoked.
+        const admitted=startupSource&&repos.some(r=>r.name==='cogentia'&&r.origin===startupSource.origin&&r.branch===startupSource.branch);
+        const source_at_startup={cogentia:admitted?{branch:startupSource.branch,revision:startupSource.revision}:null};
+        send(req,res,count?200:503,JSON.stringify({ok:count>0,service:'corpus-file-browser',node:nodeId,repositories:count,source_at_startup})+'\n','application/json; charset=utf-8');return;
+      }
       if (parts.length===1 && ['llms.txt','llms-full.txt'].includes(parts[0])) {
         const file=parts[0], repos=reader.listRepos();
         // These are global fan-out projections, not twenty distinct books.
