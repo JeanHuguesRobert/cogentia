@@ -31,7 +31,15 @@ classification_confidence: "strong"
 
 > *Cogito ergo sum.* *Cogentia ergo scimus.*
 
-📖 **Start here →** [**COGENTIA.md**](COGENTIA.md) — the framework in five distinctive moves (entry-point document, ~5 minute read).
+📖 **Start here →** [**COGENTIA.md**](COGENTIA.md) — first **why Cogentia**, then **how Cogentia works** (the five commitments; ~5 minute read).
+
+Quick route:
+
+- [Why Cogentia?](COGENTIA.md#why-cogentia) — cognitive dependence, effective capacity and the anti-capture purpose;
+- [How Cogentia works](COGENTIA.md#how-cogentia-works) — the method, architecture and five commitments;
+- [The Sovereign Digital Twin](research/cogentia-digital-twin.md) — the individual-scale architecture;
+- [Agent-Resumable CLI](research/agent_resumable_cli.md) — the provider-neutral continuation protocol;
+- [DHITL — Democratic Humans in the Loop](https://github.com/JeanHuguesRobert/marenostrum/blob/main/research/DHITL.md) — the political layer.
 
 ## Quick Orientation
 

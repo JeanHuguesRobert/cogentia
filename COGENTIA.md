@@ -47,6 +47,13 @@ Statut : document source d'identité pour Cogentia.
 
 Fonction dans le corpus : document source d'identité de Cogentia et de ses moyens de production de connaissance.
 
+This document answers two questions:
+
+- [**Why Cogentia?**](#why-cogentia) — the problem of cognitive dependence and the political purpose of the project;
+- [**How Cogentia works**](#how-cogentia-works) — the method, architecture and five commitments that implement that purpose.
+
+The repository [README](README.md) is the operational entry point; this document is the identity and intelligibility entry point.
+
 **Orientation de dénomination du Principal, 2026-11-28.** Employer simplement **Cogentia** pour désigner la solution intégrée, plutôt que de multiplier les appellations de l'ensemble. Les noms des composants, langages, protocoles et infrastructures (Inox, COP/CPS, Operium, Fractanet, Inseme, Ubikia, Mneme, etc.) continuent de désigner leurs responsabilités propres. Cette lecture éditoriale de la décision ne commande ni renommage des dépôts, identifiants, protocoles ou domaines, ni absorption des projets et institutions qui utilisent Cogentia. Le caractère ouvert, modulaire, distribué et substituable demeure. La qualification historique ci-dessous comme framework de production de connaissance reste pertinente, sans limiter le nom de la solution à la seule CLI ou au seul dépôt.
 
 À lire avant : [Carte globale du Corpus](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/research/corpus-map.md) et [Discours de la seconde méthode](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/second_method.md).
@@ -69,7 +76,37 @@ Dernière consolidation : 2026-07-13 — ajout du point d’entrée opérationne
 
 ---
 
-**Intuition before terminology.** Imagine commissioning work, passing a folder to a colleague, receiving separate deliveries, or collecting a parcel left at a pickup point. Cognitive work can circulate and resume in much the same way: its identity and instructions need not depend on the person or software currently handling it. Computers and AI make this familiar cooperation dramatically cheaper and faster, potentially enabling organizational forms impractical by hand. This is the starting point of [Cognitive Packet Switching](research/cognitive_packet_switching.md); Cogentia supplies methods and tools for carrying it out and checking its results.
+## Why Cogentia?
+
+AI is making cognitive processing cheaper, faster and more widely available. That is a major opportunity — and it changes where dependence is created. If memory, data, context, tools, access rights and traces remain controlled by the provider of the current AI, a person may become more capable in the short term while becoming less able to continue, verify, transfer or redirect their own work.
+
+The central problem is therefore not simply whether an AI is powerful or safe. It is whether the human using it retains the conditions of their own effective capacity.
+
+Cogentia exists to make it possible to **use AI without becoming a prisoner of the AI that currently serves you**. The model may change. The provider may change. A channel may fail. The person's memory, mandate, trace of acts and ability to continue must not disappear with them.
+
+Its governing distinction is between declared and effective capability:
+
+1. a system may claim that a capability exists;
+2. a channel may or may not make it accessible;
+3. an action may or may not actually be performed;
+4. its effect may or may not be verifiable;
+5. the capability may or may not be transferable and resumable elsewhere.
+
+Cogentia treats this chain as an infrastructure and political question. **Traceability of acts** is not bureaucratic decoration: it is what makes delegated capacity observable, corrigible and compatible with initiative. Portability and provider neutrality are not convenience features: they are anti-capture conditions. Living humans retain political authority; computer assistance increases their capacity without becoming their sovereign.
+
+The short version is:
+
+> **The model provides intelligence; Cogentia preserves continuity, context, mandates, traces and control.**
+
+For the political and constitutional extension, see [DHITL — Democratic Humans in the Loop](https://github.com/JeanHuguesRobert/marenostrum/blob/main/research/DHITL.md), [Democratic AI Safety](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/democratic_ai_safety.md), and [Traçabilité des actes](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/traceabilite_des_actes.md). For the individual-scale architecture, see [The Sovereign Digital Twin](research/cogentia-digital-twin.md).
+
+## How Cogentia works
+
+The rest of this document explains the method and architecture that turn that purpose into a working corpus and replaceable infrastructure.
+
+### Intuition before terminology
+
+Imagine commissioning work, passing a folder to a colleague, receiving separate deliveries, or collecting a parcel left at a pickup point. Cognitive work can circulate and resume in much the same way: its identity and instructions need not depend on the person or software currently handling it. Computers and AI make this familiar cooperation dramatically cheaper and faster, potentially enabling organizational forms impractical by hand. This is the starting point of [Cognitive Packet Switching](research/cognitive_packet_switching.md); Cogentia supplies methods and tools for carrying it out and checking its results.
 
 Cogentia is a framework for **distributed, computer-assisted knowledge production**, using deterministic software and AI technologies where appropriate. Its purpose is to support human knowledge work; the capabilities of its tools, the authority delegated to them, and the outcomes actually achieved by people remain distinct.
 
