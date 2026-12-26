@@ -186,14 +186,33 @@ preuve de désaccord. Voir [COP Memory Profile](https://github.com/JeanHuguesRob
 et [Principe de Localité, redirection générative](../research/locality_principle.md#132-programmability-and-data-local-execution-principal-clarification-2026-12-22).
 
 La qualification du niveau et son motif peuvent figurer dans le paquet
-existant en termes simples. L'admission de références/descriptifs sans corps
-de texte dans la projection relationnelle reste à qualifier dans
-[Inseme #204](https://github.com/JeanHuguesRobert/inseme/issues/204).
-Une limite d'import ne justifie pas de relever artificiellement la rétention :
-conserver le paquet minimal autorisé dans le registre canonique, indiquer
-l'éventuel rattachement non effectué, et corriger le consommateur en suivant
-le chantier existant. Aucun changement de schéma ni d'autorité d'émission
-ne découle de cette orientation.
+existant en termes simples. Le chemin de rattachement documentaire
+[Inseme #204](https://github.com/JeanHuguesRobert/inseme/issues/204) accepte
+désormais les paquets P1/P2 sans corps de texte, sous les contrôles
+existants. Contrat opératoire minimal pour ce chemin : état `sent`,
+direction `outbound`, date, canal, sujet et représentation résolus,
+visibilité et registre concordants ; sous `interaction`,
+`publication_actor`, `contribution_url` HTTPS,
+`observation_status: verified`, `observed_at`,
+`retention_level: P1` ou `P2` et `retention_authority`.
+Une conservation ouverte exige aussi `interaction.archive_visibility: public`.
+P2 ajoute `memory_descriptor.summary` ; locateur parent, référence
+d'apparition, empreinte SHA-256 observée et sources de reconstruction
+sont facultatifs selon la finalité. La déclaration d'observation doit
+correspondre à un constat effectif ; elle ne se déduit pas de l'URL.
+Une interaction déclarée mais non observée peut rester dans le registre
+au niveau approprié sans être présentée comme vérifiée par ce chemin.
+
+Le planificateur compare l'identité de l'événement et le digest enregistré
+s'il existe, sans assimiler absence de digest à égalité des textes.
+Une révision purement descriptive ne crée pas une nouvelle interaction ;
+la référence épinglée originale reste inchangée. Le chemin historique
+avec snapshot reste disponible ; P3/P4 par référence vers une copie
+exacte externe sans snapshot inline reste à qualifier.
+La qualification synthétique est acquise, le premier rattachement P1/P2
+réel reste à constater. Une limite d'import ne justifie pas de relever
+artificiellement la rétention. Aucun changement de schéma SQL ni
+d'autorité d'émission ne découle de cette évolution.
 
 ## Minimal repository structure
 

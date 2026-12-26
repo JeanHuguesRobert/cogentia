@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 14
+version: 15
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -369,11 +369,15 @@ Après le geste humain :
    texte ni hydrater tout l'historique. Une perte ultérieure du locateur
    laisse éventuellement un descriptif utilisable, pas une preuve de
    suppression ou du texte exact.
-5. Le validateur de rattachement actuel exige encore un snapshot inline.
-   Si le régime retenu est P1/P2, ne pas fabriquer cette copie pour
-   satisfaire le logiciel : utiliser le registre canonique minimal, signaler
-   le rattachement bloqué et reprendre Inseme #204. Ne pas contourner les
-   contrôles de garde, de visibilité, d'identité ou d'idempotence.
+5. Pour P1/P2 sans corps de texte, le planificateur de rattachement
+   accepte désormais le paquet minimal selon le contrat documenté dans
+   [Interaction Packets](../../interaction_packets/PACKAGE.md#conservation-et-proportionnalité-probatoire--orientation-du-principal-26-décembre-2026).
+   Utiliser le chemin opérateur existant, sans requête automatique vers le
+   permalien ; préparer, appliquer sous autorité et vérifier le reçu et
+   le rejeu. Les contrôles de garde, de visibilité, d'identité et
+   d'idempotence restent applicables. Le chemin sans snapshot a passé
+   les tests synthétiques sur Fracta2 ; le premier rattachement P1/P2
+   réel reste à constater ([Inseme #204](https://github.com/JeanHuguesRobert/inseme/issues/204)).
    Les traces P3/P4 déjà conservées ne sont pas supprimées par ce changement.
 
 ## Raccordement à l'Assistant de Navigation
