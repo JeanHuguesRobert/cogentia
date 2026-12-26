@@ -112,7 +112,16 @@ Live navigation increment independently verified from ThinkPad on 2026-12-21: 18
 
 ## Discoverability observatory (CPS #391)
 
-The browser accumulates completed HTTP requests by UTC day and fixed categories: method, response status family, representation, route class, self-declared crawler family and coarse referral class. Health requests are excluded. There are no raw IP addresses, cookies, user-agent strings, search terms, arbitrary resource paths, referrer URLs or individual visit records in this state. These counts describe requests, not unique visitors or authenticated crawler identity. Synthetic test user agents are classified separately; an ordinary probe without an explicit synthetic identifier may remain unclassified.
+The browser accumulates completed HTTP requests by UTC day and fixed categories: method, response status family, representation, route class, self-declared crawler family and coarse referral class. Health requests are excluded. There are no raw IP addresses, cookies, user-agent strings, search terms, arbitrary request paths, referrer URLs or individual visit records in this state. These counts describe requests, not unique visitors or authenticated crawler identity. Synthetic test user agents are classified separately; an ordinary probe without an explicit synthetic identifier may remain unclassified.
+
+Document-level increment (2026-12-26): successful GETs of admitted public Git
+resources also contribute to an optional per-day `documents` aggregate in the
+same v1 file. It counts canonical path keys, not raw request URLs or queries;
+128 distinct keys per UTC day (maximum 180 characters each), with overflow
+counted separately. Earlier days without this field have unknown document-level
+evidence. Counts for tracked keys are exact, but if overflow is nonzero they
+are not an exhaustive popularity ranking. No individual request histories.
+The existing weekly reader continues to use the original fixed categories.
 
 Production default: discovery-counts.json alongside the existing origin attestation (port 8799). Override with CORPUS_DISCOVERY_STATE. Temporary test instances using an ephemeral port do not share production counters. The file is owner-only (0600), atomically replaced every minute when dirty and on graceful shutdown, with a rolling 30 UTC day window in the report and on write. Abrupt termination can lose the latest unflushed counts. Observation errors do not stop document service. No public analytics endpoint.
 

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {ADMITTED_DOCUMENT} from './corpus-discovery-observer.js';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { Marked } from 'marked';
@@ -245,6 +246,7 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
         const resource=reader.read(name,file,revision);
         if (resource?.tooLarge) {send(req,res,413,'Resource exceeds the current serving limit\n');return;}
         if (resource) {
+          res[ADMITTED_DOCUMENT]=encodePath(parts);
           const {bytes,...meta}=resource;
           const text=textOf(bytes), imageType=contentType(file);
           const canonical='https://github.com/'+resource.origin+'/blob/'+resource.revision+encodePath(segments);

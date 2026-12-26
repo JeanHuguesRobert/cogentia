@@ -1,5 +1,5 @@
-// Aggregate request evidence only. No raw identifiers, paths, query terms,
-// cookies, IPs or individual request records are retained.
+// Aggregate request evidence only. No raw request paths, query terms, cookies,
+// IPs or individual request records. Only admitted document identifiers count.
 import fs from 'node:fs';
 import {dirname} from 'node:path';
 
@@ -14,6 +14,20 @@ export const DISCOVERY_FIELDS=Object.freeze({
   referrals:['none','same_origin','github','search_engine','other']
 });
 const fields=DISCOVERY_FIELDS;
+export const ADMITTED_DOCUMENT=Symbol('admitted public document');
+export const MAX_DOCUMENTS_PER_DAY=128;
+const documentKey=value=>typeof value==='string'&&value.length<=180&&/^\/[A-Za-z0-9._-]+\/[^?#\x00-\x20\x7f]+$/.test(value)&&!value.split('/').some(x=>x==='.'||x==='..');
+function cleanDocuments(value,requests,strict){
+ if(value===undefined)return undefined; // Before deployment, no document evidence.
+ const invalid=()=>{if(strict)throw Error('invalid_discovery_documents');return undefined;};
+ if(!value||typeof value!=='object'||!value.counts||typeof value.counts!=='object'||Array.isArray(value.counts)||!Number.isSafeInteger(value.other)||value.other<0)return invalid();
+ const entries=Object.entries(value.counts);
+ if(entries.length>MAX_DOCUMENTS_PER_DAY||entries.some(([k,v])=>!documentKey(k)||!Number.isSafeInteger(v)||v<=0))return invalid();
+ const total=entries.reduce((sum,[,n])=>sum+n,value.other);
+ if(!Number.isSafeInteger(total)||total>requests)return invalid();
+ return {counts:Object.fromEntries(entries),other:value.other};
+}
+
 const utcDay=now=>new Date(now).toISOString().slice(0,10);
 const blank=()=>({requests:0,...Object.fromEntries(Object.entries(fields).map(([field,keys])=>[field,Object.fromEntries(keys.map(k=>[k,0]))]))});
 const safeCount=x=>Number.isSafeInteger(x)&&x>=0?x:0;
@@ -49,6 +63,7 @@ function cleanDays(data,now,retentionDays,strict=false){
     }
     const record=blank();record.requests=safeCount(value.requests);
     for(const [field,keys] of Object.entries(fields))for(const key of keys)record[field][key]=safeCount(value[field]?.[key]);
+    const documents=cleanDocuments(value.documents,record.requests,strict);if(documents)record.documents=documents;
     days[day]=record;
   }
   return days;
@@ -85,6 +100,13 @@ export function createDiscoveryObserver({file,base,clock=Date.now,retentionDays=
         const dims={methods:fields.methods.includes(req.method)?req.method:'other',responses:response,representations:representation,routes:route,agents:agent(req.headers['user-agent']),referrals:referral(req.headers.referer,base)};
         d.requests=Math.min(Number.MAX_SAFE_INTEGER,d.requests+1);
         for(const [field,key] of Object.entries(dims))d[field][key]=Math.min(Number.MAX_SAFE_INTEGER,d[field][key]+1);
+        // A request is counted by canonical document key only after successful
+        // admission by the HTTP reader. Never trust a request URL as evidence.
+        if(req.method==='GET'&&(response==='success'||response==='not_modified')&&typeof res[ADMITTED_DOCUMENT]==='string'){
+          const docs=d.documents??={counts:Object.create(null),other:0},key=res[ADMITTED_DOCUMENT];
+          if(documentKey(key)&&(Object.hasOwn(docs.counts,key)||Object.keys(docs.counts).length<MAX_DOCUMENTS_PER_DAY))docs.counts[key]=(docs.counts[key]||0)+1;
+          else docs.other++;
+        }
         dirty=true;
       }catch{onError();}
     });

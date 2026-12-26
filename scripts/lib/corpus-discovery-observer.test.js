@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {EventEmitter} from 'node:events';
-import {createDiscoveryObserver,readDiscoveryReport} from './corpus-discovery-observer.js';
+import {createDiscoveryObserver,readDiscoveryReport,ADMITTED_DOCUMENT,MAX_DOCUMENTS_PER_DAY} from './corpus-discovery-observer.js';
 
 test('bounded daily counts, no raw request data, expiry and restart',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'corpus-observer-'));
@@ -37,4 +37,24 @@ test('bounded daily counts, no raw request data, expiry and restart',()=>{
     now+=2*86400000;request('/');observer.flush();
     assert.deepEqual(Object.keys(readDiscoveryReport(file,{now,retentionDays:2}).days),['2026-12-23']);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test('document counts are admission-bound, bounded, and survive restart without raw query data',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'corpus-doc-count-'));
+ try{
+  const file=path.join(dir,'counts.json'),now=Date.parse('2026-12-26T12:00:00Z');
+  const config={file,clock:()=>now};let observer=createDiscoveryObserver(config);
+  function request(key,status=200,method='GET'){
+   const req={url:'/untrusted/SECRET?q=SECRET',method,headers:{}};const res=new EventEmitter();res.statusCode=status;res.getHeader=()=> 'text/html';
+   if(key!==undefined)res[ADMITTED_DOCUMENT]=key;observer.observe(req,res);res.emit('finish');
+  }
+  request();request('/repo/private',404);request('/repo/known',200,'HEAD');
+  request('/repo/public.md');request('/repo/public.md',304);
+  for(let i=1;i<=MAX_DOCUMENTS_PER_DAY;i++)request('/repo/'+i+'.md');
+  observer.flush();observer=createDiscoveryObserver(config);request('/repo/public.md');observer.flush();
+  const data=readDiscoveryReport(file,{now,strict:true}).days['2026-12-26'];
+  assert.equal(Object.keys(data.documents.counts).length,MAX_DOCUMENTS_PER_DAY);assert.equal(data.documents.counts['/repo/public.md'],3);assert.equal(data.documents.other,1);
+  assert.doesNotMatch(fs.readFileSync(file,'utf8'),/SECRET|private|known/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

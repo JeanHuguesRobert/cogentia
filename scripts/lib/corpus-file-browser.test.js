@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createPublicResourceReader, readPublicOriginAttestation, observeCorpusStartupSource } from './corpus-file-browser.js';
 import { createCorpusFileBrowser } from './corpus-file-browser-http.js';
+import {createDiscoveryObserver,readDiscoveryReport} from './corpus-discovery-observer.js';
 
 function git(repo,...args) {
   return execFileSync('git',['-C',repo,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
@@ -70,11 +71,18 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
   const admittedOrigins={'cogentia':'fixture/cogentia','private-fixture':'fixture/private-fixture'};
   const reader=createPublicResourceReader({root:base,registryPath:registry,admittedOrigins});
   const errors=[];
-  const server=createCorpusFileBrowser(reader,{nodeId:'fixture-node',publicBaseUrl:'https://corpus.example.org',onError:e=>errors.push(e.message)});
+  const counts=path.join(base,'traffic.json'),observer=createDiscoveryObserver({file:counts});
+  const server=createCorpusFileBrowser(reader,{nodeId:'fixture-node',publicBaseUrl:'https://corpus.example.org',observeRequest:observer.observe,onError:e=>errors.push(e.message)});
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const url='http://127.0.0.1:'+server.address().port;
   const get=(p,options)=>fetch(url+p,options);
+  assert.equal((await get('/cogentia/docs/article.md?format=raw&q=PRIVATE_QUERY')).status,200);
+  assert.equal((await get('/cogentia/docs/hidden.md')).status,404);
+  observer.flush();
+  const observed=Object.values(readDiscoveryReport(counts,{strict:true}).days)[0];
+  assert.deepEqual(observed.documents,{counts:{'/cogentia/docs/article.md':1},other:0});
+  assert.doesNotMatch(fs.readFileSync(counts,'utf8'),/PRIVATE_QUERY|hidden.md/);
   const searchHome=await get('/search');
   assert.equal(searchHome.status,200);
   assert.match(searchHome.headers.get('content-security-policy'),/sandbox allow-forms/);
