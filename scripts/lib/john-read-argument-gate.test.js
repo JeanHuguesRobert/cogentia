@@ -29,3 +29,11 @@ test('managed frame identity observation requires the existing frame selector an
   {...args,expected_frame_origin:'https://frame.example/path'},{...args,action:'status'}])
   assert.throws(()=>normalizeJohnReadArguments('browser.hosted.inspect',bad));
 });
+
+test('context read diagnoses a misplaced URL selector without relaxing the gate',()=>{
+ const args={action:'context',tab_id:42,browser_instance_id:'thinkpad-chrome',max_chars:12000};
+ assert.deepEqual(normalizeJohnReadArguments('browser.hosted.inspect',args),args);
+ assert.throws(()=>normalizeJohnReadArguments('browser.hosted.inspect',{
+  ...args,expected_url:'https://example.org/post'
+ }),/john_read_arguments_invalid: expected_url is not accepted for action=context/);
+});

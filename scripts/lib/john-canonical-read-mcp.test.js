@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {resolveCallerAuth} from './cogentia-mcp-auth.js';
-import {createMcpCore} from './cogentia-mcp-core.js';
+import {createMcpCore,TOOLS} from './cogentia-mcp-core.js';
 
 test('MCP canonical browser read defaults pass envelope gate; explicit invalid budgets still fail',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'john-read-mcp-'));
@@ -24,6 +24,12 @@ test('MCP canonical browser read defaults pass envelope gate; explicit invalid b
   const auth=resolveCallerAuth(env,{headers:{authorization:'Bearer fixture'},meta:{
    'cogentia.actor':'agent:jhn','cogentia.mandate_ref':'mandate:chatgpt-corpus-coding'}});
   const core=createMcpCore(env);
+  const fields=TOOLS.find(t=>t.name==='cogentia_john_run').inputSchema.properties.read_arguments.properties;
+  assert.match(fields.expected_url.description,/Omit for context/);
+  await assert.rejects(core.callTool('cogentia_john_run',{
+   prompt:'Read fixture only',capability:'browser.hosted.inspect',exposure:'read_only',
+   read_arguments:{action:'context',tab_id:42,expected_url:'https://example.org/post'}
+  },{auth}),/john_read_arguments_invalid: expected_url is not accepted for action=context/);
   for(const [capability,read_arguments] of [['browser.navigation.instances',{}],
     ['browser.hosted.inspect',{action:'tabs'}]]){
    const args={prompt:'Read fixture only',capability,read_arguments,exposure:'read_only'};
