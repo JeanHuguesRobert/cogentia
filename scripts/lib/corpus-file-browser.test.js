@@ -183,6 +183,8 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
     const r=await get(resource,{headers});assert.equal(r.status,status);if(status!==200)assert.equal(await r.text(),'');
   }
   assert.equal((await get('/cogentia/docs/hidden.md?format=raw',{headers:{'If-None-Match':'*'}})).status,404);
+  const part=await get(resource,{headers:{Range:'bytes=0-2','If-Range':tag}});assert.equal(part.status,206);assert.equal(part.headers.get('content-range'),'bytes 0-2/'+Buffer.byteLength(readme));assert.deepEqual(Buffer.from(await part.arrayBuffer()),Buffer.from(readme).subarray(0,3));
+  assert.equal((await get('/cogentia/docs/hidden.md?format=raw',{headers:{Range:'bytes=0-2'}})).status,404);
   const head=await get('/cogentia/README.md?format=raw',{method:'HEAD'});
   assert.equal(head.status,200);assert.equal(await head.text(),'');assert.equal(Number(head.headers.get('content-length')),Buffer.byteLength(readme));
   assert.equal(await (await get('/cogentia/docs/a%20b.md?format=raw')).text(),'# A page\n');

@@ -27,14 +27,38 @@ export function evaluateReadPreconditions(headers,{etag,lastModified}={}){
  else {const since=date(headers['if-modified-since']);if(Number.isFinite(modified)&&Number.isFinite(since)&&modified<=since)return 304;}
  return 200;
 }
+// RFC 9110 §§13.1.5, 14.1.2, 14.2. Single byte range, no multipart.
+// Invalid/unknown/multiple ranges fall back to the full representation.
+export function selectByteRange(value,length){
+ if(typeof value!=='string'||value.length>8192||length===0)return null;
+ const m=/^bytes=([0-9]*)-([0-9]*)$/i.exec(ows(value));
+ if(!m||(!m[1]&&!m[2]))return null;
+ const size=BigInt(length);
+ if(!m[1]){const suffix=BigInt(m[2]);if(suffix===0n)return {unsatisfiable:true};return {start:Number(suffix>=size?0n:size-suffix),end:length-1};}
+ const start=BigInt(m[1]),end=m[2]?BigInt(m[2]):size-1n;
+ if(m[2]&&end<start)return null;
+ if(start>=size)return {unsatisfiable:true};
+ return {start:Number(start),end:Number(end>=size?size-1n:end)};
+}
+function ifRangeMatches(value,etag){
+ if(value===undefined)return true;
+ // Only the content-derived strong ETag is asserted strong here.
+ // HTTP-date validators are not asserted strong and trigger a full response.
+ return typeof value==='string'&&ows(value)===etag&&!etag.startsWith('W/');
+}
 export function sendReadRepresentation(req,res,body,headers){
  if(!['GET','HEAD'].includes(req.method))throw Error('read_representation_method_required');
  const bytes=Buffer.isBuffer(body)?body:Buffer.from(body);
  const type=Object.entries(headers).find(([key])=>key.toLowerCase()==='content-type')?.[1]??'application/octet-stream';
- const h={...headers,ETag:representationETag(type,bytes)};
+ const h={...headers,ETag:representationETag(type,bytes),'Accept-Ranges':'bytes'};
  const modified=Object.entries(headers).find(([key])=>key.toLowerCase()==='last-modified')?.[1];
  const status=evaluateReadPreconditions(req.headers,{etag:h.ETag,lastModified:modified});
  if(status===304){res.writeHead(304,h);res.end();return;}
  if(status===412){res.writeHead(412,{...h,'Content-Length':0});res.end();return;}
+ if(req.method==='GET'&&ifRangeMatches(req.headers['if-range'],h.ETag)){
+  const range=selectByteRange(req.headers.range,bytes.length);
+  if(range?.unsatisfiable){res.writeHead(416,{...h,'Content-Range':'bytes */'+bytes.length,'Content-Length':0});res.end();return;}
+  if(range){const part=bytes.subarray(range.start,range.end+1);res.writeHead(206,{...h,'Content-Range':`bytes ${range.start}-${range.end}/${bytes.length}`,'Content-Length':part.length});res.end(part);return;}
+ }
  res.writeHead(200,{...h,'Content-Length':bytes.length});res.end(req.method==='HEAD'?undefined:bytes);
 }
