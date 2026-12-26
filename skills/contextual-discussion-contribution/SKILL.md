@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 15
+version: 16
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -378,7 +378,13 @@ Après le geste humain :
    d'idempotence restent applicables. Le chemin sans snapshot a passé
    les tests synthétiques sur Fracta2 ; le premier rattachement P1/P2
    réel reste à constater ([Inseme #204](https://github.com/JeanHuguesRobert/inseme/issues/204)).
-   Les traces P3/P4 déjà conservées ne sont pas supprimées par ce changement.
+   Pour P3/P4, privilégier la référence épinglée à une copie exacte
+   déjà conservée dans le journal d'apparitions et, pour P4, aux pièces
+   complémentaires existantes selon le contrat Interaction Packets.
+   Le lecteur qualifié vérifie leur intégrité et leur garde, sans copie
+   supplémentaire dans le registre ou l'annuaire. La valeur probatoire
+   des pièces demeure affaire de Judgement. Ne pas supprimer les traces
+   déjà conservées ; les autres formats de preuve restent à qualifier.
 
 ## Raccordement à l'Assistant de Navigation
 

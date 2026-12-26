@@ -207,10 +207,25 @@ Le planificateur compare l'identité de l'événement et le digest enregistré
 s'il existe, sans assimiler absence de digest à égalité des textes.
 Une révision purement descriptive ne crée pas une nouvelle interaction ;
 la référence épinglée originale reste inchangée. Le chemin historique
-avec snapshot reste disponible ; P3/P4 par référence vers une copie
-exacte externe sans snapshot inline reste à qualifier.
-La qualification synthétique est acquise, le premier rattachement P1/P2
-réel reste à constater. Une limite d'import ne justifie pas de relever
+avec snapshot reste disponible. P3/P4 peuvent aussi réutiliser une copie
+exacte existante sans la reproduire dans le paquet. Le premier profil
+opératoire qualifié ajoute, sous `interaction`, `exact_copy_ref`
+(lien Git épinglé vers un segment du journal d'apparitions Ubikia),
+`appearance_ref`, `publisher`, `text_snapshot_sha256` et
+`integrity_sha256` ; conserver le descriptif P2. Le lecteur vérifie
+l'identité de l'apparition, les empreintes, le locateur et la garde.
+P4 ajoute des références `evidence_refs` (kind, source_ref épinglé,
+sha256 des octets) vers des pièces complémentaires déjà conservées
+dans `interaction_packets/evidence/YYYY/`. Leur pertinence et leur
+force probatoire relèvent du Judgement, pas du contrôle des empreintes.
+Réutiliser les formats et gardes existants ; les autres supports de
+stockage seront qualifiés au besoin. Voir le
+[contrat opérateur Inseme](https://github.com/JeanHuguesRobert/inseme/blob/ef580d5425fcb012d557b8416cca74045990a3ba/docs/provisional-twins-multi-instance.md).
+L'absence de la copie ou une divergence ne justifie pas un déclassement
+silencieux. Une pièce privée ne peut être mobilisée par un paquet ouvert.
+La qualification synthétique des quatre régimes est acquise, ainsi que
+la lecture P3 d'une archive réelle avec un paquet de test non persisté.
+Le premier rattachement P1/P2 réel reste à constater. Une limite d'import ne justifie pas de relever
 artificiellement la rétention. Aucun changement de schéma SQL ni
 d'autorité d'émission ne découle de cette évolution.
 
