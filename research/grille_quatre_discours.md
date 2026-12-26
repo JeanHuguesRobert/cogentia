@@ -85,6 +85,10 @@ Question discriminante : **que rapporte l'annonce si la proposition n'aboutit pa
 
 Ces trois tests se complètent : irrigation (D3 distinct de D4), piétinement (lien causal entre moyen et résultat), offre de Gascon (rapport entre les effets propres de l'annonce et les actes orientés vers sa réalisation). Le Test du Canard est une heuristique de convergence des indices, non un quatrième test obligatoire ni un cinquième discours. Appliquer le tout symétriquement à nos propres engagements, sans score global ni verdict automatique.
 
+### Du boniment au défaut d'effectivité
+
+**Orientation du Principal, 26 décembre 2026.** La G4D devient une grille d'analyse critique particulièrement exigeante (« assez cruelle ») des propositions politiques. Le terme anglais *bullshit*, jugé plus expressif que « boniment », invite à rapprocher deux défauts distincts : l'indifférence à la vérité des constats et à la validité des explications (registre épistémique, D1–D2), et l'indifférence à l'effectivité des mécanismes annoncés (registre praxéologique, D4). Cette distinction est une piste conceptuelle discutée, non une nouvelle classification obligatoire. Un discours factuellement exact et porteur de finalités désirables peut rester dépourvu de mécanisme crédible. La grille examine les propositions et les procédés observables, non la conscience de leurs auteurs ; son exigence s'applique également aux nôtres.
+
 ### Maturité des mécanismes
 
 Les états expérimentaux repris de Corsica2038 décrivent la maturité de la proposition, dans un périmètre donné :
