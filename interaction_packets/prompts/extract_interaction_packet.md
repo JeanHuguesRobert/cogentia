@@ -17,6 +17,11 @@ review:
   status: unreviewed
   reviewed_by: []
 update_policy: UP-DEFAULT-REVIEWED
+language: en
+document_role: source
+document_kind: documentation
+visibility: public
+lifecycle_state: working
 ---
 # Extract Interaction Packet
 
@@ -60,6 +65,7 @@ Constraints:
 - avoid automatic accusations;
 - apply the [Interaction Packets disclosure method](../PACKAGE.md#classify-the-interaction-before-selecting-disclosure) and the effective Principal's policy; do not infer privacy merely from a named recipient, channel, mailbox type or draft status;
 - distinguish classification, permitted disclosure and authority to send/publish; preserve genuinely private or protected elements according to the selected disclosure level;
+- apply [proportionate evidentiary retention](../PACKAGE.md#conservation-et-proportionnalité-probatoire--orientation-du-principal-26-décembre-2026): propose the minimum useful retention regime independently of disclosure. For ordinary external publications, prefer the existing permalink and a concise descriptor when useful. Preserve exact content or stronger evidence only for a material need or applicable obligation; distinguish testimony, observation and reconstruction; do not duplicate already available source artifacts.
 - mark unknown fields explicitly as `unknown` rather than inventing them.
 <!-- BEGIN_AUTO: backlinks -->
 ### Backlinks

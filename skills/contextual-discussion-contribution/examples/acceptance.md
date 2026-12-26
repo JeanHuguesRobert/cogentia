@@ -51,3 +51,20 @@
 - Après une retouche humaine, ne conserver comme publié que le texte
   effectivement observé. Ne jamais archiver les opinions des participants
   sous forme de profil ou utiliser leur identité pour cibler la persuasion.
+
+## Conservation proportionnée (v14)
+
+- Interaction ordinaire, locateur obtenu : P1/P2 ; aucun corps de texte
+  recopié durablement pour le seul suivi relationnel. Si une source est
+  déjà conservée, la référencer.
+- Contribution importante susceptible de disparaître, demande explicite de
+  preuve ou enjeu probatoire : choisir et motiver P3/P4 selon les conséquences,
+  sans généraliser cette exigence aux autres commentaires.
+- Locateur devenu inaccessible : préserver le descriptif, distinguer
+  indisponibilité et retrait établi ; ne pas présenter une reconstruction
+  sémantique comme texte observé.
+- Rétention, divulgation, observation et autorité indépendantes ; conserver
+  les protections existantes. Une limite logicielle d'import ne doit pas
+  provoquer une copie intégrale non justifiée.
+- Reprise à froid : retrouver l'interaction depuis sa référence autorisée
+  et ne mobiliser que le niveau de mémoire nécessaire ; pas de doublon.

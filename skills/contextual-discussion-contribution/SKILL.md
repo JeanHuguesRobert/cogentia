@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 13
+version: 14
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -15,7 +15,7 @@ description: >
   and COP form assistance. Never submit as part of this method.
 author: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-21'
-last_modified_at: '2026-12-24'
+last_modified_at: '2026-12-26'
 license: CC BY-SA 4.0
 language: fr
 document_role: operational
@@ -339,6 +339,42 @@ https://github.com/JeanHuguesRobert/inseme/blob/main/docs/provisional-twins-mult
 et le chantier https://github.com/JeanHuguesRobert/inseme/issues/204,
 ainsi que la convergence DIASPORA
 https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/diaspora/README.md.
+
+## Suivi et conservation proportionnée après publication — 26 décembre 2026
+
+Appliquer la [méthode générale des Interaction Packets](../../interaction_packets/PACKAGE.md#conservation-et-proportionnalité-probatoire--orientation-du-principal-26-décembre-2026).
+Le Principal veut une mémoire utile à la poursuite des échanges, non une
+conservation probatoire intégrale par défaut. P1 (permalien) ou P2 (permalien,
+descriptif et références utiles) constituent le défaut ordinaire pour JHN
+lorsqu'une décision de rétention est acquise. P0 reste possible pour une
+interaction sans intérêt durable ; P3/P4 répondent à un besoin matériel de
+conservation exacte ou de preuve renforcée. Ne pas demander une validation
+répétitive du niveau ordinaire dans un périmètre déjà autorisé ; respecter
+les décisions distinctes de rétention et de divulgation.
+
+Après le geste humain :
+1. Constater dans la mesure utile la présence de notre contribution, son
+   auteur, son locateur stable, le parent, la date et l'état de l'observation.
+   Le témoignage du Principal sur son propre acte reste distinct du constat
+   de la plateforme. Une retouche ne doit pas être remplacée par le brouillon.
+2. Choisir le niveau selon la conséquence d'une perte et la finalité du
+   suivi. Pour la continuité relationnelle, un objet, une contribution
+   résumée et les références canoniques pertinentes suffisent souvent.
+   Distinguer une contribution unilatérale, une réponse et un accord.
+3. Ne conserver durablement le texte complet que lorsque P3/P4 est
+   justifié ; utiliser une copie déjà disponible et autorisée plutôt que
+   la reproduire. En présence d'un risque concret et d'une demande de
+   preuve, capturer sans attendre les éléments proportionnés disponibles.
+4. Suivre la référence depuis le Double documentaire, sans dupliquer le
+   texte ni hydrater tout l'historique. Une perte ultérieure du locateur
+   laisse éventuellement un descriptif utilisable, pas une preuve de
+   suppression ou du texte exact.
+5. Le validateur de rattachement actuel exige encore un snapshot inline.
+   Si le régime retenu est P1/P2, ne pas fabriquer cette copie pour
+   satisfaire le logiciel : utiliser le registre canonique minimal, signaler
+   le rattachement bloqué et reprendre Inseme #204. Ne pas contourner les
+   contrôles de garde, de visibilité, d'identité ou d'idempotence.
+   Les traces P3/P4 déjà conservées ne sont pas supprimées par ce changement.
 
 ## Raccordement à l'Assistant de Navigation
 

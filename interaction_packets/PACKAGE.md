@@ -17,6 +17,11 @@ review:
   status: unreviewed
   reviewed_by: []
 update_policy: UP-DEFAULT-REVIEWED
+language: en
+document_role: source
+document_kind: documentation
+visibility: public
+lifecycle_state: working
 ---
 # Interaction Packets — public-use package
 
@@ -118,6 +123,77 @@ Apply the effective Principal's disclosure policy. For example, [JHR's radical-t
 Distinguish interaction classification, disclosure level for each artifact or element, and authorization to publish or transmit. For mixed interactions separate public institutional material from genuinely private/protected elements; retain traceability without exposing the latter. Record the factual basis of the role assessment and any material reason for restricted disclosure; do not infer or invent role or mandate.
 
 The user decides the disclosure policy and level, including through an applicable standing mandate. The assistant applies that policy and proposes a level for unresolved cases; a proposal does not itself authorize disclosure.
+
+## Conservation et proportionnalité probatoire — orientation du Principal, 26 décembre 2026
+
+La mémoire des interactions sert d'abord à retrouver les échanges, poursuivre
+le travail et rendre compte des actes. Elle n'est pas un dossier judiciaire
+permanent. Appliquer le Judgement et la Localité Minimale Suffisante à la
+rétention : retenir le niveau le moins coûteux qui préserve les capacités
+utiles et les obligations réelles, compte tenu des conséquences d'une perte.
+
+Les régimes suivants sont une formalisation opérationnelle candidate de cette
+orientation, non une hiérarchie juridique de recevabilité ni un nouveau
+schéma obligatoire :
+
+| Régime | Conservation minimale | Finalité habituelle |
+|---|---|---|
+| P0 — non-rétention | pas de trace durable supplémentaire | absence d'intérêt durable ou trace déjà suffisante |
+| P1 — référence | identité de l'interaction, date, canal, locateur et état de l'observation | continuité ordinaire |
+| P2 — descriptif | P1, objet/apport, références utiles, méthode d'accès ou dérivation | reprise cognitive sans lecture intégrale |
+| P3 — conservation exacte | P2, copie fidèle unique ou référence vers une copie durable vérifiable, provenance | importance historique, engagement, risque de perte dommageable |
+| P4 — preuve renforcée | P3, éléments de constatation indépendants ou autres garanties appropriées au besoin | enjeu probatoire substantiel |
+
+Pour une contribution ordinaire sur un support externe, un permalien
+effectivement obtenu est déjà une conservation utile : P1 ou P2 par défaut
+pour JHN quand la rétention est autorisée. Un lien peut devenir indisponible ;
+ce risque est acceptable lorsque la perte du texte exact n'aurait pas de
+conséquence matérielle. Un descriptif et les sources permettent de retrouver
+le sens, non de fabriquer une preuve du texte passé. Conserver un identifiant
+stable et le locateur parent lorsqu'ils sont disponibles et utiles.
+Distinguer ce que le Principal déclare avoir fait de ce qui a été observé,
+ainsi que l'état publié du brouillon. Une URL ne prouve pas seule le contenu,
+une empreinte ne prouve pas seule la publication, une reconstruction ne
+constitue pas une observation historique. Un digest du texte observé est
+utile s'il répond à un besoin réel ; il n'est pas une obligation de P1.
+
+Choisir selon la valeur future de l'interaction, l'unicité de l'information,
+la probabilité et la conséquence d'une perte ou contestation, l'existence
+d'une autre copie, les obligations de conservation, la confidentialité,
+les coûts de capture, stockage, recherche, interprétation et attention.
+Élever le régime lorsqu'un engagement significatif, un délai, une obligation,
+un litige, une contestation concrète ou un risque matériel justifie une
+meilleure garantie ; le faire au moment où la preuve est accessible.
+Un sujet controversé ou une plateforme modérable ne déclenche pas à lui
+seul P3/P4. Une demande explicite de preuve ou une obligation applicable prime
+sur ce défaut. Ne pas traiter une preuve faible comme forte ; consigner
+l'insuffisance matérielle si le niveau nécessaire ne peut être atteint.
+Ne pas effacer de traces déjà retenues sans autorité distincte.
+
+Le niveau de rétention, les niveaux de divulgation D0–D4, l'autorisation
+de conservation, l'état de vérification et les niveaux d'accès à la mémoire
+sont des dimensions indépendantes. Une interaction publique n'impose pas
+une archive publique ni une copie intégrale ; une interaction privée peut
+requérir une conservation exacte. La politique de divulgation et les
+autorisations effectives restent inchangées.
+
+Réutiliser les Interaction Packets, les références existantes et les sources
+canoniques, sans deuxième registre. Ne pas copier un corps de texte dans
+l'annuaire lorsque son locateur suffit. Lors de la consultation, commencer
+par le pointeur ou le descriptif ; ne résoudre et ne matérialiser le contenu
+que si utile. Une indisponibilité n'est ni une suppression attribuée ni une
+preuve de désaccord. Voir [COP Memory Profile](https://github.com/JeanHuguesRobert/inseme/blob/main/research/cop_memory_profile.md#112-practical-access-levels)
+et [Principe de Localité, redirection générative](../research/locality_principle.md#132-programmability-and-data-local-execution-principal-clarification-2026-12-22).
+
+La qualification du niveau et son motif peuvent figurer dans le paquet
+existant en termes simples. L'admission de références/descriptifs sans corps
+de texte dans la projection relationnelle reste à qualifier dans
+[Inseme #204](https://github.com/JeanHuguesRobert/inseme/issues/204).
+Une limite d'import ne justifie pas de relever artificiellement la rétention :
+conserver le paquet minimal autorisé dans le registre canonique, indiquer
+l'éventuel rattachement non effectué, et corriger le consommateur en suivant
+le chantier existant. Aucun changement de schéma ni d'autorité d'émission
+ne découle de cette orientation.
 
 ## Minimal repository structure
 
