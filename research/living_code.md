@@ -4,8 +4,8 @@ subtitle: "De la livraison de versions à la convergence opérationnelle de main
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-12-22'
-last_modified_at: '2026-12-22'
-version: '0.1'
+last_modified_at: '2026-12-26'
+version: '0.2'
 status: "working-paper — décision de principe adoptée ; migration à qualifier"
 license: CC BY-SA 4.0
 language: fr
@@ -99,6 +99,53 @@ Un processus ne devient pas automatiquement à jour parce que Git l'est.
 Le contrôle d'identité doit distinguer modules déjà chargés, lectures
 dynamiques et artefacts générés. Les reçus identifient les SHA effectivement
 observés, sans imposer leur conservation sous forme de copies exécutables.
+
+### 3.1. Une source, plusieurs matérialisations — clarification du 26 décembre 2026
+
+La version canonique du code et la configuration effective de son exécution
+sont deux dimensions indépendantes. Une même révision de main peut produire
+un moteur instrumenté, un moteur rapide ou un moteur expérimental, ou
+permettre plusieurs comportements configurables du même service. Il ne
+s'agit ni de branches concurrentes ni de versions historiques à maintenir.
+Ne conserver que les matérialisations répondant à un besoin réel.
+
+Distinguer, pour une capacité, sa présence dans la source, son inclusion dans
+l'artefact exécutable, son activation effective, sa qualification et son
+cycle de vie. Un flag peut être une constante de compilation, un choix au
+démarrage, une condition de compilation d'un consommateur ou une variable
+d'exécution. Sa mutabilité et sa portée dépendent de la matérialisation.
+Une demande de configuration n'est pas une preuve d'activation.
+
+Inox fournit un cas concret : les flags C++ sont consultables par
+`--features` et dans le langage lui-même ; une compilation Inox peut
+écarter une branche source avant de produire le code. En revanche, les
+modes de diagnostic peuvent rester modifiables dans certaines
+matérialisations et être constants dans d'autres. La sélection doit être
+effectuée à la frontière la plus précoce compatible avec le dynamisme utile,
+sans ajouter de tests à chaque opération ordinaire.
+
+Le reçu de qualification doit permettre de retrouver les conditions
+effectivement observées lorsqu'elles influent sur le résultat. Deux
+exécutions du même SHA avec des flags différents ne sont pas nécessairement
+équivalentes. Les anciennes branches de code devenues inutiles disparaissent
+par correction en avant ; un flag temporaire est rattaché à un travail
+existant et cesse d'être nécessaire à son adoption ou sa mise en sommeil.
+Un mode durable, tel que le diagnostic, n'a pas cette obligation de retrait.
+
+La pratique rejoint le [Trunk-Based Development](https://trunkbaseddevelopment.com/feature-flags/),
+la distinction entre flags transitoires et durables de [Pete Hodgson](https://martinfowler.com/articles/feature-toggles.html)
+et le cycle de vie des extensions du langage [Erlang/OTP](https://www.erlang.org/eeps/eep-0060).
+Le module [erl_features](https://www.erlang.org/doc/apps/stdlib/erl_features.html)
+illustre notamment l'intérêt de distinguer les fonctionnalités connues,
+configurables, activées et utilisées lors d'une compilation. Nous reprenons
+ces distinctions là où elles ont une valeur effective, sans imposer leur
+architecture ni un service central de configuration.
+
+Voir la [politique Super Agile](../instructions/AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests)
+et [le retour d'expérience Inox](https://github.com/JeanHuguesRobert/Inox/blob/master/research/inox-logical-control.md#fixbugsfirst-previous-fast-state-and-related-feature-practices-2026-12-26).
+Cette clarification ne crée pas de nouveau composant ni de protocole de
+reçus ; elle s'applique progressivement aux surfaces de configuration et
+d'observation existantes.
 
 ### Le cas des modifications locales
 
