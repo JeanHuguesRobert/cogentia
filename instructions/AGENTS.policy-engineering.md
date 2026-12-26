@@ -3,7 +3,7 @@ title: "Engineering and publication operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-23'
+last_modified_at: '2026-12-26'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -105,6 +105,9 @@ administrative/repair route; stopping a harmful effect is not the same as
 restoring an old release.
 
 - **Deploy by default, activate by qualification (Principal decision, 2026-12-24; [Operium #87](https://github.com/JeanHuguesRobert/operium/issues/87)):** under Super Agile, prefer converging compatible mainline increments into production even while a capability remains under qualification. Where necessary, keep the unfinished behavior inactive or narrowly experimental behind an existing or minimal feature flag rather than accumulating integration/deployment debt. A temporary flag belongs to the existing cognitive packet whose unfinished work it represents; do not create a packet per flag. Make the owner packet reference, activation criterion, actual observed scope/state, and exit criterion discoverable from the existing declaration/docs and packet. A handler is not the owner, and neither a flag nor its owner packet grants effect authority. Verify the inactive path and use existing Operium deployment/activation routes and COP gates. At packet closure, resolve every temporary flag: remove it when no longer needed, explicitly transfer it to a continuing packet, or justify its conversion to durable configuration. Never automatically activate a flag merely because a packet closes. Distinguish temporary rollout/qualification flags from enduring deployment configuration, resource gates, and authority/security controls. Do not retain obsolete paths or invent a parallel flag registry; use existing convergence obligations and observations. If an increment cannot safely be deployed even inactive, record its concrete blocker in the owning packet.
+
+
+- **Synchronize code dormancy with cognitive intent (Principal clarification, 2026-12-26):** parking or abandoning experimental code requires the corresponding disposition in its existing owning cognitive packet(s), including superseding obsolete next actions. Record the decision, scope, reason, useful results, exact recoverable revision and recovery method, and the condition for resumption (or abandonment). An active parent packet may contain dormant subwork; do not hibernate the whole packet merely to park one experiment. Remove dormant experimental code and unnecessary flags from current mainline by a forward commit when no active dependency requires them; preserve intentionally local work and useful evidence. Do not revive parked work automatically through an outdated handoff, nor roll production back to its historical revision: reconcile recovered sources with current mainline only when resumption is justified. Verify both the code disposition and the packet update before reporting completion. Reuse existing packets and Git history, not a new experiment registry. See the [Inox application](https://github.com/JeanHuguesRobert/Inox/blob/master/research/inox-fast-materializations.md#5-dormancy-and-recovery--26-december-2026).
 
 - **One mainline:** no local or remote feature, task, hotfix or safety branch,
   separate worktree, clone, stash or parallel staging environment by default.
