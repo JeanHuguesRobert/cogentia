@@ -5,7 +5,7 @@ author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-12-22'
 last_modified_at: '2026-12-26'
-version: '0.2'
+version: '0.3'
 status: "working-paper — décision de principe adoptée ; migration à qualifier"
 license: CC BY-SA 4.0
 language: fr
@@ -146,6 +146,37 @@ et [le retour d'expérience Inox](https://github.com/JeanHuguesRobert/Inox/blob/
 Cette clarification ne crée pas de nouveau composant ni de protocole de
 reçus ; elle s'applique progressivement aux surfaces de configuration et
 d'observation existantes.
+
+### 3.2. Tester largement et souvent — décision du 26 décembre 2026
+
+Le Principal privilégie les tests d'intégration : un petit programme
+de test peut mobiliser beaucoup de code réel et vérifier la coopération
+de nombreux composants. Leur rendement doit être apprécié au regard
+des régressions effectivement détectables et du coût total d'écriture,
+d'exécution et de maintenance des tests, plutôt que de leur nombre
+ou de la seule couverture de code.
+
+La fréquence des tests est déterminante. Lorsque les modifications sont
+petites et les tests fréquents, l'intervalle entre le dernier succès et
+le premier échec est étroit. Cette proximité facilite la localisation
+des régressions et compense en partie la moindre granularité diagnostique
+des tests d'intégration. Réduire leur latence et leur coût de préparation
+est donc un investissement dans la rapidité de la boucle Super Agile.
+
+Tester les comportements observables avec des composants réels permet
+aussi de préserver la liberté de refactorisation. Un test lié à une
+décomposition interne contingente risque de rendre le code plus coûteux
+à faire évoluer. Les tests unitaires ciblés restent utiles pour reproduire
+un défaut, qualifier un cas limite ou isoler un mécanisme difficilement
+observable. Les tests de propriétés, différentiels et de performances
+complètent cette démarche selon leur utilité effective. Il ne s'agit
+ni d'interdire une catégorie de tests ni d'imposer une pyramide ou un
+objectif universel de couverture.
+
+> Tester largement, tester souvent, tester peu de choses artificiellement isolées.
+
+Les tests d'intégration ne remplacent pas la confrontation à la Réalité
+du consommateur opérationnel. Voir la [politique Super Agile](../instructions/AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests).
 
 ### Le cas des modifications locales
 
