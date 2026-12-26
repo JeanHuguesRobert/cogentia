@@ -24,12 +24,14 @@ export function seoIndexable(file,metadata={},origin='',repoName='') {
   if(!/\.(md|markdown)$/i.test(file)||metadata.seo_index===false)return false;
   // Initial positive editorial selection. Generated sites and work artifacts
   // retain direct access; search-engine indexing is not a visibility gate.
-  if(/(^|\/)(?:\.[^/]+|archive|archives|legacy|history|generated|node_modules|dist|builds?|projects|site|tests?|fixtures)(\/|$)/i.test(file))return false;
+  if(/(^|\/)(?:\.[^/]+|archive|archives|legacy|history|generated|node_modules|dist|builds?|site|tests?|fixtures)(\/|$)/i.test(file))return false;
   if(!metadata.title||!metadata.description||metadata.visibility!=='public')return false;
   const pivot=sections.some(s=>s.refs.some(([repo,path])=>repo===repoName&&path===file));
-  // A living source need not be frozen to merit discovery. Explicitly
-  // selected portal pivots can be working documents; their status stays visible.
-  if(metadata.lifecycle_state!=='active'&&!(pivot&&metadata.lifecycle_state==='working'))return false;
+  // A living source need not be frozen to merit discovery. Select substantive
+  // working sources by documentary kind rather than repository location.
+  const substantiveWorking=metadata.document_role==='source'&&
+    /^(?:research-paper|research|doctrine|[a-z][a-z0-9-]*-proposal|proposal)$/.test(metadata.document_kind||'');
+  if(metadata.lifecycle_state!=='active'&&!(metadata.lifecycle_state==='working'&&(pivot||substantiveWorking)))return false;
   if(!['source','index','trail'].includes(metadata.document_role)&&!(pivot&&metadata.document_role==='adapted'))return false;
   if(metadata.canonical_url){
     try{

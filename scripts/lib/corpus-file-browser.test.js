@@ -37,6 +37,8 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
     'llms-full.txt':full,
     'docs/a b.md':'# A page\n',
     'docs/article.md':'---\ntitle: Public article\ndescription: A useful public research document.\nlanguage: fr\nvisibility: public\ndocument_role: source\nlifecycle_state: active\nlast_modified_at: 2026-12-20\n---\n# Research\n',
+    'projects/example/doctrine/study.md':'---\ntitle: Public study\ndescription: Substantive research.\nvisibility: public\ndocument_role: source\ndocument_kind: research-paper\nlifecycle_state: working\n---\n# Study\n',
+    'projects/example/site/study.md':'---\ntitle: Technical copy\ndescription: Site artifact.\nvisibility: public\ndocument_role: source\ndocument_kind: research-paper\nlifecycle_state: working\n---\n# Copy\n',
     'docs/draft.md':'---\ntitle: Public draft\ndescription: Not yet active.\nvisibility: public\ndocument_role: source\nlifecycle_state: working\n---\n# Draft\n',
     'docs/duplicate.md':'---\ntitle: Another publication\ndescription: Published elsewhere.\nvisibility: public\ndocument_role: source\nlifecycle_state: active\ncanonical_url: https://example.org/article\n---\n# Duplicate\n',
     'docs/code.js':'console.log("hello");\n',
@@ -103,6 +105,12 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
   const sitemap=await get('/sitemap.xml');assert.equal(sitemap.status,200);assert.match(sitemap.headers.get('content-type'),/application\/xml/);
   const xml=await sitemap.text();assert.match(xml,/<loc>https:\/\/corpus.example.org\/cogentia\/docs\/article.md<\/loc>/);assert.match(xml,/<lastmod>2026-12-20<\/lastmod>/);
   assert.doesNotMatch(xml,/draft.md|duplicate.md|private-fixture|hidden.md|format=|README.md/);
+  assert.ok(xml.includes('<loc>https://corpus.example.org/cogentia/projects/example/doctrine/study.md</loc>'));
+  assert.ok(!xml.includes('/projects/example/site/study.md'));
+  const study=await get('/cogentia/projects/example/doctrine/study.md');
+  assert.equal(study.headers.get('x-robots-tag'),'index, follow');
+  assert.match(await study.text(),/rel="canonical" href="https:\/\/corpus.example.org\/cogentia\/projects\/example\/doctrine\/study.md"/);
+  assert.equal((await get('/cogentia/projects/example/site/study.md')).headers.get('x-robots-tag'),'noindex, follow');
   assert.match(await (await get('/robots.txt')).text(),/Sitemap: https:\/\/corpus.example.org\/sitemap.xml/);
   const article=await get('/cogentia/docs/article.md');
   assert.equal(article.headers.get('x-robots-tag'),'index, follow');assert.match(article.headers.get('link'),/rel="via"/);
@@ -123,7 +131,7 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
   assert.match(await (await get('/llms.txt')).text(),/\/cogentia\//);
   assert.match(await (await get('/robots.txt')).text(),/Allow: \//);
   const list=await (await get('/cogentia/?format=json')).json();
-  assert.deepEqual(list.entries.map(e=>e.name),['docs','llms-full.txt','llms.txt','README.md']);
+  assert.deepEqual(list.entries.map(e=>e.name),['docs','projects','llms-full.txt','llms.txt','README.md']);
   const publishedDate=new Date(Number(git(repo,'log','-1','--format=%ct',first,'--','README.md'))*1000).toISOString();
   assert.equal(list.entries.find(e=>e.name==='README.md').modifiedAt,publishedDate);
   assert.equal(list.entries.find(e=>e.name==='docs').modifiedAt,publishedDate);

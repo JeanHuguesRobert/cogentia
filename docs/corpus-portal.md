@@ -2,12 +2,26 @@
 title: Corpus Portal — shared human and machine discovery
 description: Operational contract for the dynamic public Corpus portal, document metadata and search-engine discovery.
 language: en
+author: unknown
+affiliation: unknown
+license: unknown
+status: working-paper
+update_policy: UP-DEFAULT-REVIEWED
+provenance:
+  origin_type: unknown
+  origin_repository: unknown
+  origin_ref: unknown
+  origin_date: unknown
+  derived_from: []
+review:
+  status: unreviewed
+  reviewed_by: []
 document_role: operational
 document_kind: configuration-contract
 visibility: public
 lifecycle_state: working
 date: 2026-12-21
-last_modified_at: 2026-12-21
+last_modified_at: 2026-12-26
 canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/docs/corpus-portal.md
 ---
 
@@ -76,7 +90,7 @@ The root LLM projections reuse one existing global published fan-out (prefer Cog
 - The public manifest extracts a bounded set of existing frontmatter fields once per Git revision. Document HTML uses title, description, language, status, licence, source and modification date when present; JSON exposes these same fields. Raw bytes remain unchanged.
 - The public base URL comes from CORPUS_PUBLIC_BASE_URL (HTTPS origin only); the first Fracta2 CLI instance has its established corpus.fractavolta.com default. No request Host header determines canonical links. Other nodes may explicitly configure their own origin.
 - The document's exact Git revision/source is preserved in the Link via relation and JSON canonical field; seoCanonical is the local preferred reading URL, not a replacement of documentary provenance. HTML exposes alternate Markdown and JSON links. Markdown is also available as format=markdown, retaining format=llm for compatibility. No request uses an LLM.
-- A single public indexability predicate serves both HTML and the dynamic XML sitemap. First selection: public Markdown with explicit public visibility, title, description, active lifecycle and source/index/trail role. Portal pivots may be working sources or adapted orientation documents. Explicit noindex or seo_index:false wins. Exclude archive/build/test/project site paths, external/other-document canonical declarations and technical representations from SEO. This is a conservative public discovery policy, separate from the internal Cogentia retrieval index and from permission to read. A working document remains labelled as such; selected pivots need not be frozen to merit discovery. The sitemap uses only admitted current Git objects and actual document modification dates when available.
+- A single public indexability predicate serves both HTML and the dynamic XML sitemap. Public Markdown requires explicit public visibility, title, description and source/index/trail role. Active documents and working sources of substantive documentary kind (research-paper, research, doctrine, proposal or a qualified -proposal kind) are eligible. Selected portal pivots may also be working or adapted orientation documents. Explicit noindex or seo_index:false wins. Exclude archive/build/test/generated/site paths, external/other-document canonical declarations and technical representations from SEO; projects/ alone is not an exclusion. This is a selective public discovery policy, separate from the internal Cogentia retrieval index and from permission to read. A working document remains labelled as such; publication maturity is not a discovery gate for substantive public sources. The sitemap uses only admitted current Git objects and actual document modification dates when available.
 - Noindex, follow on raw, JSON, Markdown, non-selected files, directory inventories and historical revisions; robots.txt continues to allow crawling and announces the sitemap. No user-agent discrimination. Search Console declaration has been reported by the Principal; actual indexing remains unverified.
 
 ## Knowledge navigation (CPS #389)
