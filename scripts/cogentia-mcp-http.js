@@ -559,6 +559,21 @@ process.on("exit", () => {
   standingMissionRuntime.close();
 });
 
+// Dormant by default. The separately bound public listener cannot dispatch
+// MCP routes; Git/rendering work stays on its own event loop.
+let corpusBrowserHost;
+if(process.env.COGENTIA_CORPUS_EMBEDDED_PORT){
+ try{
+  const {startCorpusBrowserHost}=await import('./lib/corpus-browser-host.mjs');
+  corpusBrowserHost=startCorpusBrowserHost({root:path.dirname(moduleDir),onState:state=>console.error('Corpus embedded:',state.kind,state.port??state.code??'')});
+ }catch{console.error('Corpus embedded: unavailable');}
+}
+if(corpusBrowserHost)for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{
+ // Preserve the host's ordinary termination semantics after the optional
+ // surface has flushed its independent aggregate state.
+ corpusBrowserHost.close().finally(()=>process.kill(process.pid,signal));
+});
+
 server.listen(port, host, () => {
   console.error(`Cogentia MCP HTTP server listening on ${host}:${port}`);
   console.error(`Daemon: ${core.daemonUrl.href}`);

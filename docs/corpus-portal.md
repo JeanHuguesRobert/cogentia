@@ -122,6 +122,28 @@ Read-only local report:
 
 Optional explicit file path as the next argument. The report requires an existing aggregate file; it does not invent a zero-traffic baseline. The weekly consolidator now consumes this state through the same bounded reader in scripts/lib/corpus-discovery-weekly.js. Its previous complete UTC-week aggregate and latest known public-web snapshot are added to both digests. The v1 counters establish observed dates, not uninterrupted coverage; missing days and unverified external evidence remain unknown. No forced regeneration of an already completed week or new timer. First production consumption is still to be verified. See the [weekly review contract](sunday-consolidation-master-plan.md#discoverability-review--planned-integration). Search Console remains the independent source of indexation evidence; the Principal reports having completed the declaration on 2026-12-21 (account and sitemap status not independently inspected).
 
+## Embedded host experiment — 2026-12-26
+
+The public Corpus surface can run in the existing MCP Node process, on a
+separate loopback listener, when `COGENTIA_CORPUS_EMBEDDED_PORT` is explicitly
+configured. Default: disabled. The listener starts a lightweight worker thread;
+its document reader, navigation and renderer load on the first request. The
+worker has a separate event loop for synchronous Git work, bounded connections
+and a bounded V8 heap, not a separate Unix security identity. It receives only
+explicit Corpus configuration and selected ordinary environment variables.
+Requests cannot fall through to MCP or choose a worker entrypoint. A bind or
+initialization failure must not stop MCP. Both standalone and embedded modes
+use the same HTTP implementation and public origin attestation.
+
+Use a different loopback port and no production discovery-counter writer while
+qualifying the candidate alongside the standalone instance. Transfer ownership
+of the aggregate file once, after flushing the previous writer. Keep the
+public origin and URL contract unchanged. Operium owns the authorized activation,
+edge cutover, verification and retirement of the standalone unit. Worker
+threads retain separate JS heaps; measure resource costs rather than assuming
+a full standalone RSS saving. See Operium #87 and Cogentia #388. This experiment
+is not an assertion that the production MCP process has loaded the feature.
+
 ## Observed deployment state — 2026-12-21
 
 Fracta2 HTTPS is active, with 20 admitted repositories and 51 sitemap URLs at the documentation audit. The production process restarted at 06:32 UTC; the first durable aggregate at 06:33 UTC contained 119 completed requests, including 100 with a self-declared GPTBot user agent (not verified identity), 12 other claimed crawler requests and 7 unclassified. No 5xx in that snapshot. Counts include operational probes and are not unique people. This is a dated observation, not a standing service guarantee.

@@ -144,9 +144,12 @@ function discoveryPage(req,res,format,model,body,{base,route,indexable=false,for
 }
 const json = (req,res,value) => send(req,res,200,JSON.stringify(value,null,2)+'\n','application/json; charset=utf-8');
 const page = (req,res,value,headers={}) => send(req,res,200,value,'text/html; charset=utf-8',headers);
-export function createCorpusFileBrowser(reader,{nodeId='unspecified',onError=()=>{},publicBaseUrl,search,observeRequest,startupSource=null}={}) {
+export function createCorpusFileBrowser(reader,options) {
+  return http.createServer(createCorpusRequestHandler(reader,options));
+}
+export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=()=>{},publicBaseUrl,search,observeRequest,startupSource=null}={}) {
   const base=normalizePublicBase(publicBaseUrl);
-  return http.createServer(async (req,res)=>{
+  return async (req,res)=>{
     if(observeRequest)observeRequest(req,res);
     if (!['GET','HEAD'].includes(req.method)) {send(req,res,405,'Method not allowed\n',undefined,{Allow:'GET, HEAD'});return;}
     let target;
@@ -281,5 +284,5 @@ export function createCorpusFileBrowser(reader,{nodeId='unspecified',onError=()=
       onError(error);
       send(req,res,503,'Resource temporarily unavailable\n');
     }
-  });
+  };
 }
