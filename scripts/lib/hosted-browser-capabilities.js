@@ -261,7 +261,7 @@ export function createHostedBrowserCapabilities(options = {}) {
                 required:f.required===true,disabled:f.disabled===true,readonly:f.readonly===true,
                 contenteditable:f.contenteditable===true,
                 autocomplete:String(f.autocomplete||'').slice(0,64),
-                ...(identity?{element_target:projectElementTarget(raw,i,selected.id,tabId,frameId),...projectSiteEditorRole(expectedOrigin,f.semantic_role),...projectEditorContext(expectedOrigin,f.edit_context,raw.document_epoch)}:{})
+                ...(identity?{element_target:projectElementTarget(raw,i,selected.id,tabId,frameId),...(typeof f.focused==='boolean'?{focused:f.focused}:{}),...projectSiteEditorRole(expectedOrigin,f.semantic_role),...projectEditorContext(expectedOrigin,f.edit_context,raw.document_epoch)}:{})
               })):[],truncated:raw.truncated===true};
           }
           if(input.include_element_identity===true)throw capabilityError('BROWSER_ELEMENT_TARGET_INVALID');
@@ -319,7 +319,7 @@ export function createHostedBrowserCapabilities(options = {}) {
               disabled: f.disabled === true,
               readonly: f.readonly === true,
               autocomplete: String(f.autocomplete || "").slice(0, 64),
-              ...(identity?{element_target:projectElementTarget(raw,i,selected.id,targetTabId),...projectSiteEditorRole(input.expected_url,f.semantic_role),...projectEditorContext(input.expected_url,f.edit_context,raw.document_epoch)}:{}),
+              ...(identity?{element_target:projectElementTarget(raw,i,selected.id,targetTabId),...(typeof f.focused==='boolean'?{focused:f.focused}:{}),...projectSiteEditorRole(input.expected_url,f.semantic_role),...projectEditorContext(input.expected_url,f.edit_context,raw.document_epoch)}:{}),
             })) : [],
             total_fields: boundedInteger(raw.total_fields, 0, 0, 100000),
             frames: boundedInteger(raw.frames, 0, 0, 100),

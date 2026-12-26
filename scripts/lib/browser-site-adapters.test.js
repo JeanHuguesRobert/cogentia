@@ -38,6 +38,10 @@ test('canonical adapter and UID projection share recognition; no personalized la
  const env=environment([french,english,reply,other]);env.document.activeElement=french;
  const raw=runInNewContext(compileUidStructure(url),env);
  assert.deepEqual(Array.from(raw.fields,f=>f.semantic_role),[role,role,null,null]);
+ assert.deepEqual(Array.from(raw.fields,f=>f.focused),[true,false,false,false]);
+ env.document.activeElement=english;
+ assert.deepEqual(Array.from(runInNewContext(compileUidStructure(url),env).fields,f=>f.focused),[false,true,false,false]);
+ env.document.activeElement=french;
  runInNewContext(facebookAdapterSource(),env);
  assert.equal(env.window.__cogentiaNavigationAssistant.adapters.facebook.commentComposer().count,2);
  assert.ok(compileUidStructure(url).length<16000);

@@ -36,7 +36,7 @@ test('existing inspect and form capabilities exchange UID target and redacted re
    let value;
    if(mode==='inspect'){
     assert.equal(req.params.code,compileUidStructure(url));
-    value={fields:[{tag:'input',type:'text',value:'PRIVATE'}],element_uids:[target.uid],document_epoch:epoch};
+    value={fields:[{tag:'input',type:'text',value:'PRIVATE',focused:true},{tag:'div',contenteditable:true,focused:false},{tag:'input',type:'text'}],element_uids:[target.uid,epoch+':2',epoch+':3'],document_epoch:epoch};
    }else{
     assert.ok(req.params.code.includes('resolveElementUid'));
     value=mode==='stale'?{ok:false,reason:'element_uid_stale'}:
@@ -49,6 +49,9 @@ test('existing inspect and form capabilities exchange UID target and redacted re
   const fill=caps.find(c=>c.name==='browser.form.fill');
   const read=await inspect.execute({action:'structure',tab_id:42,expected_url:url,include_element_identity:true});
   assert.deepEqual(read.fields[0].element_target,target);
+  assert.equal(read.fields[0].focused,true);
+  assert.equal(read.fields[1].focused,false);
+  assert.equal(Object.hasOwn(read.fields[2],'focused'),false);
   assert.ok(!JSON.stringify(read).includes('PRIVATE'));
   const args={tab_id:42,expected_url:url,element_target:target,text:'example'};
   mode='fill';
