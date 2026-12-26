@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {ADMITTED_DOCUMENT} from './corpus-discovery-observer.js';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import {sendReadRepresentation} from './http-representation.mjs';
 import { Marked } from 'marked';
 import { createCorpusReferenceResolver, adaptCorpusText } from './corpus-reference-resolver.js';
 import { buildPortalModel, portalMarkdown, sitemapEntries, seoIndexable, normalizePublicBase } from './corpus-portal.js';
@@ -123,13 +123,7 @@ function send(req,res,status,body,type='text/plain; charset=utf-8',extra={}) {
   const bytes = Buffer.isBuffer(body) ? body : Buffer.from(body);
   const headers = {...security,'Content-Type':type,'X-Robots-Tag':'noindex, follow',...extra};
   res.setHeader('Content-Type',headers['Content-Type']);
-  if (status===200) {
-    const etag = '"'+createHash('sha256').update(type).update('\0').update(bytes).digest('hex')+'"';
-    headers.ETag=etag;
-    if ((req.headers['if-none-match'] || '').split(',').some(t=>t.trim()==='*' || t.trim().replace(/^W\//,'')===etag)) {
-      res.writeHead(304,headers); res.end(); return;
-    }
-  }
+  if (status===200) return sendReadRepresentation(req,res,bytes,headers);
   res.writeHead(status,{...headers,'Content-Length':bytes.length});
   res.end(req.method==='HEAD' ? undefined : bytes);
 }

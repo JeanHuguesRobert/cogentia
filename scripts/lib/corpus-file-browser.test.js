@@ -178,6 +178,11 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
   const raw=await get('/cogentia/README.md?format=raw');
   assert.equal(await raw.text(),readme);assert.equal(raw.headers.get('x-corpus-revision'),first);
   assert.equal((await get('/cogentia/README.md?format=raw',{headers:{'If-None-Match':raw.headers.get('etag')}})).status,304);
+  const resource='/cogentia/README.md?format=raw';const tag=raw.headers.get('etag');
+  for(const [headers,status] of [[{'If-Match':'"wrong"'},412],[{'If-Match':'W/'+tag},412],[{'If-Match':tag},200],[{'If-None-Match':'W/'+tag},304],[{'If-Match':'"wrong"','If-None-Match':'*'},412],[{'If-Match':'*','If-None-Match':'*'},304]]){
+    const r=await get(resource,{headers});assert.equal(r.status,status);if(status!==200)assert.equal(await r.text(),'');
+  }
+  assert.equal((await get('/cogentia/docs/hidden.md?format=raw',{headers:{'If-None-Match':'*'}})).status,404);
   const head=await get('/cogentia/README.md?format=raw',{method:'HEAD'});
   assert.equal(head.status,200);assert.equal(await head.text(),'');assert.equal(Number(head.headers.get('content-length')),Buffer.byteLength(readme));
   assert.equal(await (await get('/cogentia/docs/a%20b.md?format=raw')).text(),'# A page\n');

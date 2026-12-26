@@ -7,6 +7,7 @@
 
 import {isMcpEventRequest,mcpEventsAuthFailure,mcpEventsObservation} from './lib/mcp-events-http-discovery.mjs';
 import http from "node:http";
+import {sendReadRepresentation} from "./lib/http-representation.mjs";
 import { verifyMcpOAuthToken } from "./lib/mcp-oauth-token.js";
 import { verifySupabaseWorkDeliveryToken } from "./lib/work-delivery-access.js";
 import { admitSupabaseMcpSession, resolveMcpOAuthRequestContext } from "./lib/mcp-oauth-admission.js";
@@ -752,8 +753,7 @@ function handleOpsDashboard(_req, res) {
     return sendJson(res, 404, { ok: false, error: "dashboard_not_found" });
   }
   const html = fs.readFileSync(fractanetDashboardPath, "utf8");
-  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-  res.end(html);
+  return sendReadRepresentation(_req,res,html,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});
 }
 
 function handleGuideUi(_req, res) {
@@ -761,8 +761,7 @@ function handleGuideUi(_req, res) {
     return sendJson(res, 404, { ok: false, error: "guide_ui_not_found" });
   }
   const html = fs.readFileSync(guideDashboardPath, "utf8");
-  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-  res.end(html);
+  return sendReadRepresentation(_req,res,html,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});
 }
 
 async function handleBlackboardGet(req, res) {
