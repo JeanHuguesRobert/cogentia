@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {selectSubstackTags,substackTagPage} from './substack-tags.js';
+import {selectSubstackTags,selectSubstackArtifactTags,substackTagPage} from './substack-tags.js';
 const target={browserId:'fracta2-hosted',tabId:7,url:'https://demo.substack.com/publish/post/123'};
 function fixture({selected=['original'],available=['original','alpha','beta'],lag=0,stuck=false,interference=false,closed=false}={}){
  let current=[...selected],pending=null,remaining=0,open=!closed;
@@ -42,6 +42,12 @@ test('unconfirmed effect stops without replay; interference stops',async()=>{
  const f=fixture(opts);await assert.rejects(run(f),/substack_tags_(effect_unconfirmed|unexpected_selection)/);
  assert.equal(f.calls.filter(c=>c.startsWith('add:')).length,1);
  }
+});
+test('artifact tags reuse the publication package without re-entry',async()=>{
+ const f=fixture();
+ const r=await selectSubstackArtifactTags(f.session,{artifact:{tags:['alpha','beta']},...target,apply:true,wait:async()=>{},polls:4});
+ assert.deepEqual(r.added,['alpha','beta']);
+ await assert.rejects(selectSubstackArtifactTags(f.session,{artifact:{},...target,apply:true}),/substack_artifact_tags_missing/);
 });
 test('reject invalid target and duplicate labels',async()=>{
  const f=fixture();await assert.rejects(run(f,{url:'https://example.org/publish/post/123'}),/target_invalid/);

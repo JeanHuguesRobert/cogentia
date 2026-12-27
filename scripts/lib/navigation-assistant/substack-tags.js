@@ -39,6 +39,12 @@ export function substackTagPage(input, doc=document, loc=location) {
  return {ok:true,clicked:input.tag,submitted:false};
 }
 
+export async function selectSubstackArtifactTags(session,{artifact,browserId,tabId,url,apply=false,wait=ms=>new Promise(r=>setTimeout(r,ms)),polls=20}={}){
+ const tags=artifact?.tags;
+ if(!Array.isArray(tags))throw Error('substack_artifact_tags_missing');
+ return selectSubstackTags(session,{browserId,tabId,url,tags,apply,wait,polls});
+}
+
 export async function selectSubstackTags(session,{browserId,tabId,url,tags,apply=false,
  wait=ms=>new Promise(r=>setTimeout(r,ms)),polls=20}={}){
  let u;try{u=new URL(url)}catch{}
