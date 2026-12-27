@@ -30,6 +30,10 @@ review:
 
 Ubikia structure l'apparition ; Cogentia réalise et vérifie l'effet sur la surface d'interaction. Le Renderer produit un paquet `ubikia.substack-draft/v1` depuis une révision Git identifiée. L'Assistant emploie la passerelle existante, un bail d'onglet, l'URL exacte du brouillon, l'identité UID/epoch de l'éditeur et la commande native Tiptap `setContent`. Aucun nouveau service, registre, mandat ou capacité MCP.
 
+## Vocabulaire Substack capitalisé — 27 décembre 2026
+
+La bibliothèque de sites reconnaît désormais trois rôles sémantiques stables sur l'éditeur d'article : `substack.article.title`, `substack.article.subtitle` et `substack.article.body`. Le titre est identifié sur l'unique `input[type="text"]` visible ; le sous-titre sur le champ éditorial `Add a subtitle…` / `Description` ; le corps sur l'unique éditeur `[role="textbox"][contenteditable="true"]`. La recette de rendu utilise ces structures sémantiques observées et ne dépend plus de l'ancien sélecteur `textarea[aria-label="title"]`. Cette correction a été éprouvée sur le brouillon réel 231107094 et le corps a été composé avec `setContent`, puis relu à empreinte indépendante.
+
 ## Inspection par défaut
 
 Après avoir préparé le paquet suivant le [runbook Ubikia](https://github.com/JeanHuguesRobert/ubikia/blob/main/docs/substack_draft_runbook.md), cibler l'onglet exact déjà ouvert :
