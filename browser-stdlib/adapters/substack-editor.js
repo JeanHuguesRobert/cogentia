@@ -3,8 +3,11 @@
 export function editorRole(node) {
   const doc=node?.ownerDocument;
   const loc=doc?.location;
-  if (!loc || loc.protocol !== 'https:' || !/^[a-z0-9-]+\.substack\.com$/.test(loc.hostname) ||
-      !/^\/publish\/post\/[1-9][0-9]*$/.test(loc.pathname)) return null;
+  if (!loc || loc.protocol !== 'https:' || !/^[a-z0-9-]+\.substack\.com$/.test(loc.hostname)) return null;
+  // Substack is a SPA: the browser target retains /publish/post/<id>, while
+  // the live document can temporarily expose '/' in document.location.
+  // Identify the editor from its observed DOM markers rather than relying on
+  // the transient pathname.
 
   if (node.matches?.('textarea#post-title[aria-label="title"]')) {
     const titles=[...doc.querySelectorAll('textarea#post-title[aria-label="title"]')].filter(n=>n.getClientRects?.().length);
