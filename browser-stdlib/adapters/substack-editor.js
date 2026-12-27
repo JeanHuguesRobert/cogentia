@@ -6,15 +6,14 @@ export function editorRole(node) {
   if (!loc || loc.protocol !== 'https:' || !/^[a-z0-9-]+\.substack\.com$/.test(loc.hostname) ||
       !/^\/publish\/post\/[1-9][0-9]*$/.test(loc.pathname)) return null;
 
-  if (node.matches?.('input[type="text"]')) {
-    const inputs=[...doc.querySelectorAll('input[type="text"]')].filter(n=>n.getClientRects?.().length);
-    if (inputs.length===1 && inputs[0]===node) return 'substack.article.title';
+  if (node.matches?.('textarea#post-title[aria-label="title"]')) {
+    const titles=[...doc.querySelectorAll('textarea#post-title[aria-label="title"]')].filter(n=>n.getClientRects?.().length);
+    if (titles.length===1 && titles[0]===node) return 'substack.article.title';
   }
 
   if (node.matches?.('textarea')) {
     const placeholder=node.getAttribute?.('placeholder') || '';
-    const aria=node.getAttribute?.('aria-label') || '';
-    if (/^Add a subtitle…$/i.test(placeholder) || /^Description$/i.test(aria)) return 'substack.article.subtitle';
+    if (/^Add a subtitle…$/i.test(placeholder)) return 'substack.article.subtitle';
   }
 
   if (node.matches?.('[role="textbox"][contenteditable="true"]')) {

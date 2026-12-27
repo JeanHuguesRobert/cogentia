@@ -72,7 +72,7 @@ test('disposable Chromium DOM fixture: structure, stale revision, one mutation',
  applied:applied.ok&&applied.exact_structure,verified:verified.ok&&verified.exact_structure,stale:stale.reason,mutations,
  headings:verified.headings.length,bold:verified.bold,links:verified.links,quotes:verified.quotes,items:verified.list_items});`;
  const path=join(dir,'probe.html');
- writeFileSync(path,'<!doctype html><meta charset="utf-8"><input type="text" value="Note"><textarea placeholder="Add a subtitle…">Sous-titre</textarea><div aria-label="Start writing..." class="ProseMirror" contenteditable="true"><p>Ancien</p></div><p>Saved</p><pre id="receipt"></pre><script>'+script.replace(/<\/script/gi,'<\\/script')+'</script>');
+ writeFileSync(path,'<!doctype html><meta charset="utf-8"><textarea id="post-title" aria-label="title">Note</textarea><textarea placeholder="Add a subtitle…">Sous-titre</textarea><div aria-label="Start writing..." class="ProseMirror" contenteditable="true"><p>Ancien</p></div><p>Saved</p><pre id="receipt"></pre><script>'+script.replace(/<\/script/gi,'<\\/script')+'</script>');
  const r=spawnSync(process.env.CHROMIUM_BIN||'/usr/bin/chromium',['--headless=new','--user-data-dir='+join(dir,'profile'),'--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-extensions','--dump-dom','file://'+path],{encoding:'utf8',timeout:20000});
  assert.equal(r.status,0,r.error?.message||r.stderr?.slice(-1000));
  const result=JSON.parse(r.stdout.match(/<pre id="receipt">([^<]+)<\/pre>/)[1]);

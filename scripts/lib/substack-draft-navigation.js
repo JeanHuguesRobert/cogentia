@@ -30,11 +30,10 @@ export function compileSubstackDraftOperation({artifact,url,previous}){
  const registry=window.__cogentiaNavigationAssistant?.elementIdentity;
  if(!e?.isConnected||!registry?.epoch||ed?.view?.dom!==e||typeof ed?.state?.doc?.toJSON!=='function')return fail('editor_unavailable');
  const visible=n=>!!n?.getClientRects?.().length;
- const titleInputs=[...document.querySelectorAll('input[type="text"]')].filter(visible);
+ const titleInputs=[...document.querySelectorAll('textarea#post-title[aria-label="title"]')].filter(visible);
  const titleNode=titleInputs.length===1?titleInputs[0]:null;
  const subtitleCandidates=[...document.querySelectorAll('textarea')].filter(visible).filter(n=>
-   /^(?:Add a subtitle…|Description)$/i.test(n.getAttribute('placeholder')||'') ||
-   /^Description$/i.test(n.getAttribute('aria-label')||''));
+   /^Add a subtitle…$/i.test(n.getAttribute('placeholder')||''));
  const subtitleNode=subtitleCandidates.length===1?subtitleCandidates[0]:null;
  const title=titleNode?.value ?? '';
  const subtitle=subtitleNode?.value ?? '';
