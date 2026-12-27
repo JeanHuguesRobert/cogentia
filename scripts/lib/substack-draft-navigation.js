@@ -25,7 +25,7 @@ export function compileSubstackDraftOperation({artifact,url,previous}){
  const input=${JSON.stringify({title:artifact.title,subtitle:artifact.subtitle,html:artifact.html,url,previous})};
  const fail=reason=>({ok:false,reason,submitted:false});
  if(location.href!==input.url)return fail('wrong_document');
- const editors=document.querySelectorAll('.ProseMirror[contenteditable="true"][aria-label="Start writing..."]');
+ const editors=[...document.querySelectorAll('[role="textbox"][contenteditable="true"]')].filter(n=>n.getClientRects?.().length);
  const e=editors.length===1?editors[0]:null,ed=e?.editor;
  const registry=window.__cogentiaNavigationAssistant?.elementIdentity;
  if(!e?.isConnected||!registry?.epoch||ed?.view?.dom!==e||typeof ed?.state?.doc?.toJSON!=='function')return fail('editor_unavailable');

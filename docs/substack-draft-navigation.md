@@ -32,7 +32,7 @@ Ubikia structure l'apparition ; Cogentia réalise et vérifie l'effet sur la sur
 
 ## Vocabulaire Substack capitalisé — 27 décembre 2026
 
-La bibliothèque de sites reconnaît désormais trois rôles sémantiques stables sur l'éditeur d'article : `substack.article.title`, `substack.article.subtitle` et `substack.article.body`. Le titre est identifié sur l'unique `input[type="text"]` visible ; le sous-titre sur le champ éditorial `Add a subtitle…` / `Description` ; le corps sur l'unique éditeur `[role="textbox"][contenteditable="true"]`. La recette de rendu utilise ces structures sémantiques observées et ne dépend plus de l'ancien sélecteur `textarea[aria-label="title"]`. Cette correction a été éprouvée sur le brouillon réel 231107094 et le corps a été composé avec `setContent`, puis relu à empreinte indépendante.
+La bibliothèque de sites reconnaît désormais trois rôles sémantiques stables sur l'éditeur d'article : `substack.article.title`, `substack.article.subtitle` et `substack.article.body`. Le titre éditorial est identifié sur l'unique `textarea#post-title[aria-label="title"]` visible ; le sous-titre sur le champ éditorial `Add a subtitle…` ; le corps sur l'unique éditeur visible `[role="textbox"][contenteditable="true"]`. Ne pas confondre ces champs avec les métadonnées du panneau File Settings. Sur le brouillon réel 231162851, la recette a encore échoué avec l'ancien sélecteur de corps `.ProseMirror[aria-label="Start writing..."]`. Son alignement sur le rôle du corps, avec conservation du contrôle natif de l'éditeur et du snapshot, a confirmé en lecture seule la structure exacte, les neuf liens et le statut Saved ; aucun remplacement ni geste de publication.
 
 ## Inspection par défaut
 
