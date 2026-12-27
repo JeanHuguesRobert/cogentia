@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {observeMcpSources,MCP_SOURCE_BRANCHES,classifyMcpWorktree} from './mcp-source-observation.js';
 import path from 'node:path';
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {execFileSync} from 'node:child_process';
 const rev='a'.repeat(40);
 function fixture({dirty=[],ahead=[],wrong=[],missing=[]}={}){
  return (repo,args)=>{
@@ -43,24 +46,81 @@ test('published startup observation distinguishes independent WIP from a clean c
  assert.equal(s.inseme.revision,rev);assert.equal(s.inseme.independent_work_count,1);
 });
 
-test('historical Inox modifications independent only for MCP, not arbitrary Inox work',()=>{
- const status=' M lib/inox.ts\0M  scripts/test-area-destruction.js\0';
- assert.deepEqual(classifyMcpWorktree('Inox',status,{consumer:'mcp'}),
-  {dirty:true,execution_dirty:false,independent_work_count:2});
+const inoxWip=' M lib/web-table.nox\0 M tools/web-table/render.mjs\0';
+test('Inox WIP outside the MCP consumer scope is independent only with resource proof',()=>{
+ const status=inoxWip+' M lib/inox.ts\0M  scripts/test-area-destruction.js\0?? lib/new.nox\0 D examples/old.nox\0';
+ assert.equal(classifyMcpWorktree('Inox',status,{consumer:'mcp'}).execution_dirty,true);
+ const qualified={consumer:'mcp',qualifiedInoxResources:true};
+ assert.deepEqual(classifyMcpWorktree('Inox',status,qualified),
+  {dirty:true,execution_dirty:false,independent_work_count:6});
  for(const consumer of [null,'consent','ona','agent-gateway'])
-  assert.equal(classifyMcpWorktree('Inox',status,{consumer}).execution_dirty,true);
+  assert.equal(classifyMcpWorktree('Inox',status,{...qualified,consumer}).execution_dirty,true);
  for(const entry of [' M experiments/javascript-inox/graph-cache.js',
-  ' M tools/inox-image/core.mjs',' M lib/l9.nox',' M package.json',
-  '?? lib/new.ts',' D lib/inox.ts',' T lib/inox.ts','UU lib/inox.ts',
-  '?? lib/inox.ts',' M scripts/test-area-destruction.js/nested','bad'])
-  assert.equal(classifyMcpWorktree('Inox',status+entry+'\0',{consumer:'mcp'}).execution_dirty,true,entry);
+  ' M tools/inox-image/core.mjs',' M package.json',' M package-lock.json',
+  '?? experiments/package.json','?? tools/package.json',
+  '?? experiments/javascript-inox/new.js',' D experiments/javascript-inox',
+  ' T lib/inox.ts','UU lib/inox.ts',' M ',' M ../other','bad'])
+  assert.equal(classifyMcpWorktree('Inox',status+entry+'\0',qualified).execution_dirty,true,entry);
 });
-test('MCP startup publishes the qualified Inox HEAD without hiding independent WIP',()=>{
+test('MCP startup publishes qualified Inox HEAD without hiding independent WIP',()=>{
  const base=fixture();
- const git=(repo,args)=>args[0]==='status'&&path.basename(repo)==='Inox'?
-  ' M lib/inox.ts\0 M scripts/test-area-destruction.js\0':base(repo,args);
+ const git=(repo,args)=>args[0]==='status'&&path.basename(repo)==='Inox'?inoxWip:base(repo,args);
  const options={publishedOnly:true};
- assert.equal(observeMcpSources('/fixture/cogentia',git,options).Inox,null);
- const s=observeMcpSources('/fixture/cogentia',git,{...options,consumer:'mcp'});
+ let observations=0;
+ const verifyResources=(root,revision)=>{
+  observations++;assert.equal(root,'/fixture/cogentia');assert.equal(revision,rev);return true;
+ };
+ assert.equal(observeMcpSources('/fixture/cogentia',git,{...options,verifyResources}).Inox,null);
+ assert.equal(observations,0);
+ const s=observeMcpSources('/fixture/cogentia',git,{...options,consumer:'mcp',verifyResources});
  assert.deepEqual(s.Inox,{branch:'master',revision:rev,dirty:true,execution_dirty:false,independent_work_count:2});
+ assert.equal(observations,1);
+ for(const verifyResources of [()=>false,()=>{throw Error('resource observation unavailable');}]){
+  const failed=observeMcpSources('/fixture/cogentia',git,{consumer:'mcp',verifyResources});
+  assert.equal(failed.Inox.execution_dirty,true);
+  assert.equal(observeMcpSources('/fixture/cogentia',git,{...options,consumer:'mcp',verifyResources}).Inox,null);
+ }
+ const relevant=(repo,args)=>args[0]==='status'&&path.basename(repo)==='Inox'?
+  inoxWip+' M experiments/javascript-inox/graph-cache.js\0':base(repo,args);
+ assert.equal(observeMcpSources('/fixture/cogentia',relevant,{...options,consumer:'mcp',verifyResources}).Inox,null);
+ assert.equal(observations,1);
+});
+
+test('real Git resources admit independent Inox WIP and detect execution drift',t=>{
+ const root=mkdtempSync(path.join(tmpdir(),'mcp-inox-scope-'));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const repo=path.join(root,'Inox'),mcp=path.join(root,'cogentia');
+ mkdirSync(repo);mkdirSync(mcp);
+ const git=args=>execFileSync('git',['-C',repo,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+ const write=(file,value)=>{
+  const p=path.join(repo,file);mkdirSync(path.dirname(p),{recursive:true});writeFileSync(p,value);
+ };
+ git(['init','-b','master']);
+ write('package.json','{"type":"module"}');
+ write('package-lock.json','{}');
+ write('experiments/javascript-inox/graph-cache.js','export const fixture=1;');
+ write('tools/inox-image/core.mjs','export const fixture=1;');
+ write('lib/web-table.nox','published table');
+ write('tools/web-table/render.mjs','published renderer');
+ write('.gitignore','experiments/javascript-inox/ignored.js\ntools/package.json\n');
+ git(['add','.']);
+ git(['-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','Fixture']);
+ const revision=git(['rev-parse','HEAD']);
+ git(['update-ref','refs/remotes/origin/master',revision]);
+ const observe=()=>observeMcpSources(mcp,undefined,{consumer:'mcp',publishedOnly:true}).Inox;
+ write('lib/web-table.nox','independent WIP');
+ write('tools/web-table/render.mjs','independent WIP');
+ assert.deepEqual(observe(),{branch:'master',revision,dirty:true,execution_dirty:false,independent_work_count:2});
+ write('experiments/javascript-inox/ignored.js','unexpected resource');
+ assert.equal(observe(),null);
+ rmSync(path.join(repo,'experiments/javascript-inox/ignored.js'));
+ write('tools/package.json','{"type":"commonjs"}');
+ assert.equal(observe(),null);
+ rmSync(path.join(repo,'tools/package.json'));
+ write('experiments/javascript-inox/graph-cache.js','export const fixture=2;');
+ assert.equal(observe(),null);
+ write('experiments/javascript-inox/graph-cache.js','export const fixture=1;');
+ assert.equal(observe().execution_dirty,false);
+ assert.equal(git(['rev-parse','HEAD']),revision);
+ assert.equal(git(['status','--porcelain']).split('\n').length,2);
 });
