@@ -475,9 +475,19 @@ export function createHostedBrowserCapabilities(options = {}) {
               code:compileNonSecretFormFill({elementTarget:target,text:value,
                 expectedUrl:input.expected_frame_origin,originOnly:true,fieldKind,semanticRole:input.semantic_role})});
             receipt=reply.value;
+          }else if(selected.id===browserId&&selected.registeredExtension){
+            // The Chromium extension owns native CDP primitives for its
+            // identity-bound tab. Prefer that transport for all top-document
+            // fields, including rich editors, so the extension and the Core
+            // share the same UID/epoch contract.
+            const session=await createGatewaySession(gateway,{timeoutMs});
+            try{
+              receipt=await session.withTabLease(selected.id,tab,peer=>peer.call('page.form.fill',{
+                browser_instance_id:selected.id,tabId:tab,expectedUrl:expected,
+                text:value,elementTarget:target,
+              }));
+            }finally{session.close()}
           }else if(selected.id===browserId&&!selected.managed&&fieldKind==='contenteditable'&&usesNativeRichEdit(expected,input.semantic_role)){
-            // The existing tab-proof transport binds native CDP commands to
-            // the exact admitted document; never fall back to another tab.
             receipt=await frameTransport.withFrame({tabId:tab,expectedUrl:expected,
               operation:({send})=>replaceCdpRichText({send,elementTarget:target,
                 expectedUrl:expected,semanticRole:input.semantic_role,text:value})});

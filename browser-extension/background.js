@@ -1,6 +1,6 @@
 import {activateHint} from './cognitive-switch.js';
 import { createOwnedChatgptTabs } from "./owned-chatgpt-tabs.js";
-import {safeFormFocusCode,validFormText} from "./form-field-focus.js";
+import {safeFormFocusCode,safeFormFocusUidCode,validFormText} from "./form-field-focus.js";
 import { selectTargetTab, ensureExpectedUrl } from "./tab-target.js";
 import { reconnectDelayMs, nextFailureCount, OPEN_TIMEOUT_MS } from "./reconnect-policy.js";
 // Minimal bridge: the extension initiates the WebSocket (it cannot listen).
@@ -281,8 +281,10 @@ async function handleCommand(message) {
   // independently routable focus/insert RPCs. Never echoes input text.
   if (message.jsonrpc === "2.0" && message.method === "page.form.fill" && message.id !== undefined) {
     const index = message.params?.fieldIndex;
+    const target = message.params?.elementTarget;
     const value = message.params?.text;
-    if (!Number.isInteger(index) || index < 0 || index > 79 ||
+    const targetMode = target !== undefined;
+    if ((targetMode ? (!target || target.frame_id !== "top" || typeof target.document_epoch !== "string" || typeof target.uid !== "string") : (!Number.isInteger(index) || index < 0 || index > 79)) ||
         !validFormText(value) ||
         typeof message.params?.expectedUrl !== "string" ||
         !message.params.expectedUrl.startsWith("https://") ||
@@ -297,14 +299,14 @@ async function handleCommand(message) {
       await ensureAttached(tab.id);
       await ensureSameDocumentTarget(tab,message.params);
       const focused=await chrome.debugger.sendCommand({tabId:tab.id},"Runtime.evaluate",
-        {expression:safeFormFocusCode(index),returnByValue:true,awaitPromise:false});
+        {expression:targetMode?safeFormFocusUidCode(target):safeFormFocusCode(index),returnByValue:true,awaitPromise:false});
       if(focused.exceptionDetails||focused.result?.value?.ok!==true)
         throw new Error("Target field not focusable");
       // Revalidate document identity before inserting; never submit/click.
       await ensureSameDocumentTarget(tab,message.params);
       await chrome.debugger.sendCommand({tabId:tab.id},"Input.insertText",{text:value});
-      trace("info","form-fill-complete",{tabId:tab.id,fieldIndex:index,insertedLength:value.length});
-      emit({jsonrpc:"2.0",id:message.id,result:{ok:true,insertedLength:value.length,tabId:tab.id,fieldIndex:index,submitted:false}});
+      trace("info","form-fill-complete",{tabId:tab.id,fieldIndex:index,targetMode,insertedLength:value.length});
+      emit({jsonrpc:"2.0",id:message.id,result:{ok:true,insertedLength:value.length,tabId:tab.id,fieldIndex:index,elementTarget:targetMode?target:undefined,submitted:false}});
     } catch(error) {
       trace("error","form-fill-failed",{tabId:tab?.id||null});
       emit({jsonrpc:"2.0",id:message.id,error:{code:-32028,message:"Bounded form fill failed"}});
