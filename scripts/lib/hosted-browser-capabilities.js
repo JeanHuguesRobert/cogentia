@@ -453,7 +453,7 @@ export function createHostedBrowserCapabilities(options = {}) {
         if(!["plain","contenteditable"].includes(fieldKind))throw capabilityError("BROWSER_FORM_FIELD_KIND_INVALID");
         if(!expected.startsWith('https://')||!validFormText(input.text))throw capabilityError('BROWSER_FORM_INPUT_INVALID');
         const uidMode=input.element_target!==undefined;
-        if(input.semantic_role!==undefined&&(!uidMode||!projectSiteEditorRole(input.element_target?.frame_id==='top'?expected:input.expected_frame_origin,input.semantic_role).semantic_role))
+        if(input.semantic_role!==undefined&&(!projectSiteEditorRole(expected,input.semantic_role).semantic_role))
           throw capabilityError('BROWSER_ELEMENT_ROLE_INVALID');
         const chosen=input.browser_instance_id??browserId;
         if(uidMode?(input.field_index!==undefined||!validElementTarget(input.element_target,{tabId:tab,browserId:chosen,allowFrame:input.browser_instance_id!==undefined&&chosen!==browserId})):

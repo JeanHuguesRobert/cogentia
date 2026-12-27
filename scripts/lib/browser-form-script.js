@@ -27,7 +27,7 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
   throw Error('form_script_origin_scope_invalid');
  if(uidMode&&scoped)throw Error('form_script_uid_frame_unsupported');
  const site=semanticRole===undefined?null:siteEditorProjection(expectedUrl);
- if(semanticRole!==undefined&&(!uidMode||!site||!projectSiteEditorRole(expectedUrl,semanticRole).semantic_role))
+ if(semanticRole!==undefined&&(!site||!projectSiteEditorRole(expectedUrl,semanticRole).semantic_role))
   throw Error('form_script_semantic_role_invalid');
  const roleCheck=site?`if(siteEditorRole(el)!==${JSON.stringify(semanticRole)})
  return {ok:false,reason:'element_role_changed'};`:'';
@@ -99,8 +99,8 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  ${lexicalPolicy?`
  if(useLexical){
   const guard=()=>${documentLocation}===${urlLiteral}&&el.isConnected&&targetDocument.activeElement===el&&
-   window.__cogentiaNavigationAssistant?.elementIdentity===registry&&
-   registry.resolveElementUid(${JSON.stringify(elementTarget.uid)})===el&&siteEditorRole(el)===${JSON.stringify(semanticRole)};
+   ${uidMode?`window.__cogentiaNavigationAssistant?.elementIdentity===registry&&
+   registry.resolveElementUid(${JSON.stringify(elementTarget.uid)})===el&&`:''}siteEditorRole(el)===${JSON.stringify(semanticRole)};
   const stateResult=(${replaceLexicalText.toString()})(value,el,guard,${JSON.stringify(lexicalPolicy)});
   inserted=stateResult.ok===true;
  }else
