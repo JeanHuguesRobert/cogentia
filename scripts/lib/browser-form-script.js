@@ -109,8 +109,8 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  // A controlled editor can ignore a Range during insertText. Require the
  // old draft to be absent before attempting the new draft.
  const guard=()=>${documentLocation}===${urlLiteral}&&el.isConnected&&targetDocument.activeElement===el&&
-  window.__cogentiaNavigationAssistant?.elementIdentity===registry&&
-  registry.resolveElementUid(${JSON.stringify(elementTarget.uid)})===el&&siteEditorRole(el)===${JSON.stringify(semanticRole)};
+  ${uidMode?`window.__cogentiaNavigationAssistant?.elementIdentity===registry&&
+  registry.resolveElementUid(${JSON.stringify(elementTarget.uid)})===el&&`:''}siteEditorRole(el)===${JSON.stringify(semanticRole)};
  if(String(el.innerText||el.textContent||'').trim()){
   if(!guard()||targetDocument.execCommand('delete',false,null)!==true||
     !guard()||String(el.innerText||el.textContent||'').trim())
