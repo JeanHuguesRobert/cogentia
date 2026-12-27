@@ -14,9 +14,14 @@ const normalHostProviders=Object.freeze({
   "node:fracta2":"unix-process",
   "node:i7-thinkpad-jhr":"windows-ssh",
 });
+// This routing hint describes a technical pairing only. The caller still
+// has to pass the signed scope, issuer, budget and dispatch checks.
+export function normalHostProviderForTarget(target){
+ return typeof target==='string'&&Object.hasOwn(normalHostProviders,target)
+  ? normalHostProviders[target] : null;
+}
 export function isNormalHostPair(target,provider){
- return typeof target==='string'&&typeof provider==='string'&&
-  Object.hasOwn(normalHostProviders,target)&&normalHostProviders[target]===provider;
+ return typeof provider==='string'&&normalHostProviderForTarget(target)===provider;
 }
 
 // v8 ratification only. This policy does NOT implement a privileged executor

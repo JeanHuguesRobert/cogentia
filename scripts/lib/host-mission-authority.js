@@ -5,7 +5,10 @@
  * already-granted mission; no per-command Principal approval is implied.
  */
 export async function resolveHostMissionAuthority(resolver, request, {onDenied=()=>{}}={}) {
-  if (typeof resolver !== 'function') return null;
+  if (typeof resolver !== 'function') {
+    onDenied('authorization_missing','standing_mission_resolver_unavailable');
+    return null;
+  }
   const verdict = await resolver(Object.freeze({ ...request }));
   // The trusted resolver may distinguish a depleted budget from absent
   // authority. This is diagnostic only; it never conveys a positive grant.
@@ -24,6 +27,21 @@ export async function resolveHostMissionAuthority(resolver, request, {onDenied=(
   if(request.submission_key!==undefined&&verdict?.allowed===false&&verdict.verified===false&&
      /^(governed_dispatch_[a-z_]+|standing_act_[a-z_]+|legacy_reservation_requires_reconciliation)$/.test(verdict.reason||"")){
     onDenied(verdict.reason);return null;
+  }
+  // Keep the existing public error class for ordinary denials. Expose only
+  // a fixed vocabulary of trusted, non-secret diagnostic categories.
+  if(verdict?.allowed===false && verdict.verified===false &&
+     ['standing_authenticated_caller_required','standing_payload_hash_required',
+      'standing_privileged_execution_not_permitted','standing_mandate_unavailable',
+      'standing_operation_outside_signed_scope','standing_packet_context_unverified',
+      'standing_mandate_changed','issuer_provenance_unverified',
+      'canonical_authority_store_unavailable','canonical_budget_unavailable',
+      'canonical_budget_not_funded','canonical_budget_exceeds_signed_ceiling',
+      'standing_budget_denied','standing_canonical_authority_denied',
+      'canonical_evaluation_failed','mandate_transport_mismatch',
+      'mandate_refused'].includes(verdict.reason)){
+    onDenied('authorization_missing',verdict.reason);
+    return null;
   }
   if (!verdict || verdict.allowed !== true || verdict.verified !== true
       || typeof verdict.authority_id !== 'string' || !verdict.authority_id

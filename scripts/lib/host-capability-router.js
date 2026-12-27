@@ -11,6 +11,7 @@ import { UnixProcessProvider } from "./unix-process-provider.js";
 import { diagnosticMetadata } from "./diagnostic-metadata.js";
 import { WindowsSshProcessProvider } from "./windows-ssh-process-provider.js";
 import { resolveHostMissionAuthority } from "./host-mission-authority.js";
+import { normalHostProviderForTarget } from "./john-standing-host-policy.js";
 import { maybeRecordCopEffectSpend } from "./cop-surface-accounting.js";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
@@ -223,8 +224,13 @@ export function createHostCapabilityRouter(options = {}) {
   async function invoke(capability, rawArgs = {}, ctx = {}) {
     const started = new Date().toISOString();
     const traceId = ctx.trace_id || `hct_${randomUUID()}`;
-    const providerName = ctx.provider || rawArgs.provider || defaultProviderName;
     const target = ctx.target || rawArgs.target || defaultTarget;
+    // Infer only a known normal process route; never switch an explicit
+    // provider, select a privileged route, or infer authority from a target.
+    const inferredProvider = capability === "host.process.run" &&
+      (rawArgs.execution_mode ?? "normal") === "normal"
+      ? normalHostProviderForTarget(target) : null;
+    const providerName = ctx.provider || rawArgs.provider || inferredProvider || defaultProviderName;
     const argsIn = { ...rawArgs };
     delete argsIn.provider;
     delete argsIn.target;
@@ -391,7 +397,7 @@ export function createHostCapabilityRouter(options = {}) {
         if (ctx.authorization) {
           validateSideEffectAuthorization(ctx.authorization, { action_class: capability, target: effectTarget, payload });
         } else {
-          let denialCode="authorization_missing";
+          let denialCode="authorization_missing", denialReason=null;
           missionAuthority = await resolveHostMissionAuthority(options.missionAuthorityResolver, {
             actor, principal, mandate, capability, target, provider: providerName,
             execution_mode: argsIn.execution_mode ?? "normal",
@@ -405,14 +411,14 @@ export function createHostCapabilityRouter(options = {}) {
             command: argsIn.command || null,
             // Internal handler context only; never take a packet ID from tool args.
             packet_ref: ctx.packet_ref ?? null,
-          },{onDenied:code=>{denialCode=code;}});
+          },{onDenied:(code,reason)=>{denialCode=code;denialReason=reason??null;}});
           if (missionAuthority?.replay_only===true){
             const result=missionAuthority.result;
             missionAuthority=null;
             return {...result,duplicate:true};
           }
           if (!missionAuthority) {
-            const err = new Error(denialCode==="budget_exhausted"?"budget_exhausted: standing execution budget depleted":denialCode==="authorization_missing"?"authorization_missing: no verified mission or effect grant":denialCode);
+            const err = new Error(denialCode==="budget_exhausted"?"budget_exhausted: standing execution budget depleted":denialCode==="authorization_missing"?"authorization_missing: "+(denialReason||"no verified mission or effect grant"):denialCode);
             err.error_class = denialCode;
             throw err;
           }

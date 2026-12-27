@@ -215,24 +215,27 @@ test("router preserves branded caller and accounts a successful provider effect 
   const {createHostCapabilityRouter}=await import("./host-capability-router.js");
   const f=fixture();
   const router=createHostCapabilityRouter({
-    cacheKey:"standing-admission-fbf",providerName:"unix-process",
+    cacheKey:"standing-admission-fbf",env:{},
     missionAuthorityResolver:f.resolver,
-    providerFactory:async()=>({start:async()=>{},
-      invoke:async()=>({ok:true,upstream_tool:"fake",stdout:"fracta2",exit_code:0})}),
+    providerFactory:async name=>{assert.equal(name,"unix-process");return {start:async()=>{},
+      invoke:async()=>({ok:true,upstream_tool:"fake",stdout:"fracta2",exit_code:0})};},
   });
   const caller=auth();
   const ctx={actor:caller.actor,principal:caller.principal_ref,
     mandate:caller.mandate_ref,trustedCallerAuth:caller,
-    auth:{lockers:{private:{write:true}}},target:"node:fracta2",
-    provider:"unix-process"};
+    auth:{lockers:{private:{write:true}}},target:"node:fracta2"};
   try{
     const a=await router.invoke("host.process.run",{command:"hostname"},ctx);
+    assert.equal(a.trace.provider,"unix-process");
+    await assert.rejects(router.invoke("host.process.run",{command:"hostname"},
+      {...ctx,provider:"desktop-commander"}),e=>e.error_class==="authorization_missing"&&
+      e.message.includes("standing_operation_outside_signed_scope")&&e.trace.provider_receipt==null);
     assert.equal(a.ok,true);
     assert.equal(a.trace.authority_origin,"verified_mission");
     assert.equal(a.trace.verification.accounting_complete,true);
     assert.equal(f.ledger().snapshot().settled.max_steps,1);
     await assert.rejects(()=>router.invoke("host.process.run",
-      {command:"rm -rf /tmp/something"},ctx),e=>e.error_class==="authorization_missing");
+      {command:"rm -rf /tmp/something"},ctx),e=>e.error_class==="authorization_missing"&&e.message.includes("standing_operation_outside_signed_scope"));
     assert.equal(f.ledger().snapshot().settled.max_steps,1);
   }finally{await router.stop();f.store.close();}
 });
