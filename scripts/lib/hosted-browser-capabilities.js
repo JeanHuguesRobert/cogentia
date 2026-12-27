@@ -534,13 +534,17 @@ export function createHostedBrowserCapabilities(options = {}) {
         // Explicit alternate path uses existing generic page.evaluate bridge.
         // Keep the proven native-CDP path as default until browser parity tests.
         const scriptBackend=hasFrame||fieldKind==='contenteditable'||options.formFillBackend==='client-script';
-        const response=scriptBackend
-          ? await rpc(gateway,"page.evaluate",{browser_instance_id:chosen,
-              tabId:tab,expectedUrl:expected,
-              code:compileNonSecretFormFill({fieldIndex:input.field_index,text:value,expectedUrl:expected,fieldKind,
-                ...(hasFrame?{iframeIndex:input.iframe_index,expectedFrameOrigin:input.expected_frame_origin}:{})})},timeoutMs)
-          : await rpc(gateway,"page.form.fill",{browser_instance_id:chosen,
-              tabId:tab,expectedUrl:expected,fieldIndex:input.field_index,text:value},timeoutMs);
+        const callParams=scriptBackend
+          ? {browser_instance_id:chosen,tabId:tab,expectedUrl:expected,
+              code:compileNonSecretFormFill({fieldIndex:input.field_index,text:value,expectedUrl:expected,fieldKind,semanticRole:input.semantic_role,
+                ...(hasFrame?{iframeIndex:input.iframe_index,expectedFrameOrigin:input.expected_frame_origin}:{})})}
+          : {browser_instance_id:chosen,tabId:tab,expectedUrl:expected,fieldIndex:input.field_index,text:value};
+        let response;
+        if(input.browser_instance_id!==undefined){
+          const session=await createGatewaySession(gateway,{timeoutMs});
+          try{response=await session.withTabLease(chosen,tab,peer=>peer.call(scriptBackend?"page.evaluate":"page.form.fill",callParams));}
+          finally{session.close()}
+        }else response=await rpc(gateway,scriptBackend?"page.evaluate":"page.form.fill",callParams,timeoutMs);
         const inserted=scriptBackend ? {...response.value,tabId:tab,fieldIndex:input.field_index} : response;
         if(inserted.ok!==true||inserted.submitted!==false||inserted.insertedLength!==value.length||
           inserted.tabId!==tab||inserted.fieldIndex!==input.field_index||
