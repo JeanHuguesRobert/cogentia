@@ -11,6 +11,12 @@ export function editorRole(node) {
     if (inputs.length===1 && inputs[0]===node) return 'substack.article.title';
   }
 
+  if (node.matches?.('textarea')) {
+    const placeholder=node.getAttribute?.('placeholder') || '';
+    const aria=node.getAttribute?.('aria-label') || '';
+    if (/^Add a subtitle…$/i.test(placeholder) || /^Description$/i.test(aria)) return 'substack.article.subtitle';
+  }
+
   if (node.matches?.('[role="textbox"][contenteditable="true"]')) {
     const editors=[...doc.querySelectorAll('[role="textbox"][contenteditable="true"]')]
       .filter(n=>n.getClientRects?.().length);

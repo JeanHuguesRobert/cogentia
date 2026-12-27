@@ -17,7 +17,7 @@ const sites=Object.freeze([
  Object.freeze({id:'facebook',domain:'facebook.com',
   nativeRichEdit:true,roles:Object.freeze(['facebook.comment-composer','facebook.post-composer']),editorRole:facebookEditorRole,editorContext:facebookEditorContext,writeParagraphs:facebookWriteParagraphs,ownCommentReader:readOwnFacebookComment,lexicalPolicy:Object.freeze({required:false,maxUnits:DOCUMENT_TEXT_UNITS,hashtags:true})}),
  Object.freeze({id:'instagram',domain:'instagram.com',nativeRichEdit:false,roles:Object.freeze(['instagram.caption-composer']),editorRole:instagramEditorRole,editorContext:instagramEditorContext,lexicalPolicy:Object.freeze({required:true,maxUnits:2200,hashtags:true})}),
- Object.freeze({id:'substack',domain:'substack.com',nativeRichEdit:true,roles:Object.freeze(['substack.article.title','substack.article.body']),editorRole:substackEditorRole,editorContext:substackEditorContext,lexicalPolicy:Object.freeze({required:false,maxUnits:DOCUMENT_TEXT_UNITS})}),
+ Object.freeze({id:'substack',domain:'substack.com',nativeRichEdit:true,roles:Object.freeze(['substack.article.title','substack.article.subtitle','substack.article.body']),editorRole:substackEditorRole,editorContext:substackEditorContext,lexicalPolicy:Object.freeze({required:false,maxUnits:DOCUMENT_TEXT_UNITS})}),
 ]);
 function siteFor(url){
  try{
