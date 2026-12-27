@@ -1009,7 +1009,6 @@ Robert, J. H. (2026). What is Potentics? Toward a science of organized potential
 - [Le Réel, le Virtuel et l’Actuel](le_reel_le_virtuel_et_l_actuel.md)
 - [Les morts dialoguent avec les vivants — Notes pour une anthropologie de la présence des morts en Corse](dialogue_vivants_morts_corse_note_preliminaire.md)
 - [Lettre à mon ami d’outre-tombe, René Descartes — De la joie d’explorer le Possible](lettre_descartes_joie_explorer_possible.md)
-- [Parked: External review of Potentics v1.0-rc1 received — human arbitration pending](../.cogentia/issues/jeanhuguesrobert-barons-mariani/issue-00024.md)
 - [Potentics Addendum — The Possible versus possibilities](potentics_the_possible_addendum.md)
 - [Principe d’effectivité — Une loi ne vaut que par ses effets](principe_effectivite.md)
 - [Quand le Réel répond](quand_le_reel_repond_pkd.md)
@@ -1021,7 +1020,6 @@ Robert, J. H. (2026). What is Potentics? Toward a science of organized potential
 - [The Network is the Learning Computer](the_network_is_the_learning_computer.md)
 - [Trail — Capable](trails/capable.md)
 - [Ubuesque, kafkaïen et Machine à Empêcher](autonomia/grille_ubuesque_kafkaien_machine_a_empecher.md)
-- [[Reality Test] FractaCognition récursive — transmettre puis vérifier une leçon entre handlers](https://github.com/JeanHuguesRobert/cogentia/issues/261)
 - [Cogentia Workflows](https://github.com/JeanHuguesRobert/cogentia/blob/main/research/cogentia_workflows.md)
 - [Cognitive Packets](https://github.com/JeanHuguesRobert/cogentia/blob/main/research/cognitive_packets.md)
 - [Continuations and Cognitive Packets — early agent briefing](https://github.com/JeanHuguesRobert/cogentia/blob/main/docs/continuations_and_cognitive_packets_for_agents.md)
@@ -3470,12 +3468,12 @@ René, merci. On continue.
 - [Research Index — Cogentia](https://github.com/JeanHuguesRobert/cogentia/blob/main/research/index.md)
 - [The Cogentia Commons Living Corpus](https://github.com/JeanHuguesRobert/cogentia/blob/main/research/cogentia_commons_living_corpus.md)
 - [Trail: From Method to Machine](https://github.com/JeanHuguesRobert/cogentia/blob/main/research/trails/from_method_to_machine.md)
-- For researchers
+- [For researchers](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/docs/for-researchers.md)
 - [FractaVolta](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/README.md)
-- Methodology
+- [Methodology](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/docs/methodology.md)
 - [Research Index — FractaVolta](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/research/index.md)
 - [Research Index — Inox](https://github.com/JeanHuguesRobert/Inox/blob/master/research/index.md)
-- Inseme
+- [Inseme](https://github.com/JeanHuguesRobert/inseme/blob/main/README.md)
 - [Research Index — Inseme](https://github.com/JeanHuguesRobert/inseme/blob/main/research/index.md)
 - [Agent Brief — Representing Jean Hugues Noël Robert](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/research/agent_brief.md)
 - [Convictions et finalités — comprendre la démarche](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/CONVICTIONS.md)

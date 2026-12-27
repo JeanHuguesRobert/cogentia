@@ -150,6 +150,18 @@
   - Aliases: agent john, agent jhn, assistant numerique, assistant numérique, you draft he decides, demultiplication, démultiplication, compagnon numerique
 - **Kudocracy**: [README.md](https://github.com/JeanHuguesRobert/survey/blob/main/README.md)
   - Aliases: kudocracy, kudocratie, democratie directe, démocratie directe, democratie liquide, démocratie liquide, vote vivant, grands electeurs vote, john vote
+- **Livre Vivant**: [research/livre_vivant.md](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/livre_vivant.md)
+  - Aliases: livre vivant, living book, responsabilité éditoriale, judgement délégué
+- **Campagnes et missions partagées**: [projects/diaspora/annexes/rayonnement.md](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/diaspora/annexes/rayonnement.md)
+  - Aliases: campagnes contributives, missions partagées
+- **Paradoxe du robot empêché**: [research/principal_instrumental_freedom.md](https://github.com/JeanHuguesRobert/cogentia/blob/main/research/principal_instrumental_freedom.md)
+  - Aliases: paradoxe du robot empêché, impeded agent paradox, principal instrumental freedom
+- **Cognitive Backup**: [research/cognitive_packet_closure_and_packet_native_semantics.md](https://github.com/JeanHuguesRobert/cogentia/blob/main/research/cognitive_packet_closure_and_packet_native_semantics.md)
+  - Aliases: cognitive backup, coagulation cognitive, sauvegarde cognitive
+- **FractaCognition**: [research/fractacognition_principles.md](https://github.com/JeanHuguesRobert/cogentia/blob/main/research/fractacognition_principles.md)
+  - Aliases: fractacognition, cognition fractale
+- **Grille des Quatre Discours**: [research/grille_quatre_discours.md](https://github.com/JeanHuguesRobert/cogentia/blob/main/research/grille_quatre_discours.md)
+  - Aliases: grille des quatre discours, g4d, four discourses grid
 - **Non-alignement et Indépendance Parlementaire**: [research/proposition_constitutionnelle_autonomie_capacite_corse.md](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/proposition_constitutionnelle_autonomie_capacite_corse.md)
   - Aliases: sans groupe parlementaire, face aux appareils, parti national, majorite territoriale, majorité territoriale, isolement politique, non-aligne, non-aligné
 
