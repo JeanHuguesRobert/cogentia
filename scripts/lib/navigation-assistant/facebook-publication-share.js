@@ -2,13 +2,15 @@ import {createGatewaySession} from './gateway-session.js';
 
 const DEFAULT_FACEBOOK_CREATE='https://www.facebook.com/post/create';
 
-export function buildFacebookPublicationShare({publicationUrl,title,subtitle='',commentary=''}={}){
+export function buildFacebookPublicationShare({publicationUrl,title,subtitle='',commentary='',hashtags=[]}={}){
   if(typeof publicationUrl!=='string'||!/^https:\/\//i.test(publicationUrl)) throw Error('facebook_share_publication_url_invalid');
   if(typeof title!=='string'||!title.trim()) throw Error('facebook_share_title_invalid');
   const lines=[];
   if(commentary.trim()) lines.push(commentary.trim());
   if(subtitle.trim() && subtitle.trim()!==title.trim()) lines.push(subtitle.trim());
   lines.push(publicationUrl.trim());
+  const normalizedHashtags=[...new Set((Array.isArray(hashtags)?hashtags:[]).map(h=>String(h).trim()).filter(Boolean).map(h=>h.startsWith('#')?h:'#'+h.replace(/\s+/g,'')))];
+  if(normalizedHashtags.length) lines.push(normalizedHashtags.join(' '));
   return {kind:'publication.share.facebook/v1',destination:{site:'facebook',composerUrl:DEFAULT_FACEBOOK_CREATE},publication:{url:publicationUrl,title,subtitle},body:lines.join('\n\n'),submitted:false};
 }
 
