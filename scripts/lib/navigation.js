@@ -135,6 +135,12 @@ export const SEED_CONCEPT_ALIASES = [
     canonical_rel: "README.md",
     canonical_url: "https://github.com/JeanHuguesRobert/survey/blob/main/README.md"
   },
+  {"name": "Livre Vivant", "aliases": ["livre vivant", "living book", "responsabilité éditoriale", "judgement délégué"], "canonical_repo": "barons-Mariani", "canonical_rel": "research/livre_vivant.md", "canonical_url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/livre_vivant.md"},
+  {"name": "Campagnes et missions partagées", "aliases": ["campagnes contributives", "missions partagées"], "canonical_repo": "barons-Mariani", "canonical_rel": "projects/diaspora/annexes/rayonnement.md", "canonical_url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/diaspora/annexes/rayonnement.md"},
+  {"name": "Paradoxe du robot empêché", "aliases": ["paradoxe du robot empêché", "impeded agent paradox", "principal instrumental freedom"], "canonical_repo": "cogentia", "canonical_rel": "research/principal_instrumental_freedom.md", "canonical_url": "https://github.com/JeanHuguesRobert/cogentia/blob/main/research/principal_instrumental_freedom.md"},
+  {"name": "Cognitive Backup", "aliases": ["cognitive backup", "coagulation cognitive", "sauvegarde cognitive"], "canonical_repo": "cogentia", "canonical_rel": "research/cognitive_packet_closure_and_packet_native_semantics.md", "canonical_url": "https://github.com/JeanHuguesRobert/cogentia/blob/main/research/cognitive_packet_closure_and_packet_native_semantics.md"},
+  {"name": "FractaCognition", "aliases": ["fractacognition", "cognition fractale"], "canonical_repo": "cogentia", "canonical_rel": "research/fractacognition_principles.md", "canonical_url": "https://github.com/JeanHuguesRobert/cogentia/blob/main/research/fractacognition_principles.md"},
+  {"name": "Grille des Quatre Discours", "aliases": ["grille des quatre discours", "g4d", "four discourses grid"], "canonical_repo": "cogentia", "canonical_rel": "research/grille_quatre_discours.md", "canonical_url": "https://github.com/JeanHuguesRobert/cogentia/blob/main/research/grille_quatre_discours.md"},
   {
     name: "Non-alignement et Indépendance Parlementaire",
     aliases: ["sans groupe parlementaire", "face aux appareils", "parti national", "majorite territoriale", "majorité territoriale", "isolement politique", "non-aligne", "non-aligné"],

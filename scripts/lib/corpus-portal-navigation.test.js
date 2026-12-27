@@ -30,3 +30,11 @@ test('portal search uses only public keyword backend and current admitted file m
   await assert.rejects(createPublicPortalSearch(reader,{fetchImpl:makeFetch('full')})('Potentics'),/search_not_public/);
   assert.throws(()=>createPublicPortalSearch(reader,{baseUrl:'https://example.org'}),/invalid_public_search_origin/);
 });
+
+
+test('current public literal matches survive a stale keyword index, deduplicated',async()=>{
+  const reader={listRepos:()=>[{name:'visible'}],referenceInventory:()=>({revision:'a'.repeat(40),origin:'fixture/visible',maxResource:1024,files:new Map([['recent.md',{size:20,metadata:{title:'Recent source'}}]])}),literalSearch:()=>[{repo:'visible',path:'recent.md',visibility:'public'},{repo:'visible',path:'hidden.md',visibility:'public'}]};
+  const fetchImpl=async()=>Response.json({ok:true,view:'public',results:[]});
+  const result=await createPublicPortalSearch(reader,{fetchImpl})('Puricciu');
+  assert.deepEqual(result.results.map(x=>x.path),['recent.md']);
+});

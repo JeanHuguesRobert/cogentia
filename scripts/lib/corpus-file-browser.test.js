@@ -70,6 +70,13 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
   saveRegistry();
   const admittedOrigins={'cogentia':'fixture/cogentia','private-fixture':'fixture/private-fixture'};
   const reader=createPublicResourceReader({root:base,registryPath:registry,admittedOrigins});
+  assert.deepEqual(reader.literalSearch('Public article').map(x=>x.path),['docs/article.md']);
+  assert.deepEqual(reader.literalSearch('SECRET'),[]);
+  assert.deepEqual(reader.literalSearch('WORKTREE ONLY'),[]);
+  assert.deepEqual(reader.literalSearch('LOCAL ONLY'),[]);
+  const recent=reader.recentDocuments();
+  assert.ok(recent.some(x=>x.path==='docs/article.md'&&x.revision===first));
+  assert.ok(!recent.some(x=>x.path==='docs/hidden.md'||x.path.includes('/site/')));
   const errors=[];
   const counts=path.join(base,'traffic.json'),observer=createDiscoveryObserver({file:counts});
   const server=createCorpusFileBrowser(reader,{nodeId:'fixture-node',publicBaseUrl:'https://corpus.example.org',observeRequest:observer.observe,onError:e=>errors.push(e.message)});
@@ -90,6 +97,9 @@ test('robot-first HTTP surface exposes only admitted published objects',async t=
   assert.equal((await get('/search?q=Potentics')).status,503);
   assert.equal((await get('/search?q='+encodeURIComponent('x'.repeat(161)))).status,400);
   assert.equal((await get('/search?q=%00')).status,400);
+  const news=await get('/nouveautes?format=json');
+  assert.equal(news.status,200);assert.ok((await news.json()).documents.some(x=>x.path==='docs/article.md'));
+  assert.match(await (await get('/nouveautes?format=markdown')).text(),/Public article/);
   const concepts=await get('/concepts?format=json');
   assert.equal(concepts.status,200);
   assert.deepEqual((await concepts.json()).concepts,[]);

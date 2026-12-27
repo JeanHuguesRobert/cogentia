@@ -27,14 +27,14 @@ export function buildBookCatalogue(reader){
     const project=[id,book.origin_slug].filter(x=>typeof x==='string'&&/^[\w-]+$/.test(x)).map(x=>'projects/'+x).find(p=>available(reader,'barons-Mariani',p+'/README.md'));
     if(!project)continue;
     const readme=available(reader,'barons-Mariani',project+'/README.md');
-    const guide=getText(reader,'barons-Mariani',project+'/site/llms.txt');
-    const manifest=getText(reader,'barons-Mariani',project+'/living-book.yml');
+    const guidePath=['site/llms.txt','web/llms.txt'].map(p=>project+'/'+p).find(p=>available(reader,'barons-Mariani',p));
+    const guide=guidePath&&getText(reader,'barons-Mariani',guidePath);
+    const manifest=getText(reader,'barons-Mariani',project+'/living-book.yml')||getText(reader,'barons-Mariani',project+'/manifest.yml');
     const meta=manifest?yaml.load(manifest)?.book:null;
     const title=meta?.title||guide?.match(/^# (.+)$/m)?.[1]||readme.metadata?.title||id;
     const description=meta?.description||readme.metadata?.description||guide?.match(/^> (.+)$/m)?.[1];
-    const contribution=available(reader,'barons-Mariani',project+'/site/contribuer.html')?
-      'https://'+book.canonical_host+'/contribuer.html':undefined;
-    books.push({id,title:String(title),...(contribution?{contribution}:{}),...(description?{description:String(description).trim().slice(0,800)}:{}),site:'https://'+book.canonical_host+'/',source:encodeCorpusPath('barons-Mariani',project+'/README.md'),...(guide?{guide:encodeCorpusPath('barons-Mariani',project+'/site/llms.txt')}:{})});
+    const contribution=available(reader,'barons-Mariani',project+'/site/contribuer.html')?'https://'+book.canonical_host+'/contribuer.html':available(reader,'barons-Mariani',project+'/web/contribute.html')?'https://'+book.canonical_host+'/web/contribute.html':undefined;
+    books.push({id,title:String(title),...(contribution?{contribution}:{}),...(description?{description:String(description).trim().slice(0,800)}:{}),site:'https://'+book.canonical_host+'/',source:encodeCorpusPath('barons-Mariani',project+'/README.md'),...(guide?{guide:encodeCorpusPath('barons-Mariani',guidePath)}:{})});
   }
   return books;
 }
@@ -69,7 +69,8 @@ export function createPublicPortalSearch(reader,{fetchImpl=fetch,baseUrl='http:/
       const body=await r.json();
       if(body?.ok!==true||body.view!=='public'||!Array.isArray(body.results))throw Error('search_not_public');
       const repos=new Set(reader.listRepos().map(x=>x.name)),cache=new Map(),seen=new Set(),results=[];
-      for(const row of body.results.slice(0,30)){
+      const exact=reader.literalSearch?reader.literalSearch(query):[];
+      for(const row of [...exact,...body.results.slice(0,30)]){
         if(row.visibility!=='public'||!repos.has(row.repo)||typeof row.path!=='string')continue;
         if(!cache.has(row.repo))cache.set(row.repo,reader.referenceInventory(row.repo));
         const inv=cache.get(row.repo),entry=inv?.files.get(row.path),key=row.repo+'\0'+row.path;
@@ -80,7 +81,7 @@ export function createPublicPortalSearch(reader,{fetchImpl=fetch,baseUrl='http:/
         results.push({title:entry.metadata?.title||row.path,description:entry.metadata?.description||null,repo:row.repo,path:row.path,url:encodeCorpusPath(row.repo,row.path),revision:inv.revision,canonical:'https://github.com/'+inv.origin+'/blob/'+inv.revision+'/'+row.path.split('/').map(encodeURIComponent).join('/')});
         if(results.length>=15)break;
       }
-      return {query,mode:'keyword',source:'Cogentia Context Search',results};
+      return {query,mode:'keyword',source:reader.literalSearch?'Published literal matches + Cogentia Context Search':'Cogentia Context Search',results};
     }finally{active--;}
   };
 }

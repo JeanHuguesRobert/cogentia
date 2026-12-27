@@ -286,5 +286,41 @@ export function createPublicResourceReader({ root, registryPath, admittedOrigins
     if(result.size!==files.length||resolve(name)?.revision!==revision)throw Error('published_snapshot_changed');
     return result;
   }
-  return { listRepos, list, read, referenceInventory, samePublishedBlobAtRevision, textSnapshot };
+  // Exact published-text discovery complements the worktree FTS index.
+  // Read only admitted paths from the current revision; never return grep snippets.
+  function literalSearch(query) {
+    if(typeof query!=='string'||query.length<3||query.length>160||/[\x00-\x1f\x7f]/.test(query))return [];
+    const results=[];
+    const deadline=Date.now()+3500;
+    const needle=query.toLocaleLowerCase('fr');
+    for(const repo of listRepos()){
+      if(Date.now()>deadline)break;
+      const found=resolve(repo.name);if(!found||found.revision!==repo.revision)continue;
+      const hits=new Set([...found.entries.keys()].filter(file=>file.toLocaleLowerCase('fr').includes(needle)&&/\.(md|markdown|json|ya?ml)$/i.test(file)));
+      try{
+        const raw=git(found.repo,['grep','--no-textconv','-i','-F','-l','-z','-e',query,found.revision,'--','*.md','*.markdown'],undefined,2*1024*1024).toString('utf8');
+        for(const row of raw.split('\0'))if(row.startsWith(found.revision+':'))hits.add(row.slice(found.revision.length+1));
+      }catch(e){if(e.status!==1)continue;}
+      for(const file of hits){const entry=found.entries.get(file);if(!entry||entry.size>MAX_RESOURCE||/^(llms(?:-full)?\.txt)$/.test(file))continue;
+        results.push({repo:repo.name,path:file,visibility:'public',score:(file.toLocaleLowerCase('fr').includes(needle)?4:0)+((entry.metadata?.title||'').toLocaleLowerCase('fr').includes(needle)?3:0)+(entry.metadata?.document_role==='source'?2:0)});}
+    }
+    return results.sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path)||a.repo.localeCompare(b.repo)).slice(0,30);
+  }
+  function recentDocuments(limit=40) {
+    const results=[];const deadline=Date.now()+5000;
+    for(const repo of listRepos()){
+      if(Date.now()>deadline)break;
+      const found=resolve(repo.name);if(!found||found.revision!==repo.revision)continue;
+      if(!found.cached.dates){try{found.cached.dates=modificationDates(found.repo,found.revision,found.entries);}catch{continue;}}
+      for(const [file,entry] of found.entries){
+        const m=entry.metadata||{},date=found.cached.dates.get(file);
+        if(!date||!m.title||!m.visibility||m.visibility!=='public'||!(/\.md$/i.test(file))||entry.size>MAX_RESOURCE)continue;
+        if(/(^|\/)(?:archive|archives|legacy|history|generated|site|tests?|fixtures|projections)(\/|$)/i.test(file)||/(^|\/)(?:README|AGENTS|index|concepts|documents|corpus-status)\.md$/i.test(file))continue;
+        if(!['source','trail','research','annex','magazine','operational'].includes(m.document_role||''))continue;
+        results.push({repo:repo.name,path:file,title:m.title,description:m.description||null,modifiedAt:date,revision:found.revision,url:'/'+[repo.name,...file.split('/')].map(encodeURIComponent).join('/')});
+      }
+    }
+    return results.sort((a,b)=>b.modifiedAt.localeCompare(a.modifiedAt)||a.url.localeCompare(b.url)).slice(0,Math.min(50,Math.max(1,limit)));
+  }
+  return { listRepos, list, read, referenceInventory, samePublishedBlobAtRevision, textSnapshot, literalSearch, recentDocuments };
 }

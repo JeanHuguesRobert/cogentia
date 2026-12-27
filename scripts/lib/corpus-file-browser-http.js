@@ -66,7 +66,7 @@ function searchForm(query='') {
 }
 function portalHTML(model,base) {
   const list=links=>'<ul>'+links.map(l=>'<li><a href="'+escape(l.url)+'">'+escape(l.title)+'</a></li>').join('')+'</ul>';
-  const content='<section class="hero"><p>Cogentia Commons · Fractanet</p><h1>'+escape(model.title)+'</h1><p>'+escape(model.description)+'</p><p><a href="#comprendre">Commencer la lecture</a> · <a href="#agents">Accès agents</a> · <a href="#depots">Sources</a></p></section>'+
+  const content='<section class="hero"><p>Cogentia Commons · Fractanet</p><h1>'+escape(model.title)+'</h1><p>'+escape(model.description)+'</p><p><a href="#comprendre">Commencer la lecture</a> · <a href="/nouveautes">Quoi de neuf ?</a> · <a href="#agents">Accès agents</a> · <a href="#depots">Sources</a></p></section>'+
     searchForm()+'<div class="grid">'+model.sections.map(s=>'<section class="panel" id="'+escape(s.id)+'"><h2>'+escape(s.title)+'</h2><p>'+escape(s.description)+'</p>'+list(s.links)+'</section>').join('')+'</div>'+
     '<section class="panel" id="agents"><h2>Accès direct pour les agents artificiels</h2><p>Mêmes connaissances, plusieurs représentations. Navigation sans JavaScript ni authentification.</p>'+list(model.agents)+'</section>'+
     '<section id="depots"><h2>Dépôts publics ('+model.repositories.length+')</h2>'+list(model.repositories.map(r=>({title:r.name,url:r.url})))+'</section>'+
@@ -152,7 +152,7 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
     const {parts,format,explicitFormat,revision,slash}=target;
     if (!['html','json','raw','llm','markdown'].includes(format)) {send(req,res,400,'Unsupported format\n');return;}
     try {
-      if(parts.length===1&&['concepts','livres-vivants','contribuer','search'].includes(parts[0])){
+      if(parts.length===1&&['concepts','livres-vivants','contribuer','search','nouveautes'].includes(parts[0])){
         const route='/'+parts[0],params=new URL(req.url,'http://localhost').searchParams;
         if(revision){send(req,res,404,'Not found\n');return;}
         if(slash){send(req,res,308,'Moved\n',undefined,{Location:route+(params.size?'?'+params:'')});return;}
@@ -169,6 +169,13 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
           const md='# '+title+'\n\n'+description+'\n\n'+(query?'Requête : '+query+'\n\n':'')+result.results.map(x=>'- ['+x.title+']('+x.url+') — '+x.repo+(x.description?' — '+x.description:'')).join('\n')+'\n';
           const body='<h1>'+title+'</h1>'+searchForm(query)+(query?'<p>'+result.results.length+' documents · '+escape(query)+'</p>':'')+list(result.results,x=>link(x.url,x.title)+' <small>'+escape(x.repo)+'</small>'+(x.description?'<p>'+escape(x.description)+'</p>':''));
           discoveryPage(req,res,format,{...result,title,description,markdown:md,markdownUrl:suffix('markdown',query),jsonUrl:suffix('json',query)},body,{base,route,form:true});return;
+        }
+        if(route==='/nouveautes'){
+          const documents=reader.recentDocuments?reader.recentDocuments(40):[];
+          const title='Quoi de neuf dans le Corpus ?',description='Sélection automatique de documents publics récemment modifiés dans les branches publiées. La date est celle du dernier changement Git, pas une validation éditoriale.';
+          const md='# '+title+'\n\n'+description+'\n\n'+documents.map(x=>'- '+x.modifiedAt.slice(0,10)+' · ['+x.title+']('+x.url+') — '+x.repo).join('\n')+'\n';
+          const body='<h1>'+title+'</h1><p>'+description+'</p>'+list(documents,x=>escape(x.modifiedAt.slice(0,16).replace('T',' '))+' UTC · '+link(x.url,x.title)+' <small>'+escape(x.repo)+'</small>'+(x.description?'<p>'+escape(x.description)+'</p>':''));
+          discoveryPage(req,res,format,{title,description,documents,markdown:md,markdownUrl:suffix('markdown'),jsonUrl:suffix('json')},body,{base,route,indexable:true});return;
         }
         if(route==='/concepts'){
           const result=buildConceptCatalogue(reader),title='Concepts et alias',description='Points d’entrée du registre conceptuel et des index publics existants.';
@@ -225,7 +232,7 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
         if(format==='json'){json(req,res,{...meta,canonical,raw:'/'+file+'?format=raw',adapted:'/'+file});return;}
         const resolver=createCorpusReferenceResolver(reader);
         const adapted=adaptCorpusText(bytes.toString('utf8'),resolver);
-        const guide=file==='llms.txt'?'# Public Corpus — local-first navigation\n\nUse the local links below; no GitHub request is required for admitted local documents. [Portal](/) · [Concepts](/concepts?format=markdown) · [Living Books](/livres-vivants?format=markdown) · [Search](/search?format=markdown) · [Contribute](/contribuer?format=markdown) · [Full text](/llms-full.txt) · [Original projection](/llms.txt?format=raw)\n\n'+repos.map(r=>'- ['+r.name+']('+encodePath([r.name])+'/)').join('\n')+'\n\n':'';
+        const guide=file==='llms.txt'?'# Public Corpus — local-first navigation\n\nUse the local links below; no GitHub request is required for admitted local documents. [Portal](/) · [Concepts](/concepts?format=markdown) · [Living Books](/livres-vivants?format=markdown) · [Recent documents](/nouveautes?format=markdown) · [Search](/search?format=markdown) · [Contribute](/contribuer?format=markdown) · [Full text](/llms-full.txt) · [Original projection](/llms.txt?format=raw)\n\n'+repos.map(r=>'- ['+r.name+']('+encodePath([r.name])+'/)').join('\n')+'\n\n':'';
         send(req,res,200,guide+adapted.text,format==='markdown'?'text/markdown; charset=utf-8':'text/plain; charset=utf-8',{...headers,'X-Corpus-Links-Rewritten':String(adapted.rewritten)});return;
       }
       if (!parts.length) {

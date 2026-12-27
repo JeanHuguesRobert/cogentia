@@ -184,3 +184,11 @@ Use the existing command:
     node scripts/cogentia.js corpus commit-generated --published-backlinks --json
 
 Without a receipt it computes existing backlink blocks from the admitted pinned public Git graph, including corrected titles, duplicate removal and absent edges, never from worktree source text. It does not create new blocks. Exact authored bytes outside the canonical block remain unchanged. Ambiguous block grammar or unrenderable rows defer the target. An explicit --repo limits target scope; evidence remains cross-repository. The former --receipt mode remains available for recovering historical generated additions. Reviewed --apply --plan-sha256 commits exact blobs without pushing, through the same optimistic publication path as structural projections. Only reconcile clean or already equivalent working copies after verifying the published and served bytes; preserve mixed worktree edits.
+
+### Actualité documentaire et recherche littérale publique (2026-12-27)
+
+La recherche par mots-clés conserve le Context Gateway, complété par des correspondances littérales dans les Markdown publiés et les noms de ressources documentaires admises. La sélection est bornée en temps et en nombre ; chaque résultat est réadmis sur la révision publique courante, sans recopier de fragments du moteur. Le complément ne reconstruit pas l'index de travail ni ses embeddings ; une actualisation de cet index refusée pour checkout documentaire sale reste un problème distinct.
+
+`/nouveautes` (HTML, Markdown, JSON) présente jusqu'à 40 documents publics récemment modifiés, selon les dates Git et une sélection de rôles documentaires, sans assimiler une modification à une validation. Les fichiers d'index, projections techniques, archives et tests sont écartés. Le parcours de découverte ne crée pas de deuxième registre d'actualités.
+
+Le catalogue des Livres Vivants reconnaît les deux noms de manifeste existants et les surfaces `web` de DIASPORA. Les liens de contribution demeurent issus des fichiers effectivement admis et du profil public.
