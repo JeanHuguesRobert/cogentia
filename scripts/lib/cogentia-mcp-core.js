@@ -2914,6 +2914,10 @@ export function createMcpCore(env = process.env, extras = {}) {
         }
         // #291/#299: opt-in only after a distinct human-signed form mandate.
         if(req.capability === "browser.form.fill") {
+          // The canonical form gate signs and validates exactly one capability.
+          // Generic browser/workspace routing may filter the handler allowlist,
+          // but must never carry that filtered projection into the form gate.
+          req.handler.allowed_capabilities=["browser.form.fill"];
           if(env.COGENTIA_JHN_CANONICAL_FORM_ENABLED!=="1"||!jhnCaller||!formCapability)
             return {ok:false,status:"failed",failure:{code:"canonical_form_not_enabled"},accounting:null};
           const path=String(env.COGENTIA_JHN_CANONICAL_STORE_PATH||"");
