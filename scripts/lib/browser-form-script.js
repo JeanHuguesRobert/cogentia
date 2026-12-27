@@ -117,7 +117,17 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
    return {ok:false,reason:'editor_clear_unconfirmed',submitted:false};
  }
  inserted=${site.writeParagraphs}(value,targetDocument,guard).ok;
- `:`inserted=targetDocument.execCommand('insertText',false,value);`}
+ `:`
+ // Use the native value setter + input/change events for controlled INPUT/TEXTAREA fields.
+ // execCommand can change the DOM while leaving the application's controlled state stale.
+ const proto=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
+ const setter=Object.getOwnPropertyDescriptor(proto,'value')?.set;
+ if(typeof setter!=='function')return {ok:false,reason:'native_value_setter_unavailable'};
+ setter.call(el,'');
+ setter.call(el,value);
+ el.dispatchEvent(new Event('input',{bubbles:true}));
+ el.dispatchEvent(new Event('change',{bubbles:true}));
+ inserted=true;`}
  }
  if(${documentLocation}!==${urlLiteral}||!el.isConnected)
    return {ok:false,reason:'document_or_element_changed_after_edit'};
