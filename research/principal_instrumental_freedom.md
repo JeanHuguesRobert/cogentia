@@ -372,3 +372,19 @@ Voir [intégration Cloudflare](integration/cloudflare_workers_ai_fractanet_2026-
 [#337](https://github.com/JeanHuguesRobert/cogentia/issues/337),
 [#350](https://github.com/JeanHuguesRobert/cogentia/issues/350) et
 [Inseme #197](https://github.com/JeanHuguesRobert/inseme/issues/197).
+
+## 10. The Impeded Agent Paradox — dynamic portability and instrumental delegation (2026-12-27)
+
+AI services can enlarge a Principal's absolute capacity while other services, sometimes operated by the same provider, restrict the instruments through which that capacity can be exercised. The Impeded Agent Paradox (paradoxe du robot empêché) describes this structural tension, not a finding of unlawful conduct or provider intent. Distinguish the Principal's individually mandated agent from bulk extraction or abusive automation by examining actual authority, purpose, scope, risks and effects, rather than relying solely on the human/machine distinction. Apply the restriction-attachment test in §6; no mandate authorizes bypass of an applicable independent protection.
+
+Three complementary dimensions (candidate analytical classification, not a legal ranking or an adopted certification scale):
+
+| Dimension | Observable capacity |
+| --- | --- |
+| Static portability | Recover the relevant data in a usable archive. |
+| Dynamic portability | Obtain relevant data continuously and incrementally through an admissible independent instrument, with bounded delay and human effort. |
+| Instrumental delegability | Have a chosen instrument perform permitted acts under a scoped, traceable and revocable mandate. |
+
+These dimensions are not equivalent or necessarily cumulative. Dynamic data access does not imply the right to automate every act. The [DMA art. 6(9) and recital 59](https://eur-lex.europa.eu/eli/reg/2022/1925/oj?locale=en) give a precise positive-law example of dynamic portability for designated core platform services: free effective portability, including continuous real-time access, for users and authorised third parties. The law recognises the authorised intermediary and requires effective technical means (APIs are an example). As of 27 December 2026 no designation of ChatGPT was identified; consult the [legal dossier §3.2](right_to_computer_assisted_capabilities.md#32-dma-article-6-9--portabilité-dynamique-et-tiers-mandatés-27-décembre-2026) for the applicable law and evidence. Do not equate this example with a universal duty to provide a free inference API or unrestricted UI automation.
+
+Cognitive Backup needs not only an exit archive but also routine independent acquisition, recovery and incremental reconciliation while the Principal continues to use the originating service. A provider-neutral, authorized route may satisfy this need without using its graphical interface. The [conversation portability incident of 27 December](https://github.com/JeanHuguesRobert/operium/issues/75#issuecomment-8109753976) is a concrete negative reality test. Compare the completeness, latency, granularity, human time and repeatability of available legitimate routes. Keep this analysis separate from the legal qualification and the [PrivAI voluntary conformance framework](https://github.com/acorsica/privai/blob/main/conformance/README.md).
