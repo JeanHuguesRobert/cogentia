@@ -456,7 +456,6 @@ export function createHostedBrowserCapabilities(options = {}) {
         if(input.semantic_role!==undefined&&(!uidMode||!projectSiteEditorRole(input.element_target?.frame_id==='top'?expected:input.expected_frame_origin,input.semantic_role).semantic_role))
           throw capabilityError('BROWSER_ELEMENT_ROLE_INVALID');
         const chosen=input.browser_instance_id??browserId;
-        if(input.browser_instance_id!==undefined&&!uidMode)throw capabilityError('BROWSER_ELEMENT_TARGET_INVALID');
         if(uidMode?(input.field_index!==undefined||!validElementTarget(input.element_target,{tabId:tab,browserId:chosen,allowFrame:input.browser_instance_id!==undefined&&chosen!==browserId})):
           (!Number.isInteger(input.field_index)||input.field_index<0||input.field_index>79))
           throw capabilityError('BROWSER_ELEMENT_TARGET_INVALID');
