@@ -2933,7 +2933,7 @@ export function createMcpCore(env = process.env, extras = {}) {
                 allowedCapabilities:["browser.form.fill"],
                 maxInternalEffects:1,approvedBoundedOnceCapability:"browser.form.fill",
               })});
-            if(!result.ok)return {ok:false,status:"failed",failure:{code:result.error},accounting:null};
+            if(!result.ok)return {ok:false,status:"failed",failure:{code:result.error,...(result.diagnostic?{cause:result.diagnostic}: {})},accounting:null};
             const e=result.events,completed=e.find(x=>x.type==="john.run.completed");
             const settled=e.find(x=>x.type==="john.accounting.settled");
             const admitted=e.find(x=>x.type==="john.packet.admitted");
