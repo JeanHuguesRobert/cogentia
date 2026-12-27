@@ -105,3 +105,13 @@ performed. A mission link selects its exact service UUID; opening it does not
 issue a copy. Campaign association does not establish copy-level provenance or
 editorial integration; the existing contributive biography bindings remain
 separate. `render-site --check` detects stale derived pages.
+
+Optional `presentations` in the binding is keyed by selected campaign UUID;
+entries allow `title`, `intro`, and `missions` (mission UUID → optional
+`title` and `intro`). This is situated editorial judgment, not a change to
+service identity, canonical goal or instructions. The canonical description
+remains visible, as does the common title when a local title differs. A
+variant cannot target an unrelated campaign or mission. Ordinary first
+drafts may be delegated under the book editor's existing authority; record
+actual human review separately from agent drafting and retain versioned
+corrections. The renderer confers no editorial authority.

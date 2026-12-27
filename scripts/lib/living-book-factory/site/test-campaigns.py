@@ -30,6 +30,17 @@ class Campaigns(unittest.TestCase):
             shared=m.BASE+'/campaign/'+ids[0]+'?mission_id='+ids[1]
             self.assertIn(shared,ah);self.assertIn(shared,bh);self.assertNotIn(ids[2],bh)
             self.assertIn('&lt;script&gt;escape&lt;/script&gt;',bh);self.assertNotIn('<script>',bh)
+            cfg=bind(b,[ids[0]])
+            cfg['presentations']={ids[0]:{'title':'Local campaign','intro':'Local <context>','missions':{ids[1]:{'title':'Local mission','intro':'Local invitation'}}}}
+            (b/'projections/campaign-bindings.json').write_text(json.dumps(cfg))
+            _,local,_,_=m.render(b)
+            self.assertIn('Local mission',local);self.assertIn('Local &lt;context&gt;',local)
+            self.assertIn('Intitulé commun : Mission',local);self.assertIn('&lt;script&gt;escape&lt;/script&gt;',local)
+            self.assertIn(shared,local);self.assertNotIn('Local mission',ah)
+            for presentations in ({ids[2]:{'title':'Not selected'}},{ids[0]:{'missions':{ids[3]:{'title':'Wrong campaign'}}}},{ids[0]:{'service_id':ids[2]}},{ids[0]:{'missions':{ids[1]:{'description':'Changed instruction'}}}}):
+                cfg['presentations']=presentations
+                (b/'projections/campaign-bindings.json').write_text(json.dumps(cfg))
+                with self.assertRaises(ValueError):m.render(b)
             for bad in ([ids[0],ids[0]],[str(uuid.uuid4())]):
                 bind(b,bad)
                 with self.assertRaises(ValueError):m.render(b)

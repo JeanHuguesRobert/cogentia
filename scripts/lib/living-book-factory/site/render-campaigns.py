@@ -47,7 +47,7 @@ def render(project):
     root = project.parent.parent
     require(project.parent.name == 'projects' and matches(SLUG, project.name), 'Expected projects/<book>')
     cfg = read_json(safe(project, 'projections/campaign-bindings.json'))
-    require(isinstance(cfg, dict) and set(cfg) == {'schema','book_id','catalog','surface','groups'}, 'Invalid campaign binding fields')
+    require(isinstance(cfg, dict) and {'schema','book_id','catalog','surface','groups'} <= set(cfg) <= {'schema','book_id','catalog','surface','groups','presentations'}, 'Invalid campaign binding fields')
     require(cfg['schema'] == 'living-book.campaign-bindings/v1' and cfg['book_id'] == project.name, 'Invalid book identity')
     require(matches(CATALOG, cfg['catalog']), 'Invalid campaign catalog path')
     require(cfg['surface'] in ('site/campaigns.html','web/campaigns.html'), 'Invalid working surface')
@@ -72,6 +72,16 @@ def render(project):
             require(all(string(m[k]) for k in ('id','title','description')), 'Invalid mission content')
         campaigns[c['service_id']] = c
     require(isinstance(cfg['groups'],list) and cfg['groups'], 'No campaign groups')
+    presentations = cfg.get('presentations', {})
+    require(isinstance(presentations, dict), 'Invalid presentations')
+    for cid, variant in presentations.items():
+        require(cid in campaigns and isinstance(variant,dict) and set(variant) <= {'title','intro','missions'}, 'Invalid campaign presentation')
+        require(all(string(v) for k,v in variant.items() if k != 'missions'), 'Invalid campaign presentation text')
+        local = variant.get('missions', {})
+        require(isinstance(local,dict), 'Invalid mission presentations')
+        allowed = {m['service_id'] for m in campaigns[cid]['missions']}
+        for mid, text in local.items():
+            require(mid in allowed and isinstance(text,dict) and set(text) <= {'title','intro'} and all(string(v) for v in text.values()), 'Invalid mission presentation')
     groups, used, anchors = [], set(), set()
     esc=html.escape
     count=0
@@ -84,9 +94,20 @@ def render(project):
         for cid in g['campaigns']:
             require(matches(UUID,cid) and cid in campaigns and cid not in used, 'Unknown or duplicate campaign binding')
             used.add(cid);c=campaigns[cid];count+=len(c['missions']);url=BASE+'/campaign/'+cid
-            missions='\n'.join(f'<div class="result"><h4>{esc(m["title"])}</h4><p>{esc(m["description"])}</p><p><a class="button" href="{url}?mission_id={m["service_id"]}">Créer un exemplaire pour cette mission</a></p></div>' for m in c['missions'])
-            articles.append(f'<article class="card" id="{esc(c["slug"])}"><p class="muted">{esc(c["id"])}</p><h3>{esc(c["title"])}</h3><p>{esc(c["goal"])}</p><p>{esc(c["description"])}</p><p><a href="{url}">Ouvrir cette campagne dans le service contributif</a></p><h4>Choisir une mission</h4>{missions}</article>')
+            variant=presentations.get(cid,{})
+            def intro(v):
+                return '<p class="editorial-context">'+esc(v['intro'])+'</p>' if 'intro' in v else ''
+            def label(v, canonical):
+                return esc(v.get('title',canonical))
+            def canonical_label(v, canonical):
+                return '<p class="muted">Intitulé commun : '+esc(canonical)+'</p>' if v.get('title',canonical)!=canonical else ''
+            missions=[]
+            for m in c['missions']:
+                v=variant.get('missions',{}).get(m['service_id'],{})
+                missions.append(f'<div class="result"><h4>{label(v,m["title"])}</h4>{canonical_label(v,m["title"])}{intro(v)}<p>{esc(m["description"])}</p><p><a class="button" href="{url}?mission_id={m["service_id"]}">Créer un exemplaire pour cette mission</a></p></div>')
+            articles.append(f'<article class="card" id="{esc(c["slug"])}"><p class="muted">{esc(c["id"])}</p><h3>{label(variant,c["title"])}</h3>{canonical_label(variant,c["title"])}{intro(variant)}<p>{esc(c["goal"])}</p><p>{esc(c["description"])}</p><p><a href="{url}">Ouvrir cette campagne dans le service contributif</a></p><h4>Choisir une mission</h4>'+ '\n'.join(missions)+'</article>')
         groups.append(f'<section id="{g["id"]}"><h2>{esc(g["title"])}</h2>'+ '\n'.join(articles)+'</section>')
+    require(set(presentations) <= used, 'Presentation outside selected campaigns')
     fragment=f'<p class="muted">Liaisons documentées au {esc(cat["updated_at"])} : {len(used)} campagne(s), {count} mission(s). État de participation à consulter dans le service ; aucun accomplissement présumé.</p>'+''.join(groups)
     template=safe(project,'projections/campaigns.template.html').read_text(encoding='utf-8')
     require(template.count(MARKER)==1,'Expected one campaign marker')
