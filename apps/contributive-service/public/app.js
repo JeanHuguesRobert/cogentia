@@ -203,20 +203,26 @@ async function campaign(id){
       section('Comment aider cette initiative ?',
         d.missions.length?d.missions.map(m=>'<article><h3>'+esc(m.title)+'</h3><p>'+esc(m.description||'Chacun peut contribuer selon ses possibilités.')+'</p></article>').join(''):
         '<p>Vous pouvez déjà créer et diffuser votre document. Aucune autre consigne n’a été publiée par l’organisateur.</p>')+
-      section('Où en est cette initiative ?',
-        '<p class="note">Les résultats ci-dessous sont indiqués par l’organisateur ; une promesse d’élu n’est pas un parrainage officiellement validé.</p>'+
-        '<div id="progress-output" role="status">Chargement…</div>')+
+      '<details class="panel action-details"><summary>Suivi des présentations électorales (si applicable)</summary>'+
+        '<p class="note">Ce suivi spécialisé ne concerne que les initiatives qui portent sur les présentations électorales.</p>'+
+        '<div id="progress-output" role="status">Chargement…</div></details>'+
       '<details class="panel action-details" id="gestion"><summary>Je suis organisateur : gérer cette initiative</summary>'+
       '<p>Cette partie est réservée à la personne qui détient la clé privée de gestion.</p>'+
       '<div id="manager-area"></div><div id="admin-result" role="status"></div>'+
       (t?
        '<h3>Ajouter une action proposée aux participants</h3><label for="mtitle">Titre de l’action</label><input id="mtitle" maxlength="140">'+
        '<label for="mdesc">Comment participer ?</label><textarea id="mdesc"></textarea><button id="mission-create">Ajouter cette action</button><div id="mission-msg" role="status"></div>'+
-       '<h3>Voir mes modifications les chiffres déclarés</h3><div id="progress-admin"></div><div id="progress-msg" role="status"></div>'
+       '<details><summary>Chiffres déclarés des présentations électorales (si applicable)</summary><div id="progress-admin"></div><div id="progress-msg" role="status"></div></details>'
        :'<p>La clé de gestion a été donnée lors de la création de cette initiative.</p>')+
       '</details>';
     const params=new URLSearchParams(location.search);
     if(el('parent-code')&&params.get('parent_code'))el('parent-code').value=params.get('parent_code');
+    const selected=d.missions.find(m=>m.id===params.get('mission_id'));
+    if(selected&&el('mission-select')){
+      el('mission-select').value=selected.id;
+      el('mission-select').closest('details').open=true;
+      el('copy-title').value=selected.title;
+    }
     if(el('copy-create'))el('copy-create').onclick=()=>addCopy(id);
     if(ownerDraft)el('gestion').open=true;
     loadProgress(id,!!t);
@@ -297,7 +303,7 @@ async function addMission(id){
 }
 async function addCopy(id){
   try{
-    const d=await api('/copies',{method:'POST',headers:{'x-management-token':localToken(id)},body:JSON.stringify({campaign_id:id,title:val('copy-title'),three_code:val('copy-code'),parent_code:val('parent-code'),mission_id:val('mission-select')})});
+    const d=await api('/copies',{method:'POST',headers:{'x-management-token':localToken(id)},body:JSON.stringify({campaign_id:id,title:val('copy-title'),three_code:val('copy-code'),parent_code:val('parent-code'),parent_id:new URLSearchParams(location.search).get('parent_id')||undefined,mission_id:val('mission-select')})});
     localStorage.setItem('copy-edit-'+d.id,d.edit_token);
     el('copy-msg').innerHTML='<div class="output"><strong>Votre document est créé.</strong><p>Son numéro : <strong class="mono">'+esc(d.three_code)+'</strong>. Son QR code vous suivra vers la fiche de ce document.</p><p><a class="button" href="'+ROOT+'/print?copy_id='+encodeURIComponent(d.id)+'">Préparer mon PDF à imprimer</a> <a href="'+ROOT+'/e/'+d.id+'">Voir sa fiche</a></p><details><summary>Ma clé privée pour modifier ce document</summary><p>Conservez cette clé ; elle ne sera pas affichée une seconde fois.</p><textarea readonly id="edit-token"></textarea></details></div>';
     el('edit-token').value=d.edit_token;
@@ -324,10 +330,12 @@ async function copyPage(id){
     const d=await api('/copies/'+id),c=d.copy;
     const details=await api('/campaigns/'+c.campaign_id);
     const campaign=details.campaign;
+    const mission=details.missions.find(m=>m.id===c.mission_id);
     app.innerHTML=
       '<p class="eyebrow">Vous avez ouvert un document partagé</p><h1>'+esc(c.title)+'</h1>'+
       '<p class="lead">Ce document renvoie à une initiative : <strong>'+esc(campaign.title)+'</strong>.</p>'+
       '<p>'+esc(campaign.goal||'Découvrez comment y participer librement.')+'</p>'+
+      (mission?section('Mission de cet exemplaire','<h3>'+esc(mission.title)+'</h3><p>'+esc(mission.description)+'</p>'):'')+
       '<p><a class="button" href="'+ROOT+'/campaign/'+encodeURIComponent(c.campaign_id)+'">Découvrir cette initiative</a></p>'+
       (d.marche_url?'<p><a class="button" href="'+esc(d.marche_url)+'">Voir sa mission, ses copies et ses réemplois</a></p>':'')+
       section('Reconnaître ce document',
@@ -346,7 +354,7 @@ async function copyPage(id){
       '<details class="panel action-details" id="creators"><summary>J’ai créé ce document : imprimer, confirmer ou modifier</summary>'+
       '<p><a class="button" href="'+ROOT+'/print?copy_id='+encodeURIComponent(id)+'">Préparer mon PDF</a></p>'+
       '<p><a href="'+ROOT+'/?copy_id='+encodeURIComponent(id)+'&three_code='+encodeURIComponent(c.three_code)+'">Confirmer ce document par courriel</a></p>'+
-      '<p><a href="'+ROOT+'/campaign/'+encodeURIComponent(c.campaign_id)+'?parent_code='+encodeURIComponent(c.three_code)+'">Créer une nouvelle version de ce document</a></p>'+
+      '<p><a href="'+ROOT+'/campaign/'+encodeURIComponent(c.campaign_id)+'?parent_code='+encodeURIComponent(c.three_code)+'&parent_id='+encodeURIComponent(c.id)+(mission?'&mission_id='+encodeURIComponent(mission.id):'')+'">Créer une nouvelle version de ce document</a></p>'+
       '<h3>Modifier ou retirer cette fiche</h3><p>La clé privée du document ou celle de son organisateur est nécessaire.</p>'+
       '<label for="copy-edit-key">Clé privée du document</label><input type="password" id="copy-edit-key" autocomplete="off">'+
       '<label for="copy-campaign-key">Ou clé de gestion de l’initiative</label><input type="password" id="copy-campaign-key" autocomplete="off">'+
@@ -397,8 +405,9 @@ function printPage(){
         const c=d.copy;
         const campaign=await api('/campaigns/'+c.campaign_id);
         registeredCopy={...c,id:requestedId};
-        el('ptitle').value=campaign.campaign.title;
-        el('pbody').value=[campaign.campaign.goal,campaign.campaign.description].filter(Boolean).join('\n\n');
+        const mission=campaign.missions.find(m=>m.id===c.mission_id);
+        el('ptitle').value=campaign.campaign.title+(mission?' — '+mission.title:'');
+        el('pbody').value=[campaign.campaign.goal,mission?mission.description:campaign.campaign.description].filter(Boolean).join('\n\n');
         el('pcampaign').value=c.campaign_id;el('pcampaign').readOnly=true;
         el('pchild').value=c.three_code;el('pchild').readOnly=true;
         el('pparent').value=c.parent_code||'';el('pparent').readOnly=true;

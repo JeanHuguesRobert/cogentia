@@ -39,18 +39,26 @@ test('first-time visitor understands the three actions, then follows an initiati
     assert.match(expanded,/<details class="panel action-details" id="organiser" open="">/);
     const c=await api('/campaigns',{title:'Initiative fictive',goal:'Un objectif compréhensible, sans jargon'});
     await api('/campaigns/'+c.id+'/activate',{},c.management_token);
-    const copy=await api('/copies',{campaign_id:c.id,title:'Mon premier document'});
+    const mission=await api('/missions',{campaign_id:c.id,title:'Mission de transmission',description:'Partager une recette documentée'},c.management_token);
+    const copy=await api('/copies',{campaign_id:c.id,mission_id:mission.id,title:'Mon premier document'});
     const landing=await open('/3code');
     assert.match(landing,/Initiative fictive/);
     const campaign=await open('/3code/campaign/'+c.id);
     assert.match(campaign,/Je crée un document à partager/);
     assert.match(campaign,/Créer mon document et son QR code/);
+    const selected=await open('/3code/campaign/'+c.id+'?mission_id='+mission.id);
+    assert.match(selected,/Mission de transmission/);
+    assert.match(selected,/<details open="">/);
     const document=await open('/3code/e/'+copy.id);
     assert.match(document,/Vous avez ouvert un document partagé/);
     assert.match(document,/Vous souhaitez contribuer/);
+    assert.match(document,/Mission de cet exemplaire/);
+    assert.match(document,/Partager une recette documentée/);
+    assert.ok(document.includes('parent_id='+copy.id));
     const printable=await open('/3code/print?copy_id='+copy.id);
     assert.match(printable,/Imprimer ou enregistrer en PDF/);
     assert.match(printable,new RegExp(copy.id));
+    assert.match(printable,/Partager une recette documentée/);
   }finally{
     await new Promise(resolve=>server.close(resolve));
     rmSync(dir,{recursive:true,force:true});
