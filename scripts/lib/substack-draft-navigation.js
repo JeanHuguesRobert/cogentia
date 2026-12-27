@@ -31,7 +31,7 @@ export function compileSubstackDraftOperation({artifact,url,previous}){
  if(!e?.isConnected||!registry?.epoch||ed?.view?.dom!==e||typeof ed?.state?.doc?.toJSON!=='function')return fail('editor_unavailable');
  const title=document.querySelector('textarea[aria-label="title"]')?.value;
  const subtitle=document.querySelector('textarea[placeholder="Add a subtitle…"]')?.value;
- if(title!==input.title||subtitle!==input.subtitle)return fail('title_or_subtitle_changed');
+ if(title!==input.title||subtitle!==input.subtitle)return {...fail('title_or_subtitle_changed'),observed_title:title,observed_subtitle:subtitle,expected_title:input.title,expected_subtitle:input.subtitle};
  const uid=registry.elementUid(e);
  const snapshot=()=>JSON.stringify({epoch:registry.epoch,uid,title,subtitle,doc:ed.state.doc.toJSON()});
  const allowed=new Set(['P','H1','H2','H3','STRONG','EM','CODE','A','BLOCKQUOTE','UL','LI','HR']);
