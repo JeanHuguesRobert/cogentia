@@ -2,6 +2,15 @@ import {createGatewaySession} from './gateway-session.js';
 
 const DEFAULT_FACEBOOK_CREATE='https://www.facebook.com/post/create';
 
+export function canonicalFacebookPostUrl(value){
+ if(typeof value!=='string') return null;
+ try{
+  const u=new URL(value);
+  if(u.protocol!=='https:'||u.hostname!=='www.facebook.com'||!/^\/[^/]+\/posts\/pfbid[A-Za-z0-9]+$/.test(u.pathname))return null;
+  return u.origin+u.pathname;
+ }catch{return null;}
+}
+
 export function buildFacebookPublicationShare({publicationUrl,title,subtitle='',commentary='',hashtags=[]}={}){
   if(typeof publicationUrl!=='string'||!/^https:\/\//i.test(publicationUrl)) throw Error('facebook_share_publication_url_invalid');
   if(typeof title!=='string'||!title.trim()) throw Error('facebook_share_title_invalid');

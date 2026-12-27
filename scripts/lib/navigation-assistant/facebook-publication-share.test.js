@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildFacebookPublicationShare} from './facebook-publication-share.js';
+import {buildFacebookPublicationShare,canonicalFacebookPostUrl} from './facebook-publication-share.js';
 
 test('builds a publication share package without submission',()=>{
  const r=buildFacebookPublicationShare({publicationUrl:'https://example.com/p/article',title:'Titre',subtitle:'Sous-titre',hashtags:['autonomie','corse']});
@@ -15,4 +15,10 @@ test('uses optional commentary and rejects invalid publication identity',()=>{
  assert.equal(r.body,'À lire.\n\nhttps://example.com/p/article');
  assert.throws(()=>buildFacebookPublicationShare({publicationUrl:'',title:'Titre'}),/facebook_share_publication_url_invalid/);
  assert.throws(()=>buildFacebookPublicationShare({publicationUrl:'https://example.com/p/article',title:''}),/facebook_share_title_invalid/);
+});
+
+test('canonicalizes Facebook post links and drops transient routing parameters',()=>{
+ const raw='https://www.facebook.com/jeanhuguesrobert/posts/pfbid0mrQWtdNHh2BEALB4xLTJ6y5H7pwqyfMnjHLgeiM4Rz4ZFoa5y4i9tCmqDG6HEfnl?__cft__[0]=temporary&__tn__=%2CO';
+ assert.equal(canonicalFacebookPostUrl(raw),'https://www.facebook.com/jeanhuguesrobert/posts/pfbid0mrQWtdNHh2BEALB4xLTJ6y5H7pwqyfMnjHLgeiM4Rz4ZFoa5y4i9tCmqDG6HEfnl');
+ assert.equal(canonicalFacebookPostUrl('https://www.facebook.com/jeanhuguesrobert'),null);
 });
