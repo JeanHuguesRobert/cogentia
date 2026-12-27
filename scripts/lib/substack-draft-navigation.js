@@ -29,8 +29,16 @@ export function compileSubstackDraftOperation({artifact,url,previous}){
  const e=editors.length===1?editors[0]:null,ed=e?.editor;
  const registry=window.__cogentiaNavigationAssistant?.elementIdentity;
  if(!e?.isConnected||!registry?.epoch||ed?.view?.dom!==e||typeof ed?.state?.doc?.toJSON!=='function')return fail('editor_unavailable');
- const title=document.querySelector('textarea[aria-label="title"]')?.value;
- const subtitle=document.querySelector('textarea[placeholder="Add a subtitle…"]')?.value;
+ const visible=n=>!!n?.getClientRects?.().length;
+ const titleInputs=[...document.querySelectorAll('input[type="text"]')].filter(visible);
+ const titleNode=titleInputs.length===1?titleInputs[0]:null;
+ const subtitleCandidates=[...document.querySelectorAll('textarea')].filter(visible).filter(n=>
+   /^(?:Add a subtitle…|Description)$/i.test(n.getAttribute('placeholder')||'') ||
+   /^Description$/i.test(n.getAttribute('aria-label')||''));
+ const subtitleNode=subtitleCandidates.length===1?subtitleCandidates[0]:null;
+ const title=titleNode?.value ?? '';
+ const subtitle=subtitleNode?.value ?? '';
+ if(!titleNode||!subtitleNode)return {...fail('title_or_subtitle_field_unavailable'),title_candidates:titleInputs.length,subtitle_candidates:subtitleCandidates.length};
  if(title!==input.title||subtitle!==input.subtitle)return {...fail('title_or_subtitle_changed'),observed_title:title,observed_subtitle:subtitle,expected_title:input.title,expected_subtitle:input.subtitle};
  const uid=registry.elementUid(e);
  const snapshot=()=>JSON.stringify({epoch:registry.epoch,uid,title,subtitle,doc:ed.state.doc.toJSON()});
