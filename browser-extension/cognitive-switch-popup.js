@@ -1,3 +1,5 @@
+import {isConversationUrl,captureConversation,requestMarkdownDownload} from './conversation-markdown.js';
+import {hidePanel,enablePanel} from './side-panel-controls.js';
 import {markup} from './cognitive-switch-markup.js';
 import {projectTabs,tabAction} from './cognitive-tabs.js';
 import {loadBriefs,saveBriefs,importBrief,briefFor,dropBrief,renderBriefText,RESUME_SCHEMA} from './cognitive-resume.js';
@@ -96,6 +98,17 @@ function renderTabList(){
   if(t.id===active?.id)select.setAttribute('aria-current','true');item.append(select);
   if(row.state!=='other'){const state=node('span',null,'tab-state '+row.state);state.title=labels[row.state];state.setAttribute('aria-label',labels[row.state]);item.append(state);}
   const controls=node('div',null,'tab-buttons');
+  if(isConversationUrl(t.url)){
+   const download=node('button','⤓');download.type='button';download.title='Télécharger la conversation en Markdown';download.setAttribute('aria-label','Télécharger : '+row.label);
+   download.disabled=busy||!healthy||!!t.pendingUrl;
+   download.addEventListener('click',()=>act(async()=>{
+    const result=await captureConversation(chrome,t);
+    requestMarkdownDownload(result);
+    message('Téléchargement demandé : '+result.filename+' — '+result.count+' messages présents, '+result.failed+' indisponibles.');
+   }));
+   controls.append(download);
+  }
+
   for(const [action,label,title] of [['up','↑','Monter'],['down','↓','Descendre'],['pin',t.pinned?'◇':'◆',t.pinned?'Désépingler':'Épingler'],['close','×','Fermer']]){
    const b=node('button',label);b.type='button';b.disabled=busy||!healthy||!!t.pendingUrl;b.title=action==='up'||action==='down'?title+' dans l’ordre physique':title;b.setAttribute('aria-label',title+' : '+row.label);b.addEventListener('click',()=>{
     if(action==='close'&&!confirm('Fermer cet onglet : '+row.label+' ?'))return;
@@ -111,12 +124,14 @@ if(panel){
  try{$('tab-order').value=localStorage.getItem(modeKey)==='cognitive'?'cognitive':'native';}catch{}
  const redraw=()=>renderTabList();$('tab-order').addEventListener('change',()=>{try{localStorage.setItem(modeKey,$('tab-order').value);}catch{}redraw();});$('tab-search').addEventListener('input',redraw);
  $('new-tab').addEventListener('click',()=>act(async()=>{await chrome.tabs.create({windowId:panelWindow});await refresh();}));
- $('close-panel').hidden=!chrome.sidePanel?.close;$('close-panel').addEventListener('click',()=>chrome.sidePanel.close({windowId:panelWindow}).catch(e=>message(e.message)));
+ $('close-panel').hidden=false;$('close-panel').addEventListener('click',()=>hidePanel(chrome.sidePanel,panelWindow).catch(e=>message(e.message)));
  let timer;const changed=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(!busy){try{records=loadHints(localStorage);briefs=loadBriefs(localStorage);}catch{}refresh().catch(e=>message(e.message));}else changed();},100);};
  for(const event of ['onCreated','onUpdated','onRemoved','onMoved','onActivated','onAttached','onDetached','onReplaced'])chrome.tabs[event]?.addListener(changed);
  window.addEventListener('storage',changed);
 }else if(chrome.sidePanel?.open){
- $('open-panel').hidden=false;$('open-panel').addEventListener('click',()=>{if(panelWindow!==null)chrome.sidePanel.open({windowId:panelWindow}).catch(e=>message(e.message));});
+ $('open-panel').hidden=false;$('open-panel').disabled=true;
+ enablePanel(chrome.sidePanel).then(()=>{$('open-panel').disabled=false;},e=>message(e.message));
+ $('open-panel').addEventListener('click',()=>{if(panelWindow!==null)chrome.sidePanel.open({windowId:panelWindow}).catch(e=>message(e.message));});
 }
 $('next').addEventListener('click',()=>act(async()=>{const row=nextReady(rows,active?.id);if(row)await openRow(row);}));
 $('bind').addEventListener('submit',e=>{e.preventDefault();act(async()=>{

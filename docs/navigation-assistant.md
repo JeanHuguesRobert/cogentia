@@ -3,7 +3,7 @@ title: "Navigation Assistant — local Brave and hosted browser operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-07"
-last_modified_at: "2026-12-24"
+last_modified_at: "2026-12-27"
 status: working-paper
 license: MIT
 language: en
@@ -1608,6 +1608,44 @@ entrypoint distinction; the isolated browser test opens the real panel file.
 Update the existing unpacked source to 1.0.28 and retry/reload, rather than
 removing the extension (which could erase local associations and briefs).
 No new permissions or storage migration.
+
+#### FBF and local conversation download — 1.0.29 (27 December 2026, #341/#167)
+
+The native panel has a permanent close control in its header. Prefer
+`chrome.sidePanel.close({windowId})`; if unavailable or rejected, disable
+the extension's default side panel (browser-wide). Opening the extension
+popup re-enables it for an explicit reopen. Associations and brief storage
+are unchanged; no web tab is closed.
+
+A download icon on each ChatGPT conversation row offers a first local
+export increment. The operator's explicit click binds the observed tab ID,
+window and exact URL, invokes a fixed bundled extractor in its top-level
+isolated world using `chrome.scripting.executeScript` (new scripting
+permission, existing host permissions), then requests an ordinary UTF-8
+Markdown download with a filename derived from the page title. The tab
+need not be active. This is a local UI action, not an added agent RPC,
+remote evaluator, automatic collection mechanism or provider API route.
+Neither the transcript nor the downloaded file is sent to the bridge or
+an inference service.
+
+The extractor recognizes the observed `data-conversation-role`,
+`data-user-message-bubble` and `data-response-body` semantics, with a
+legacy `data-message-author-role` fallback. It records source URL, capture
+time, message order, observed count, missing content and rendering errors.
+This first increment exports text rendered in the DOM, not hidden or
+unloaded history, and does not reconstruct all original Markdown
+formatting. A zero-message extraction fails visibly without creating an
+empty file. The browser's normal download preferences determine the
+destination. No completeness claim is made from the observed count alone.
+
+Qualification: all extension unit tests, the isolated Chromium
+`scripts/check-cognitive-switch-browser.js` fixture and
+`scripts/check-navigation-assistant.js`. The real Chromium fixture
+exercises the native and older-API close/reopen paths, the same bundled
+extractor on an inactive synthetic conversation, and verifies the UTF-8
+Markdown file on disk with ordered text and a failed-render marker. It
+does not read the operator's provider pages. The personal-browser
+convergence and first operator download remain distinct Reality Tests.
 
 #### FBF distribution completeness — 23 December 2026
 

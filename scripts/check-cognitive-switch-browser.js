@@ -16,7 +16,7 @@ async function until(fn,label){for(let i=0;i<80;i++){const value=await fn();if(v
 try{
  await fs.cp(root,extension,{recursive:true});
  await fs.writeFile(path.join(extension,'endpoint.json'),'{"endpoint":"ws://127.0.0.1:1/ws"}\n');
- server=http.createServer((req,res)=>{res.setHeader('content-type','text/html');res.end('<!doctype html><title>Fixture '+req.url+'</title><h1>Local synthetic work</h1>');});
+ server=http.createServer((req,res)=>{res.setHeader('content-type','text/html');res.end(req.url==='/work/4'?'<html><head><meta charset="utf-8"><title>Fixture InoxProlog</title></head><body><main><div><h4 data-conversation-role="user">Vous avez dit :</h4><div data-user-message-bubble>Question avec accent é</div></div><div><h4 data-conversation-role="assistant">ChatGPT a dit :</h4><div data-response-body>Réponse locale</div></div><div><h4 data-conversation-role="assistant">ChatGPT a dit :</h4><div data-response-body><div data-dil-render-failed>Impossible de charger cette réponse</div></div></div></main></body></html>':'<!doctype html><title>Fixture '+req.url+'</title><h1>Local synthetic work</h1>');});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const url=n=>`http://127.0.0.1:${server.address().port}/work/${n}`;
  child=spawn(process.env.CHROMIUM||'chromium',['--headless=new','--user-data-dir='+profile,'--disable-extensions-except='+extension,'--load-extension='+extension,'--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--no-proxy-server','about:blank'],{stdio:'ignore'});
@@ -95,6 +95,33 @@ try{
  await panel("document.getElementById('close-panel').click();true");await until(async()=>!(await targets()).some(t=>t.targetId===panelTarget.targetId),'panel close');
  p=await popup();await p.evalPopup("document.getElementById('open-panel').click();true",true);const reopened=await until(async()=>(await targets()).find(t=>t.url===panelUrl),'panel reopen');const reopenedSid=await attach(reopened);await until(async()=>await ev(reopenedSid,"document.querySelectorAll('.tab-item').length>=4"),'reopened inventory');assert.equal(await ev(reopenedSid,"document.getElementById('tab-order').value"),'cognitive');
  console.log('PASS: native side panel, full inventory, cognitive order/search, activation, event sync, pin, create, close, move, hide/reopen with persisted order');
+ // Legacy closure uses actual sidePanel.setOptions with no close method.
+ await ev(reopenedSid,`import(chrome.runtime.getURL('side-panel-controls.js')).then(m=>m.hidePanel({setOptions:x=>chrome.sidePanel.setOptions(x)},0));true`);
+ await until(async()=>!(await targets()).some(t=>t.targetId===reopened.targetId),'legacy panel close');
+ p=await popup();await until(async()=>await p.evalPopup("!document.getElementById('open-panel').disabled"),'legacy panel re-enabled');
+ await p.evalPopup("document.getElementById('open-panel').click();true",true);
+ const exportPanel=await until(async()=>(await targets()).find(t=>t.url===panelUrl),'legacy panel reopen');
+ const exportSid=await attach(exportPanel);
+ const fixtureTab=await sw(`chrome.tabs.create({url:${JSON.stringify(url(4))},active:false})`);
+ await until(async()=>await sw(`chrome.tabs.get(${fixtureTab.id}).then(t=>t.status==='complete')`),'conversation fixture loaded');
+ const activeBeforeExport=(await active()).id;
+ const downloads=path.join(stage,'downloads');await fs.mkdir(downloads);
+ await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads,eventsEnabled:true});
+ // Exercise the identical bundled extractor and download helper via the actual
+ // Chromium scripting API, using a local fixture instead of a provider URL.
+ const exportResult=await ev(exportSid,`(async()=>{
+   const m=await import(chrome.runtime.getURL('conversation-markdown.js'));
+   const r=await chrome.scripting.executeScript({target:{tabId:${fixtureTab.id},frameIds:[0]},func:m.readRenderedConversation,args:[${JSON.stringify(url(4))}]});
+   const result=m.conversationMarkdown(r[0].result);
+   m.requestMarkdownDownload(result);
+   return {count:result.count,failed:result.failed,filename:result.filename};
+ })()`,true);
+ assert.deepEqual(exportResult,{count:3,failed:1,filename:'Fixture InoxProlog.md'});
+ const markdown=await until(async()=>{try{return await fs.readFile(path.join(downloads,exportResult.filename),'utf8')}catch{return null;}},'local Markdown download');
+ assert.match(markdown,/Question avec accent é[\s\S]*Réponse locale[\s\S]*Rendu de la réponse en échec/);
+ assert.equal((await active()).id,activeBeforeExport);
+ console.log('PASS: real legacy hide/reopen; fixed extractor in inactive synthetic tab; normal UTF-8 Markdown download on disk; failed render preserved; active tab unchanged');
+
 
 }finally{
  if(ws)ws.close();if(child&&child.exitCode===null){child.kill();await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(1500)]);if(child.exitCode===null)child.kill('SIGKILL');}

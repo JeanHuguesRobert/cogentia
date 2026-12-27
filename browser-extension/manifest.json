@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Cogentia Navigation Assistant",
-  "version": "1.0.28",
+  "version": "1.0.29",
   "description": "Outbound multi-tab bridge for the Cogentia navigation assistant.",
   "permissions": [
     "debugger",
     "tabs",
     "windows",
     "alarms",
-    "sidePanel"
+    "sidePanel",
+    "scripting"
   ],
   "host_permissions": [
     "http://127.0.0.1:8765/*",
