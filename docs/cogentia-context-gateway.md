@@ -67,6 +67,8 @@ small deterministic boosts for role, title, heading, and an explicit repository
 filter. Semantic mode uses the same stored corpus embedding profile and fails
 closed when a compatible query embedding cannot be produced.
 
+For the enrolled public Corpus, the input to both index update and rebuild is the published Git snapshot, not mutable checkouts. See the [published input contract](cogentia-index-layer.md#published-corpus-input-contract-2026-12-27). Replication of canonical branches and runtime activation remain distinct; ordinary feature-flagged or uncommitted development does not block public index convergence.
+
 ## Running the gateway
 
 ```bash

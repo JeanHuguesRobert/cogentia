@@ -136,6 +136,12 @@ COGENTIA_REGISTRY=/path/to/JeanHuguesRobert/.cogentia.json \
 node scripts/cogentia.js index estimate --profile workspace --json
 ```
 
+### Published Corpus input contract (2026-12-27)
+
+For registries enrolled via `public_corpus_portal`, every ordinary index build or update (CLI, daemon and Corpus convergence) uses the admitted Git objects at the configured canonical `refs/remotes/origin/<branch>` (normally `main`, or `master` for Inox). The existing public-origin attestation, per-file admission, published registry and pinned snapshot are reused. The source bytes, Markdown role evidence, ignore policy, sizes and link inventory come from those objects, not from HEAD, a checkout or untracked issue packets. `--reconcile` no longer requires clean documentary worktrees for this public Corpus. No fallback to worktree bytes if the published snapshot is unavailable; recheck source pins before committing the index transaction. Standalone registries without portal enrollment retain their local index contract.
+
+The index status reports `source_scope: published_git`, a source-observation hash and admitted repository count. The incremental writer retains embeddings for unchanged chunk identities; private, withdrawn and superseded source chunks leave the public index. Public-local exploratory material also derives from the admitted snapshot; working-selection exploration and worktree role-debt review remain separate. Local issue synchronization is not an input to this public index. Source-pinned accepted role decisions remain applicable only when the exact published digest matches. The index is not a deployment/feature-flag inventory; publication and runtime activation are independent.
+
 Rebuild the index from Git and Markdown:
 
 ```bash

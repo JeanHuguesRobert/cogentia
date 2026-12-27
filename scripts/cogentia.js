@@ -9548,7 +9548,19 @@ function summarizeEstimate(files, keyFn = null) {
 
 async function indexRebuild(ctx, options = {}) {
   const mode = options.mode || "rebuild";
-  const sourceBefore=options.reconcile?observeLocalIndexSources(ctx):null;
+  // An enrolled public Corpus always indexes the admitted published branches.
+  // Legacy standalone workspaces keep their existing local-index contract.
+  const published=Boolean(ctx.config?.public_corpus_portal);
+  let snapshot=null,sourceBefore=null;
+  try {
+    if(published){
+      if(options.syncIssues||hasFlag("--sync-issues"))return {ok:false,mode,code:"published_index_disallows_local_issue_sync"};
+      const selected=publishedStructuralContext(ctx);
+      snapshot=selected.snapshot;
+      ctx={...selected.ctx,repos:selected.ctx.repos.filter(r=>r.publishedRevision)};
+      sourceBefore={ok:true,scope:"published_git",source_observation_hash:sha256(JSON.stringify([snapshot.registryRevision,snapshot.pins])),source_repo_count:snapshot.pins.length,cached_drift:0,cached_unknown:0};
+    }else if(options.reconcile)sourceBefore=observeLocalIndexSources(ctx);
+  }catch(e){return {ok:false,mode,code:"published_index_source_unavailable",error:e.message};}
   if(sourceBefore&&!sourceBefore.ok)return {ok:false,mode,code:"index_source_deferred",source:sourceBefore};
   const opened = await openIndexDatabase({ create: true });
   if (!opened.ok) {
@@ -9566,6 +9578,7 @@ async function indexRebuild(ctx, options = {}) {
       limit: 100,
     }) : null;
     const inventory = buildInventory(ctx);
+    if(published) snapshot.verify();
     // Consume accepted, source-pinned local re-entry artifacts before finding
     // new boundaries. No external provider dispatch or silent source writes.
     const resumedIndexJudgments = applyResumedPublicIndexJudgments(ctx, inventory);
@@ -9606,9 +9619,10 @@ async function indexRebuild(ctx, options = {}) {
       let indexedChunks = 0;
       const documentIds = new Map();
       for (const doc of inventory.documents.sort(compareDocs("repo"))) {
-        const raw = readFileIfExists(doc.full_path);
         const repo = repoByName.get(doc.repo);
-        const fileClass = classifyIndexableFile(doc.full_path, repo?.policy?.indexing, DEFAULT_INDEXING_POLICY);
+        const raw = repoText(repo,doc.full_path);
+        if(typeof raw!=="string")throw Error("index_source_missing");
+        const fileClass = classifyIndexableFile(doc.full_path, repo?.policy?.indexing, DEFAULT_INDEXING_POLICY, published?Buffer.byteLength(raw):undefined);
         const localOnly=exploratory.get(exploratoryKey(doc.repo,doc.rel));
         if(localOnly&&sha256(raw)!==localOnly.proof.source_sha256)throw new Error("exploratory_source_changed");
         const searchablePublic = Boolean(!localOnly && repo && canIndexDocForPublic(repo, doc) && !boundaryKeys.has(`${doc.repo}/${doc.rel}`));
@@ -9694,7 +9708,8 @@ async function indexRebuild(ctx, options = {}) {
         indexState.issue_packets_errors = String((issueResult.errors || []).length);
       }
       if(sourceBefore){
-        const sourceAfter=observeLocalIndexSources(ctx);
+        if(published)snapshot.verify();
+        const sourceAfter=published?sourceBefore:observeLocalIndexSources(ctx);
         if(!sourceAfter.ok||sourceAfter.source_observation_hash!==sourceBefore.source_observation_hash)
           throw Error("index_source_changed_during_update");
         Object.assign(indexState,{
@@ -9708,7 +9723,7 @@ async function indexRebuild(ctx, options = {}) {
       writeIndexState(db, indexState);
       const vectorCache = inspectVectorCacheHealth(db, indexState);
       db.exec("COMMIT");
-      const roleDebtReview=projectCommittedIndexRoleDebt(ctx,db);
+      const roleDebtReview=published?{status:"deferred",reason:"published_index_separate_from_worktree_role_debt_review",may_execute:false}:projectCommittedIndexRoleDebt(ctx,db);
       return {
         ok: true,
         role_debt_review:roleDebtReview,
@@ -9974,7 +9989,7 @@ function computeIndexHash(db) {
   return sha256(stableJson({chunk_policy:MARKDOWN_CHUNK_POLICY,documents:rows}));
 }
 
-function classifyIndexableFile(filePath, repoPolicy = {}, globalPolicy = DEFAULT_INDEXING_POLICY) {
+function classifyIndexableFile(filePath, repoPolicy = {}, globalPolicy = DEFAULT_INDEXING_POLICY, sourceBytes = undefined) {
   const policy = { ...globalPolicy, ...(repoPolicy || {}) };
   const normalized = String(filePath || "").replace(/\\/g, "/");
   const segments = normalized.split("/").filter(Boolean);
@@ -9989,7 +10004,7 @@ function classifyIndexableFile(filePath, repoPolicy = {}, globalPolicy = DEFAULT
     const kind = [".env", ".key", ".pem"].includes(extension) || base.startsWith(".env") ? "secret" : "binary";
     return { indexable: false, kind, reason: "excluded_extension", parser: "none" };
   }
-  if (fs.existsSync(filePath) && fs.statSync(filePath).size > Number(policy.max_file_bytes || 250000)) {
+  if ((sourceBytes ?? (fs.existsSync(filePath) ? fs.statSync(filePath).size : 0)) > Number(policy.max_file_bytes || 250000)) {
     return { indexable: false, kind: "ignored", reason: "file_too_large", parser: "none" };
   }
   if (extension === ".md") {
@@ -10043,7 +10058,7 @@ function applyResumedPublicIndexJudgments(ctx, inventory) {
   for(const doc of inventory.documents){
     const c=bySubject.get(doc.repo+"::"+doc.rel);
     if(!c||!canIndexDocForPublic(repoByName.get(doc.repo),doc))continue;
-    const digest=sha256(readFileIfExists(doc.full_path));
+    const digest=sha256(repoText(repoByName.get(doc.repo),doc.full_path));
     const artifact=repo.snapshot(c.id)?.slots?.find(s=>s.slot==="reentry:public-document-index")?.result;
     const proof=verifyPublicIndexReentry({continuation:c,artifact,sourceDigest:digest});
     if(!proof.ok){invalid++;continue;}
@@ -10066,8 +10081,10 @@ function prepareExploratoryResources(ctx,inventory) {
   for(const doc of inventory.documents){
     const repo=repos.get(doc.repo);
     if(!repo||repoVisibility(repo)!=="public"||!canIndexDocForPublic(repo,doc)||doc.role!=="unknown"||doc.role_confidence!=="weak"||(scope==="selected-resources"&&doc.frontmatter?.visibility!=="public"))continue;
-    if(!classifyIndexableFile(doc.full_path,repo.policy.indexing,DEFAULT_INDEXING_POLICY).indexable)continue;
-    const raw=readExploratorySource(repo.path,doc.rel);if(raw===null)continue;
+    // Published discovery must not depend on working selections or bytes.
+    if(repo.publishedFiles&&scope!=="public-local")continue;
+    const raw=repo.publishedFiles?repoText(repo,doc.full_path):readExploratorySource(repo.path,doc.rel);if(raw===null)continue;
+    if(!classifyIndexableFile(doc.full_path,repo.policy.indexing,DEFAULT_INDEXING_POLICY,repo.publishedFiles?Buffer.byteLength(raw):undefined).indexable)continue;
     let evidence;
     if(scope==="public-local")evidence=publicLocalDiscoveryEvidence(repo,doc,raw);
     else{
@@ -10090,7 +10107,7 @@ function indexJudgmentBoundaries(ctx, inventory, exploratory=new Map()) {
     if (exploratory.has(exploratoryKey(doc.repo,doc.rel))) continue;
     if (doc.role === "unknown" || doc.role_confidence === "weak") {
       boundaries.push({
-        source_sha256: sha256(readFileIfExists(doc.full_path)),
+        source_sha256: sha256(repoText(repo,doc.full_path)),
         kind: "index.document_role_judgment",
         repo: doc.repo,
         path: doc.rel,
