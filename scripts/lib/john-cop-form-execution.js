@@ -14,6 +14,31 @@ function exactHttpsOrigin(value){
  try{const u=new URL(value);return u.protocol==='https:'&&u.origin===value&&!u.username&&!u.password;}
  catch{return false;}
 }
+export function diagnoseJohnCanonicalFormEnvelope(request){
+ const b=request?.execution_budget,args=request?.input?.arguments,h=request?.handler;
+ const keys=Object.keys(args||{}).filter(k=>k!=='semantic_role').sort().join(',');
+ const allowedKeys=new Set(['expected_url,field_index,tab_id,text','expected_url,field_index,field_kind,tab_id,text','expected_frame_origin,expected_url,field_index,frame_id,tab_id,text','expected_frame_origin,expected_url,field_index,field_kind,frame_id,tab_id,text','element_target,expected_url,tab_id,text','element_target,expected_url,field_kind,tab_id,text','browser_instance_id,element_target,expected_url,tab_id,text','browser_instance_id,element_target,expected_url,field_kind,tab_id,text','browser_instance_id,element_target,expected_frame_origin,expected_url,tab_id,text','browser_instance_id,element_target,expected_frame_origin,expected_url,field_kind,tab_id,text']);
+ const problems=[];
+ if(request?.capability!==FORM_ASSIST_CAPABILITY)problems.push('capability');
+ if(request?.exposure!=='bounded')problems.push('exposure');
+ if(h?.kind!=='capability_once_bounded')problems.push('handler.kind');
+ if(!Array.isArray(h?.allowed_capabilities)||h.allowed_capabilities.length!==1||h.allowed_capabilities[0]!==FORM_ASSIST_CAPABILITY)problems.push('handler.allowed_capabilities');
+ if(!Number.isInteger(b?.max_steps)||b.max_steps<1||b.max_steps>8)problems.push('budget.max_steps');
+ if(b?.max_tool_calls!==1)problems.push('budget.max_tool_calls');
+ if(b?.max_internal_effects!==1)problems.push('budget.max_internal_effects');
+ if(b?.max_external_effects!==0)problems.push('budget.max_external_effects');
+ if(!/^[-\w:.]{1,120}$/.test(String(request?.request_id||'')))problems.push('request_id');
+ if(!args||!allowedKeys.has(keys))problems.push('arguments.keys:'+keys);
+ if(args?.field_kind!==undefined&&args.field_kind!=='contenteditable')problems.push('arguments.field_kind');
+ if(args?.frame_id!==undefined&&(!/^[A-Za-z0-9_-]{1,160}$/.test(args.frame_id)||!exactHttpsOrigin(args.expected_frame_origin)))problems.push('arguments.frame');
+ if(!Number.isInteger(args?.tab_id)||args.tab_id<1)problems.push('arguments.tab_id');
+ if(args?.element_target!==undefined&&!validElementTarget(args.element_target,{tabId:args.tab_id,browserId:args.browser_instance_id,allowFrame:args.browser_instance_id!==undefined}))problems.push('arguments.element_target');
+ if(args?.element_target?.frame_id==='top'&&args?.expected_frame_origin!==undefined)problems.push('arguments.expected_frame_origin');
+ if(typeof args?.expected_url!=='string'||!args.expected_url.startsWith('https://'))problems.push('arguments.expected_url');
+ if(!validFormText(args?.text))problems.push('arguments.text');
+ if(Object.hasOwn(args||{},'semantic_role')&&(!args.element_target||!projectSiteEditorRole(args.element_target.frame_id==='top'?args.expected_url:args.expected_frame_origin,args.semantic_role).semantic_role))problems.push('arguments.semantic_role');
+ return {problems,keys,has_element_target:!!args?.element_target,semantic_role:args?.semantic_role??null};
+}
 export async function executeJohnCanonicalForm({store,authorizedKeysPath,auth,request,run,issuerFingerprint=FINGERPRINT}={}){
  const b=request?.execution_budget,args=request?.input?.arguments;
  if(!request||request.capability!==FORM_ASSIST_CAPABILITY||request.exposure!=='bounded'||
@@ -42,7 +67,7 @@ export async function executeJohnCanonicalForm({store,authorizedKeysPath,auth,re
     (!Number.isInteger(args.field_index)||args.field_index<0||args.field_index>79))||
    typeof args.expected_url!=='string'||!args.expected_url.startsWith('https://')||
    !validFormText(args.text))
-   return fail('canonical_form_envelope_invalid');
+   return {...fail('canonical_form_envelope_invalid'),diagnostic:diagnoseJohnCanonicalFormEnvelope(request)};
  let trustedKey;
  try{trustedKey=readFileSync(authorizedKeysPath,'utf8').split('\n').find(line=>{
    try{return sshFingerprint(line)===issuerFingerprint}catch{return false}
