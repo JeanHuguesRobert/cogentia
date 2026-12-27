@@ -52,6 +52,8 @@ export async function executeJohnCanonicalForm({store,authorizedKeysPath,auth,re
     'expected_url,field_index,field_kind,tab_id,text',
     'expected_frame_origin,expected_url,field_index,frame_id,tab_id,text',
     'expected_frame_origin,expected_url,field_index,field_kind,frame_id,tab_id,text',
+    'browser_instance_id,expected_url,field_index,tab_id,text',
+    'browser_instance_id,expected_url,field_index,field_kind,tab_id,text',
     'element_target,expected_url,tab_id,text','element_target,expected_url,field_kind,tab_id,text',
     'browser_instance_id,element_target,expected_url,tab_id,text',
     'browser_instance_id,element_target,expected_url,field_kind,tab_id,text',
