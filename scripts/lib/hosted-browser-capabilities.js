@@ -536,11 +536,11 @@ export function createHostedBrowserCapabilities(options = {}) {
         // Keep the proven native-CDP path as default until browser parity tests.
         const scriptBackend=hasFrame||fieldKind==='contenteditable'||options.formFillBackend==='client-script';
         const response=scriptBackend
-          ? await rpc(gateway,"page.evaluate",{browser_instance_id:browserId,
+          ? await rpc(gateway,"page.evaluate",{browser_instance_id:chosen,
               tabId:tab,expectedUrl:expected,
               code:compileNonSecretFormFill({fieldIndex:input.field_index,text:value,expectedUrl:expected,fieldKind,
                 ...(hasFrame?{iframeIndex:input.iframe_index,expectedFrameOrigin:input.expected_frame_origin}:{})})},timeoutMs)
-          : await rpc(gateway,"page.form.fill",{browser_instance_id:browserId,
+          : await rpc(gateway,"page.form.fill",{browser_instance_id:chosen,
               tabId:tab,expectedUrl:expected,fieldIndex:input.field_index,text:value},timeoutMs);
         const inserted=scriptBackend ? {...response.value,tabId:tab,fieldIndex:input.field_index} : response;
         if(inserted.ok!==true||inserted.submitted!==false||inserted.insertedLength!==value.length||
