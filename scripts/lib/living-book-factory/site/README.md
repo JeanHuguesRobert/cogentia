@@ -87,3 +87,21 @@ adapter to update the staging tree, not the source site. The common reader
 emits stable source anchors for explicitly selected public documents, even
 before an edition receives its registered identity. Legacy candidate readers
 and autonomous resource indexes remain composed by their release adapters.
+
+## Campaign bindings (optional)
+
+`projections/campaign-bindings.json` (`living-book.campaign-bindings/v1`)
+associates the book with an ordered set of public campaign UUIDs in a single
+explicit corpus-relative `living-book.campaign-catalog/v1` snapshot. Several
+books may select the same campaign without copying its description or missions.
+Groups and navigation are book-local; the service remains authoritative for
+campaigns, missions, incarnations and contributions. The catalog is editorial
+material, not a registrar or live count. The renderer validates identities,
+refuses unknown/duplicate relations, escapes catalog text, and fills the single
+`<!-- living-book:campaigns -->` marker in the project's authored
+`projections/campaigns.template.html`, producing only `site/campaigns.html` or
+`web/campaigns.html`. No HTTP request or write to the contributive service is
+performed. A mission link selects its exact service UUID; opening it does not
+issue a copy. Campaign association does not establish copy-level provenance or
+editorial integration; the existing contributive biography bindings remain
+separate. `render-site --check` detects stale derived pages.
