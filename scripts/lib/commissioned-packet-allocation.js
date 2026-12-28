@@ -9,6 +9,7 @@ import {projectPacketWorkAssignment} from '../../../inseme/packages/cop-core/src
 import {workAuthorityAllows} from './work-commissioning-contract.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 import {validNormalWorkRoute} from './commissioned-work-routes.js';
+import {commissionedEffectiveVersion} from './commissioned-mandate-continuity.mjs';
 
 // Optional provenance projection, never a new admission condition. The
 // caller has already checked the packet, assignment, budget and route.
@@ -61,7 +62,7 @@ export function inspectCommissionedPacketAllocation({rootStore,context:c,packet_
   if(work?.schema!=="cogentia.work-commissioning/v1"||
      work.principal_ref!==principal_ref||
      work.authority?.mandate_ref!==mandate_ref||
-     work.authority?.version!==mandate_version||
+     commissionedEffectiveVersion(rootStore,mandate_ref,work.authority?.version)!==mandate_version||
      !workAuthorityAllows(work.authority,capability)||
      work.funding?.parent_budget_ref!==budget_id||
      assignment.ok!==true||assignment.status!=="assigned"||

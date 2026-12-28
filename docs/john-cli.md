@@ -136,6 +136,21 @@ grant. An unknown destination is an unconfirmed effect, not a reason to
 replay. Other interaction operations are not yet qualified for this
 adapter. The common gate does not grant any additional authority.
 
+### Continuity of commissioned work across Step ceiling increases (#324)
+
+An existing commission retains its original reviewed plan, version, assignment
+and allocation. The worker can use a later current mandate version only when
+the committed consecutive amendments since commissioning are exclusively
+increases of the Step ceiling, preserving all other scope and validity
+fields. This is a structural continuity test, not issuer verification.
+The existing independent issuer, current-version authority, route,
+revocation, local allocation and before-dispatch checks still apply.
+Each claimed act pins the current effective version; a change during
+the claim invalidates that preflight. Existing receipts and allocation
+accounting are not rewritten. Other scope changes remain outside this
+initial compatibility case. The separate Consent preflight remains
+unchanged pending deployment qualification.
+
 ### Mission evidence for commissioned work (#324)
 
 For an already verified commissioned normal-host operation, the existing

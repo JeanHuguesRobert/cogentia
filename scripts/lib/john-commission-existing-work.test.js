@@ -8,6 +8,9 @@ import {projectPacketWorkAssignment} from '../../../inseme/packages/cop-core/src
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-core/src/delegated-budget.js';
 import {recordMandateControl} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {johnStepBudgetPlan,fundConsentedStepExtension} from './john-step-budget-extension.mjs';
+import {commissionedEffectiveVersion} from './commissioned-mandate-continuity.mjs';
 import {issueVerifiedJohnRoot} from './john-root-issuance.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
 import {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,proposalHash,publicKeyFingerprint} from './john-root-mandate.js';
@@ -1636,4 +1639,67 @@ test('CPS member selects exact commissioned observation natively, sees filtered 
    assert.equal(calls,2);assert.equal(dispatches,1);assert.deepEqual(f.rootStore.replay(),root);assert.deepEqual(f.packetStore.replay(),local);
    const changed=await run({...args,prompt:'Different request'});assert.equal(changed.ok,false);assert.equal(calls,2);assert.equal(dispatches,1);
  }finally{f.close()}
+});
+
+
+test('commissioned Unix work continues across authenticated Step ceiling increases without changing its original allocation or plan',async()=>{
+ const f=fixture();try{await withTurns(f,async({a,plan,run,finish,local})=>{
+   const initial=await run('before-increase');
+   assert.equal(initial.ok,true,JSON.stringify(initial));
+   const creation=f.packetStore.listTopic('packet:'+a.packet_ref)[0];
+   const before=local(),parentBefore=f.ledger().snapshot();
+   for(const maxSteps of [10,20]){
+    const p=johnStepBudgetPlan({store:f.rootStore,verifyIssuer:f.verifyIssuer,maxSteps,atTime:now});
+    assert.equal(p.ok,true,JSON.stringify(p));
+    const applied=await f.workflow.applyAuthenticated({session:f.input.session,mandate:p.mandate,
+      afterApply:(tx,proposal,result)=>fundConsentedStepExtension(tx,proposal,result,p)});
+    assert.equal(applied.ok,true,JSON.stringify(applied));
+   }
+   assert.equal(resolveMandate(f.rootStore,REF).version,'v3');
+   assert.equal(commissionedEffectiveVersion(f.rootStore,REF,plan.intent.mandate_version),'v3');
+   assert.deepEqual(local(),before);
+   assert.deepEqual(f.ledger().snapshot().reserved,parentBefore.reserved);
+   assert.deepEqual(f.ledger().snapshot().settled,parentBefore.settled);
+   assert.equal(f.ledger().snapshot().limits.max_steps,20);
+   const next=await run('after-increase','pwd');
+   assert.equal(next.ok,true,JSON.stringify(next));
+   assert.equal(next.turn_receipt.result.trace.verification.cop_spend.mandate_version,'v3');
+   assert.equal(next.turn_receipt.result.trace.verification.cop_spend.packet_ref,a.packet_ref);
+   assert.deepEqual(f.packetStore.listTopic('packet:'+a.packet_ref)[0],creation);
+   assert.equal(local().settled.max_steps,2);
+   const replay=await run('after-increase','pwd');assert.equal(replay.duplicate,true);
+   assert.equal(local().settled.max_steps,2);
+   const final=await finish();assert.equal(final.ok,true,JSON.stringify(final));
+   assert.equal(f.ledger().snapshot().reserved.max_steps,0);
+   assert.equal(f.ledger().snapshot().settled.max_steps,2);
+   assert.equal(f.ledger().snapshot().available.max_steps,18);
+   assert.equal(f.rootStore.auditCommitments().ok,true);
+   assert.equal(f.packetStore.auditCommitments().ok,true);
+ })}finally{f.close()}
+});
+test('commissioned work does not continue through a changed scope or a revoked current mandate',async()=>{
+ for(const mode of ['scope','revoked']){
+  const f=fixture();try{await withTurns(f,async({a,run,local})=>{
+   const initial=await run('before-change');
+   assert.equal(initial.ok,true,JSON.stringify(initial));
+   const m=resolveMandate(f.rootStore,REF);
+   if(mode==='scope'){
+    const scope={...m.scope,allowed_actions:[...m.scope.allowed_actions,'browser.hosted.inspect']};
+    const changed=await f.workflow.applyAuthenticated({session:f.input.session,mandate:{
+     mandate_ref:REF,principal_ref:m.principal_ref,expected_version:m.version,scope,
+     valid_from:m.valid_from,valid_until:m.valid_until,reason:'Synthetic distinct scope amendment'}});
+    assert.equal(changed.ok,true,JSON.stringify(changed));
+   }else{
+    assert.equal(recordMandateControl(f.rootStore,{principal_ref:'principal:jhn',mandate_ref:REF,action:'revoke',reason:'fixture'}).ok,true);
+   }
+   assert.equal(commissionedEffectiveVersion(f.rootStore,REF,'v1'),null);
+   const beforeRoot=f.rootStore.replay(),beforePacket=f.packetStore.replay();
+   const denied=await run('after-change','pwd');
+   assert.equal(denied.ok,false,JSON.stringify(denied));
+   assert.deepEqual(f.rootStore.replay(),beforeRoot);
+   assert.deepEqual(f.packetStore.replay(),beforePacket);
+   assert.equal(local().settled.max_steps,1);
+   assert.equal(f.ledger().snapshot().reserved.max_steps,3);
+  })}finally{f.close()}
+ }
 });

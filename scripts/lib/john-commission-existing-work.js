@@ -19,6 +19,7 @@ import {projectNasaWork} from './nasa-work-projection.js';
 import {splitWorkPlanCatalog} from './work-plan-catalog.js';
 import {HOST_PROCESS,exactKeys,validNormalWorkRoute,routeInSignedScope,normalizeWorkAct} from './commissioned-work-routes.js';
 import {assessJohnCopAuthority} from './john-cop-authority-preflight.js';
+import {commissionedEffectiveVersion} from './commissioned-mandate-continuity.mjs';
 import {createCopMcpTasksPilot,packetRefForMcpTask,stableMcpWorkTaskId,normalizeTemporalWindow,temporalWorkEligibility} from './mcp-tasks-cop-pilot.mjs';
 import {STANDING_MANDATE_REF,STANDING_BUDGET_ID,STANDING_TRANSPORT_LABEL} from './john-standing-mission-authority.js';
 
@@ -263,6 +264,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
  const packet_ref=packetRefForMcpTask(taskId),topic='packet:'+packet_ref,budget_id='budget:'+packet_ref;
  const parent=()=>createEventSourcedExecutionBudgetLedger({store:rootStore,
    budget_id:STANDING_BUDGET_ID,require_authority_grant:true});
+ const effectiveVersion=()=>commissionedEffectiveVersion(rootStore,i.mandate_ref,i.mandate_version);
  function verifiedWorkIdentity(){
    const first=packetStore.listTopic(topic)[0]?.payload;
    const c=first?.access_context,e=c?.commissioning_evidence;
@@ -327,7 +329,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
    if(temporal()!=='ready'||(r.event_condition&&!eventActAllowed(claimedEventAct())))return null;
    if(q.packet_ref!==packet_ref||q.actor_ref!==i.responsible_agent_ref||
       q.principal_ref!==i.principal_ref||q.mandate_ref!==i.mandate_ref||
-      q.mandate_version!==i.mandate_version||
+      !q.mandate_version||q.mandate_version!==effectiveVersion()||
       (q.capability!==undefined&&!routesOf(r).some(route=>
        route.capability===q.capability&&route.target===q.target&&route.provider===q.provider&&
        route.execution_mode===q.execution_mode)))return null;
@@ -380,8 +382,10 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
       (r.turn_policy?hashPayload(answer?.payload?.inputResponses)!==hashPayload(candidate)
        :claim.payload.resume_from_event!=null))throw Error('work_claim_binding_unverified');
    const ledger=createEventSourcedExecutionBudgetLedger({store:packetStore,budget_id,require_authority_grant:true});
+   const version=effectiveVersion();
+   if(!version)throw Error('work_claim_binding_unverified');
    const identity=Object.freeze({principal_ref:i.principal_ref,logical_agent_ref:i.responsible_agent_ref,
-     mandate_ref:i.mandate_ref,version_pin:i.mandate_version});
+     mandate_ref:i.mandate_ref,version_pin:version});
    const binding=Object.freeze({packet_ref,attempt_ref:'cop:event:'+claim.event_id,act_hash,capability,
      budget_id,allocation_ref:active.allocation_ref});
    let open=true;
@@ -392,10 +396,11 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
        const current=context();
        if(!current||current.allocation_ref!==active.allocation_ref)return false;
        const m=resolveMandate(rootStore,i.mandate_ref);
-       if(!routesOf(r).some(route=>route.capability===capability&&normalizeWorkAct(route,act)&&
+       if(m?.version!==identity.version_pin||effectiveVersion()!==identity.version_pin||
+          !routesOf(r).some(route=>route.capability===capability&&normalizeWorkAct(route,act)&&
           routeInSignedScope(m?.scope,route)))return false;
        return assessJohnCopAuthority({store:rootStore,auth,verifyIssuer,ledger,
-         mandate_ref:i.mandate_ref,version_pin:i.mandate_version,capability,
+         mandate_ref:i.mandate_ref,version_pin:identity.version_pin,capability,
          transport_mandate_label:STANDING_TRANSPORT_LABEL,at_time:now()}).preflight_ok===true;
      }catch{return false}
    };
@@ -439,7 +444,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
    auth.principal_ref===i.principal_ref&&auth.allowMutate===true&&auth.mandate_ref===STANDING_TRANSPORT_LABEL;
  const manualReadAllowed=auth=>authorizedAgent(auth)&&verifiedWorkIdentity()&&capabilitiesOf(i).every(capability=>
    assessJohnCopAuthority({store:rootStore,auth,verifyIssuer,ledger:parent(),
-     mandate_ref:i.mandate_ref,version_pin:i.mandate_version,capability,
+     mandate_ref:i.mandate_ref,version_pin:effectiveVersion(),capability,
      transport_mandate_label:STANDING_TRANSPORT_LABEL,at_time:now()}).preflight_ok);
  async function manualPrompt({auth,projectFeedback}={}){
    if(!r.turn_policy||!manualReadAllowed(auth))return deny('manual_work_not_admitted');
@@ -548,7 +553,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
    const localLedger=()=>createEventSourcedExecutionBudgetLedger({store:packetStore,budget_id,require_authority_grant:true});
    const actWithinTime=v=>actFitsWindow(v.act)&&Date.parse(r.turn_policy.valid_until)-now().getTime()>=v.act.timeout_ms&&eventActAllowed(v);
    const check=(capability)=>assessJohnCopAuthority({store:rootStore,auth,verifyIssuer,
-     ledger:localLedger(),mandate_ref:i.mandate_ref,version_pin:i.mandate_version,capability,
+     ledger:localLedger(),mandate_ref:i.mandate_ref,version_pin:effectiveVersion(),capability,
      transport_mandate_label:STANDING_TRANSPORT_LABEL,at_time:now()});
    const checkTurn=v=>v.turn.kind==='finish'
      ? capabilitiesOf(i).every(capability=>check(capability).preflight_ok)
@@ -667,7 +672,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
      if(r.turn_policy||r.temporal_window||r.event_condition||source_ref!==r.work_ref||
         !authorizedAgent(auth)||!verifiedWorkIdentity()||
         !assessJohnCopAuthority({store:rootStore,auth,verifyIssuer,ledger:parent(),
-          mandate_ref:i.mandate_ref,version_pin:i.mandate_version,capability:i.capability,
+          mandate_ref:i.mandate_ref,version_pin:effectiveVersion(),capability:i.capability,
           transport_mandate_label:STANDING_TRANSPORT_LABEL,at_time:now()}).preflight_ok)return null;
      const {capability,...args}=r.first_act;
      return {packet_ref,work_ref:r.work_ref,purpose:r.purpose,completion:r.completion,capability,arguments:structuredClone(args)};
@@ -744,7 +749,7 @@ export function createCommissionedWorkRunner({rootStore,packetStore,primaryStore
            work_complete:false,postcondition_status:'unassessed'};
        }});
      const authority=assessJohnCopAuthority({store:rootStore,auth,verifyIssuer,
-       ledger:parent(),mandate_ref:i.mandate_ref,version_pin:i.mandate_version,
+       ledger:parent(),mandate_ref:i.mandate_ref,version_pin:effectiveVersion(),
        capability:i.capability,transport_mandate_label:STANDING_TRANSPORT_LABEL,at_time:now()});
      if(!authority.preflight_ok)return deny(authority.error||'work_mandate_denied');
      let status;
