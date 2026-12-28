@@ -167,6 +167,10 @@ const semanticAnswerCache = createSemanticAnswerCache();
 const port = boundedInteger(process.env.PORT || process.env.COGENTIA_MCP_PORT, 8791, 1, 65535);
 const host = process.env.COGENTIA_MCP_HOST || "0.0.0.0";
 const guideAgentGateway = process.env.COGENTIA_GUIDE_AGENT_GATEWAY === "1";
+// The existing explicitly selected free route must constrain the entire turn,
+// not only the final synthesis. No model is selected by visitor input.
+const guideFreeOnly = guideSynthesisProvider() === "openrouter_free";
+let guideFreeObservation = null;
 // An optional OpenAI-compatible Magistral endpoint.  When configured it is
 // the public Guide's first LLM boundary and may itself route to a local ACP
 // provider; the Guide never starts a coding agent or an agent gateway.
@@ -180,7 +184,7 @@ const guideMagistralApiKey = String(
 // S7 remains a navigation/audit tool. The public Guide relies on the
 // precomputed Supabase admissibility projection by default, so it must not
 // synchronously resolve and fetch an anchor for every question.
-const guideS7AnchorEnabled = process.env.COGENTIA_GUIDE_S7_ANCHOR === "1";
+const guideS7AnchorEnabled = !guideFreeOnly && process.env.COGENTIA_GUIDE_S7_ANCHOR === "1";
 let guideAgentSessionId = String(process.env.COGENTIA_GUIDE_AGENT_SESSION_ID || "").trim();
 let guideAgentSessionInit = null;
 
@@ -197,6 +201,14 @@ let guideSemanticRetrieval = { state: "unknown", observed_at: null, warnings: []
  */
 async function guideChatCapability() {
   const now = Date.now();
+  if (guideFreeOnly) {
+    const configured = Boolean(guideOpenRouterFreeEnabled() && configuredGuideFreeModel() &&
+      String(process.env.OPENROUTER_API_KEY || process.env.COGENTIA_OPENROUTER_API_KEY || "").trim());
+    const available = configured && providerCircuitBreaker.isAvailable("openrouter_free");
+    return { available, reason: !configured ? "openrouter_free_not_configured" :
+      !available ? "openrouter_free_circuit_open" : "openrouter_free_configured",
+      probe_ms: 0, inference_policy: "openrouter_free_only", last_observation: guideFreeObservation };
+  }
   if (guideChatProbeCache.value && now - guideChatProbeCache.at < GUIDE_CHAT_PROBE_TTL_MS) {
     return guideChatProbeCache.value;
   }
@@ -306,15 +318,16 @@ function isCodexModelDiagnosticPrefix(content) {
 }
 
 async function guideSynthesisPost(payload, options = {}) {
+  if (guideFreeOnly) {
+    const result = validateGuideSynthesisResult(
+      await guideOpenRouterChatCompletions(payload, { freeOnly: true }),
+      "openrouter_free",
+    );
+    guideFreeObservation = { at: new Date().toISOString(), status: result.ok ? "completed" : "failed",
+      model: configuredGuideFreeModel(), http_status: result.status, code: result.error || null };
+    return result;
+  }
   if (!guideAgentGateway) {
-    // Explicit operational mode for bounded provider evaluation or continuity.
-    // It is opt-in and never selects a paid OpenRouter model.
-    if (guideSynthesisProvider() === "openrouter_free") {
-      return validateGuideSynthesisResult(
-        await guideOpenRouterChatCompletions(payload, { freeOnly: true }),
-        "openrouter_free",
-      );
-    }
     if (guideMagistralUrl) {
       const routed = validateGuideSynthesisResult(
         await guideMagistralPost(payload, options),
@@ -412,14 +425,14 @@ const guideBudget = boundedInteger(process.env.COGENTIA_GUIDE_BUDGET, 14000, 256
 const guideQueryLimit = boundedInteger(process.env.COGENTIA_GUIDE_QUERY_LIMIT, 6, 1, 10);
 const guideBatchEnabled = parseBoolean(process.env.COGENTIA_GUIDE_BATCH, true);
 function resolveGuideRetrievalBackend() {
-  if (retrievalSupabaseConfigured()) return "supabase";
+  if (!guideFreeOnly && retrievalSupabaseConfigured()) return "supabase";
   return guideBatchEnabled ? "daemon-batch" : "daemon-sequential";
 }
 const guideRetrievalBackend = resolveGuideRetrievalBackend();
-const guidePlannerEnabled = parseBoolean(process.env.COGENTIA_GUIDE_PLANNER, true);
+const guidePlannerEnabled = !guideFreeOnly && parseBoolean(process.env.COGENTIA_GUIDE_PLANNER, true);
 const guidePlannerQueryLimit = boundedInteger(process.env.COGENTIA_GUIDE_PLANNER_QUERY_LIMIT, 5, 1, 8);
 const guideHistoryLimit = boundedInteger(process.env.COGENTIA_GUIDE_HISTORY_LIMIT, 16, 0, 24);
-const guideWebSearchEnabled = parseBoolean(process.env.COGENTIA_GUIDE_WEB_SEARCH, true);
+const guideWebSearchEnabled = !guideFreeOnly && parseBoolean(process.env.COGENTIA_GUIDE_WEB_SEARCH, true);
 const guideWebSearchLimit = boundedInteger(process.env.COGENTIA_GUIDE_WEB_SEARCH_LIMIT, 5, 1, 10);
 const guideWebSearchUrl = process.env.COGENTIA_GUIDE_WEB_SEARCH_URL || "https://api.search.brave.com/res/v1/web/search";
 const guideModel = process.env.COGENTIA_GUIDE_MODEL || "fractavolta-guide";
@@ -695,6 +708,8 @@ async function guideHealth() {
         reason: chat.reason,
         fail_fast: true,
         probe_ms: chat.probe_ms,
+        ...(guideFreeOnly ? { inference_policy:chat.inference_policy,
+          last_observation:chat.last_observation } : {}),
       },
       web_search: {
         enabled: guideWebSearchEnabled,
@@ -1037,7 +1052,7 @@ function heuristicUserIntent(question, history, defaultLocale = "en") {
 
 async function parseUserIntent(question, history, defaultLocale = "en", options = {}) {
   const local = heuristicUserIntent(question, history, defaultLocale);
-  if (local.intent === "control" || options.skipLlm) {
+  if (local.intent === "control" || options.skipLlm || guideFreeOnly) {
     return local;
   }
 
@@ -1180,7 +1195,7 @@ async function produceGuideTurn(question, history, payload = {}, options = {}) {
               const activeLocale = v2Intent.detected_language || defaultLocale;
               const resolvedQuestion = v2Intent.resolved_search_query || question;
               v2Orientation = usesManifestRetrieval(profile)?{ok:false,skipped:"manifest_local"}:await guideCorpusOrientation(resolvedQuestion);
-              v2Plan = usesManifestRetrieval(profile)?guideHeuristicPlan(resolvedQuestion,"manifest_local"):await guidePlanningRun(resolvedQuestion, activeLocale);
+              v2Plan = usesManifestRetrieval(profile)||guideFreeOnly?guideHeuristicPlan(resolvedQuestion,guideFreeOnly?"free_only":"manifest_local"):await guidePlanningRun(resolvedQuestion, activeLocale);
             }
             return { orientation: v2Orientation, plan: v2Plan };
           },
@@ -1736,6 +1751,7 @@ async function daemonPost(route, body, options = {}) {
 }
 
 async function guideChatPost(body, options = {}) {
+  if (guideFreeOnly) return { ok:false, status:503, error:"guide_free_only_auxiliary_inference_disabled" };
   if (guideMagistralUrl) return guideMagistralPost(body, options);
   return daemonPost("/v1/chat/completions", body, options);
 }
@@ -1955,7 +1971,7 @@ async function guideRetrievalRun(question, plan = guideHeuristicPlan(question), 
   const perQueryLimit = Math.max(1, Math.min(guideLimit, Math.ceil(guideLimit / 2)));
   const perQueryBudget = Math.max(512, Math.floor(guideBudget / Math.max(1, queries.length)));
   const packOptions = {
-    mode: "hybrid",
+    mode: guideFreeOnly ? "keyword" : "hybrid",
     limit: perQueryLimit,
     budget: perQueryBudget,
   };
@@ -2275,6 +2291,7 @@ function summarizeGuideOrientation(orientation) {
 }
 
 async function guideCorpusOrientation(question) {
+  if (guideFreeOnly) return { ok:false, skipped:"free_only_deterministic_retrieval" };
   try {
     const orientation = await core.callTool("cogentia_orient", { query: question });
     return orientation?.ok ? orientation : { ok: false, error: "orientation_unavailable" };
@@ -2859,6 +2876,7 @@ function blockedProfileWeb(reason) {
 }
 
 async function guideWebForTurn(profile, question, locale, payload = {}, options = {}) {
+  if (guideFreeOnly) return blockedProfileWeb("guide_free_only_no_web_provider");
   const decision = resolveProfileWebSearch(profile, question, payload);
   if (decision.mode === "off") return blockedProfileWeb(decision.reason);
   const webPayload = decision.mode === "on" ? { ...payload, web_search: true } : payload;
@@ -3195,6 +3213,7 @@ function buildGuideCostEstimate({ question, answer, completion, retrieval, web }
           completion_tokens: completionTokens,
           total_tokens: totalTokens,
           reasoning_tokens: numberOrNull(usage?.completion_tokens_details?.reasoning_tokens),
+          ...(typeof usage.cost === "number" && Number.isFinite(usage.cost) && usage.cost >= 0 ? { observed_provider_cost_usd: usage.cost } : {}),
         }
       : null,
     estimates: {
@@ -3241,7 +3260,7 @@ async function guideFallback(question, locale, routed, retrieval = null, web = n
     try {
       pack = await core.callTool("cogentia_context_pack", {
         query: question,
-        mode: "hybrid",
+        mode: guideFreeOnly ? "keyword" : "hybrid",
         limit: Math.min(guideLimit, 5),
         budget: Math.min(guideBudget, 6000),
         format: "json",
@@ -3516,7 +3535,8 @@ async function guideOpenRouterChatCompletions(payload = {}, { freeOnly = false }
   }
   const freeFallbackEnabled = guideOpenRouterFreeEnabled();
   const paidAvailable = providerCircuitBreaker.isAvailable("openrouter");
-  const freeAvailable = freeFallbackEnabled && providerCircuitBreaker.isAvailable("openrouter_free");
+  const freeModel = configuredGuideFreeModel();
+  const freeAvailable = freeFallbackEnabled && Boolean(freeModel) && providerCircuitBreaker.isAvailable("openrouter_free");
   if (freeOnly && !freeAvailable) {
     return { ok: false, error: "openrouter_free_unavailable", status: 0 };
   }
@@ -3532,7 +3552,7 @@ async function guideOpenRouterChatCompletions(payload = {}, { freeOnly = false }
   const candidates = [
     ...(!freeOnly && paidAvailable ? paidModels.map(model => ({ model, circuit: "openrouter", free: false })) : []),
     ...(freeAvailable ? [{
-      model: String(process.env.COGENTIA_GUIDE_OPENROUTER_FREE_MODEL || "liquid/lfm-2.5-2.6b:free").trim(),
+      model: freeModel,
       circuit: "openrouter_free",
       free: true,
     }] : []),
@@ -3621,6 +3641,11 @@ async function guideOpenRouterChatCompletions(payload = {}, { freeOnly = false }
     }
   }
   return lastError || { ok: false, error: "openrouter_all_candidates_failed", status: 0 };
+}
+
+function configuredGuideFreeModel() {
+  const model = String(process.env.COGENTIA_GUIDE_OPENROUTER_FREE_MODEL || "liquid/lfm-2.5-2.6b:free").trim();
+  return /^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+:free$/.test(model) ? model : null;
 }
 
 function guideOpenRouterFreeEnabled() {

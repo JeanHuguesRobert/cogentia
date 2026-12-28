@@ -175,3 +175,54 @@ Each answer section also lists Guide retrieval diagnostics: planner source,
 planned queries, semantic/cache/fallback flags, web-search state, sources, and
 excerpt samples. Use those fields to decide whether a weak answer is caused by
 model power or by retrieval/planner/corpus coverage.
+
+
+### FBF: free-only Guide and a pinned synthesis benchmark (2026-12-28)
+
+The historic 25 September legacy/V2 evaluation produced substantive public
+answers, including both faithful and unsupported operational elaborations
+([fidelity incident](../research/guide_confident_elaboration_beyond_source.md)).
+The quality-first Magistral map preferred paid GPT-5.6-sol; the later
+retrieval RCA documents exhausted OpenAI credits and OpenRouter fallback.
+These are evidence of earlier capability, not proof of current service
+quality.
+
+In the existing explicitly selected `COGENTIA_GUIDE_SYNTHESIS_PROVIDER=openrouter_free`
+mode, the **entire** Guide turn is now constrained: heuristic intent and
+planning, local keyword/manifest retrieval, no paid web/embedding call,
+one exclusive free synthesis attempt on a cache miss, no paid or agent
+gateway fallback even if configured, including JSON and SSE. Only an
+explicit `provider/model:free` model is eligible. Health distinguishes
+configuration from the last observed synthesis outcome. Report provider
+cost only if the response actually supplies it.
+
+A bounded isolated loopback Reality Test against the real public daemon on
+28 December found six sources for "Qu’est-ce que FractaVolta ?", but the
+configured OpenRouter free model returned HTTP 401 and the result degraded
+to an inadequate extractive answer. The tested credential equals the
+startup credential of the deployed Guide; no credential value is
+published. Trace `hct_e19b9387-b578-48d3-b5c9-e0c1aedc744e`.
+Do not enable this failing route as the production default. The retrieval
+also included irrelevant DNS/operational excerpts, so synthesis alone is
+not the whole quality problem.
+
+The existing authenticated John public Judgment recipe
+`cogentia-internal public-judgment-v1 guide-fractavolta-intro`
+is a **fixed internal evaluation**, not a new public Guide capability.
+It uses two short, pinned public excerpts from FractaVolta revision
+`b354fa90d21204d9ef3d91c76106082232f21386`, a bounded single GLM-4.7-Flash
+inference and the existing COP native pool. Its typed answer is a candidate:
+citation-ID validation does not certify semantic fidelity. No arbitrary
+visitor text, tool execution, provider choice or new budget is admitted
+by that recipe. The receipt must contain measured tokens and Neurons.
+The actual deployed runtime must load the reviewed recipe before it is
+invoked. Public service synthesis still requires its own authority;
+the current Guide semantic mandate only permits public query embeddings.
+Do not reuse John's host mandate as authority for visitors or silently
+change the existing service grant.
+
+Follow the existing packets #195/#337 and Operium #87. Qualification of
+the recipe via the mock provider is distinct from a real Cloudflare
+response and from restoring the public Guide. Next compare the measured
+candidate to the source passages, then qualify the public service route
+and retrieval separately under explicit bounded service funding.

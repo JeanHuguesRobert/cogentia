@@ -41,6 +41,13 @@ test('registered public Judgment recipes share admission and accounting, validat
    const uncapped=!Object.hasOwn(body,'max_tokens');
    if(uncapped){assert.equal(Object.hasOwn(body,'max_completion_tokens'),false);assert.equal(native().snapshot().reserved[funded.dimension]+native().snapshot().settled[funded.dimension],native().snapshot().limits[funded.dimension]);}
    else assert.equal(body.max_tokens,512);
+   if(body.tools[0].function.name==='propose_guide_answer'){
+     const input=JSON.parse(body.messages[1].content);
+     assert.equal(input.question,'Qu’est-ce que FractaVolta ?');
+     assert.equal(input.sources.length,2);
+     assert.ok(input.sources.every(s=>s.url.includes('b354fa90d21204d9ef3d91c76106082232f21386')));
+     return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'fixture-guide',type:'function',function:{name:'propose_guide_answer',arguments:JSON.stringify({answer:'FractaVolta relie énergie et intelligence civique [S1]. Seconde Vie vise à réutiliser les actifs sous-utilisés [S2]. Son offre est encore une source de travail [S2].'})}}]}}],usage:{prompt_tokens:800,completion_tokens:120,total_tokens:920,neurons:12}});
+   }
    if(body.tools[0].function.name==='propose_correction'){
      const input=JSON.parse(body.messages[1].content);
      assert.ok(['ChatGPT via manual human handoff','generic reader via manual human handoff'].includes(input.destination));
@@ -109,6 +116,13 @@ test('registered public Judgment recipes share admission and accounting, validat
  assert.equal(JSON.parse(v3.stdout).correct,true);assert.equal(posts,6);
  assert.equal(native().snapshot().settled[funded.dimension],950000);
  assert.equal(native().snapshot().reserved[funded.dimension],500000);
+ const guide=await call(publicJudgmentRecipeCommand('guide-fractavolta-intro'));
+ const draft=JSON.parse(guide.stdout);assert.equal(draft.ok,true);
+ assert.equal(draft.validation_status,'citation_shape_pass_review_required');
+ assert.equal(draft.candidate.sources.length,2);assert.equal(draft.usage.neurons,12);
+ assert.equal(guide.trace.verification.accounting_complete,true);
+ assert.equal(posts,7);assert.equal(native().snapshot().settled[funded.dimension],1070000);
+ assert.equal((await call(publicJudgmentRecipeCommand('guide-fractavolta-intro'))).ok,false);assert.equal(posts,7);
  assert.ok(signals.size>=posts);
  assert.equal(store.auditCommitments().ok,true);
  }finally{await router?.stop();store.close();}
@@ -144,4 +158,14 @@ test('v2 comparison preserves v1 identity, bounds and one-variable experiment',a
  delete xi.destination;delete yi.destination;
  x.messages[1].content=JSON.stringify(xi);y.messages[1].content=JSON.stringify(yi);
  assert.deepEqual(x,y);
+});
+
+test('Guide evaluation accepts only the fixed recipe and declared citation IDs, not semantic self-certification',async()=>{
+ const {resolvePublicJudgmentRecipe}=await import('./public-judgment-recipes.mjs');
+ const r=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('guide-fractavolta-intro'));
+ assert.equal(r.request().max_tokens,512);
+ assert.equal(resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('guide-fractavolta-intro arbitrary visitor prompt')),null);
+ const project=answer=>r.project({receipt_ref:'fixture',choice:{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'propose_guide_answer',arguments:JSON.stringify({answer})}}]}}});
+ assert.equal(project('Texte [S1] [S2]').validation_status,'citation_shape_pass_review_required');
+ for(const a of ['Texte sans citation','Texte [S1]','Texte [S1] [S2] [S3]'])assert.equal(project(a).candidate,null);
 });

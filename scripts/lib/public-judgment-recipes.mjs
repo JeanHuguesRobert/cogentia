@@ -45,6 +45,37 @@ const codeRecipe=(label,version=1)=>({
    return {candidate,validation_status:candidate?'candidate_only':'invalid_candidate'};
  },
 });
-const recipes=new Map([...carpool(2),...carpool(3),codeRecipe('chatgpt'),codeRecipe('generic'),codeRecipe('chatgpt',2),codeRecipe('generic',2)].map(r=>[r.command,Object.freeze(r)]));
+// Fixed Guide evaluation, NOT a visitor synthesis route or service mandate.
+// Keep the two small, explicitly public evidence excerpts pinned for replay.
+const guideRevision='b354fa90d21204d9ef3d91c76106082232f21386';
+const guideSources=Object.freeze([
+ {id:'S1',url:'https://github.com/JeanHuguesRobert/FractaVolta/blob/'+guideRevision+'/README.md#L34-L39',
+  text:'FractaVolta\nPhotons to inference. Inference to deliberation.\nEngineering firm, software publisher, and operator of an integrated Mediterranean sovereignty stack — from packetized energy to civic intelligence.'},
+ {id:'S2',url:'https://github.com/JeanHuguesRobert/FractaVolta/blob/'+guideRevision+'/research/fractavolta_seconde_vie_corse.md#L39-L68',
+  text:'Ce document est une source de travail pour l’offre française et corse de FractaVolta. Il ne constitue pas une offre commerciale stabilisée, ni une promesse de rendement, ni une affirmation de faisabilité réglementaire pour un site donné.\nFractaVolta Seconde Vie propose de donner une seconde vie aux actifs énergétiques, bâtis ou agricoles sous-utilisés en Corse. Il ne s’agit pas de vendre des panneaux supplémentaires. Il s’agit de transformer des dépendances en capacités : ancien actif solaire, hangar ou friche → audit → reconfiguration DC-native → stockage fixe ou mobile → inférence IA éventuelle → recharge locale, notamment logistique → gouvernance anti-capture → valeur conservée dans le territoire.'}
+].map(Object.freeze));
+const guideIntro={
+ command:publicJudgmentRecipeCommand('guide-fractavolta-intro'),case_id:'guide-fractavolta-intro',recipe_version:1,
+ source_ref:'https://github.com/JeanHuguesRobert/cogentia/issues/195',
+ attempt_ref:'public-judgment-v1:guide-fractavolta-intro',
+ request:()=>({messages:[
+  {role:'system',content:'Vous êtes évalué sur une réponse de Guide public. Répondez en français en trois phrases, exclusivement à partir des deux extraits fournis. Citez [S1] et [S2] dans le texte ; distinguez le projet de seconde vie et son statut de travail. Ne prétendez pas à un déploiement, à un rendement garanti ni à une offre stabilisée. Retournez un seul appel propose_guide_answer. Aucun outil ne sera exécuté.'},
+  {role:'user',content:JSON.stringify({question:'Qu’est-ce que FractaVolta ?',sources:guideSources})}
+ ],tools:[{type:'function',function:{name:'propose_guide_answer',description:'Propose a source-grounded French answer as text only.',parameters:{type:'object',additionalProperties:false,required:['answer'],properties:{answer:{type:'string'}}}}}],tool_choice:'auto',max_tokens:512}),
+ project:result=>{
+   const calls=result.choice?.message?.tool_calls;let candidate=null;
+   if(result.choice?.finish_reason==='tool_calls'&&calls?.length===1&&calls[0].function?.name==='propose_guide_answer'){
+    try{const a=JSON.parse(calls[0].function.arguments);
+     if(a&&Object.keys(a).length===1&&typeof a.answer==='string'&&a.answer.trim()&&a.answer.length<=2400){
+      const ids=[...a.answer.matchAll(/\[([^\]\n]+)\]/g)].map(x=>x[1]);
+      if(ids.includes('S1')&&ids.includes('S2')&&ids.every(x=>['S1','S2'].includes(x)))
+       candidate={answer:a.answer,sources:guideSources.map(({id,url})=>({id,url})),epistemic_status:'candidate',receipt_ref:result.receipt_ref};
+     }
+    }catch{}
+   }
+   return {candidate,validation_status:candidate?'citation_shape_pass_review_required':'invalid_candidate'};
+ }
+};
+const recipes=new Map([...carpool(2),...carpool(3),codeRecipe('chatgpt'),codeRecipe('generic'),codeRecipe('chatgpt',2),codeRecipe('generic',2),guideIntro].map(r=>[r.command,Object.freeze(r)]));
 export const recognizesPublicJudgmentCommand=command=>typeof command==='string'&&(command.startsWith(CARPOOL_PREFIX)||command.startsWith(PUBLIC_PREFIX));
 export const resolvePublicJudgmentRecipe=command=>recipes.get(command)??null;

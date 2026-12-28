@@ -770,8 +770,53 @@ try {
   assert.deepEqual(new Set(observedLoads()), new Set([...s7Modules,...handoffModules.slice(0,2)]));
   assert.equal(observedLoads().length,s7Modules.length+2);
 
+  // Qualify the explicit Lean Mode across both transports, with all legacy
+  // providers still configured so an accidental fallback is observable.
+  for (const freeModel of ["liquid/lfm-2.5-2.6b:free","anthropic/paid-fixture"]) {
+    const leanPort=await freePort(), leanBase="http://127.0.0.1:"+leanPort;
+    const lean=spawn(process.execPath,["scripts/cogentia-mcp-http.js"],{
+      cwd:root,env:{...process.env,PORT:String(leanPort),COGENTIA_MCP_HOST:"127.0.0.1",
+        COGENTIA_MCP_VIEW:"public",COGENTIA_MCP_STANDING_MISSION_ENABLED:"0",
+        COGENTIA_CPS_DURABLE_ACTIONS_ENABLED:"0",COGENTIA_DAEMON_URL:daemonBase,
+        COGENTIA_GUIDE_MAGISTRAL_URL:daemonBase,MAGISTRAL_API_KEY:"mock-magistral-key",
+        COGENTIA_GUIDE_AGENT_GATEWAY:"1",COGENTIA_GUIDE_PLANNER:"1",COGENTIA_GUIDE_S7_ANCHOR:"1",
+        COGENTIA_REASONING_LOOP_V2:"true",COGENTIA_GUIDE_ALLOW_V2_PROBE:"true",
+        COGENTIA_GUIDE_SYNTHESIS_PROVIDER:"openrouter_free",
+        COGENTIA_GUIDE_OPENROUTER_FREE_FALLBACK:"1",COGENTIA_GUIDE_OPENROUTER_FREE_MODEL:freeModel,
+        OPENROUTER_API_KEY:"test-openrouter-key",COGENTIA_OPENROUTER_BASE_URL:daemonBase+"/openrouter",
+        COGENTIA_GUIDE_WEB_SEARCH:"1",COGENTIA_GUIDE_ENV_FILE:envFile,
+        COGENTIA_GUIDE_WEB_SEARCH_URL:daemonBase+"/brave"},
+      stdio:["ignore","ignore","pipe"]});
+    let leanErr="";lean.stderr.on("data",b=>leanErr+=b);
+    try {
+      let health;
+      for(let i=0;i<80;i++){
+        try{const r=await fetch(leanBase+"/guide/health");if(r.ok){health=await r.json();break}}catch{}
+        await new Promise(r=>setTimeout(r,100));
+      }
+      assert.ok(health,leanErr);assert.equal(health.context.chat.inference_policy,"openrouter_free_only");
+      assert.equal(health.context.chat.last_observation,null);
+      const old={mag:seenMagistralPayloads.length,chat:seenChatPayloads.length,plan:seenPlannerPayloads.length,
+        or:seenOpenRouterPayloads.length,brave:seenBrave,orient:seenOrientationQueries.length};
+      const good=freeModel.endsWith(":free");
+      assert.equal(health.context.chat.available,good);
+      const req={question:"Lean Mode qualification FractaVolta sources zebra",locale:"en",force_refresh:true,web_search:true};
+      const answer=await postJson(leanBase+"/guide/chat",req);
+      assert.equal(answer.mode,good?"openrouter_free_fallback":"extractive_fallback");
+      const stream=await postSse(leanBase+"/guide/chat",{...req,stream:true});
+      assert.equal(stream.find(x=>x.name==="guide_answer")?.data.mode,answer.mode);
+      assert.equal(seenMagistralPayloads.length,old.mag);assert.equal(seenChatPayloads.length,old.chat);
+      assert.equal(seenPlannerPayloads.length,old.plan);assert.equal(seenBrave,old.brave);
+      assert.equal(seenOrientationQueries.length,old.orient);
+      assert.equal(seenOpenRouterPayloads.length-old.or,good?2:0);
+      assert.ok(seenOpenRouterPayloads.slice(old.or).every(p=>p.model===freeModel));
+      const after=await (await fetch(leanBase+"/guide/health")).json();
+      assert.equal(after.context.chat.last_observation?.status??null,good?"completed":null);
+    } finally {lean.kill();}
+  }
   console.log(JSON.stringify({
     ok: true,
+    guide_free_only: true,
     guide_chat: true,
     guide_stream: true,
     fallback: true,
