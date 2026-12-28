@@ -27,6 +27,7 @@ import {johnChatgptTurnMandatePlan,johnChatgptOwnedCloseMandatePlan} from '../li
 import {requestContinuationConsent} from './jhn-continuation-consent-cli.js';
 import {createWorkCommissionCatalog,openConfiguredExistingWork} from '../lib/john-commission-existing-work.js';
 import {createConfiguredStandingIssuerVerifier} from '../lib/cogentia-mcp-standing-mission-runtime.js';
+import {createGuideServiceConsent} from '../lib/guide-service-consent.mjs';
 import {createSupabaseClient} from '../../../inseme/apps/platform/scripts/lib/config.js';
 import {createJhnVaultSecretLease} from '../../../inseme/apps/platform/scripts/lib/vault-secret-lease.js';
 import {createNativePoolResident} from '../lib/native-pool-resident.mjs';
@@ -113,7 +114,9 @@ async function main(){
  const adminClient=createSupabaseClient();
  // Explicit getUser(accessToken) still makes a remote Supabase Auth call.
  // No token is installed as this server-side administrative client's session.
- const workflow=createJhnCanonicalConsentWorkflow({store,adminClient,authClient:adminClient});
+ const serviceMandate=createGuideServiceConsent(input=>
+   createConfiguredStandingIssuerVerifier(process.env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS)(input));
+ const workflow=createJhnCanonicalConsentWorkflow({store,adminClient,authClient:adminClient,serviceMandate});
  const work=createLocalWorkCommissionRuntime({store,workflow});
  const nativePool=startLocalNativePool({store,adminClient,report:r=>console.log(JSON.stringify({schema:'cogentia.native_pool_resident/v1',...r}))});
  const server=createLocalConsentServer({...opts,workflow,sourceAtStartup,workCommissioner:work.commissioner,

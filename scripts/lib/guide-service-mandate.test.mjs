@@ -151,3 +151,37 @@ test('synthesis is a separately ratified narrow service, never authority inferre
    assert.equal(evaluateMandate(f.store,{mandate_ref:ref,expected_actor_ref:GUIDE_ACTOR,capability,at_time:now}).granted,granted);
  }finally{f.close()}
 });
+
+test('existing Principal consent: one authenticated decision issues synthesis, no new SSH signature',async()=>{
+ const {createJhnCanonicalConsentWorkflow}=await import('./jhn-canonical-consent-workflow.js');
+ const {createGuideServiceConsent}=await import('./guide-service-consent.mjs');
+ const {createJhnConsentHttpHandler}=await import('./jhn-consent-http-handler.js');
+ const {fixtureDirectClaims}=await import('../../../inseme/apps/platform/scripts/lib/jhn-auth-test-fixture.js');
+ const {JHN_VAULT_INSTANCE_ID}=await import('../../../inseme/apps/platform/scripts/lib/vault-catalog.js');
+ const f=fixture();try{
+  const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const adminClient={from(t){assert.equal(t,'instances');return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:owner}})}}}}}}};
+  const authClient={auth:{getClaims:fixtureDirectClaims(owner),getUser:async token=>({data:{user:{id:token==='owner-session'?owner:'other',email_confirmed_at:'2026-11-09T09:00:00Z',is_anonymous:false}}})}};
+  const workflow=createJhnCanonicalConsentWorkflow({store:f.store,adminClient,authClient,clock:()=>now,serviceMandate:createGuideServiceConsent(f.args.verifyIssuer)});
+  const origin='https://jhn.example.invalid',handler=createJhnConsentHttpHandler({workflow,origin});
+  const p=prepareGuideServiceMandate({...f.args,...f.dates,mandate_ref:GUIDE_SYNTHESIS_REF});
+  const proposal=p.proposal;
+  const r=workflow.requestService({proposal});assert.equal(r.ok,true,JSON.stringify(r));
+  assert.equal(workflow.requestService({proposal}).challenge_id,r.challenge_id);
+  const post=(token,decision,hash=r.payload_hash)=>handler(new Request(origin+'/api/cop/principal-consent/'+r.challenge_id,{method:'POST',
+    headers:{origin,authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({decision,payload_hash:hash})}));
+  const before=f.store.replay();
+  assert.equal((await post('other','approve')).status,403);
+  assert.equal((await post('owner-session','approve','sha256:'+'0'.repeat(64))).status,403);
+  assert.deepEqual(f.store.replay(),before);
+  const res=await post('owner-session','approve'),body=await res.json();
+  assert.equal(res.status,200,JSON.stringify(body));assert.equal(body.mandate_issued,true);assert.equal(body.budget_funded,false);
+  assert.equal(workflow.inspect({challenge_id:r.challenge_id}).status,'consumed');
+  assert.equal(verifyGuideServiceMandate({...f.args,mandate_ref:GUIDE_SYNTHESIS_REF}).verified,true);
+  const m=resolveMandate(f.store,GUIDE_SYNTHESIS_REF);
+  assert.equal(m.metadata.service_ratification.signature,undefined);
+  assert.equal(m.metadata.service_ratification.approval_evidence_ref,body.approval_evidence_ref);
+  assert.equal((await post('owner-session','approve')).status,409);
+  assert.equal(f.store.listTopic('mandate:'+GUIDE_SYNTHESIS_REF).length,1);
+ }finally{f.close()}
+});

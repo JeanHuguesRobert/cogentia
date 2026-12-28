@@ -653,3 +653,36 @@ retrieval tests plus resident/mandate/native-pool regression tests passed.
 Real native inference is still unqualified. The new key alone does not
 grant authority; no mandate, budget, provider account, systemd drop-in or
 live service configuration was altered.
+
+### Principal correction: authority is the mandate, not a new signing key
+
+The Principal explicitly rejected the additional SSH ratification ceremony
+on 28 December. This supersedes the signing instructions for the new
+synthesis mandate above. The existing semantic mandate and historical root
+proofs remain valid, with their original evidence intact. Do not request
+a fresh SSH signature to authorize an ordinary service mandate when the
+existing authenticated Principal decision channel can express that act.
+
+The transport credential is local IPC authentication only; it confers no
+authority, does not identify the Principal, and requires no human action.
+The normative authority is the COP mandate, including its scope, budget
+and revocability. Distinguish technical authentication of the actor from
+authorization of the act. Once a mandate grants discretion, no additional
+case-by-case ratification or technical ceremony is required inside it.
+
+The existing canonical Principal consent workflow now supports the exact
+Guide service proposal as a single authenticated approval. It appends
+decision, consumption and service declaration atomically in the existing
+COP store. The existing verifier recognizes this consent evidence on cold
+read, including the exact proposal hash and committed request, approval
+and consumption chain. No new issuer, key, credential or authority
+registry. The historical SSH proof remains readable for old declarations;
+the owner-side CLI no longer accepts SSH issuance of new synthesis.
+
+Use `request-synthesis` on the existing CLI with the same validity
+interval, then the existing authenticated `/cop/consent/<challenge_id>`
+page. A still-pending exact request is reused. The page presents the
+service scope, native allocation and funding; a single approval issues
+the mandate. A refusal issues nothing. No new funding is granted by this
+decision. The browser and listener must converge before asking the
+Principal to approve. No additional confirmation after approval.

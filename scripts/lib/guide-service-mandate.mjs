@@ -13,6 +13,7 @@ export const GUIDE_CAPABILITY='corpus.query.embed.public';
 export const GUIDE_SYNTHESIS_REF='mandate:fractavolta-public-guide:synthesis';
 export const GUIDE_SYNTHESIS_CAPABILITY='guide.synthesis';
 export const GUIDE_NAMESPACE='cogentia-guide-service-mandate-v1';
+export const GUIDE_CONSENT_SCHEME='supabase_authenticated_exact_service_consent_v1';
 const ROOT='mandate:jhn:john-root',PRINCIPAL='principal:jhn';
 const DAY=86400000;
 const deny=error=>({ok:false,error,grants_authority:false});
@@ -121,22 +122,59 @@ function signatureVerified(p,signature,keys){
  return verifyRawSshSignature({bytes:canonicalProposalBytes(p),signature,
   trustedPublicKey:keys.trustedSshPublicKey,expectedFingerprint:keys.expectedSshFingerprint,namespace:GUIDE_NAMESPACE});
 }
-function declaration(p,signature){
+function declaration(p,signature,evidenceRef=null){
  return {mandate_id:p.mandate_id,version:'v1',principal_ref:PRINCIPAL,logical_agent_ref:GUIDE_ACTOR,
   valid_from:p.valid_from,valid_until:p.valid_until,scope:p.scope,
-  metadata:{service_ratification:{proposal:p,signature,proposal_hash:proposalHash(p),scheme:'sshsig',namespace:GUIDE_NAMESPACE}}};
+  metadata:{service_ratification:{proposal:p,proposal_hash:proposalHash(p),...(evidenceRef
+   ?{scheme:GUIDE_CONSENT_SCHEME,approval_evidence_ref:evidenceRef}
+   :{signature,scheme:'sshsig',namespace:GUIDE_NAMESPACE})}}};
+}
+// Cold-read the same custody-controlled COP consent journal used for root
+// amendments. No additional key, verifier service or authority store.
+function consentVerified(store,p,ref){
+ if(p.mandate_id!==GUIDE_SYNTHESIS_REF||typeof ref!=='string')return false;
+ const used=typeof store.eventById==='function'?store.eventById(ref):store.replay().find(e=>e.event_id===ref);
+ const topic=used?.topic?.id;
+ if(!/^principal-consent:[a-f0-9-]{36}$/.test(topic||'')||!store.auditTopicCommitment(topic)?.ok)return false;
+ const history=store.listTopic(topic);
+ if(history.length!==3)return false;
+ const [r,a,u]=history,h=proposalHash(p);
+ return history.every((e,i)=>e.topic.seq===i+1&&e.actor_ref===PRINCIPAL&&e.subject_ref===PRINCIPAL&&e.visibility==='restricted')&&
+  r.payload?.kind==='PrincipalConsentRequested'&&r.payload.action_class==='cop.guide-service-mandate.issue'&&
+  same(r.payload.proposal,p)&&r.payload.payload_hash===h&&r.payload.principal_ref===PRINCIPAL&&
+  a.payload?.kind==='PrincipalConsentApproved'&&a.payload.principal_ref===PRINCIPAL&&a.payload.channel==='supabase-auth-session'&&
+  a.payload.decision==='approve'&&a.payload.payload_hash===h&&a.payload.request_event_id===r.event_id&&
+  u.payload?.kind==='PrincipalConsentConsumed'&&u.event_id===ref&&u.payload.payload_hash===h&&
+  u.payload.approved_event_id===a.event_id&&u.payload.request_event_id===r.event_id;
+}
+// Called solely within the existing authenticated consent transaction,
+// after approval and consumption have been recorded there.
+export function commitConsentedGuideService({store,proposal,verifyIssuer,approval_evidence_ref,now=new Date()}={}){
+ if(!consentVerified(store,proposal,approval_evidence_ref))return deny('guide_service_consent_unverified');
+ if(resolveMandate(store,proposal.mandate_id))return deny('guide_service_already_declared');
+ const checked=inspect(store,proposal,verifyIssuer,now);if(!checked.ok)return checked;
+ const result=recordMandateDeclaration(store,declaration(proposal,null,approval_evidence_ref));
+ if(!result.ok)return deny('guide_service_declaration_failed');
+ return {ok:true,mandate_ref:proposal.mandate_id,mandate_version:'v1',budget_funded:false,approval_evidence_ref};
+}
+export function checkGuideServiceConsentProposal({store,proposal,verifyIssuer,now=new Date()}={}){
+ if(proposal?.mandate_id!==GUIDE_SYNTHESIS_REF)return deny('guide_service_profile_unknown');
+ if(resolveMandate(store,proposal.mandate_id))return deny('guide_service_already_declared');
+ return inspect(store,proposal,verifyIssuer,now);
 }
 export function verifyGuideServiceMandate({store,verifyIssuer,mandate_ref=GUIDE_REF,now=new Date(),...keys}={}){
  try{
   const profile=profileFor(mandate_ref);if(!profile)return deny('guide_service_profile_unknown');
   const m=resolveMandate(store,profile.ref);
   if(!m||!verifiedHistory(store,profile.ref))return deny('guide_service_history_unverified');
-  const {proposal:p,signature,proposal_hash}=m.metadata?.service_ratification||{};
-  if(!p||p.mandate_id!==profile.ref||proposal_hash!==proposalHash(p)||!signatureVerified(p,signature,keys))
+  const {proposal:p,signature,proposal_hash,scheme,approval_evidence_ref}=m.metadata?.service_ratification||{};
+  if(!p||p.mandate_id!==profile.ref||proposal_hash!==proposalHash(p)||
+    !(scheme===GUIDE_CONSENT_SCHEME?consentVerified(store,p,approval_evidence_ref):
+      scheme==='sshsig'&&signatureVerified(p,signature,keys)))
    return deny('guide_service_proof_unverified');
   const checked=inspect(store,p,verifyIssuer,now,{historical:true});
   if(!checked.ok)return checked;
-  const expected=declaration(p,signature);
+  const expected=declaration(p,signature,scheme===GUIDE_CONSENT_SCHEME?approval_evidence_ref:null);
   if(Object.keys(expected).some(k=>!same(expected[k],m[k]))||m.parent_mandate_ref!==null||
     m.principal_subject_id!==PRINCIPAL||m.representative_subject_id!==GUIDE_ACTOR||m.representative_kind!=='agent')
    return deny('guide_service_declaration_mismatch');

@@ -42,7 +42,7 @@ function validatedMandate(store,mandate) {
     return proposal;
   } catch{return null;}
 }
-export function createJhnCanonicalConsentWorkflow({store,adminClient,authClient,clock=()=>new Date()}={}) {
+export function createJhnCanonicalConsentWorkflow({store,adminClient,authClient,clock=()=>new Date(),serviceMandate=null}={}) {
   const approval=createJhnSupabaseMandateApprovalService({
     store,adminClient,authClient,
     verifyExactApproval:async({proposal,payload_hash,presented})=>{
@@ -172,6 +172,26 @@ export function createJhnCanonicalConsentWorkflow({store,adminClient,authClient,
     },
     /** The trusted issuer supplies this mandate only after resolving the
      * currently active canonical MandateDeclaration and its scope. */
+    requestService({proposal,ttl_ms=CONSENT_LINK_TTL_MS}={}) {
+      if(!serviceMandate||typeof store.transaction!=='function')return deny('service_consent_not_configured');
+      if(!Number.isSafeInteger(ttl_ms)||ttl_ms<1000||ttl_ms>CONSENT_LINK_TTL_MS)return deny('invalid_ttl');
+      const payload_hash=mandateProposalHash(proposal);
+      const result=store.transaction(tx=>{
+        const locked={...tx,auditTopicCommitment:store.auditTopicCommitment,listMandateEvents:store.listMandateEvents,eventById:store.eventById};
+        if(!serviceMandate.check(locked,proposal,clock()).ok)throw Error('service_proposal_unavailable');
+        // Reuse a still-pending exact request rather than accumulating links.
+        const existing=tx.replay().filter(e=>e.payload?.kind==='PrincipalConsentRequested'&&
+          e.payload.action_class==='cop.guide-service-mandate.issue'&&e.payload.payload_hash===payload_hash&&
+          e.payload.expires_at>clock().toISOString()).find(e=>tx.listTopic(e.topic.id).length===1);
+        const challenge_id=existing?existing.topic.id.slice('principal-consent:'.length):randomUUID();
+        const expires_at=existing?existing.payload.expires_at:new Date(+clock()+ttl_ms).toISOString();
+        if(!existing&&!append(tx,challenge_id,1,'PrincipalConsentRequested',{
+          principal_ref:'principal:jhn',payload_hash,proposal,expires_at,action_class:'cop.guide-service-mandate.issue'
+        }))throw Error('consent_request_append_failed');
+        return {ok:true,challenge_id,payload_hash,proposal,expires_at,status:'pending',grants_mandate_authority:false};
+      });
+      return result.ok?result.value:deny(result.error);
+    },
     request({mandate,ttl_ms=CONSENT_LINK_TTL_MS}={}) {
       if(!store?.append||!store?.listTopic||!store?.replay)return deny('canonical_store_required');
       if(!Number.isSafeInteger(ttl_ms)||ttl_ms<1000||ttl_ms>CONSENT_LINK_TTL_MS)return deny('invalid_ttl');
@@ -241,6 +261,26 @@ export function createJhnCanonicalConsentWorkflow({store,adminClient,authClient,
         return saved;
       };
       let committed;
+      if(current.proposal?.kind==='cop.guide-service-mandate.proposal/v1'){
+        if(!serviceMandate||typeof store.transaction!=='function')return deny('service_consent_not_configured');
+        const result=store.transaction(tx=>{
+          const locked={...tx,auditTopicCommitment:store.auditTopicCommitment,listMandateEvents:store.listMandateEvents,eventById:store.eventById};
+          if(decision==='approve'&&!serviceMandate.check(locked,current.proposal,clock()).ok)
+            throw Error('service_proposal_changed');
+          const saved=recordDecision(tx);
+          const base={ok:true,schema:'cogentia.cop_consent_decision.v1',challenge_id,payload_hash,decision,
+            confirmation_event_id:saved.event.event_id,human_authenticated:true,issuer_verified:true,execution:false};
+          if(decision==='refuse')return {...base,grants_mandate_authority:false};
+          const requested=tx.listTopic(topic(challenge_id))[0];
+          const consumed=append(tx,challenge_id,3,'PrincipalConsentConsumed',{
+            payload_hash,approved_event_id:saved.event.event_id,request_event_id:requested.event_id});
+          if(!consumed)throw Error('consent_consumption_failed');
+          const applied=serviceMandate.commit(locked,current.proposal,consumed.event.event_id,clock());
+          if(!applied.ok)throw Error(applied.error);
+          return {...base,...applied,mandate_issued:true,grants_mandate_authority:true};
+        });
+        return result.ok?result.value:deny(result.error);
+      }
       if(ratification){
         // The asynchronous Supabase check is over. Check and append under
         // the canonical SQLite transaction, not against a stale read.
