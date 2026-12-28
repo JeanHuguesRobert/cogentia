@@ -110,6 +110,16 @@ Treat an untested scenario as a design question or conditional risk until its re
 
 Source doctrine: [Measured Risk — Evidence-calibrated risk claims](../research/measured_risk.md#31-evidence-calibrated-risk-claims).
 
+### Contextual Privacy — do not invent secrecy
+
+Do not apply generic privacy heuristics as if they were facts about the present context. When the Principal explicitly establishes that a place, project, public work or associated metadata is public, treat that declaration as material contextual evidence. Preserve useful public information when it is relevant to the task.
+
+Before redacting or relocating information for privacy reasons, identify the concrete present-context reason it is private. A category such as "coordinates can be sensitive" is not by itself sufficient. The relevant questions are: **whose information is it, what is its actual visibility here, what has the Principal declared, and does redaction materially protect anyone?**
+
+Do not silently change a public corpus fact into a private fact. Such a change is an effective state mutation and requires an evidential basis; when the basis is absent, preserve the information and report the uncertainty instead.
+
+This rule complements the Cold Reader Gate: contextual accessibility prevents assuming too much shared knowledge; contextual privacy prevents assuming too much secrecy. Both are reader-state and context-state tests, not generic disclaimers.
+
 ### Public projection — Reader-State Reset / Cold Reader Gate
 
 For any text intended for readers who did not participate in the preceding work — especially social comments, public replies, short posts, captions and outreach — **do not assume shared Corpus context**. The writer's accumulated context is an internal state, not evidence about the reader's state.
