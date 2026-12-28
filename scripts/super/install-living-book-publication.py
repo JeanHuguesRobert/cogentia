@@ -104,8 +104,12 @@ assert active==site/'releases'/current
 raw=(pathlib.Path('/var/lib/cogentia/state/living-book-resource-receipts')/current/'receipt.json').read_bytes()
 assert hashlib.sha256(raw).hexdigest()==sha
 r=json.loads(raw)
-assert (r.get('schema'),r.get('book_id'),r.get('canonical_host'),r.get('release'),r.get('status'),r.get('outcome'))==('living-book.resource-release/v1',book,host,current,'working-non-frozen','RELEASE_PREPARED')
-assert m.inventory(active)==r['files'] and m.tree(r['files'])==r['tree_sha256'] and current==book+'-resources-'+r['tree_sha256']
+kind={'living-book.resource-release/v1':'resources','living-book.initial-site-release/v1':'site'}.get(r.get('schema'))
+assert kind is not None
+assert (r.get('book_id'),r.get('canonical_host'),r.get('release'),r.get('status'),r.get('outcome'))==(book,host,current,'working-non-frozen','RELEASE_PREPARED')
+assert m.inventory(active)==r['files'] and m.tree(r['files'])==r['tree_sha256'] and current==book+'-'+kind+'-'+r['tree_sha256']
+if kind=='site':
+    assert r.get('base_tree_sha256')==m.tree({}) and 'index.html' in r['files']
 """
     subprocess.run(['/usr/bin/python3','-I','-B','-c',code,str(BASE/'activate-living-book-release.py'),
                     book,descriptor['origin_slug'],descriptor['canonical_host'],
@@ -147,7 +151,7 @@ def plan_targets(data):
     for b,p in migrations.items():
         if (not isinstance(p,dict) or set(p)!={'expected_current','receipt_sha256'}
                 or not all(isinstance(v,str) for v in p.values())
-                or not re.fullmatch(re.escape(b)+r'-resources-[0-9a-f]{64}',p['expected_current'])
+                or not re.fullmatch(re.escape(b)+r'-(?:resources|site)-[0-9a-f]{64}',p['expected_current'])
                 or not re.fullmatch(r'[0-9a-f]{64}',p['receipt_sha256'])):
             raise ValueError('Invalid owner migration proof: '+b)
     return books

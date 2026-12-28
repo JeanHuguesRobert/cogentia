@@ -44,6 +44,9 @@ class Tests(unittest.TestCase):
         proof={'expected_current':'alpha-resources-'+'a'*64,'receipt_sha256':'b'*64}
         data={'schema':'living-book.owner-enrollment-plan/v2','books':{'alpha':A},'owner_migrations':{'alpha':proof}}
         self.assertEqual(m.plan_targets(data),{'alpha':A})
+        initial={**proof,'expected_current':'alpha-site-'+'a'*64}
+        self.assertEqual(m.plan_targets({**data,'owner_migrations':{'alpha':initial}}),{'alpha':A})
+
         for migration in ({'other':proof},{'alpha':{**proof,'expected_current':'../escape'}},
                           {'alpha':{**proof,'receipt_sha256':'bad'}},{'alpha':{**proof,'command':'id'}}):
             with self.assertRaises(ValueError):m.plan_targets({**data,'owner_migrations':migration})

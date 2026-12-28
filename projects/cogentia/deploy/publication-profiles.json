@@ -1,0 +1,29 @@
+{
+  "schema": "living-book.publication-profiles/v1",
+  "books": {
+    "cogentia": {
+      "origin_slug": "cogentia",
+      "canonical_host": "cogentia.acorsica.org",
+      "working_projection": true,
+      "managed_site_files": [
+        "annexes.html",
+        "contribuer.html",
+        "editorial-indexes.json",
+        "guide.html",
+        "guide.js",
+        "homepage.json",
+        "index.html",
+        "llms.txt",
+        "magazine.html",
+        "mentions.html",
+        "participation.json",
+        "robots.txt",
+        "sitemap.xml",
+        "styles.css"
+      ],
+      "editorial_readers": [
+        "/book.html"
+      ]
+    }
+  }
+}
