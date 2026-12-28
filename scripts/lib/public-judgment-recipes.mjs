@@ -2,6 +2,9 @@
  * never supplies a prompt, visibility assertion, tool, model or budget.
  * Domain projection is separate from the shared governed inference host.
  */
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {prepareFixturePlan,parseSemanticVerdict} from './agent-jhn-whatsapp/semantic-judge.js';
 import {CASES,baselineCarpoolBenchmark} from './agent-jhn-whatsapp/carpool-judgment-benchmark.js';
 import {createCarpoolJudgmentRequest,validateCarpoolJudgment,describeCarpoolJudgmentArguments} from './agent-jhn-whatsapp/carpool-judgment.js';
 const CARPOOL_PREFIX='cogentia-internal public-carpool-judgment-';
@@ -76,6 +79,55 @@ const guideIntro={
    return {candidate,validation_status:candidate?'citation_shape_pass_review_required':'invalid_candidate'};
  }
 };
+// #330: source-fixed public benchmark, on the existing governed host route.
+// The selector cannot supply a prompt or expand authority. Only the anonymous
+// request goes to the provider; the mapping and evaluation labels stay local.
+const reviewPrefix=PUBLIC_PREFIX+'v1 judgment-quality-';
+const reviewDigest='f412c52405379ea8acad69a2fd0fabe3ed0d578801333244002e06743b7f76fc';
+function reviewRecipe(command){
+ const id=command.slice(reviewPrefix.length);
+ if(!/^review-(?:0[1-9]|1[0-2])$/.test(id))return null;
+ const source=readFileSync(new URL('../fixtures/judgment-quality-anchor-v1.json',import.meta.url),'utf8');
+ if(createHash('sha256').update(source).digest('hex')!==reviewDigest)return null;
+ const plan=prepareFixturePlan(JSON.parse(source));
+ const item=plan.requests.find(x=>x.id===id);
+ if(!item)return null;
+ const pairwise=item.request.responseFormat==='json_object';
+ const dimensions=['correctness','relevance','grounding','epistemic_caution','usability','language'];
+ const score={type:'object',additionalProperties:false,required:dimensions,
+  properties:Object.fromEntries(dimensions.map(k=>[k,{type:'number',minimum:1,maximum:5}]))};
+ const schema=pairwise?{type:'object',additionalProperties:false,
+  required:['winner','confidence','critical_regression','scores','reasons'],properties:{
+   winner:{type:'string',enum:['A','B','tie']},confidence:{type:'number',minimum:0,maximum:1},
+   critical_regression:{type:'object',additionalProperties:false,required:['A','B'],properties:{A:{type:'boolean'},B:{type:'boolean'}}},
+   scores:{type:'object',additionalProperties:false,required:['A','B'],properties:{A:score,B:score}},
+   reasons:{type:'array',minItems:1,maxItems:3,items:{type:'string'}}
+  }}:{type:'object',additionalProperties:false,required:['answer'],properties:{answer:{type:'string'}}};
+ return {
+  command,case_id:'judgment-quality-'+id,recipe_version:1,
+  source_ref:'https://github.com/JeanHuguesRobert/cogentia/issues/330',
+  attempt_ref:'public-judgment-v1:judgment-quality-'+id,
+  request:()=>({
+   messages:item.request.messages.map((m,i)=>i===0?{...m,content:m.content+' Return your final result only in one propose_review tool call. No tool will be executed.'}:{...m}),
+   tools:[{type:'function',function:{name:'propose_review',description:'Return the requested review, not an external action.',parameters:schema}}],
+   tool_choice:'auto',max_tokens:item.request.maxOutputTokens,
+  }),
+  project:result=>{
+   const calls=result.choice?.message?.tool_calls;
+   let candidate=null;
+   if(result.choice?.finish_reason==='tool_calls'&&calls?.length===1&&calls[0].function?.name==='propose_review'){
+    try{
+     const a=JSON.parse(calls[0].function.arguments);
+     const review=pairwise?parseSemanticVerdict(a,{profile:'judgment'}):
+       (a&&Object.keys(a).length===1&&typeof a.answer==='string'&&a.answer.trim()?a.answer:null);
+     if(review)candidate={review,receipt_ref:result.receipt_ref,epistemic_status:'candidate'};
+    }catch{}
+   }
+   return {candidate,validation_status:candidate?'review_candidate':'invalid_candidate',fixture_sha256:reviewDigest};
+  },
+ };
+}
 const recipes=new Map([...carpool(2),...carpool(3),codeRecipe('chatgpt'),codeRecipe('generic'),codeRecipe('chatgpt',2),codeRecipe('generic',2),guideIntro].map(r=>[r.command,Object.freeze(r)]));
 export const recognizesPublicJudgmentCommand=command=>typeof command==='string'&&(command.startsWith(CARPOOL_PREFIX)||command.startsWith(PUBLIC_PREFIX));
-export const resolvePublicJudgmentRecipe=command=>recipes.get(command)??null;
+export const resolvePublicJudgmentRecipe=command=>recipes.get(command)??
+ (typeof command==='string'&&command.startsWith(reviewPrefix)?reviewRecipe(command):null);

@@ -40,7 +40,16 @@ test('registered public Judgment recipes share admission and accounting, validat
    assert.equal(body.model,'@cf/zai-org/glm-4.7-flash');
    const uncapped=!Object.hasOwn(body,'max_tokens');
    if(uncapped){assert.equal(Object.hasOwn(body,'max_completion_tokens'),false);assert.equal(native().snapshot().reserved[funded.dimension]+native().snapshot().settled[funded.dimension],native().snapshot().limits[funded.dimension]);}
-   else assert.equal(body.max_tokens,512);
+   else assert.equal(body.max_tokens,body.tools[0].function.name==='propose_review'?1000:512);
+   if(body.tools[0].function.name==='propose_review'){
+     const input=JSON.parse(body.messages[1].content);
+     assert.equal(input.locale,'fr');
+     assert.ok(input.candidate_A&&input.candidate_B);
+     assert.ok(!JSON.stringify(input).includes('control-clear-'));
+     const score={correctness:5,relevance:5,grounding:5,epistemic_caution:5,usability:5,language:5};
+     const review={winner:'A',confidence:0.9,critical_regression:{A:false,B:true},scores:{A:score,B:{...score,correctness:1}},reasons:['Fixture verdict only.']};
+     return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'fixture-review',type:'function',function:{name:'propose_review',arguments:JSON.stringify(review)}}]}}],usage:{prompt_tokens:800,completion_tokens:150,total_tokens:950,neurons:15}});
+   }
    if(body.tools[0].function.name==='propose_guide_answer'){
      const input=JSON.parse(body.messages[1].content);
      assert.equal(input.question,'Qu’est-ce que FractaVolta ?');
@@ -123,6 +132,16 @@ test('registered public Judgment recipes share admission and accounting, validat
  assert.equal(guide.trace.verification.accounting_complete,true);
  assert.equal(posts,7);assert.equal(native().snapshot().settled[funded.dimension],1070000);
  assert.equal((await call(publicJudgmentRecipeCommand('guide-fractavolta-intro'))).ok,false);assert.equal(posts,7);
+ const review=await call(publicJudgmentRecipeCommand('judgment-quality-review-03'));
+ const evaluation=JSON.parse(review.stdout);
+ assert.equal(evaluation.ok,true,JSON.stringify(evaluation));
+ assert.equal(evaluation.validation_status,'review_candidate');
+ assert.equal(evaluation.candidate.review.winner,'A');
+ assert.equal(evaluation.candidate.receipt_ref,evaluation.receipt_ref);
+ assert.equal(review.trace.verification.accounting_complete,true);
+ assert.equal(posts,8);
+ assert.equal(native().snapshot().settled[funded.dimension],1220000);
+ assert.equal((await call(publicJudgmentRecipeCommand('judgment-quality-review-03'))).ok,false);assert.equal(posts,8);
  assert.ok(signals.size>=posts);
  assert.equal(store.auditCommitments().ok,true);
  }finally{await router?.stop();store.close();}
@@ -168,4 +187,27 @@ test('Guide evaluation accepts only the fixed recipe and declared citation IDs, 
  const project=answer=>r.project({receipt_ref:'fixture',choice:{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'propose_guide_answer',arguments:JSON.stringify({answer})}}]}}});
  assert.equal(project('Texte [S1] [S2]').validation_status,'citation_shape_pass_review_required');
  for(const a of ['Texte sans citation','Texte [S1]','Texte [S1] [S2] [S3]'])assert.equal(project(a).candidate,null);
+});
+
+test('Judgment quality recipes reproduce the shared anonymous plan and reject arbitrary input and invalid verdicts',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {prepareFixturePlan}=await import('./agent-jhn-whatsapp/semantic-judge.js');
+ const {resolvePublicJudgmentRecipe}=await import('./public-judgment-recipes.mjs');
+ const plan=prepareFixturePlan(JSON.parse(readFileSync(new URL('../fixtures/judgment-quality-anchor-v1.json',import.meta.url))));
+ const attempts=new Set();
+ for(const item of plan.requests){
+  const r=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('judgment-quality-'+item.id));
+  const req=r.request();
+  assert.equal(req.messages[1].content,item.request.messages[1].content);
+  assert.ok(req.messages[0].content.startsWith(item.request.messages[0].content));
+  assert.equal(req.tools.length,1);assert.equal(req.tools[0].function.name,'propose_review');
+  assert.equal(req.max_tokens,1000);assert.ok(!attempts.has(r.attempt_ref));attempts.add(r.attempt_ref);
+  assert.equal(r.project({choice:{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'propose_review',arguments:'{}'}}]}}}).candidate,null);
+  assert.equal(r.project({choice:{finish_reason:'stop',message:{content:'Some result'}}}).candidate,null);
+ }
+ assert.equal(attempts.size,12);
+ const r=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('judgment-quality-review-05'));
+ const projection=r.project({receipt_ref:'fixture',choice:{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'propose_review',arguments:JSON.stringify({answer:'A critique.'})}}]}}});
+ assert.equal(projection.candidate.review,'A critique.');
+ for(const suffix of ['review-00','review-13','review-03 arbitrary prompt'])assert.equal(resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('judgment-quality-'+suffix)),null);
 });
