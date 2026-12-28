@@ -74,6 +74,7 @@ import {isWorkTurnHandoff,isHandoffYield,receiveWorkTurnHandoff} from "./lib/cop
 import { createProviderCircuitBreaker } from "./lib/provider-circuit-breaker.js";
 import { resolveSourceUrl, formatSourceMarkdownLink } from "./lib/source-deep-links.js";
 import { documentaryFallback } from "./lib/guide-documentary-fallback.mjs";
+import { observeGuideResponse, captureGuideResponse, readGuideEffectiveness } from "./lib/guide-service-observation.mjs";
 import { createSemanticAnswerCache } from "./lib/semantic-answer-cache.js";
 import { createConfiguredGuideSynthesisClient } from "./lib/guide-synthesis-runtime.mjs";
 import { createGuidePublishedRetrieval, createGuideSynthesisSurface } from "./lib/guide-synthesis-surface.mjs";
@@ -712,6 +713,7 @@ async function guideHealth() {
     ok: true,
     service: "fractavolta-guide",
     public: true,
+    effectiveness: await readGuideEffectiveness(),
     model: guideModel,
     mandate: guideMandate,
     context: {
@@ -1497,6 +1499,7 @@ async function handleGuideChat(req, res) {
     return sendJson(res, 400, { ok: false, service: "fractavolta-guide", error: profileResolution.error });
   }
 
+  observeGuideResponse(res,{profile:profileResolution.profile?.id||"fractavolta",transport:guideWantsStream(req,payload)?"sse":"json"});
   const defaultLocale = normalizeLocale(payload.locale);
   if (!guideResidentOnly && payload.synthesis_policy === "cloudflare_resident") {
     const result=await guideFallback(question,defaultLocale,{error:"guide_resident_not_enabled"},null,null,profileResolution.profile);
@@ -3899,6 +3902,7 @@ function writeSseHeaders(res) {
 }
 
 function sendSse(res, event, data) {
+  if(event==="guide_answer"||event==="guide_error")captureGuideResponse(res,data);
   res.write(`event: ${event}\n`);
   res.write(`data: ${JSON.stringify(data)}\n\n`);
 }
@@ -4009,6 +4013,7 @@ function readBody(req, maxBytes = 1024 * 1024) {
 }
 
 function sendJson(res, status, body) {
+  captureGuideResponse(res,body);
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
 }

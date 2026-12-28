@@ -70,6 +70,7 @@ export async function buildFractanetOpsStatus(deps = {}) {
             error: guideError || guide.error || null,
             service: guide.service || null,
             model: guide.model || null,
+            effectiveness: guide.effectiveness || {state:"unknown"},
           },
         },
       },

@@ -330,6 +330,7 @@ const child = spawn(process.execPath, ["--import", "data:text/javascript," + enc
 
 let stderr = "";
 child.stderr.on("data", chunk => { stderr += chunk; });
+let observationLog="";child.stdout.on("data",chunk=>{observationLog+=chunk;});
 
 try {
   await waitForMcp();
@@ -884,6 +885,12 @@ try {
     assert.deepEqual([seenMagistralPayloads.length,seenChatPayloads.length,seenPlannerPayloads.length,seenOpenRouterPayloads.length,seenBrave],old);
     const notEnabled=await fetch(mcpBase+"/guide/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...q,synthesis_policy:"cloudflare_resident",cloudflare_disclosure_confirmed:true})});
     assert.equal(notEnabled.status,200);assert.equal((await notEnabled.json()).fallback.reason,"guide_resident_not_enabled");
+    for(let i=0;i<30&&!observationLog.includes('"reason":"guide_resident_not_enabled"');i++)await new Promise(r=>setTimeout(r,20));
+    const {projectGuideObservations}=await import("./lib/guide-service-observation.mjs");
+    const observed=projectGuideObservations(observationLog);
+    assert.ok(observed.outcomes.documentary_leads+ (observed.outcomes.documentary_orientation||0)>0 || observed.outcomes.documentary_orientation>0);
+    assert.ok(observed.reasons.guide_resident_not_enabled>=1);
+    assert.doesNotMatch(observationLog.split("\n").filter(l=>l.startsWith("GUIDE_OBSERVATION ")).join("\n"),/PRIVATE_HISTORY_SENTINEL|Qu’est-ce que FractaVolta/);
   }finally{resident.kill();nativeServer.close();}
   console.log(JSON.stringify({
     ok: true,

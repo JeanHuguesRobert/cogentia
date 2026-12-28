@@ -179,3 +179,62 @@ références, quota, absence de sources, erreur de retrieval, résultat
 invalide, conservation du coût et résultat inconnu. Les fournisseurs
 sont simulés. Les copies distribuées des Guides des Livres restent à
 propager, et les vues thématiques du portail restent à implémenter.
+
+## Effectivité observable du Guide — incrément 28 décembre 2026
+
+Le Principal demande que les dégradations soient observables dans La Nasa
+et les surfaces équivalentes. Le paquet transversal existant est
+Operium #88 (Capability effectiveness probes and incident transitions),
+avec #195 comme propriétaire du cas Guide.
+
+Audit réel : HTTP 200 et magistral_configured n'attestent pas une synthèse.
+La sonde guide_semantic est ignorée sur Fracta2 (URL non configurée).
+Le cockpit perdait le détail des résultats des sondes. Le journal de
+service systemd est persistant sur Fracta2 et accessible à l'observateur
+local. La comptabilité COP de l'ancien Guide est partiellement en mémoire ;
+elle ne constitue pas un historique durable des traitements.
+
+Première tranche : observer les traitements acceptés de /guide/chat à la
+frontière HTTP commune JSON/SSE. Deux événements structurés par traitement
+normal, début et fin ; fin unique même si finish puis close. Une
+interruption est distincte d'une livraison au transport. Le finish HTTP
+n'atteste pas que le lecteur a lu ou assimilé le résultat. Une requête
+commencée sans fin reste observable, sans inventer une conclusion.
+Aucun texte de question, réponse, extrait, URL de visiteur ou historique.
+Identité aléatoire du traitement, profil résolu, transport, date, durée,
+type de service, motif typé, nombre de sources/extraits, fournisseur
+et modèle si connus, mesure native et reçu COP si disponibles.
+Une synthèse est une candidate et non une preuve de qualité sémantique.
+Cache, refus et états inconnus restent distincts.
+
+Réutilisation du journal systemd de mcp-cogentia.service : marqueur
+GUIDE_OBSERVATION, pas de nouveau magasin ni de nouvel événement
+d'autorité COP. Les références aux règlements COP préservent la
+comptabilité canonique ; aucune nouvelle dépense n'est fabriquée.
+La projection /guide/health.effectiveness lit les dernières 24 heures,
+avec un maximum de 2000 événements, délai de lecture borné à 2 s et cache
+de 5 s. La couverture porte exclusivement sur le journal retenu, pas une
+garantie d'exhaustivité. Le plafond ou un événement illisible indique
+partial. L'absence de données est unknown, non une synthèse saine.
+Dégradation observée dans la fenêtre n'est pas nécessairement panne
+actuelle. Les Neurons mesurés sont dédupliqués par reçu et ne constituent
+pas le coût complet de toutes les phases : sans mesure, null, non zéro.
+
+ONA réutilise la même lecture /guide/health pour une seconde sonde
+guide_effectiveness, distincte de guide_semantic. L'absence de preuve
+est non attestée ; la dégradation observée n'est pas un succès de
+synthèse. /ops/status et le tableau FractaNet rendent la projection
+visible ; La Nasa authentifiée conserve les compteurs, le dernier
+motif, la couverture et les Neurons mesurés dans la table existante
+des sondes. Pas de nouvel observateur indépendant.
+
+Tests : journal d'un véritable serveur HTTP de test (JSON/SSE et fallback),
+projection après rejeu des observations, coût dédupliqué, interruption,
+couverture partielle ; ONA status/probe worker et projection La Nasa.
+Fournisseurs simulés. Le code publié n'est pas encore une preuve de
+déploiement. À qualifier : convergence MCP/ONA/front JHN, configuration
+ONA_GUIDE_HEALTH_URL via voie habituelle, test documentaire réel sans
+inférence, lecture durable et observation Nasa, puis transitions
+d'incident et traitement FBF/Sleep Cycle via #88. Les surfaces OpenAI
+hors /guide/chat et les défaillances côté navigateur ne sont pas
+couvertes par cette première instrumentation.
