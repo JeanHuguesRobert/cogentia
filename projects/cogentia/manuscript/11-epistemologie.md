@@ -4,7 +4,7 @@ subtitle: "La Seconde Méthode, les traces et l'exploration rationnelle du Possi
 author: "Cogentia — rédaction assistée par ChatGPT"
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-28'
-version: '0.1'
+version: '0.2'
 status: working-paper
 license: CC BY-SA 4.0
 language: fr
@@ -60,7 +60,7 @@ Les cinq règles numérotées de zéro à quatre peuvent se résumer ainsi :
 | 3 | Organiser les connaissances pour qu'humains et machines puissent les lire et les mobiliser. |
 | 4 | Éprouver la méthode sur le Corpus qui en est lui-même issu. |
 
-La cinquième règle est réflexive. Le Corpus montre comment la méthode est appliquée, les corrections auxquelles elle conduit et ses défauts éventuels. Sa seule existence n'établit cependant pas la vérité de toutes ses affirmations ni la réussite de chaque dispositif. Il faut observer ce qui s'y passe.
+La règle 4 est réflexive. Le Corpus montre comment la méthode est appliquée, les corrections auxquelles elle conduit et ses défauts éventuels. Sa seule existence n'établit cependant pas la vérité de toutes ses affirmations ni la réussite de chaque dispositif. Il faut observer ce qui s'y passe.
 
 Une objection argumentée ne vaut pas moins qu'une contribution affirmative. Le sentiment d'implausibilité peut déclencher une enquête ; il ne suffit pas à réfuter. À l'inverse, une explication cohérente ne devient pas vraie parce qu'elle inspire confiance.
 

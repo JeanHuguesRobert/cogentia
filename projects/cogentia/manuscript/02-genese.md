@@ -3,7 +3,7 @@ title: "Genèse de Cogentia — de la transmission cognitive à l'assistance par
 author: "Cogentia — rédaction assistée par ChatGPT"
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-28'
-version: '0.2'
+version: '0.3'
 status: working-paper
 license: CC BY-SA 4.0
 language: fr
@@ -64,7 +64,7 @@ Ophélia ne représente pas une personne numérisée : elle incarne une fonction
 
 ## Avant Cogentia : transmettre une vie de pensée
 
-Le 30 octobre 2025, Jean Hugues Noël Robert publie [Backup](https://github.com/JeanHuguesRobert/barons-Mariani/blob/e47f98cfdb5d37c6101b00049a46392beb896ebd/research/backup_blogpost.md), un récit prospectif où un jumeau numérique prend la parole après la mort biologique de son sujet. Il ne s'agit pas du compte rendu d'une expérience accomplie, mais d'une fiction qui expose une intention : éviter que la disparition d'une personne entraîne celle de l'organisation singulière de ses connaissances et de son expérience.
+Le 30 octobre 2025 est la date de publication consignée dans l'archive de [Backup](https://github.com/JeanHuguesRobert/barons-Mariani/blob/e47f98cfdb5d37c6101b00049a46392beb896ebd/research/backup_blogpost.md), un récit prospectif de Jean Hugues Noël Robert où un jumeau numérique prend la parole après la mort biologique de son sujet. Le texte a été réintégré au Corpus le 24 juillet 2026 à partir d'une transcription fournie par l'auteur ; l'URL de publication originale était alors indisponible. Il ne s'agit pas du compte rendu d'une expérience accomplie, mais d'une fiction qui expose une intention : éviter que la disparition d'une personne entraîne celle de l'organisation singulière de ses connaissances et de son expérience.
 
 Une archive conserve les écrits d'une personne. Le projet esquissé dans Backup ambitionne davantage : conserver des relations entre ces écrits, des méthodes de raisonnement, des dispositions et des façons d'agir, pour rendre ce patrimoine cognitif mobilisable.
 
@@ -72,7 +72,7 @@ Cette publication constitue un antécédent documenté. Elle ne suffit pas à da
 
 ## Décembre 2025 : coordonner les agents
 
-Le rapprochement des deux lignées, personnelle et collective, mérite d'être étudié : le premier commit de l'agent Bob et la publication de Backup sont datés du même 30 octobre 2025. Cette contemporanéité est établie ; le lien causal précis reste à documenter.
+Le rapprochement des deux lignées, personnelle et collective, mérite d'être étudié : le premier commit de l'agent Bob et la date de publication consignée dans l'archive de Backup coïncident au 30 octobre 2025. Le lien causal précis reste à documenter.
 
 Dès le 21 novembre, l'historique de Survey témoigne de travaux sur une API, un serveur MCP et un widget Ophélia. Le [7 décembre](https://github.com/JeanHuguesRobert/survey/commit/005945771db16cc0a3852410a362db9c7ceff052), le dépôt accueille un paquet logiciel nommé cop-core : Cognitive Orchestration Protocol. Le commit présente un projet de coordination distribuée et fiable des agents, avec des interfaces d'agent, de bus, de stockage, un ordonnanceur et un test. Il s'agit d'une implémentation en cours, non d'une preuve de service opérationnel achevé.
 
@@ -117,4 +117,4 @@ Les premiers mois font apparaître quatre besoins qui vont progressivement s'art
 
 La création du [Livre Vivant Cogentia, le 4 décembre 2026](https://github.com/JeanHuguesRobert/cogentia/commit/b0dd452a0db2b5b49e25103d6c942265bb094652), offre une nouvelle application de cette démarche réflexive. Cogentia participe à la conservation et à la transmission de sa propre histoire.
 
-Cette première reconstitution s'arrête principalement aux fondations du premier semestre 2026. La naissance opérationnelle des agents personnels, l'évolution du Corpus, les mandats, les expérimentations et les corrections apportées par l'usage demandent leurs propres chapitres. L'histoire du projet sera enrichie à mesure que les sources seront rapprochées et les épisodes mieux documentés.
+Cette première reconstitution s'arrête principalement aux fondations du premier semestre 2026. La naissance opérationnelle des agents personnels et l'évolution du Corpus sont abordées dans les chapitres 04 et 05 ; les expérimentations et les corrections apportées par l'usage dans les chapitres 06 à 10. L'histoire du projet sera enrichie à mesure que les sources seront rapprochées et les épisodes mieux documentés.

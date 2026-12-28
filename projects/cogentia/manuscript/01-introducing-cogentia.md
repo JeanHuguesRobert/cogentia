@@ -4,7 +4,7 @@ subtitle: L'assistance cognitive par ordinateur au service de votre autonomie
 author: Jean Hugues Noël Robert
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-04'
-version: '0.1'
+version: '0.2'
 status: working-paper
 license: CC BY-SA 4.0
 language: fr
@@ -31,6 +31,18 @@ review:
 # Introducing Cogentia
 
 *L’assistance cognitive par ordinateur au service de votre autonomie.*
+
+## Comment parcourir ce Livre Vivant
+
+Vous pouvez lire ce livre selon votre curiosité. Si vous découvrez Cogentia, commencez par cette introduction, puis les chapitres « Cogentia à l'œuvre » (09) et « Du Wiki au Corpus Vivant » (05). Vous y retrouverez des situations concrètes, avant de vous intéresser aux mécanismes qui les rendent possibles.
+
+Si vous êtes informaticien, les racines informatiques (03), l'anatomie (07), la physiologie (08) et l'ontogenèse (10) offrent un parcours technique : modèles d'exécution, protocoles, preuves de reprise et méthodes de développement. Si la question de la connaissance vous intéresse, les chapitres 06 et 11 exposent la FractaCognition et l'épistémologie.
+
+Ces parcours ne sont pas des versions concurrentes du livre. Ils permettent de circuler dans le même texte et de remonter aux sources techniques et historiques.
+
+Quelques mots reviennent souvent. Le Principal est la personne ou le collectif dont les intentions orientent le travail et dont procède l'autorité déléguée. Un Corpus est un ensemble organisé de connaissances, programmes, traces et relations. Un paquet cognitif représente un travail susceptible d'être confié à un autre exécutant (handler). Une continuation décrit ce qui reste à faire à une frontière de reprise. Le mandat définit ce que l'exécutant peut faire au nom de son Principal. Ces notions seront approfondies au fil des chapitres.
+
+Vous trouverez des observations datées, des expérimentations contrôlées et des orientations encore en recherche. Le Livre Vivant les distingue pour que vous puissiez juger de ce qui est déjà utilisable et de ce qui reste à construire.
 
 ## 1. Rendre capable
 

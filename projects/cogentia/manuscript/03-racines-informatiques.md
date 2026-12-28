@@ -4,7 +4,7 @@ subtitle: "Des machines d'exécution aux continuations cognitives"
 author: "Cogentia — rédaction assistée par ChatGPT"
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-28'
-version: '0.2'
+version: '0.3'
 status: working-paper
 license: CC BY-SA 4.0
 language: fr
@@ -51,7 +51,7 @@ Il est utile de distinguer quatre problèmes : la durabilité des octets, leur l
 
 ## 2012 — L8 : des tâches coopératives
 
-La [spécification L8 du 23 octobre 2012](https://github.com/JeanHuguesRobert/l8/blob/a34a4df40a826efe9c2e2a67d7ff515f5af834cc/README.md) décrit des tâches JavaScript composées d'étapes, susceptibles d'être imbriquées. L8 les présente comme des threads coopératifs non préemptifs au niveau utilisateur, réalisés par des closures plutôt que par des threads natifs ou une transformation CPS.
+La [spécification L8 du 23 octobre 2012](https://github.com/JeanHuguesRobert/l8/blob/a34a4df40a826efe9c2e2a67d7ff515f5af834cc/README.md) décrit des tâches JavaScript composées d'étapes, susceptibles d'être imbriquées. L8 les présente comme des threads coopératifs non préemptifs au niveau utilisateur, réalisés par des closures plutôt que par des threads natifs ou une transformation en continuation-passing style (CPS, au sens des langages de programmation ; à distinguer du Cognitive Packet Switching de Cogentia).
 
 L'API distingue notamment step (mettre une étape en file), walk (exécuter une étape), suspend et resume (mettre en attente et reprendre), spawn (créer une sous-tâche), wait (attendre un verrou) et cancel (annuler une tâche et ses sous-tâches). L'état de la tâche est explicite.
 

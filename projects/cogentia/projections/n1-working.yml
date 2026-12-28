@@ -14,4 +14,5 @@ chapters:
   - manuscript/11-epistemologie.md
 magazine:
   - magazine/01-noel-2026.md
-annexes: []
+annexes:
+  - annexes/01-revue-interne-2026-12-28.md
