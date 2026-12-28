@@ -110,6 +110,21 @@ node scripts/metadata-maintain.js --changed --max-files 100 --max-ms 30000 --jso
 This command inspects changed Markdown files only, reports a resumable cursor, and never writes
 content. Dry-run migration and apply remain separate future operations.
 
+## Anticipatory maintenance — candidate operational extension (2026-12-28)
+
+An update policy is necessary but does not by itself establish that maintenance will happen. When creating or modifying a living artefact, plan its next revision at the same time: identify the authoritative inputs, the relevant dependency scope (not merely the whole repository HEAD), the trigger for reconsideration, the responsible maintenance route, and the evidence of successful convergence. Reuse declared provenance, product manifests, public appearance identities and existing continuations rather than a second inventory.
+
+Distinguish four cases:
+
+- Dynamic projection: resolve admitted current sources when reading; a source change need not cause a separate editorial rewrite.
+- Deterministic materialization: regenerate from pinned inputs, compare exact effects, publish/reconcile through the existing route.
+- Judgment-requiring adaptation: detect changed dependencies, propose a bounded review, and retain the last qualified output until a relevant change has been evaluated. A changed input is a review signal, not proof of semantic obsolescence.
+- Historical/frozen evidence: preserve the recorded state; add an independently dated correction, later edition or contextual link if useful.
+
+The lifecycle separates source change, detected impact, planned/approved change where required, effective change and independent observation. A successful no-change judgment is also an outcome, with its examined input identity. If the intended outcome already exists, replay is a no-op. Missing observations remain unknown. Reuse periodic reconciliation for missed notifications; avoid a separate timer per document. A change to a derived navigation backlink alone must not trigger endless reciprocal revisions. Authority and update policy are independent.
+
+Pilot: the Carnets guide is an editorial trail, the public catalogue a dynamic projection, Substack articles historical appearances with additive revisions, and the running portal code an Operium convergence concern. See [Derived Products §6.7](../research/derived_products.md#67-corpus-maintained-derived-products-delegated-to-agents) and [Ubikia maintenance](https://github.com/JeanHuguesRobert/ubikia/blob/main/docs/publication_layer.md).
+
 ## Scope
 
 This registry defines policy identifiers and minimum expectations. It does not authorize publication,
