@@ -252,3 +252,17 @@ test('V3 Guide experiment uses exact visitor citation contract without changing 
   assert.equal(next.project({choice:{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'propose_guide_answer',arguments:'not JSON'}}]}}}).candidate_diagnostic,'guide_candidate_json_invalid');
  }
 });
+
+test('Situated V3 comparison pins evidence and exposes rejected text only in new fixed public experiments',async()=>{
+ const {resolvePublicJudgmentRecipe,V3_SITUATED_INSTRUCTION}=await import('./public-judgment-recipes.mjs');
+ const get=(scenario,arm,version)=>resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-'+scenario+'-'+arm,version));
+ for(const scenario of ['seconde-vie','sceptique']){
+  const a=get(scenario,'baseline',scenario==='seconde-vie'?3:4),b=get(scenario,'situated',4);
+  const x=a.request(),y=b.request();
+  assert.equal(y.messages[0].content,x.messages[0].content+' '+V3_SITUATED_INSTRUCTION);
+  y.messages[0].content=x.messages[0].content;assert.deepEqual(x,y);
+  const result={choice:{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'propose_guide_answer',arguments:JSON.stringify({answer:'Réponse sans citation'})}}]}}};
+  assert.equal(b.project(result).rejected_answer,'Réponse sans citation');assert.equal(b.project(result).candidate,null);
+  if(scenario==='seconde-vie')assert.equal(a.project(result).rejected_answer,undefined);
+ }
+});

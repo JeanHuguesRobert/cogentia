@@ -140,30 +140,47 @@ function reviewRecipe(command){
 // omitted on both arms after the earlier observed reasoning truncation.
 const v3GuideDigest='52a12440c4f2d32a510fa0adf04c91327cc7e2866abab7bf0712cd89399396c4';
 export const V3_SUBSTANCE_INSTRUCTION='Répondez à la question avec un minimum de mots et un maximum de substance. Conservez les faits, distinctions, conditions et tests qui changent la compréhension ou l’action.';
-function v3GuideRecipe(arm,version=2){
- const id='v3-guide-seconde-vie-'+arm;
+export const V3_SITUATED_INSTRUCTION='Répondez directement à la question, dans un langage compréhensible par son destinataire. Un minimum de mots, un maximum de substance. Conservez toute information qui change effectivement sa compréhension, sa décision ou son action.';
+const v3SceptiqueDigest='6ba45fe8575e5577f16e61384a4390cb5b56ed89e0189a7dc361dde0a91299bd';
+function v3GuideRecipe(arm,version=2,scenario='seconde-vie'){
+ const id='v3-guide-'+scenario+'-'+arm;
+ const fixture=()=>{
+   const bytes=readFileSync(new URL('../fixtures/judgment-v3-guide-'+scenario+'.json',import.meta.url));
+   if(createHash('sha256').update(bytes).digest('hex')!==(scenario==='seconde-vie'?v3GuideDigest:v3SceptiqueDigest))throw Error('guide_v3_fixture_changed');
+   return JSON.parse(bytes);
+ };
  return {
   command:publicJudgmentRecipeCommand(id,version),case_id:id,recipe_version:version,
   source_ref:'https://github.com/JeanHuguesRobert/cogentia/issues/330',
   attempt_ref:'public-judgment-v'+version+':'+id,
   request:()=>{
-   const bytes=readFileSync(new URL('../fixtures/judgment-v3-guide-seconde-vie.json',import.meta.url));
-   if(createHash('sha256').update(bytes).digest('hex')!==v3GuideDigest)throw Error('guide_v3_fixture_changed');
-   const request=buildGuideSynthesisRequest(JSON.parse(bytes));
+   const request=buildGuideSynthesisRequest(fixture());
    delete request.max_tokens;
    if(arm==='candidate')request.messages[0].content+=' '+V3_SUBSTANCE_INSTRUCTION;
+   if(arm==='situated')request.messages[0].content+=' '+V3_SITUATED_INSTRUCTION;
    return request;
   },
   project:result=>{
    if(version===2)return guideIntro.project(result);
-   const fixture=JSON.parse(readFileSync(new URL('../fixtures/judgment-v3-guide-seconde-vie.json',import.meta.url)));
-   const projected=projectGuideSynthesisCandidate(result.choice,fixture.sources);
+   const projected=projectGuideSynthesisCandidate(result.choice,fixture().sources);
+   // Internal fixed PUBLIC benchmark only: keep the rejected answer as data,
+   // not the raw response, hidden reasoning, or an executable tool call.
+   let rejected_answer;
+   if(version>=4&&!projected.ok){
+    try{
+     const calls=result.choice?.message?.tool_calls;
+     if(calls?.length===1&&calls[0].function?.name==='propose_guide_answer'){
+      const a=JSON.parse(calls[0].function.arguments);
+      if(typeof a?.answer==='string'&&a.answer.length<=6000)rejected_answer=a.answer;
+     }
+    }catch{}
+   }
    return projected.ok?{candidate:{answer:projected.answer,sources:projected.sources,epistemic_status:'candidate',receipt_ref:result.receipt_ref},validation_status:projected.validation_status}:
-    {candidate:null,validation_status:'invalid_candidate',candidate_diagnostic:projected.code};
+    {candidate:null,validation_status:'invalid_candidate',candidate_diagnostic:projected.code,...(rejected_answer===undefined?{}:{rejected_answer})};
   },
  };
 }
-const recipes=new Map([...carpool(2),...carpool(3),codeRecipe('chatgpt'),codeRecipe('generic'),codeRecipe('chatgpt',2),codeRecipe('generic',2),guideIntro,v3GuideRecipe('baseline'),v3GuideRecipe('candidate'),v3GuideRecipe('baseline',3),v3GuideRecipe('candidate',3)].map(r=>[r.command,Object.freeze(r)]));
+const recipes=new Map([...carpool(2),...carpool(3),codeRecipe('chatgpt'),codeRecipe('generic'),codeRecipe('chatgpt',2),codeRecipe('generic',2),guideIntro,v3GuideRecipe('baseline'),v3GuideRecipe('candidate'),v3GuideRecipe('baseline',3),v3GuideRecipe('candidate',3),v3GuideRecipe('situated',4),v3GuideRecipe('baseline',4,'sceptique'),v3GuideRecipe('situated',4,'sceptique')].map(r=>[r.command,Object.freeze(r)]));
 export const recognizesPublicJudgmentCommand=command=>typeof command==='string'&&(command.startsWith(CARPOOL_PREFIX)||command.startsWith(PUBLIC_PREFIX));
 export const resolvePublicJudgmentRecipe=command=>recipes.get(command)??
  (typeof command==='string'&&reviewPrefixes.some(p=>command.startsWith(p))?reviewRecipe(command):null);
