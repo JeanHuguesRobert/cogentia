@@ -10,6 +10,8 @@ assert.ok(tool.inputSchema.required.includes('ruin_possible'));
 const input={objective:'MCP adapter restart',mandate_ref:'mandate:maintenance',expected_gain:'useful',exposure:'bounded',recovery:'verified',independent_recovery:true,ruin_possible:false,uncertain_tail:false,durable_capacity_loss:false,third_party_commitment:false,critical_control_change:false};
 const result=await rpc('tools/call',{name:'cogentia_risk_assess',arguments:input});
 assert.equal(result.result.structuredContent.data.control,'B');
+assert.equal(result.result.structuredContent.data.decision,'situated_risk_review');
+assert.equal(result.result.structuredContent.data.advisory_only,true);
 assert.equal(result.result.structuredContent.data.grants_authority,false);
 const nuanced=await rpc('tools/call',{name:'cogentia_risk_assess',arguments:{...input,cognitive_judgment:{position:'very_high',rationale:'Near external dependency threshold'}}});
 assert.equal(nuanced.result.structuredContent.data.nuance.label,'B++');

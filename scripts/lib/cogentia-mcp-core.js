@@ -222,7 +222,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_risk_assess",
-    description: "Read-only advisory: explain nuanced contextual risk judgment (optional cognitive_judgment with B+, B++ etc.) and coarse A/B/C control projection; never confuse the projection with the judgment. NEVER issues a mandate, grant, sudo authority or permission.",
+    description: "Read-only advisory: explain nuanced contextual risk judgment and coarse A/B/C scrutiny projection. B recommends situated risk review, not automatic human confirmation. Applicable mandates, approvals and provider controls determine authority independently. NEVER issues a mandate, grant, sudo authority or permission.",
     inputSchema: {
       type: "object", additionalProperties: false,
       properties: {

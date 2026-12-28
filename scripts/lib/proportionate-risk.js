@@ -7,7 +7,7 @@
 export const RISK_ADVICE_KIND = 'cogentia.proportionate_risk_advice/v1';
 const LEVELS = new Set(['negligible','bounded','material','catastrophic','unknown']);
 const GAIN = new Set(['none','minor','useful','substantial','essential']);
-const CONTROL = Object.freeze({A:'mandated_autonomy_candidate',B:'authenticated_confirmation',C:'independent_principal_step_up'});
+const CONTROL = Object.freeze({A:'mandated_autonomy_candidate',B:'situated_risk_review',C:'independent_principal_step_up'});
 const isNonempty = x => typeof x === 'string' && x.trim().length > 0;
 // Optional cognitively authored position. This is descriptive evidence, never an
 // authorization input. A/B/C remains a coarse operational projection.
@@ -88,6 +88,6 @@ export function assessProportionateRisk(input = {}) {
     recovery:input.recovery,independent_recovery:input.independent_recovery,
     exposure:input.exposure,ruin_possible:input.ruin_possible,uncertain_tail:input.uncertain_tail,
     advisory_only:true,grants_authority:false,
-    note:'Human/issuer verified mandate, effect approval, budget and permissions remain independent; B/C are control recommendations, not grants.'
+    note:'A/B/C describe recommended scrutiny, not authority. B calls for situated review, not automatic human confirmation. C calls for strong independent scrutiny. The effective mandate, applicable approval requirements, budget and provider permissions remain independent.'
   };
 }

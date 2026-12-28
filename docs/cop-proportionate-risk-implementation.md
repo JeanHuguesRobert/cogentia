@@ -1,9 +1,10 @@
 ---
 title: "COP — jugement nuancé du risque et projection pédagogique A/B/C"
 author: "Institut Mariani / C.O.R.S.I.C.A."
+affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: "2026-11-07"
-last_modified_at: "2026-11-07"
-version: "0.3"
+last_modified_at: "2026-12-28"
+version: "0.4"
 status: "working-paper"
 language: "fr"
 license: "CC BY-SA 4.0"
@@ -20,8 +21,11 @@ provenance:
   origin_type: "conversation"
   origin_repository: "JeanHuguesRobert/cogentia"
   origin_date: "2026-11-07"
+  origin_ref: unknown
+  derived_from: []
 review:
   status: "unreviewed"
+  reviewed_by: []
 ---
 
 # COP — avis de risque proportionné à la valeur
@@ -63,6 +67,28 @@ Cette règle **prolonge**, sans créer de nouvelle doctrine concurrente, la [Rec
 **Contrat logiciel additif :** `assessProportionateRisk` accepte `alternative_paths` (jusqu'à six pistes documentées), avec `path`, `rationale`, `relative_risk`, `relative_effort`, `outcome_equivalence`, `unknowns`. Ce sont des **hypothèses de l'agent**, non des faits vérifiés ni un calcul automatique de la meilleure décision. La réponse retourne ces propositions avec `epistemic_status=agent_hypothesis_unverified` et `authorization_required_separately=true`. Elles ne modifient pas le contrôle A/B/C de l'acte original, son mandat ni son budget ; chaque effet alternatif doit être évalué en propre. La continuité cognitive pourra ultérieurement collecter les preuves et confronter les alternatives par un Reality Test.
 
 **Exemple :** avant de redémarrer un service MCP, tenter un diagnostic en lecture seule peut fournir une part importante de la valeur recherchée sans interruption ; ce diagnostic n'est toutefois pas « équivalent » à un redémarrage si le service est réellement bloqué. La qualification de résultat partiel doit rester explicite.
+
+## 28 décembre 2026 — Réconciliation de l'avis B avec le mandat
+
+Audit #329 et #285 : la recherche des consommateurs dans les 22 dépôts Git
+présents sur Fracta2 a retrouvé la projection dans Cogentia seulement.
+L'outil MCP est consultatif ; le helper historique `assessPresumedEffect`
+n'a pas de consommateur d'exécution identifié dans ces sources, hors tests.
+Son libellé et la réponse MCP pouvaient néanmoins induire une demande humaine
+systématique, contrairement à la décision du 22 décembre.
+
+B renvoie maintenant `situated_risk_review` et le helper indique
+`proportionate_risk_review_required` ; il conserve son statut de revue
+nécessaire (escalate), sans créer de grant. Les contrôles effectifs,
+les conditions du mandat, le budget, les confirmations imposées par
+les fournisseurs et le traitement des actes engageants demeurent inchangés.
+C conserve la recommandation de contrôle indépendant renforcé.
+Le niveau B seul ne démontre ni l'absence d'autorité ni l'obligation
+d'une nouvelle autorisation humaine. L'agent doit préciser ce qui reste
+à examiner et qui est compétent pour le faire.
+
+Les propositions du 7 novembre ci-dessous sont historiques ; lire leur
+projection B à la lumière de la doctrine du 22 décembre et de ce correctif.
 
 ## Prochaine tranche : contrôles vérifiés et confirmation légère
 

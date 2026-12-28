@@ -65,7 +65,7 @@ export function assessPresumedEffect({
       decision: "escalate", reason: "proportionate_risk_strong_control_required", risk
     };
     if (risk.control === "B") return {
-      decision: "escalate", reason: "proportionate_risk_confirmation_required", risk
+      decision: "escalate", reason: "proportionate_risk_review_required", risk
     };
   }
   return { decision: "mandate_derived_candidate", reason: "bounded_recoverable_internal_effect" };

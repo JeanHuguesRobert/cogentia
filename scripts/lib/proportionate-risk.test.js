@@ -7,8 +7,12 @@ const assess=patch=>assessProportionateRisk({...base,...patch});
 test('A requires a valuable bounded reversible action, and never authorizes',()=>{
  const r=assess({}); assert.equal(r.control,'A');assert.equal(r.advisory_only,true);assert.equal(r.grants_authority,false);
 });
-test('B requires a human confirmation for bounded maintenance or modest uncertainty',()=>{
- assert.equal(assess({exposure:'bounded'}).control,'B');
+test('B recommends situated risk review, without inventing a commissioning condition',()=>{
+ const bounded=assess({exposure:'bounded'});
+ assert.equal(bounded.control,'B');
+ assert.equal(bounded.decision,'situated_risk_review');
+ assert.equal(bounded.grants_authority,false);
+ assert.equal(bounded.advisory_only,true);
  assert.equal(assess({recovery:'unverified'}).control,'B');
  assert.equal(assess({expected_gain:'none'}).control,'B');
  assert.equal(assess({uncertain_tail:true}).control,'B');
@@ -26,7 +30,12 @@ test('existing side-effect advisory can only escalate controls, not relax establ
  const safe={action_class:'git.commit',within_mandate:true,within_budget:true,recovery_verified:true,negligible_residue:true,low_exposure:true,privacy_cleared:true};
  assert.equal(assessPresumedEffect({...safe,risk_assessment:base}).decision,'mandate_derived_candidate');
  assert.equal(assessPresumedEffect({...safe,risk_assessment:{...base,ruin_possible:true}}).decision,'escalate');
- assert.equal(assessPresumedEffect({...safe,risk_assessment:{...base,exposure:'bounded'}}).decision,'escalate');
+ const review=assessPresumedEffect({...safe,risk_assessment:{...base,exposure:'bounded'}});
+ assert.equal(review.decision,'escalate');
+ assert.equal(review.reason,'proportionate_risk_review_required');
+ assert.equal(review.risk.decision,'situated_risk_review');
+ assert.equal(assessPresumedEffect({...safe,mandatory_confirmation:true,risk_assessment:{...base,exposure:'bounded'}}).decision,'platform_confirmation');
+ assert.equal(assessPresumedEffect({...safe,action_class:'gmail.send',risk_assessment:{...base,exposure:'bounded'}}).decision,'explicit_principal_authorization');
  assert.equal(assessPresumedEffect({...safe,within_mandate:false,risk_assessment:base}).reason,'outside_mandate');
  assert.equal(assessPresumedEffect({...safe,action_class:'gmail.send',risk_assessment:base}).decision,'explicit_principal_authorization');
 });
