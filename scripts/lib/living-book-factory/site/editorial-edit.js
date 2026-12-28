@@ -67,8 +67,28 @@
     const grip=document.createElement('button');
     grip.type='button';grip.textContent='⠿ Déplacer';grip.dataset.move='';
     grip.setAttribute('aria-label','Déplacer la palette (glisser ou utiliser les flèches)');
-    grip.style.cssText='display:block;width:100%;margin-bottom:.35rem;cursor:grab;touch-action:none;user-select:none;text-align:left;font:inherit';
-    toolbar.prepend(grip);
+    grip.style.cssText='flex:1;min-width:0;cursor:grab;touch-action:none;user-select:none;text-align:left;font:inherit';
+    const content=document.createElement('div');content.id='lbf-edit-content';
+    content.append(...toolbar.childNodes);
+    const header=document.createElement('div');header.style.cssText='display:flex;align-items:center;gap:.35rem';
+    const fold=document.createElement('button');fold.type='button';fold.dataset.fold='';
+    fold.setAttribute('aria-controls',content.id);fold.style.cssText='flex:none;font:inherit;cursor:pointer';
+    header.append(grip,fold);toolbar.append(header,content);
+    const foldKey=scope+'palette-folded';let folded=false;
+    function setFolded(value,persist=true){
+      folded=value;content.hidden=value;content.style.display=value?'none':'';
+      toolbar.style.width=value?'max-content':'min(24rem,calc(100% - 1.4rem))';
+      toolbar.style.maxWidth='calc(100% - 1.4rem)';
+      header.style.marginBottom=value?'0':'.35rem';
+      grip.textContent=value?'⠿ Édition':'⠿ Déplacer';
+      fold.textContent=value?'＋':'−';fold.title=value?'Déplier la palette':'Replier la palette';
+      fold.setAttribute('aria-label',fold.title);fold.setAttribute('aria-expanded',String(!value));
+      if(persist)try{storage?.setItem(foldKey,JSON.stringify(value));}catch{}
+    }
+    fold.addEventListener('pointerdown',e=>{if(window.getSelection()?.toString())e.preventDefault();});
+    fold.addEventListener('click',()=>setFolded(!folded));
+    let initialFold=false;try{initialFold=JSON.parse(storage?.getItem(foldKey)||'false')===true;}catch{}
+    setFolded(initialFold,false);
     const positionKey=scope+'palette-position';
     let drag=null, moved=false;
     function place(x,y,persist=false){
@@ -281,12 +301,12 @@
         button.type='button';button.textContent='Éditer ce tableau';
         button.dataset.wikiEditTable=table.dataset.wikiEditObject;
         button.addEventListener('click',()=>{
-          if(target){field.focus();return;}
+          if(target){setFolded(false);field.focus();return;}
           const range=document.createRange();range.selectNodeContents(table.tHead);
           const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
           target=capture(table);
           if(!target){el('status').textContent='Sélection du tableau indisponible.';return;}
-          draftId=crypto.randomUUID();showTarget();el('status').textContent='';if(!saveDraft())refresh();field.focus();
+          draftId=crypto.randomUUID();setFolded(false);showTarget();el('status').textContent='';if(!saveDraft())refresh();field.focus();
         });
         table.before(button);
       });
@@ -295,7 +315,7 @@
       if(el('panel').hidden===false){field.focus();return;}
       target=capture();
       if(!target){el('status').textContent='Sélectionnez un passage dans un seul chapitre, puis Éditer.';return;}
-      draftId=crypto.randomUUID();showTarget();el('status').textContent='';if(!saveDraft())refresh();field.focus();
+      draftId=crypto.randomUUID();setFolded(false);showTarget();el('status').textContent='';if(!saveDraft())refresh();field.focus();
     });
     el('cancel').addEventListener('click',()=>{close();if(saveDraft())el('status').textContent='Demande annulée.';else refresh();});
     el('add').addEventListener('click',()=>{

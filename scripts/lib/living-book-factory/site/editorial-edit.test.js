@@ -32,7 +32,13 @@ test('real Chromium: capture two editorial intentions from a reader projection',
  if(palette.getBoundingClientRect().top!==0)throw Error('viewport clamp');
  q('[data-edit]').click();
  const expected=p.textContent;
- q('[data-panel] textarea').value='Test synthétique 1';q('[data-add]').click();
+ q('[data-panel] textarea').value='Test synthétique 1';
+ const openWidth=palette.getBoundingClientRect().width;
+ q('[data-fold]').click();
+ if(!document.getElementById('lbf-edit-content').hidden||palette.getBoundingClientRect().width>=openWidth||q('[data-fold]').getAttribute('aria-expanded')!=='false')throw Error('fold');
+ q('[data-fold]').click();
+ if(document.getElementById('lbf-edit-content').hidden||q('[data-panel] textarea').value!=='Test synthétique 1'||q('[data-panel]').hidden)throw Error('unfold draft');
+ q('[data-add]').click();
  select(p2);q('[data-edit]').click();q('[data-panel] textarea').value='Test synthétique 2';q('[data-add]').click();
  const batch=edit.handoff();
  if(batch.notes.length!==2||batch.notes[0].target.selector.exact!==expected||batch.notes[0].target.anchor===batch.notes[1].target.anchor||batch.notes[0].target.source.url!==sources[sections[0].id].url||batch.notes[0].target.revision!=='fixture-revision'||batch.notes[0].id===batch.notes[1].id)throw Error('packet');
@@ -73,12 +79,13 @@ test('real Chromium: reopen, preserve provenance, idempotent import and conflict
  const saved=edit.handoff();check(saved.notes.length===1,'first note');
  localStorage.setItem('test-export',JSON.stringify(saved));
  select(sections[1].querySelectorAll('p')[2]);q('[data-edit]').click();
- const draft=q('[data-panel] textarea');draft.value='Brouillon interrompu';draft.dispatchEvent(new Event('input'));
+ const draft=q('[data-panel] textarea');draft.value='Brouillon interrompu';draft.dispatchEvent(new Event('input'));q('[data-fold]').click();
  `);
  await phase('new-revision',`
  const saved=JSON.parse(localStorage.getItem('test-export')),batch=edit.handoff();
  check(batch.notes.length===1&&batch.notes[0].id===saved.notes[0].id,'note restored');
  check(batch.notes[0].target.revision==='old-revision','original revision');
+ check(document.getElementById('lbf-edit-content').hidden,'fold restored');q('[data-fold]').click();
  check(q('[data-panel] textarea').value==='Brouillon interrompu'&&!q('[data-panel]').hidden,'draft restored');
  check(q('[data-target]').textContent.includes('version antérieure'),'stale draft shown');
  check(edit.importBatch(saved)===0,'idempotent import');
