@@ -2,6 +2,7 @@ import {validFormText} from './browser-text-edit-contract.js';
 import {validElementTarget} from './browser-element-target.js';
 import {siteEditorProjection,projectSiteEditorRole} from './browser-site-adapters.js';
 import {compileNonSecretFormFill} from './browser-form-script.js';
+import {lexicalStateText} from '../../browser-stdlib/lexical-editor.js';
 
 /** Native realization of a UID-bound rich-text replacement. The caller owns
  * the admitted form effect and CDP tab lease. Fixed editing gestures only:
@@ -40,12 +41,8 @@ export async function replaceCdpRichText({send,elementTarget,expectedUrl,semanti
         ${site.matcher}(el)!==${JSON.stringify(semanticRole)})return {ok:false,reason:'element_role_changed'};
      const ed=el.__lexicalEditor;
      if(ed?.getRootElement?.()!==el)return {ok:false,reason:'lexical_target_changed_after_edit'};
-     const root=ed.getEditorState?.()?.toJSON?.()?.root;
-     const nodes=root?.children?.length===1&&root.children[0]?.type==='paragraph'?root.children[0].children:null;
-     if(root?.type!=='root'||!Array.isArray(nodes)||nodes.some(n=>!['text','hashtag','linebreak'].includes(n.type)||
-       (n.type!=='linebreak'&&typeof n.text!=='string')))return {ok:false,reason:'lexical_readback_pending'};
      const expected=${JSON.stringify(value)},actual=String(el.innerText||el.textContent||'').replace(/\\r\\n/g,'\\n');
-     const state=nodes.map(n=>n.type==='linebreak'?'\\n':n.text).join('');
+     const state=(${lexicalStateText.toString()})(ed.getEditorState?.(),${JSON.stringify(site.lexicalPolicy)});
      return {ok:state===expected&&(actual===expected||actual===expected+'\\n'),reason:'lexical_readback_pending'};
     })()`,returnByValue:true,awaitPromise:true});
     const v=check?.result?.value;

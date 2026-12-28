@@ -4,9 +4,32 @@ export function isLexicalCandidate(el){
  return !!el&&(el.__lexicalEditor!=null||el.getAttribute?.('data-lexical-editor')==='true');
 }
 
+// Observe one known text paragraph. The editor may turn an authored URL
+// into an autolink; accept it only when its visible text equals its exact
+// HTTP(S) destination. No arbitrary nested nodes or hidden link target.
+export function lexicalStateText(state,{autoLinks=false}={}){
+ const r=state?.toJSON?.()?.root;
+ if(r?.type!=='root'||!Array.isArray(r.children)||r.children.length!==1||r.children[0]?.type!=='paragraph')return null;
+ const nodes=r.children[0].children;
+ if(!Array.isArray(nodes))return null;
+ const parts=[];
+ for(const n of nodes){
+  if(n?.type==='linebreak')parts.push('\n');
+  else if(['text','hashtag'].includes(n?.type)&&typeof n.text==='string')parts.push(n.text);
+  else if(autoLinks&&n?.type==='autolink'&&n.isUnlinked!==true&&Array.isArray(n.children)&&n.children.length&&
+          n.children.every(c=>c?.type==='text'&&typeof c.text==='string')){
+   const text=n.children.map(c=>c.text).join('');
+   if(text!==n.url)return null;
+   try{const u=new URL(n.url);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return null;}catch{return null;}
+   parts.push(text);
+  }else return null;
+ }
+ return parts.join('');
+}
+
 // Replace only the text document. Site policy supplies the destination limit
 // and registered node vocabulary. Never click, submit or synthesize Enter.
-export function replaceLexicalText(text,el,guard=()=>true,{maxUnits,hashtags=false}={}){
+export function replaceLexicalText(text,el,guard=()=>true,{maxUnits,hashtags=false,autoLinks=false}={},readState=lexicalStateText){
  const ed=el?.__lexicalEditor;
  if(!guard()||!ed||ed.getRootElement?.()!==el||
     typeof ed.parseEditorState!=='function'||typeof ed.setEditorState!=='function'||
@@ -23,14 +46,7 @@ export function replaceLexicalText(text,el,guard=()=>true,{maxUnits,hashtags=fal
   paragraph.children.push(part==='\n'?{type:'linebreak',version:1}:
    {type:hashtags&&/^#[\p{L}\p{N}_]+$/u.test(part)?'hashtag':'text',version:1,detail:0,format:0,mode:'normal',style:'',text:part});
  }
- const flatten=state=>{
-  const r=state?.toJSON?.()?.root;
-  if(r?.type!=='root'||!Array.isArray(r.children)||r.children.length!==1||r.children[0]?.type!=='paragraph')return null;
-  const nodes=r.children[0].children;
-  if(!Array.isArray(nodes)||nodes.some(n=>!['text','hashtag','linebreak'].includes(n.type)||
-     (n.type!=='linebreak'&&typeof n.text!=='string')))return null;
-  return nodes.map(n=>n.type==='linebreak'?'\n':n.text).join('');
- };
+ const flatten=state=>readState(state,{autoLinks});
  try{
   const next=ed.parseEditorState(JSON.stringify({root}));
   if(flatten(next)!==value||!guard()||ed.getRootElement()!==el)return {ok:false,reason:'lexical_state_unconfirmed'};

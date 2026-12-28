@@ -307,3 +307,13 @@ test('a dispatched Lexical state with delayed DOM preserves pending status, not 
  const result=runInNewContext(compileNonSecretFormFill({elementTarget:target,expectedUrl:url,text:'one\n\ntwo',fieldKind:'contenteditable',semanticRole:role,lexicalOnly:true}),env);
  assert.equal(result.ok,false);assert.equal(result.reason,'lexical_readback_pending');assert.equal(result.insertedLength,0);assert.equal(result.uid,target.uid);
 });
+
+test('Facebook Lexical autolink normalization confirms the exact authored URL only',async()=>{
+ const {lexicalStateText}=await import('../../browser-stdlib/lexical-editor.js');
+ const full='https://jeanhugues.substack.com/p/essay',text='First\n'+full+'\n#Corse';
+ const node={type:'autolink',version:1,isUnlinked:false,url:full,children:[{type:'text',text:full}]};
+ const state=n=>({toJSON:()=>({root:{type:'root',children:[{type:'paragraph',children:[{type:'text',text:'First'},{type:'linebreak'},n,{type:'linebreak'},{type:'hashtag',text:'#Corse'}]}]}})});
+ assert.equal(lexicalStateText(state(node),{autoLinks:true}),text);
+ assert.equal(lexicalStateText(state(node)),null);
+ for(const n of [{...node,url:'https://example.org/other'}, {...node,isUnlinked:true},{...node,children:[{type:'hashtag',text:full}]}, {...node,url:'javascript:alert(1)',children:[{type:'text',text:'javascript:alert(1)'}]}, {...node,url:'https://a:b@example.org',children:[{type:'text',text:'https://a:b@example.org'}]}])assert.equal(lexicalStateText(state(n),{autoLinks:true}),null);
+});

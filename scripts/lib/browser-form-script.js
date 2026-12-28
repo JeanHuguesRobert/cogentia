@@ -1,7 +1,7 @@
 import {siteEditorProjection,projectSiteEditorRole} from './browser-site-adapters.js';
 import {validFormText,textEditProfile} from './browser-text-edit-contract.js';
 import {validElementTarget} from './browser-element-target.js';
-import {isLexicalCandidate,replaceLexicalText} from '../../browser-stdlib/lexical-editor.js';
+import {isLexicalCandidate,replaceLexicalText,lexicalStateText} from '../../browser-stdlib/lexical-editor.js';
 /** Trusted client-side recipe compiled into one existing page.evaluate call.
  * No caller-provided JavaScript; non-secret ordinary text inputs only.
  * The input text is embedded in the CDP RPC: NEVER use this for secrets.
@@ -101,7 +101,7 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
   const guard=()=>${documentLocation}===${urlLiteral}&&el.isConnected&&targetDocument.activeElement===el&&
    ${uidMode?`window.__cogentiaNavigationAssistant?.elementIdentity===registry&&
    registry.resolveElementUid(${JSON.stringify(elementTarget.uid)})===el&&`:''}siteEditorRole(el)===${JSON.stringify(semanticRole)};
-  const stateResult=(${replaceLexicalText.toString()})(value,el,guard,${JSON.stringify(lexicalPolicy)});
+  const stateResult=(${replaceLexicalText.toString()})(value,el,guard,${JSON.stringify(lexicalPolicy)},(${lexicalStateText.toString()}));
   inserted=stateResult.ok===true;
   lexicalDispatched=stateResult.dispatched===true;
  }else
