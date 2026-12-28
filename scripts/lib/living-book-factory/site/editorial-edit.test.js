@@ -40,6 +40,9 @@ test('real Chromium: capture two editorial intentions from a reader projection',
  if(document.getElementById('lbf-edit-content').hidden||q('[data-panel] textarea').value!=='Test synthétique 1'||q('[data-panel]').hidden)throw Error('unfold draft');
  q('[data-add]').click();
  select(p2);q('[data-edit]').click();q('[data-panel] textarea').value='Test synthétique 2';q('[data-add]').click();
+ if(document.querySelectorAll('[data-editorial-anchor]').length!==2||CSS.highlights.get('lbf-editorial-requests').size!==2)throw Error('dynamic anchors');
+ q('[data-fold]').click();if(document.querySelectorAll('[data-editorial-anchor]').length||CSS.highlights.has('lbf-editorial-requests'))throw Error('fold hides anchors');
+ q('[data-fold]').click();if(document.querySelectorAll('[data-editorial-anchor]').length!==2)throw Error('unfold restores anchors');
  const batch=edit.handoff();
  if(batch.notes.length!==2||batch.notes[0].target.selector.exact!==expected||batch.notes[0].target.anchor===batch.notes[1].target.anchor||batch.notes[0].target.source.url!==sources[sections[0].id].url||batch.notes[0].target.revision!=='fixture-revision'||batch.notes[0].id===batch.notes[1].id)throw Error('packet');
  const rr=document.createRange();rr.setStart(p.firstChild,0);rr.setEnd(p2,p2.childNodes.length);getSelection().removeAllRanges();getSelection().addRange(rr);if(edit.capture()!==null)throw Error('cross-section accepted');
