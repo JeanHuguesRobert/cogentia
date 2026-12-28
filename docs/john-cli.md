@@ -101,6 +101,19 @@ budget must permit one internal effect, one call, no subagents and no
 external effects. A descriptor or a caller's requested allowlist alone
 is not admission. The read-only deterministic handler remains read-only.
 
+For the existing bounded form and navigation adapters, callers may use
+the same MCP tool with just `prompt`, `capability`, `request_id` and
+`bounded_arguments`. The latter contains the already documented exact
+operation arguments. The server constructs the deterministic single-effect
+envelope with one tool call, one internal effect, zero external effects
+and zero subagents. Optional bounds remain `max_steps` (1–8) and
+`max_elapsed_ms`. A stable request ID is required for idempotency.
+This projection is only available to authenticated JHN callers and cannot
+select another identity, mandate, budget, handler or external-effect route.
+A raw `request` remains supported. All existing canonical admission and
+argument checks apply; in particular this does not add direct navigation
+authority to a mandate that lacks it.
+
 The form-assistance route retains its independently verified mandate,
 target validation and reserve-before-effect/settlement. Its trusted
 `approvedBoundedOnceCapability` option is passed by the server, not the

@@ -129,3 +129,45 @@ test('MCP bounded navigation reaches canonical gate instead of the legacy handle
   assert.equal(out.executed,false);
  }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+
+test('bounded MCP convenience builds the same envelope and cannot select another authority',async()=>{
+ const {mkdtemp,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const {createMcpCore,TOOLS}=await import('./cogentia-mcp-core.js');
+ const dir=await mkdtemp(join(tmpdir(),'john-bounded-short-'));
+ try{
+  const path=join(dir,'store.sqlite'),store=createSqliteCopEventStore(path);store.close();
+  const env={COGENTIA_MCP_VIEW:'public',COGENTIA_MCP_JHN_MUTATE:'1',
+   COGENTIA_MCP_JHN_TOKEN:'fixture',COGENTIA_JHN_CANONICAL_STORE_PATH:path,
+   COGENTIA_JHN_CANONICAL_FORM_ENABLED:'1',
+   COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS:join(dir,'missing-key')};
+  const core=createMcpCore(env);
+  const fields=TOOLS.find(t=>t.name==='cogentia_john_run').inputSchema.properties;
+  assert.ok(fields.bounded_arguments&&fields.request_id);
+  const short={prompt:'Open test tab',capability:'browser.hosted.interact',request_id:'short-nav',
+    bounded_arguments:{action:'open',browser_instance_id:'fixture-browser',url}};
+  const out=await core.callTool('cogentia_john_run',short,{auth});
+  assert.equal(out.failure?.code,'canonical_bounded_issuer_unavailable',JSON.stringify(out));
+  assert.equal(out.executed,false);
+  const form={...short,capability:'browser.form.fill',request_id:'short-form',
+    bounded_arguments:{tab_id:7,field_index:1,expected_url:'https://example.org/form',text:'fixture'}};
+  const f=await core.callTool('cogentia_john_run',form,{auth});
+  assert.equal(f.failure?.code,'trusted_form_issuer_missing',JSON.stringify(f));
+  assert.equal(f.executed,false);
+  const badForm=await core.callTool('cogentia_john_run',{...form,bounded_arguments:{...form.bounded_arguments,submit:true}},{auth});
+  assert.equal(badForm.failure?.code,'canonical_form_envelope_invalid');
+  for(const patch of [{request_id:undefined},{request:req},{handler:req.handler},
+   {read_arguments:{}},{mandate_id:ref},{budget_id:'budget:other'},{capability:'gmail.send'},
+   {capability:'browser.form.upload'},{exposure:'consequential'},{max_steps:9},
+   {max_tool_calls:2},{max_elapsed_ms:1},{bounded_arguments:[]}]){
+    const denied=await core.callTool('cogentia_john_run',{...short,...patch},{auth});
+    assert.equal(denied.failure?.code,'canonical_bounded_convenience_invalid',JSON.stringify(denied));
+    assert.equal(denied.executed,false);
+  }
+  const anonymous=await core.callTool('cogentia_john_run',short,{auth:{}});
+  assert.equal(anonymous.failure?.code,'authenticated_jhn_caller_required');
+  assert.equal(anonymous.executed,false);
+ }finally{await rm(dir,{recursive:true,force:true})}
+});

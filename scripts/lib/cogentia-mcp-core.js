@@ -895,6 +895,8 @@ export const TOOLS = [
           browser_instance_id:{type:"string",minLength:1,maxLength:200},include_element_identity:{type:"boolean",description:"Only for structure or frame_structure. For structure, true requires expected_url."},
           include_url:{type:"boolean"},expected_url:{type:"string",maxLength:4096,description:"Exact HTTPS URL for structure with include_element_identity=true, frame_tree, frame_structure or loaded_posts. Omit for context, status, tabs, frames and ordinary structure."},
           frame_id:{type:"string",maxLength:160,description:"Frame selector for frame_structure."},expected_frame_origin:{type:"string",maxLength:256,description:"Exact HTTPS origin for frame_structure."}}},
+        bounded_arguments: {type:"object",description:"Convenience for one canonical bounded browser action: browser.form.fill (existing form contract) or browser.hosted.interact (open only). Supply capability, request_id, prompt and the exact operation arguments. The server builds the standard bounded envelope; existing mandate, target, issuer and budget checks still apply."},
+        request_id: {type:"string",minLength:1,maxLength:120,description:"Stable identifier for a single action; required with bounded_arguments. Reuse for the same attempt, never to repeat an uncertain effect."},
         principal_id: { type: "string", description: "Principal identity id (e.g. principal:operator or jhn)." },
         mandate_id: { type: "string", description: "Mandate authorizing execution." },
         mandate_version: { type: "string", description: "Mandate version (default: 1)." },
@@ -2646,6 +2648,33 @@ export function createMcpCore(env = process.env, extras = {}) {
       }
       case "cogentia_john_run": {
         let req = args.request;
+        const boundedConvenience = args.bounded_arguments !== undefined;
+        if(boundedConvenience){
+          // This is solely a request projection for the two existing canonical
+          // bounded adapters. It is not an issuer or a generic effects route.
+          const allowedFields = new Set(["prompt","capability","request_id","bounded_arguments",
+            "exposure","max_steps","max_tool_calls","max_elapsed_ms"]);
+          if(Object.keys(args).some(k=>!allowedFields.has(k)&&args[k]!==undefined)||
+             !["browser.form.fill","browser.hosted.interact"].includes(args.capability)||
+             !/^[-\w:.]{1,120}$/.test(args.request_id||"")||
+             typeof args.prompt!=="string"||!args.prompt.trim()||
+             !args.bounded_arguments||typeof args.bounded_arguments!=="object"||Array.isArray(args.bounded_arguments)||
+             (args.exposure!==undefined&&args.exposure!=="bounded")||
+             (args.max_steps!==undefined&&(!Number.isInteger(args.max_steps)||args.max_steps<1||args.max_steps>8))||
+             (args.max_tool_calls!==undefined&&args.max_tool_calls!==1)||
+             (args.max_elapsed_ms!==undefined&&(!Number.isInteger(args.max_elapsed_ms)||args.max_elapsed_ms<100||args.max_elapsed_ms>60000)))
+            return {ok:false,status:"failed",executed:false,failure:{code:"canonical_bounded_convenience_invalid"},accounting:null};
+          if(!isResolvedCallerAuth(callOpts.auth)||callOpts.auth.auth!=="jhn"||callOpts.auth.allowMutate!==true)
+            return {ok:false,status:"failed",executed:false,failure:{code:"authenticated_jhn_caller_required"},accounting:null};
+          req = {version:"john.request.v1",request_id:args.request_id,
+            principal:{id:callOpts.auth.principal_ref},
+            mandate:{id:callOpts.auth.mandate_ref,version:"1"},budget:{id:"budget:mcp"},
+            execution_budget:{max_steps:args.max_steps??4,max_tool_calls:1,max_subagents:0,
+              max_elapsed_ms:args.max_elapsed_ms??15000,max_internal_effects:1,max_external_effects:0},
+            exposure:"bounded",capability:args.capability,
+            input:{prompt:args.prompt.trim(),arguments:args.bounded_arguments},
+            handler:{id:"capability.once.bounded",kind:"capability_once_bounded",allowed_capabilities:[args.capability]}};
+        }
         if(args.read_arguments!==undefined && req && typeof req==='object')
           throw new Error('john_read_arguments_conflict_with_raw_request');
         if (!req || typeof req !== "object") {
@@ -2947,6 +2976,8 @@ export function createMcpCore(env = process.env, extras = {}) {
           }
         });
         const boundedAdapter=boundedAdapters.get(req.capability);
+        if(boundedConvenience&&!boundedAdapter)
+          return {ok:false,status:"failed",executed:false,failure:{code:"canonical_bounded_executor_unavailable"},accounting:null};
         if(boundedAdapter&&(boundedAdapter.required||req.handler.kind==="capability_once_bounded")){
           if(!boundedAdapter.enabled)
             return {ok:false,status:"failed",failure:{code:boundedAdapter.unavailable},accounting:null};
