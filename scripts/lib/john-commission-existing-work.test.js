@@ -28,7 +28,7 @@ import {runCpsMemberWorkLoop,MCP_CGROUP_OBSERVATION_ACT,MCP_CGROUP_OBSERVATION_P
 import {WebSocket} from 'ws';
 import {createNavigationGateway} from '../ops/navigation-assistant-gateway.js';
 import {request as httpRequest} from 'node:http';
-import {createExistingHostWorkCommissioner,createCommissionedHostWorkRunner,createExistingHostWorkCatalog,createCommissionedHostWorkDispatcher,stepBudgetAmendmentWorkClear} from './john-commission-existing-work.js';
+import {createExistingHostWorkCommissioner,createCommissionedHostWorkRunner,createExistingHostWorkCatalog,createCommissionedHostWorkDispatcher,stepBudgetAmendmentWorkClear,reconcileExpiredOwnerCommission} from './john-commission-existing-work.js';
 const REF='mandate:jhn:john-root',BUDGET='budget:'+REF;
 const now=new Date('2026-11-27T12:00:00Z');
 const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -1730,4 +1730,36 @@ test('Step ceiling work preflight accepts only qualified funded owner commission
       ...e.payload.access_context.commissioning_evidence,parent_mandate_ref:REF,parent_mandate_version:'v1'}}}}:e)),false);
    assert.deepEqual(f.packetStore.replay(),events);
  }finally{f.close()}
+});
+
+
+test('expired owner commission retires at an idle boundary and returns only unused Steps without executing',async()=>{
+ for(const execute of [false,true]){
+  const f=fixture();try{await withTurns(f,async({a,run,local,setClock})=>{
+   const args={rootStore:f.rootStore,workStore:f.packetStore,packet_ref:a.packet_ref,primaryStoreId:'sqlite:fixture-local'};
+   const at=()=>new Date('2026-11-27T13:00:00Z');
+   assert.equal(reconcileExpiredOwnerCommission({...args,now:()=>now}).ok,false);
+   if(execute)assert.equal((await run('real-act')).ok,true);
+   const p=f.rootStore.replay(),w=f.packetStore.replay();
+   const preview=reconcileExpiredOwnerCommission({...args,now:at});
+   assert.equal(preview.ok,true,JSON.stringify(preview));
+   assert.equal(preview.used_steps,execute?1:0);
+   assert.equal(preview.returned_steps,execute?2:3);
+   assert.deepEqual(f.rootStore.replay(),p);assert.deepEqual(f.packetStore.replay(),w);
+   setClock(at());
+   const done=reconcileExpiredOwnerCommission({...args,now:at,apply:true});
+   assert.equal(done.ok,true,JSON.stringify(done));
+   assert.equal(done.applied,true);assert.equal(done.work_complete,false);
+   assert.equal(f.packetStore.listTopic('packet:'+a.packet_ref).at(-1).payload.phase,'cancelled');
+   assert.equal(f.ledger().snapshot().reserved.max_steps,0);
+   assert.equal(f.ledger().snapshot().settled.max_steps,execute?1:0);
+   assert.equal(local().settled.max_steps,execute?1:0);
+   const pp=f.rootStore.replay(),ww=f.packetStore.replay();
+   assert.equal(reconcileExpiredOwnerCommission({...args,now:at,apply:true}).duplicate,true);
+   assert.deepEqual(f.rootStore.replay(),pp);assert.deepEqual(f.packetStore.replay(),ww);
+   assert.equal((await run('never-dispatch')).ok,false);
+   assert.equal(f.rootStore.auditCommitments().ok,true);
+   assert.equal(f.packetStore.auditCommitments().ok,true);
+  })}finally{f.close()}
+ }
 });

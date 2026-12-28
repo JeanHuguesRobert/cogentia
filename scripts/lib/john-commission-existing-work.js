@@ -785,6 +785,73 @@ function planFromCreation(c){
    allocation:w.funding?.allocation}};
  return hashPayload(plan)===e.plan_hash?plan:null;
 }
+/** Host-side accounting maintenance, not a work executor or consent path.
+ * Explicitly selected expired owner commissions only. First fence the
+ * packet lifecycle; then close the existing delegated allocation using
+ * the ordinary seal/settlement. A retry can finish an interrupted closure.
+ */
+export function reconcileExpiredOwnerCommission({rootStore,workStore,packet_ref,primaryStoreId,apply=false,now=()=>new Date()}={}){
+ try{
+   if(!/^pkt-mcp-[0-9a-f-]{36}$/.test(packet_ref||""))return deny("expired_work_reference_invalid");
+   const topic="packet:"+packet_ref,rows=workStore.listTopic(topic),c=rows[0]?.payload,last=rows.at(-1);
+   const p=planFromCreation(c),r=p?.request,i=p?.intent;
+   const retired=last?.payload?.phase==="cancelled"&&last.payload.reason==="expired_commission_retired";
+   if(!p||!validReviewedRequest(r)||!validRoutes(r,i)||!r.turn_policy||
+     Date.parse(r.turn_policy.valid_until)>now().getTime()||
+     i.principal_ref!=="principal:jhn"||i.responsible_agent_ref!=="agent:jhn"||
+     i.mandate_ref!==STANDING_MANDATE_REF||i.parent_budget_ref!==STANDING_BUDGET_ID||
+     c.access_context.parent_work_ref!=null||i.request_hash!==hashPayload(r)||
+     !exactKeys(i.allocation,["max_steps"])||!Number.isSafeInteger(i.allocation.max_steps)||i.allocation.max_steps<1||
+     (!retired&&!["assigned","input_required"].includes(last?.payload?.phase))||
+     rows.some(e=>["completed","failed","cancel_requested","reconciliation_required"].includes(e.payload?.phase))||
+     (last?.payload?.phase==="input_required"&&last.payload.verified_host_input_required!==true))
+     return deny("expired_work_not_eligible");
+   const taskId=stableMcpWorkTaskId("jhn:"+i.responsible_agent_ref,LEGACY_TOOL,i.submission_key);
+   if(packetRefForMcpTask(taskId)!==packet_ref||c.packet?.placements?.[0]?.store_id!==primaryStoreId)
+     return deny("expired_work_identity_unverified");
+   const assignment=projectPacketWorkAssignment(workStore,{packet_ref:topic});
+   if(!assignment.ok||assignment.responsible_agent_ref!==i.responsible_agent_ref||
+      assignment.commissioned_by_principal_ref!==i.principal_ref)return deny("expired_work_assignment_unverified");
+   const budget="budget:"+packet_ref,bt="execution-budget:"+budget,pt="execution-budget:"+STANDING_BUDGET_ID;
+   if(!workStore.auditTopicCommitment(topic).ok||!workStore.auditTopicCommitment(bt).ok||
+      !rootStore.auditTopicCommitment(pt).ok)return deny("expired_work_history_unverified");
+   const parent=createEventSourcedExecutionBudgetLedger({store:rootStore,budget_id:STANDING_BUDGET_ID,require_authority_grant:true});
+   const local=createEventSourcedExecutionBudgetLedger({store:workStore,budget_id:budget,require_authority_grant:true}).snapshot();
+   const pr=rootStore.listTopic(pt),a=pr.find(e=>e.event_type==="ExecutionBudgetReservation"&&
+      e.payload?.reservation?.idempotency_key==="delegate:"+budget+":"+packet_ref)?.payload?.reservation;
+   if(!a||hashPayload(a.demand)!==hashPayload(i.allocation)||!local.has_grant||
+      local.mandate_ref!==STANDING_MANDATE_REF||hashPayload(local.limits)!==hashPayload(i.allocation)||
+      local.reserved.max_steps!==0)return deny("expired_work_allocation_unverified");
+   const sealed=workStore.listTopic(bt).find(e=>e.event_type==="ExecutionBudgetSeal");
+   const settled=pr.find(e=>e.event_type==="ExecutionBudgetSettlement"&&e.payload?.reservation_id===a.reservation_id);
+   if(pr.some(e=>e.event_type==="ExecutionBudgetRelease"&&e.payload?.reservation_id===a.reservation_id)||
+      (!retired&&(sealed||settled)))return deny("expired_work_allocation_unverified");
+   const result={ok:true,packet_ref,source_ref:r.work_ref,original_version:i.mandate_version,
+     allocated_steps:i.allocation.max_steps,used_steps:local.settled.max_steps,
+     returned_steps:i.allocation.max_steps-local.settled.max_steps,work_complete:false,grants_authority:false};
+   if(settled){
+     if(!sealed||hashPayload(settled.payload.usage)!==hashPayload(local.settled))
+       return deny("expired_work_settlement_unverified");
+     return {...result,applied:true,duplicate:true,settlement_event_id:settled.event_id};
+   }
+   if(!apply)return {...result,applied:false,eligible:true};
+   const pilot=createCopMcpTasksPilot({store:workStore,toolName:toolNameFor(r),submissionNamespace:LEGACY_TOOL,
+     primaryStoreId,ownerInstanceRef:"instance:jhn-host-work",now:()=>now().getTime(),
+     handler:async()=>{throw Error("retirement_must_not_execute")}});
+   const terminal=pilot.retireExpiredCommission(taskId,last.event_id);
+   const allocation=reserveEventSourcedDelegatedBudget({store:rootStore,child_store:workStore,
+     child_source_ref:primaryStoreId+"#"+packet_ref,parent_ledger:parent,child_budget_id:budget,
+     child_mandate_ref:i.mandate_ref,principal_ref:i.principal_ref,allocation:i.allocation,idempotency_key:packet_ref});
+   if(!allocation.ok||allocation.reservation.reservation_id!==a.reservation_id)
+     return deny("expired_work_allocation_reconciliation_required",{packet_ref,retired:true});
+   const closed=allocation.close();
+   if(!closed.ok)return deny("expired_work_settlement_requires_retry",{packet_ref,retired:true});
+   const receipt=rootStore.listTopic(pt).find(e=>e.event_type==="ExecutionBudgetSettlement"&&e.payload?.reservation_id===a.reservation_id);
+   if(!receipt)return deny("expired_work_settlement_unconfirmed",{packet_ref,retired:true});
+   return {...result,applied:true,terminal_event_id:terminal.event_id,settlement_event_id:receipt.event_id};
+ }catch(e){return deny("expired_work_reconciliation_failed",{detail:String(e.message).slice(0,160)})}
+}
+
 /** Read-only replacement of the blanket pinned-work preflight, solely
  * for the trusted Step-ceiling plan. Do not waive it for a scope amendment.
  * Existing owner commissions on qualified normal routes may retain their

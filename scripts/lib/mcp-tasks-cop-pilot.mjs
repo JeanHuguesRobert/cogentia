@@ -240,6 +240,31 @@ export function createCopMcpTasksPilot({
     };
   }
 
+  // Internal maintenance only: close an expired owner commission at a
+  // proven idle boundary without invoking its handler or fabricating auth.
+  // Caller must verify the exact commission and its accounting separately.
+  function retireExpiredCommission(taskId,expectedHead) {
+    if(!/^task:[0-9a-f-]{36}$/.test(taskId)||!auditPacket(taskId).ok)
+      throw Error("expired_work_history_unverified");
+    const result=store.transaction(tx=>{
+      const rows=tx.listTopic(topic(taskId)),c=rows[0]?.payload,last=rows.at(-1);
+      const expiry=Date.parse(c?.args?.request?.turn_policy?.valid_until);
+      if(c?.owner!=="jhn:agent:jhn"||c.toolName!==toolName||
+         c.access_context?.commissioning_evidence?.scheme!=="supabase_authenticated_owner_work_intent/v1"||
+         !Number.isFinite(expiry)||expiry>now())throw Error("expired_work_not_eligible");
+      if(last?.payload?.phase==="cancelled"&&last.payload.reason==="expired_commission_retired")
+        return last;
+      if(last?.event_id!==expectedHead||!["assigned","input_required"].includes(last.payload?.phase)||
+         rows.some(e=>["completed","failed","cancelled","cancel_requested","reconciliation_required"].includes(e.payload?.phase))||
+         (last.payload.phase==="input_required"&&last.payload.verified_host_input_required!==true))
+        throw Error("expired_work_not_at_idle_boundary");
+      return commit(taskId,"cancelled",{reason:"expired_commission_retired",work_complete:false,
+        effect_dispatched:false},"mcp-expired-retirement:"+taskId,tx).event;
+    });
+    if(!result.ok)throw Error(result.error);
+    return result.value;
+  }
+
   function recordReconciliationRequired(taskId) {
     const exists = store.listTopic(topic(taskId))
       .some(e => e.payload?.profile === profile && e.payload?.phase === "created");
@@ -667,5 +692,5 @@ export function createCopMcpTasksPilot({
   }
 
   return { toolName, adapter, run, requireInput, createCommissioned, createDelegatedCommissioned,
-    acceptVerifiedExternalResult, requireInitialHostInput, acceptHostInput, auditPacket, recordReconciliationRequired, readCompletedDelivery, reconcileClaimedResult };
+    acceptVerifiedExternalResult, requireInitialHostInput, acceptHostInput, auditPacket, recordReconciliationRequired, readCompletedDelivery, reconcileClaimedResult, retireExpiredCommission };
 }
