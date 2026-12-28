@@ -26,6 +26,15 @@ const safePerformance=m=>Object.fromEntries(
     ?[[key,{wall_ms:v.wall_ms,node_cpu_ms:v.node_cpu_ms}]]:[];
  }));
 const safeCode=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(x)?x:'embedding_fill_failed';
+const earlyFailureCodes=new Set(['public_embedding_not_admitted','standing_authority_changed','public_embedding_runtime_error']);
+const safeDiagnostic=d=>{
+ const out={};
+ for(const k of ['phase','exception_kind','error_code'])
+  if(typeof d?.[k]==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(d[k]))out[k]=d[k];
+ if(Number.isSafeInteger(d?.sqlite_errcode)&&d.sqlite_errcode>=0&&d.sqlite_errcode<=65535)out.sqlite_errcode=d.sqlite_errcode;
+ return out;
+};
+
 function diskAvailable(){
  try{const s=statfsSync(INDEX_DIR);return s.bavail*s.bsize>=MIN_DISK_BYTES;}catch{return false;}
 }
@@ -84,7 +93,17 @@ export async function runConfiguredEmbeddings({
    return report('failed','embedding_cop_accounting_unconfirmed',{trace_id});
   let progress;
   try{progress=JSON.parse(result.stdout);}catch{return report('failed','embedding_receipt_invalid',{trace_id});}
-  if(!Number.isSafeInteger(progress.stored)||progress.stored<0||!Array.isArray(progress.batches))
+  if(!progress||typeof progress!=='object'||Array.isArray(progress)||result.output_truncated===true)
+   return report('failed','embedding_receipt_invalid',{trace_id});
+  // A typed early refusal or exception is not a successful progress receipt.
+  // Preserve its actual code, without asserting zero work after an uncertain effect.
+  if(result.upstream_tool==='cloudflare.public-embedding'&&result.ok===false&&progress.ok===false&&
+     ['refused','uncertain'].includes(progress.outcome)&&earlyFailureCodes.has(progress.code)&&
+     !Object.hasOwn(progress,'stored')&&!Object.hasOwn(progress,'batches'))
+   return report('failed',progress.code,{trace_id,effect_outcome:progress.outcome,complete_eligible:false,
+    diagnostic:safeDiagnostic(progress.diagnostic)});
+  if(!Number.isSafeInteger(progress.stored)||progress.stored<0||!Array.isArray(progress.batches)||
+     !progress.batches.every(b=>b&&typeof b==='object'&&!Array.isArray(b)))
    return report('failed','embedding_receipt_invalid',{trace_id});
   const extra={trace_id,repo,batch_size,stored:progress.stored,reused:progress.reused??0,
    prompt_tokens:progress.prompt_tokens??0,neurons:progress.neurons??0,
@@ -93,6 +112,10 @@ export async function runConfiguredEmbeddings({
     reservation_id:b.accounting?.reservation_id??null,code:b.ok===true?null:safeCode(b.code??b.outcome),
     performance:safePerformance(b.performance),
    }))};
+  // Never downgrade an exception to preemption, even if an earlier batch paused.
+  if(progress.ok===false&&progress.outcome==='uncertain'&&earlyFailureCodes.has(progress.code))
+   return report('failed',progress.code,{...extra,complete_eligible:false,effect_outcome:'uncertain',
+    diagnostic:safeDiagnostic(progress.diagnostic)});
   const reason=progress.paused??progress.code;
   if(['foreground_or_system_demand','disk_headroom','foreground_headroom','deadline','daily_quota_exhausted'].includes(reason))
    return report('deferred',reason,extra);

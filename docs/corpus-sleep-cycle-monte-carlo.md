@@ -138,6 +138,10 @@ This realizes the batch side of the [Lean Mode execution policy](../instructions
   foreground gate is currently the existing host resource qualification
   plus shared quota headroom, not proof of live per-request telemetry.
 
+**FBF, 2026-12-28.** The ordinary 06:19 UTC wake completed the derived-product review (151 ms, 24/24) and Monte Carlo audit, but its embedding phase reported `embedding_receipt_invalid`. The standing COP settlement for trace `hct_024f43d7-5975-4068-925b-9cde523adbbe` binds a failed provider receipt whose hash matches exactly the former `public_embedding_runtime_error` response. The original implementation discarded the internal exception. The 5.077-second reservation-to-settlement interval and absence of a native Cloudflare budget event in that interval are observations, not proof of a specific SQLite lock or other cause. Do not retry an uncertain provider effect merely because its receipt is incomplete.
+
+The provider now preserves the actual failure code, bounded failure phase, exception kind and allowlisted system code / SQLite numeric error when available, plus any already completed batches. The scheduled consumer distinguishes a typed early failure from malformed or truncated progress, and retains uncertainty rather than fabricating zero progress or reporting completion. No raw exception message, stack, input or credential is included in this diagnostic. Tests exercise failure before progress, failure after a completed batch, invalid receipts and unconfirmed COP accounting. Two bounded real lots (eight public embeddings each) succeeded on 28 December, including the scheduled consumer with the service's configured authority and existing resource gate. The original internal exception remains unidentified and was not reproduced. The next ordinary wake must still be observed; no timer, mandate or service configuration was altered.
+
 For a temporary backlog catch-up, the owner can explicitly configure
 `COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY=1`, batch size 128 and at most
 16 batches per wake, with the same timer temporarily accelerated.

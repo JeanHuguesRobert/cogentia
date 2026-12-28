@@ -70,6 +70,20 @@ export function selectPublicBatch(db,repo,batchSize){
 }
 const SOURCE='https://github.com/JeanHuguesRobert/cogentia/issues/338';
 const fail=code=>({ok:false,outcome:'refused',code});
+// Bounded diagnostics: never emit exception messages, stack, input or secrets.
+const failureCodes=new Set(['ERR_SQLITE_ERROR','SQLITE_BUSY','SQLITE_LOCKED','SQLITE_READONLY',
+ 'SQLITE_FULL','SQLITE_CORRUPT','SQLITE_IOERR','SQLITE_CONSTRAINT','ENOSPC','EACCES','ENOENT',
+ 'ABORT_ERR','ETIMEDOUT','ECONNRESET','ERR_INVALID_ARG_TYPE']);
+const exceptionKinds=new Set(['Error','TypeError','RangeError','ReferenceError','SyntaxError','AbortError','TimeoutError']);
+function runtimeFailure(error,state){
+ const {progress,phase}=state;
+ const {paused,complete_eligible,...completed}=progress??{};
+ return {...completed,ok:false,outcome:'uncertain',code:'public_embedding_runtime_error',
+  diagnostic:{phase,exception_kind:exceptionKinds.has(error?.name)?error.name:'unknown',
+   ...(failureCodes.has(error?.code)?{error_code:error.code}:{}),
+   ...(Number.isSafeInteger(error?.errcode)&&error.errcode>=0&&error.errcode<=65535?{sqlite_errcode:error.errcode}:{})}};
+}
+
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const publicEmbeddingRecipeCommand=refs=>VERSION+JSON.stringify(refs);
 function parse(command){
@@ -95,7 +109,7 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
   const queryId=command.startsWith(QUERY)?command.slice(QUERY.length):null;
   const search=parseSearch(command);
   const query=search?.query??(queryId&&Object.hasOwn(PUBLIC_EMBEDDING_QUERY_FIXTURES,queryId)?PUBLIC_EMBEDDING_QUERY_FIXTURES[queryId]:null);
-  async function run(){
+  async function run(state){
    if((!refs&&!fill&&!query)||capability!=='host.process.run'||target!=='node:fracta2'||provider!=='unix-process'||executionMode!=='normal'||
      packetRef!=null||!isResolvedCallerAuth(callerAuth)||callerAuth.auth!=='jhn'||callerAuth.actor!=='agent:jhn'||
      callerAuth.principal_ref!=='principal:jhn'||callerAuth.allowMutate!==true||
@@ -106,8 +120,10 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
    const start=performance.now();
    const live=async()=>!deadline.aborted&&await missionAuthority.beforeDispatch()===true;
    if(!await live())return fail('standing_authority_changed');
+   state.phase='index_open';
    const db=openIndex({allowExtension:Boolean(search)});
    try{
+    state.phase='projection_open';
     const profile=PROFILE;
     const projection=createSqliteCloudflareEmbeddingProjection(db);
     let vault;
@@ -134,6 +150,7 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
     const elapsed=started=>{const u=process.cpuUsage(started.cpu);return {
       wall_ms:Math.round(performance.now()-started.t),node_cpu_ms:(u.user+u.system)/1000};};
     async function batch(refs,bulk=false,metrics={}){
+      state.phase='source_load';
       const loaded=clock();
       const chunks=await projection.loadPublicChunks(refs);
       metrics.source_load=elapsed(loaded);
@@ -145,16 +162,19 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
       if(!pending.length)return {ok:true,stored:0,reused:chunks.length,usage:null,...profile};
       const wireHash=hash(JSON.stringify({input:pending.map(c=>CF_EMBEDDING_DOCUMENT_PREFIX+c.text)}));
       const attempt_ref='public-embedding-v1:'+hash({refs,profile});
+      state.phase='pool_resolution';
       const admitted=clock();
       const result=await withPool({wireHash,attempt_ref},async gate=>{
+        state.phase='provider_batch';
         metrics.pool_resolution=elapsed(admitted);
         return runCloudflareEmbeddingBatch({...projection,chunkRefs:refs,bulk,vault,fetchImpl:gate.fetch,
-          persist:async rows=>{const started=clock();try{return await projection.persist(rows);}
+          persist:async rows=>{state.phase='persistence';const started=clock();try{return await projection.persist(rows);}
             finally{metrics.persistence=elapsed(started);}}});
       });
       return result;
     }
     if(query){
+      state.phase='query';
       const query_hash=queryEmbeddingHash(query);
       // Do not mistake a generic externally imported query vector for
       // evidence of this provider-specific transport.
@@ -205,10 +225,13 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
     }
     if(fill){
       const progress={ok:true,repo:fill.repo,batch_size:fill.batch_size,stored:0,reused:0,batches:[],neurons:0,prompt_tokens:0,...profile};
+      state.progress=progress;
       for(let i=0;i<fill.max_batches;i++){
+        state.phase='batch_gate';
         if(deadline.aborted||performance.now()-start>timeoutMs-12000){progress.paused='deadline';break;}
         const blocked=backgroundGate();
         if(blocked){progress.paused=blocked;break;}
+        state.phase='selection';
         const selected=clock();
         const next=selectPublicBatch(db,fill.repo,fill.batch_size);
         const metrics={selection:elapsed(selected)};
@@ -229,7 +252,8 @@ export function createCloudflarePublicEmbeddingHost({store,verifyIssuer,getVault
   }
   return {async invoke(){
    let report;
-   try{report=await run();}catch{report={ok:false,outcome:'uncertain',code:'public_embedding_runtime_error'};}
+   const state={phase:'admission'};
+   try{report=await run(state);}catch(error){report=runtimeFailure(error,state);}
    const u=userInfo();
    return {ok:report.ok===true,upstream_tool:'cloudflare.public-embedding',exit_code:report.ok===true?0:1,
     signal:null,timeout:false,output_truncated:false,stdout:JSON.stringify(report)+'\n',stderr:'',

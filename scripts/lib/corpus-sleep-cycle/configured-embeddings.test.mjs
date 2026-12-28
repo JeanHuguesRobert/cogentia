@@ -101,3 +101,25 @@ test('owner-enrolled event wake consumes only the existing bounded embedding pha
   assert.equal(r.mode,'embedding_event_wake');assert.equal(r.phases.at(-1).evidence.stored,128);
  }finally{for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k]}}
 });
+
+test('typed early failures retain actual code and uncertainty, invalid receipts remain failures',async()=>{
+ const env={...enabled,COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture-token'};
+ const run=(progress,overrides={})=>runConfiguredEmbeddings({...options,env,
+  openRuntime:async()=>({enabled:true,extras:{missionAuthorityResolver:()=>{},resolveAdmittedRecipe:()=>{}},close(){}}),
+  createRouter:async()=>({invoke:async()=>({ok:false,upstream_tool:'cloudflare.public-embedding',
+   stdout:JSON.stringify(progress),trace:{trace_id:'fixture',verification:{accounting_complete:true}},...overrides}),stop(){}})});
+ const historical={ok:false,outcome:'uncertain',code:'public_embedding_runtime_error'};
+ const r=await run(historical);assert.equal(r.status,'failed');assert.equal(r.code,historical.code);
+ assert.equal(r.effect_outcome,'uncertain');assert.equal(r.stored,undefined);
+ const refused=await run({ok:false,outcome:'refused',code:'public_embedding_not_admitted'});
+ assert.equal(refused.code,'public_embedding_not_admitted');assert.equal(refused.status,'failed');
+ const partial=await run({...historical,stored:8,batches:[{ok:true,stored:8}],
+  diagnostic:{phase:'persistence',exception_kind:'Error',error_code:'ERR_SQLITE_ERROR',sqlite_errcode:5,message:'secret fixture'},paused:'deadline'});
+ assert.equal(partial.status,'failed');assert.equal(partial.code,historical.code);assert.equal(partial.stored,8);
+ assert.deepEqual(partial.diagnostic,{phase:'persistence',exception_kind:'Error',error_code:'ERR_SQLITE_ERROR',sqlite_errcode:5});
+ for(const value of [null,[],{}, {ok:false,stored:0,batches:[null]}])
+  assert.equal((await run(value)).code,'embedding_receipt_invalid');
+ assert.equal((await run(historical,{output_truncated:true})).code,'embedding_receipt_invalid');
+ assert.equal((await run(historical,{upstream_tool:'ordinary'})).code,'embedding_receipt_invalid');
+ assert.equal((await run(historical,{trace:{verification:{accounting_complete:false}}})).code,'embedding_cop_accounting_unconfirmed');
+});

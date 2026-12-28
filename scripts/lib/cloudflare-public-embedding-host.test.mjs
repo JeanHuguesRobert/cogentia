@@ -23,7 +23,8 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
  const vault={withSecret:async(ref,fn)=>fn(ref.endsWith('account_id')?'a'.repeat(32):'fixture-secret')};
  const dir=mkdtempSync(join(tmpdir(),'cf-embedding-host-'));
  const path=join(dir,'index.sqlite');
- const openIndex=()=>new DatabaseSync(path);
+ let indexFault=null;
+ const openIndex=()=>{if(indexFault)throw indexFault;return new DatabaseSync(path)};
  const ref={chunk_id:1,content_hash:'public_hash_1'};
  const db=openIndex();
  db.exec('CREATE TABLE chunks(id INTEGER PRIMARY KEY,repo TEXT,path TEXT,content_hash TEXT,start_line INTEGER,end_line INTEGER,text TEXT,searchable_public INTEGER); CREATE TABLE embeddings(id INTEGER PRIMARY KEY,chunk_id INTEGER,content_hash TEXT,provider TEXT,repo TEXT,path TEXT,start_line INTEGER,end_line INTEGER,embedding TEXT,model_name TEXT,dimensions INTEGER,created_at TEXT,UNIQUE(chunk_id,provider,model_name));');
@@ -49,6 +50,10 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
    assert.equal(store.listTopic('execution-budget:'+funded.budget_id).at(-1).event_type,'ExecutionBudgetUsageUnknown');
    if(posts===6){
      assert.deepEqual(JSON.parse(opts.body),{input:['task: search result | query: Question publique nouvelle ?']});
+     return Response.json({success:true,result:{model:CF_EMBEDDING_MODEL,data:[{index:0,embedding:Array(768).fill(.2)}],usage:{neurons:.125,prompt_tokens:5}}});
+   }
+   if(posts===7){
+     assert.deepEqual(JSON.parse(opts.body),{input:['title: none | text: bulk fixture 200']});
      return Response.json({success:true,result:{model:CF_EMBEDDING_MODEL,data:[{index:0,embedding:Array(768).fill(.2)}],usage:{neurons:.125,prompt_tokens:5}}});
    }
    if(posts>4){
@@ -185,6 +190,22 @@ test('public embeddings share admitted pool, persist without replacing OpenAI an
  assert.equal(surfaced.ok,true,JSON.stringify(surfaced));assert.equal(surfaced.reused,1);
  assert.equal(surfaced.trace.verification.accounting_complete,true);
  assert.deepEqual(surfaced.results,r.results);assert.equal(posts,6);
+ // An actual early host exception must be distinguishable from a malformed receipt.
+ indexFault=Object.assign(new Error('secret fixture'),{code:'ERR_SQLITE_ERROR',errcode:5});
+ const failed=await call(bulkCommand),fr=JSON.parse(failed.stdout);
+ assert.equal(fr.code,'public_embedding_runtime_error');assert.equal(fr.outcome,'uncertain');
+ assert.deepEqual(fr.diagnostic,{phase:'index_open',exception_kind:'Error',error_code:'ERR_SQLITE_ERROR',sqlite_errcode:5});
+ assert.equal(fr.stored,undefined);assert.doesNotMatch(failed.stdout,/secret fixture/);
+ assert.equal(failed.trace.verification.accounting_complete,true);indexFault=null;
+ // Failure after the first completed batch: use a reused fixture via a newly
+ // added public chunk and a provider fixture that admits one additional POST.
+ const more=openIndex();try{more.prepare('INSERT INTO chunks(id,repo,path,content_hash,start_line,end_line,text,searchable_public) VALUES(?,?,?,?,?,?,?,1)').run(200,'bulk','bulk.md','bulk_hash_200',1,1,'bulk fixture 200');}finally{more.close();}
+ let gateCalls=0;backgroundGate=()=>{if(++gateCalls===2)throw new TypeError('secret fixture');return null;};
+ const interrupted=await call('cogentia-internal public-embedding-fill-v1 {"repo":"bulk","max_batches":2,"batch_size":1}');
+ const ir=JSON.parse(interrupted.stdout);assert.equal(ir.code,'public_embedding_runtime_error');assert.equal(ir.outcome,'uncertain');
+ assert.equal(ir.stored,1);assert.equal(ir.batches.length,1);assert.equal(ir.batches[0].stored,1);
+ assert.equal(ir.diagnostic.phase,'batch_gate');assert.doesNotMatch(interrupted.stdout,/secret fixture/);
+ backgroundGate=()=>null;
  assert.equal((await call('printf ordinary')).stdout,'ordinary');assert.equal(ordinary,1);
  assert.equal(store.auditCommitments().ok,true);
  }finally{await router?.stop();store.close();rmSync(dir,{recursive:true,force:true});}
