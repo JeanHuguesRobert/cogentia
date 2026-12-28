@@ -44,8 +44,8 @@ function fixture({version='v14',funded=true,mutate=()=>{},valid_until='2027-11-0
  return {store,plan,http};
 }
 
-test('recognized standing scopes remain read-only, including current v14',()=>{
- for(const version of ['v8','v9','v10','v11','v12','v13','v14']){
+test('recognized standing contracts remain read-only across subsequent revisions',()=>{
+ for(const version of ['v8','v9','v10','v11','v12','v13','v14','v15','v42']){
   const f=fixture({version,mutate:s=>{if(version==='v8')delete s.native_resource_allowance;
    else if(version==='v9')s.native_resource_allowance=structuredClone(JOHN_NATIVE_RESOURCE_POLICY);
    if(['v8','v9'].includes(version))s.chatgpt_turn_policy.operations=[]}});
@@ -57,8 +57,8 @@ test('recognized standing scopes remain read-only, including current v14',()=>{
  }
 });
 
-test('obsolete proposal generation and unknown versions refuse without mutation',async()=>{
- for(const version of ['v3','v4','v5','v6','v7','v15']){
+test('obsolete proposal generation and unsafe numeric versions refuse without mutation',async()=>{
+ for(const version of ['v3','v4','v5','v6','v7','v9007199254740992']){
   const f=fixture({version});
   try{
    const before=f.store.replay(),p=f.plan();
@@ -79,8 +79,10 @@ test('current scope, identity, validity and funding checks remain in force',()=>
   [s=>{s.standing_operations.pop()},'standing_v8_administration_scope_untrusted'],
   [s=>{s.browser_upload_policy.publication_authorized=true},'standing_v8_administration_scope_untrusted'],
  ]){
-  const f=fixture({mutate});
-  try{const before=f.store.replay();assert.equal(f.plan().error,error);assert.deepEqual(f.store.replay(),before)}finally{f.store.close()}
+  for(const version of ['v14','v15','v42']){
+   const f=fixture({version,mutate});
+   try{const before=f.store.replay();assert.equal(f.plan().error,error);assert.deepEqual(f.store.replay(),before)}finally{f.store.close()}
+  }
  }
  for(const config of [{funded:false},{valid_until:'2026-12-01T00:00:00Z'}]){
   const f=fixture(config);try{assert.equal(f.plan().ok,false)}finally{f.store.close()}
@@ -104,5 +106,15 @@ test('already-authorized HTTP path performs no consent, mandate or budget writes
   assert.equal(recordExecutionBudgetGrant(f.store,{budget_id:'budget:other-steps',mandate_ref:ref,principal_ref:'principal:jhn',limits:{max_steps:1}}).ok,true);
   assert.equal(f.plan().error,'canonical_budget_identity_ambiguous');
   assert.equal(johnBrowserUploadMandatePlan({store:f.store,at_time:NOW}).error,'canonical_budget_not_uniquely_funded');
+ }finally{f.store.close()}
+});
+
+
+test('later revision HTTP recognition does not ask for or create a new consent',async()=>{
+ const f=fixture({version:'v15'});try{
+  const before=f.store.replay();
+  const response=await f.http();assert.equal(response.status,200,await response.clone().text());
+  const body=await response.json();assert.equal(body.already_authorized_in_scope,true);assert.equal(body.mandate_version,'v15');
+  assert.deepEqual(f.store.replay(),before);
  }finally{f.store.close()}
 });

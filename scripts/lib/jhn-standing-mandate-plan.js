@@ -57,14 +57,16 @@ export function johnStandingMandatePlan({store,at_time=new Date()}={}) {
     budget.available.max_steps<1 ||
     budget.limits?.max_steps!==existing.scope.budget_ceiling?.max_steps)
     return fail("canonical_budget_not_usable");
-  if(["v8","v9","v10","v11","v12","v13","v14"].includes(existing.version)){
-    // v10 introduced owned-tab close; later observed revisions retain it.
-    // This branch only reports an already-authorized scope, never issues a grant.
-    // Keep all existing scope checks for the ratified v8 administrative policy.
-    if(existing.version!=="v8"&&!matchesJohnNativeResourcePolicy(existing.scope))
+  const revision=Number(existing.version.slice(1));
+  if(Number.isSafeInteger(revision)&&revision>=8){
+    // Recognize the retained ratified contracts, not an enumerated list of
+    // release numbers. Later revisions still have to satisfy every applicable
+    // scope check. This read-only projection neither verifies issuance nor
+    // grants authority; the independent lineage verifier remains unchanged.
+    if(revision>=9&&!matchesJohnNativeResourcePolicy(existing.scope))
       return fail("standing_v9_native_scope_untrusted");
     const scope=existing.scope;
-    if(!["v8","v9"].includes(existing.version)&&(!scope.allowed_actions.includes("browser.chatgpt.turn")||
+    if(revision>=10&&(!scope.allowed_actions.includes("browser.chatgpt.turn")||
        !Array.isArray(scope.chatgpt_turn_policy?.operations)||
        !scope.chatgpt_turn_policy.operations.includes("close_owned_tab")))
       return fail("standing_v10_lineage_untrusted");
