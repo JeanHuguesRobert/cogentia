@@ -1,4 +1,5 @@
 // Shared portal model and first search-index policy; no independent source corpus.
+import {hasCarnetsCatalogue} from './corpus-carnets.js';
 export const PORTAL_TITLE='Notre Corpus vivant — Living Corpus';
 export const PORTAL_DESCRIPTION='Bibliothèque ouverte de connaissances, méthodes, recherches et expérimentations de Cogentia Commons, accessible aux humains et aux agents artificiels.';
 export const encodeCorpusPath=(repo,file='')=>'/'+[repo,...(file?file.split('/'):[])].map(encodeURIComponent).join('/')+(file?'':'/');
@@ -55,6 +56,7 @@ const sections=[
     ['barons-Mariani','research/index.md','Index des recherches']]},
   {id:'publications',title:'Lire et découvrir les publications',description:'Parcours guidés et produits éditoriaux.',refs:[
     ['JeanHuguesRobert','research/public-navigation.md','Parcours de lecture'],
+    ['ubikia','research/trails/carnets.md','Guide de lecture des Carnets'],
     ['ubikia','README.md','Dérivation et publication']]},
   {id:'sources',title:'Parcourir les sources',description:'Documents, code et données dans les dépôts.',refs:[
     ['cogentia','research/cogentia_commons_living_corpus.md','Définition et méthode du Corpus']]},
@@ -75,10 +77,14 @@ export function buildPortalModel(reader,node){
   const cards=sections.map(({refs,...section})=>({...section,links:refs.map(ref).filter(Boolean)})).filter(s=>s.links.length);
   for(const card of cards){
     if(card.id==='concepts')card.links.unshift({title:'Catalogue des concepts et alias',url:'/concepts'});
-    if(card.id==='publications')card.links.unshift({title:'Catalogue des Livres Vivants',url:'/livres-vivants'});
+    if(card.id==='publications'){
+      card.links.unshift({title:'Catalogue des Livres Vivants',url:'/livres-vivants'});
+      if(hasCarnetsCatalogue(reader))card.links.unshift({title:'Les Carnets du baron Mariani',url:'/carnets'});
+    }
     if(card.id==='cooperation'){card.links.unshift({title:'Participer et proposer une correction',url:'/contribuer'});const contact=ref(['JeanHuguesRobert','README.md','Coordonnées et contact']);if(contact)card.links.push({...contact,url:contact.url+'#contact'});}
   }
   const links=[{title:'Quoi de neuf dans le Corpus ?',url:'/nouveautes'},{title:'Recherche par mots-clés',url:'/search'},{title:'Guide LLM',url:'/llms.txt'},{title:'Projection textuelle',url:'/llms-full.txt'},{title:'Inventaire JSON',url:'/?format=json'},{title:'Sitemap',url:'/sitemap.xml'},{title:'État du service',url:'/health'}];
+  if(hasCarnetsCatalogue(reader))links.unshift({title:'Graphe des articles des Carnets (JSON)',url:'/carnets?format=json'});
   return {title:PORTAL_TITLE,description:PORTAL_DESCRIPTION,language:'fr',node,sections:cards,agents:links,repositories:repositories.map(r=>({...r,url:encodeCorpusPath(r.name)}))};
 }
 export function portalMarkdown(model) {
@@ -88,6 +94,7 @@ export function portalMarkdown(model) {
 }
 export function sitemapEntries(reader,base) {
   const entries=[{loc:base+'/'},{loc:base+'/concepts'},{loc:base+'/livres-vivants'},{loc:base+'/contribuer'},{loc:base+'/nouveautes'}];
+  if(hasCarnetsCatalogue(reader))entries.push({loc:base+'/carnets'});
   for(const repo of reader.listRepos()){
     const inv=reader.referenceInventory(repo.name);
     if(!inv)continue;

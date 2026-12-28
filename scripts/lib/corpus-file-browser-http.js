@@ -7,6 +7,7 @@ import { createCorpusReferenceResolver, adaptCorpusText } from './corpus-referen
 import { buildPortalModel, portalMarkdown, sitemapEntries, seoIndexable, normalizePublicBase } from './corpus-portal.js';
 
 import { buildBookCatalogue, buildConceptCatalogue } from './corpus-portal-navigation.js';
+import { buildCarnetsCatalogue, hasCarnetsCatalogue } from './corpus-carnets.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const encodePath = parts => '/' + parts.map(encodeURIComponent).join('/');
@@ -152,13 +153,25 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
     const {parts,format,explicitFormat,revision,slash}=target;
     if (!['html','json','raw','llm','markdown'].includes(format)) {send(req,res,400,'Unsupported format\n');return;}
     try {
-      if(parts.length===1&&['concepts','livres-vivants','contribuer','search','nouveautes'].includes(parts[0])){
+      if(parts.length===1&&['concepts','livres-vivants','contribuer','search','nouveautes','carnets'].includes(parts[0])){
         const route='/'+parts[0],params=new URL(req.url,'http://localhost').searchParams;
         if(revision){send(req,res,404,'Not found\n');return;}
         if(slash){send(req,res,308,'Moved\n',undefined,{Location:route+(params.size?'?'+params:'')});return;}
         const suffix=(format,query='')=>route+'?'+new URLSearchParams({...(query?{q:query}:{}),format});
         const list=(items,render)=>'<ul>'+items.map(x=>'<li>'+render(x)+'</li>').join('')+'</ul>';
         const link=(url,title)=>'<a href="'+escape(url)+'">'+escape(title)+'</a>';
+        if(route==='/carnets'){
+          const article=params.has('article')?params.get('article'):undefined;
+          if(params.getAll('article').length>1||article!==undefined&&!/^substack:[1-9][0-9]*$/.test(article)){send(req,res,400,'Invalid article\n');return;}
+          if(article!==undefined&&format!=='json'){send(req,res,400,'Article snapshots require format=json\n');return;}
+          const result=buildCarnetsCatalogue(reader,{article});
+          if(!result){send(req,res,404,'Not found\n');return;}
+          if(article!==undefined){json(req,res,result);return;}
+          const safeMD=s=>String(s).replace(/[\\\[\]<>]/g,'\\$&');
+          const md='# '+result.title+'\n\n'+result.description+'\n\n[Guide de lecture]('+result.guide.markdown+') · [Archive]('+result.archive_url+')\n\n'+result.articles.map(x=>'- '+x.published_at.slice(0,10)+' · ['+safeMD(x.title)+']('+x.url+') · [Snapshot JSON]('+x.snapshot_url+')').join('\n')+'\n\n## Relations observées\n\n'+result.relations.map(r=>'- '+safeMD(result.articles.find(x=>x.id===r.from).title)+' → '+safeMD(result.articles.find(x=>x.id===r.to).title)).join('\n')+'\n\n[Relations et provenance (JSON)](/carnets?format=json)\n';
+          const body='<h1>'+escape(result.title)+'</h1><p>'+escape(result.description)+'</p><p>'+link(result.guide.url,'Guide de lecture thématique')+' · '+link(result.archive_url,'Archive Substack')+' · '+link('/carnets?format=json','Graphe JSON')+'</p><p>'+result.articles.length+' articles · '+result.relations.length+' liens observés</p>'+list(result.articles,x=>escape(x.published_at.slice(0,10))+' · '+link(x.url,x.title)+' · '+link(x.snapshot_url,'Snapshot JSON')+' <small>'+x.outgoing.length+' lien(s) sortant(s)</small>'+(x.outgoing.length?list(x.outgoing,id=>{const target=result.articles.find(a=>a.id===id);return link(target.url,target.title);}):''));
+          discoveryPage(req,res,format,{...result,markdown:md,markdownUrl:suffix('markdown'),jsonUrl:suffix('json')},body,{base,route,indexable:true});return;
+        }
         if(route==='/search'){
           const query=(params.get('q')||'').trim();
           if(query.length>160||/[\x00-\x1f\x7f]/.test(query)){send(req,res,400,'Invalid query\n');return;}
@@ -223,7 +236,7 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
         }
         if(!source){
           if(file==='llms-full.txt'||revision){send(req,res,404,'Not found\n');return;}
-          send(req,res,200,'# Public Corpus\n\nRead-only, robot-friendly resource browser. Directory indexes contain normal links. Use ?format=json for inventories and ?format=raw for exact file bytes.\n\n'+repos.map(r=>'- ['+r.name+']('+encodePath([r.name])+'/)').join('\n')+'\n');return;
+          send(req,res,200,'# Public Corpus\n\nRead-only, robot-friendly resource browser. Directory indexes contain normal links. Use ?format=json for inventories and ?format=raw for exact file bytes.\n\n'+(hasCarnetsCatalogue(reader)?'[Carnets — reading paths and article graph](/carnets?format=json)\n\n':'')+repos.map(r=>'- ['+r.name+']('+encodePath([r.name])+'/)').join('\n')+'\n');return;
         }
         const {bytes,...meta}=source;
         const canonical='https://github.com/'+source.origin+'/blob/'+source.revision+'/'+file;
@@ -232,7 +245,7 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
         if(format==='json'){json(req,res,{...meta,canonical,raw:'/'+file+'?format=raw',adapted:'/'+file});return;}
         const resolver=createCorpusReferenceResolver(reader);
         const adapted=adaptCorpusText(bytes.toString('utf8'),resolver);
-        const guide=file==='llms.txt'?'# Public Corpus — local-first navigation\n\nUse the local links below; no GitHub request is required for admitted local documents. [Portal](/) · [Concepts](/concepts?format=markdown) · [Living Books](/livres-vivants?format=markdown) · [Recent documents](/nouveautes?format=markdown) · [Search](/search?format=markdown) · [Contribute](/contribuer?format=markdown) · [Full text](/llms-full.txt) · [Original projection](/llms.txt?format=raw)\n\n'+repos.map(r=>'- ['+r.name+']('+encodePath([r.name])+'/)').join('\n')+'\n\n':'';
+        const guide=file==='llms.txt'?'# Public Corpus — local-first navigation\n\nUse the local links below; no GitHub request is required for admitted local documents. [Portal](/) · [Concepts](/concepts?format=markdown) · [Living Books](/livres-vivants?format=markdown)'+(hasCarnetsCatalogue(reader)?' · [Carnets — reading paths and article graph](/carnets?format=json)':'')+' · [Recent documents](/nouveautes?format=markdown) · [Search](/search?format=markdown) · [Contribute](/contribuer?format=markdown) · [Full text](/llms-full.txt) · [Original projection](/llms.txt?format=raw)\n\n'+repos.map(r=>'- ['+r.name+']('+encodePath([r.name])+'/)').join('\n')+'\n\n':'';
         send(req,res,200,guide+adapted.text,format==='markdown'?'text/markdown; charset=utf-8':'text/plain; charset=utf-8',{...headers,'X-Corpus-Links-Rewritten':String(adapted.rewritten)});return;
       }
       if (!parts.length) {
