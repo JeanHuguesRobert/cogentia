@@ -63,6 +63,38 @@
     const packet = el('packet');
     const style = document.createElement('style'); style.textContent = '@media print{#lbf-edit{display:none!important}}';
     document.head.append(style);document.body.append(toolbar);
+    // A movable palette must not steal the selected passage or drift outside the viewport.
+    const grip=document.createElement('button');
+    grip.type='button';grip.textContent='⠿ Déplacer';grip.dataset.move='';
+    grip.setAttribute('aria-label','Déplacer la palette (glisser ou utiliser les flèches)');
+    grip.style.cssText='display:block;width:100%;margin-bottom:.35rem;cursor:grab;touch-action:none;user-select:none;text-align:left;font:inherit';
+    toolbar.prepend(grip);
+    const positionKey=scope+'palette-position';
+    let drag=null, moved=false;
+    function place(x,y,persist=false){
+      const r=toolbar.getBoundingClientRect();
+      x=Math.max(0,Math.min(x,window.innerWidth-r.width));
+      y=Math.max(0,Math.min(y,window.innerHeight-r.height));
+      Object.assign(toolbar.style,{left:x+'px',top:y+'px',right:'auto',bottom:'auto'});moved=true;
+      if(persist)try{storage?.setItem(positionKey,JSON.stringify({x,y}));}catch{}
+    }
+    try{const pos=JSON.parse(storage?.getItem(positionKey)||'null');if(Number.isFinite(pos?.x)&&Number.isFinite(pos?.y))place(pos.x,pos.y);}catch{}
+    grip.addEventListener('pointerdown',e=>{
+      if(!e.isPrimary||e.button!==0)return;
+      e.preventDefault();const r=toolbar.getBoundingClientRect();
+      drag={id:e.pointerId,x:e.clientX-r.left,y:e.clientY-r.top};
+      grip.setPointerCapture(e.pointerId);grip.style.cursor='grabbing';
+    });
+    grip.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)place(e.clientX-drag.x,e.clientY-drag.y);});
+    function stopDrag(e){if(drag?.id!==e.pointerId)return;drag=null;grip.style.cursor='grab';const r=toolbar.getBoundingClientRect();place(r.left,r.top,true);}
+    grip.addEventListener('pointerup',stopDrag);grip.addEventListener('pointercancel',stopDrag);grip.addEventListener('lostpointercapture',stopDrag);
+    grip.addEventListener('keydown',e=>{
+      const delta={ArrowLeft:[-24,0],ArrowRight:[24,0],ArrowUp:[0,-24],ArrowDown:[0,24]}[e.key];
+      if(!delta)return;e.preventDefault();const r=toolbar.getBoundingClientRect();place(r.left+delta[0],r.top+delta[1],true);
+    });
+    function clampPalette(){if(moved&&!drag){const r=toolbar.getBoundingClientRect();place(r.left,r.top);}}
+    window.addEventListener('resize',clampPalette);
+    if(typeof ResizeObserver==='function')new ResizeObserver(clampPalette).observe(toolbar);
     // Keep a selection available when clicking the toolbar in desktop browsers.
     el('edit').addEventListener('pointerdown', e => { if (window.getSelection()?.toString()) e.preventDefault(); });
     function capture(objectTable=null) {

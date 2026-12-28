@@ -24,7 +24,13 @@ test('real Chromium: capture two editorial intentions from a reader projection',
  const p2=sections[1].querySelectorAll('p')[2];
  q('[data-edit]').click();
  if(!q('[data-panel]').hidden)throw Error('empty selection');
- select(p);q('[data-edit]').click();
+ select(p);
+ const palette=document.querySelector('#lbf-edit'),before=palette.getBoundingClientRect();
+ q('[data-move]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
+ if(palette.getBoundingClientRect().top>=before.top||getSelection().toString()!==p.textContent)throw Error('move or selection lost');
+ for(let i=0;i<60;i++)q('[data-move]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
+ if(palette.getBoundingClientRect().top!==0)throw Error('viewport clamp');
+ q('[data-edit]').click();
  const expected=p.textContent;
  q('[data-panel] textarea').value='Test synthétique 1';q('[data-add]').click();
  select(p2);q('[data-edit]').click();q('[data-panel] textarea').value='Test synthétique 2';q('[data-add]').click();
