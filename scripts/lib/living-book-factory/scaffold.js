@@ -177,6 +177,8 @@ Ce n'est ni un simple livre électronique mis à jour, ni un fil sans mémoire :
 
 ## 3. Navigation et surfaces du projet
 
+- [Manifeste du Livre Vivant (living-book/v1)](living-book.yml) — identité et pointeur de composition (\`projection.selection\` lorsqu'il est déclaré).
+- [Contrat commun des manifestes et sélections](https://github.com/JeanHuguesRobert/cogentia/blob/main/research/living_book_factory.md#41-manifest-and-selection-executable-contract-2026-12-28).
 - [Manuscrit du Livre](manuscript/README.md)
 - [Magazine](magazine/README.md)
 - [Architecture technique](architecture.md)

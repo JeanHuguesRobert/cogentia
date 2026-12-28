@@ -229,6 +229,62 @@ extensions:
 
 The manifest is not the Corpus and is not the full project model. It is a minimum self-description sufficient for generation, validation, and introspection.
 
+### 4.1. Manifest and selection: executable contract (2026-12-28)
+
+The entry point to a Living Book is its **single** `living-book/v1` manifest. The Factory scaffolds `living-book.yml`; existing consumers also use `manifest.yml`. Both names are supported by the working renderer, but do not place both in the same project: discovery order is not yet identical across all consumers. The [JSON schema](../schemas/living-book.v1.schema.json) describes the format; the [runtime validator](../scripts/lib/living-book-factory/manifest.js) implements a bounded set of checks, not a complete JSON Schema evaluation.
+
+A book manifest describes identity and editorial intent, not the current contents or effective deployment. Its optional `projection.selection` identifies the ordered working composition relative to the book directory. Prefer explicit selection for new public working projections over legacy directory discovery.
+
+The following minimal example uses the existing contract, not a new schema:
+
+~~~yaml
+# living-book.yml (excerpt)
+projection:
+  selection: projections/n1-working.yml
+~~~
+
+~~~yaml
+# projections/n1-working.yml (example)
+status: in_preparation
+frozen: false
+source_scope: corpus-public
+chapters:
+  - manuscript/01-introduction.md
+magazine:
+  - magazine/01-chronicle.md
+annexes:
+  - annexes/01-evidence.md
+~~~
+
+The [selection loader](../scripts/lib/living-book-factory/projection-selection.js) defines the executable semantics:
+
+- Reader parts, in order: `chapters`, `magazine`, `cases`, `annexes`; each list preserves its declared order. At least one chapter is required for an integrated working reader. `editorial_notes` records fabrication inputs without making them reader copy.
+- Paths are resolved to existing Markdown files, with duplicate resolved sources rejected. Book-local paths are the ordinary form. With `source_scope: corpus-public`, normalized paths may also address public documents in the repository's `research/` directory, not arbitrary sibling projects; explicit frontmatter `visibility: public` is required. The scope restricts admissible sources; it does not select all admissible documents.
+- `resources` may select individually addressable pages with explicit `id`, `source` (repository-relative Markdown path) and `route` (under `/ressources/`). The resource contract independently requires public visibility and a title. These pages are not automatically inserted in the integrated reader. Resource-only projections need not select a chapter.
+- `edition_identity`, when present, references the existing registered preparing edition identity (JSON under `projections/`). It is not created by rendering. `editorial_edit` and per-resource `editorial_edit` opt into their respective editorial proposal interfaces, not an unrestricted write grant. `dispositions` records existing judgments under the Delta Disposition contract.
+- Frozen selections are refused by the working renderer. The selection, source digests and generated artifact digests are recorded in the working projection receipt. Publication and freezing remain distinct operations.
+
+### 4.2. Descriptor ownership and discovery
+
+Starting from the manifest address, the book directory is the local discovery root. The following table describes existing contracts and conventions; optional surfaces may be absent and must not be invented merely to complete the table.
+
+| Descriptor or convention | Responsibility / source of truth |
+|---|---|
+| `living-book.yml` or `manifest.yml` | Stable book identity, institution, editorial capabilities, selection pointer. |
+| Selection named by `projection.selection` | Exact working composition, order and admitted sources; not a second identity registry. |
+| `README.md`, `architecture.md`, `editorial-architecture.md` | Human and agent navigation, local adaptations and rationale. |
+| `corpus.yml` | Corpus map, source references and contextual observations; does not supersede book identity or live evidence. |
+| `guide-profile.yml` | Guide grounding and service profile, if enabled. |
+| `site/homepage.json`, `site/participation.json` | Navigation and contribution presentation. |
+| `site/editorial-indexes.json` | Generated index regions and targets; derive entries from the admitted selection instead of maintaining another list. |
+| `editions/index.md`, registered edition identity and immutable release | Edition history and evidence; see [build and release policy](../docs/living-book-build-release-policy.md). |
+| Generated `projections/preview.yml` | Working build receipt, not source selection or publication proof. |
+| Operational publication profile and live receipt | Deployment topology, local ownership, authority, effective bytes; see [Operium](https://github.com/JeanHuguesRobert/operium/blob/main/docs/living-books-deployment.md). |
+
+A manifest locator can identify its repository and project directory without copying them into its contents. Current Factory paths and the Barons publication profiles still have repository-specific conventions; remote manifest discovery and recurring cross-repository publication are not yet a qualified universal capability. The local owner broker must continue independently to admit actual deployment effects. Do not copy deployment grants into an editorial manifest.
+
+For a concrete instance, see [Cogentia's entry point](../projects/cogentia/README.md), [manifest](../projects/cogentia/living-book.yml) and [working selection](../projects/cogentia/projections/n1-working.yml). Run `node scripts/living-book.js validate <manifest>`, `inspect <manifest>` and an isolated `render <book-directory> --out <new-directory> --date YYYY-MM-DD` to distinguish declaration, local inspection and fabricated output. Consult the live receipt separately to establish publication.
+
 ## 5. Self-description as executable metacognitive instrumentation
 
 A Living Book SHOULD be able to declare what it claims to implement. The Factory can then compare declared state with observed implementation.

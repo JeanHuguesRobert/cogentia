@@ -26,5 +26,5 @@ review:
 # Architecture de déploiement — Cogentia
 
 - **Hôte cible :** `cogentia.acorsica.org`
-- **Statut :** Nom cible déclaré ; DNS, TLS et déploiement non vérifiés.
+- **Statut observé le 28 décembre 2026 :** [première publication vérifiée le 19 décembre](https://github.com/JeanHuguesRobert/cogentia/issues/356#issuecomment-7873850430), HTTP 200 confirmé aujourd’hui. La composition de travail la plus récente n’est pas encore servie ; le profil récurrent inter-dépôt et l’admission opérationnelle restent à établir dans [#274](https://github.com/JeanHuguesRobert/cogentia/issues/274).
 - **Autorité opérationnelle :** Operium possède la responsabilité exclusive des déploiements et modifications DNS.

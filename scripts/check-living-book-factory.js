@@ -107,6 +107,10 @@ try {
   }
 
   assert.ok(fs.existsSync(path.join(bookDir, 'README.md')), 'README.md must exist');
+  const entryPoint = fs.readFileSync(path.join(bookDir, 'README.md'), 'utf8');
+  assert.match(entryPoint, /\]\(living-book\.yml\)/, 'Scaffold entry point must expose the actual book manifest');
+  assert.ok(entryPoint.includes('projection.selection'), 'Scaffold entry point must explain composition discovery');
+
   assert.ok(fs.existsSync(path.join(bookDir, 'corpus.yml')), 'corpus.yml must exist');
   const buildIgnore = fs.readFileSync(path.join(bookDir, '.gitignore'), 'utf8');
   for (const rel of ['/projections/preview.pdf', '/projections/preview.epub', '/site/book.pdf', '/site/book.epub']) {

@@ -1,5 +1,6 @@
 status: in_preparation
 frozen: false
+source_scope: corpus-public
 chapters:
   - manuscript/01-introducing-cogentia.md
   - manuscript/02-genese.md
