@@ -136,19 +136,22 @@ grant. An unknown destination is an unconfirmed effect, not a reason to
 replay. Other interaction operations are not yet qualified for this
 adapter. The common gate does not grant any additional authority.
 
-### Continuity of commissioned work across Step ceiling increases (#324)
+### Continuity of commissioned work across compatible amendments (#324)
 
 An existing commission retains its original reviewed plan, version, assignment
 and allocation. The worker can use a later current mandate version only when
 the committed consecutive amendments since commissioning are exclusively
-increases of the Step ceiling, preserving all other scope and validity
-fields. This is a structural continuity test, not issuer verification.
+increases of the Step ceiling or pure additions to the positive capability
+list, preserving all other scope and validity fields. The original
+commission's reviewed routes do not grow when the root gains a capability.
+This is a structural continuity test, not issuer verification.
 The existing independent issuer, current-version authority, route,
 revocation, local allocation and before-dispatch checks still apply.
 Each claimed act pins the current effective version; a change during
 the claim invalidates that preflight. Existing receipts and allocation
-accounting are not rewritten. Other scope changes remain outside this
-initial compatibility case.
+accounting are not rewritten. Removals, new prohibitions, changes of
+operation policy, or other unqualified scope changes remain outside this
+compatibility case.
 
 The protected Step-ceiling consent now checks actual compatibility rather
 than rejecting every unfinished current-version work. A verified owner
@@ -162,6 +165,20 @@ existing topic audit and lookup methods on the same locked store, and
 the Principal's authenticated exact-plan decision and atomic funding
 remain required. The native-resource amendment preflight is unchanged.
 This is not a general mandate migration or a new grant.
+
+### Reconciliation of an expired commission (#324)
+
+The internal `reconcileExpiredOwnerCommission` maintenance function accepts
+an explicitly selected, expired owner commission at a verified idle boundary.
+It previews the existing allocation and actual settled usage before mutation.
+The canonical Task lifecycle records cancellation (not successful work),
+then the existing delegated-budget seal and settlement return unused Steps.
+No handler is invoked and no original commission or receipt is rewritten.
+The operation has no public MCP route. A completed reconciliation is
+idempotently observable; an interrupted closure requires reconciliation
+before another action. A dependent MultiMCP program or external CPS return
+is a separate lifecycle, not declared complete by retiring its funding.
+Do not use this function to close an uncertain in-flight effect.
 
 ### Mission evidence for commissioned work (#324)
 

@@ -10,7 +10,7 @@ import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-c
 import {recordMandateControl} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {johnStepBudgetPlan,fundConsentedStepExtension} from './john-step-budget-extension.mjs';
-import {commissionedEffectiveVersion} from './commissioned-mandate-continuity.mjs';
+import {commissionedEffectiveVersion,onlyAllowedActionAdditions} from './commissioned-mandate-continuity.mjs';
 import {issueVerifiedJohnRoot} from './john-root-issuance.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
 import {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,proposalHash,publicKeyFingerprint} from './john-root-mandate.js';
@@ -1687,7 +1687,7 @@ test('commissioned work does not continue through a changed scope or a revoked c
    assert.equal(initial.ok,true,JSON.stringify(initial));
    const m=resolveMandate(f.rootStore,REF);
    if(mode==='scope'){
-    const scope={...m.scope,allowed_actions:[...m.scope.allowed_actions,'browser.hosted.inspect']};
+    const scope={...m.scope,allowed_actions:['browser.hosted.inspect']};
     const changed=await f.workflow.applyAuthenticated({session:f.input.session,mandate:{
      mandate_ref:REF,principal_ref:m.principal_ref,expected_version:m.version,scope,
      valid_from:m.valid_from,valid_until:m.valid_until,reason:'Synthetic distinct scope amendment'}});
@@ -1762,4 +1762,49 @@ test('expired owner commission retires at an idle boundary and returns only unus
    assert.equal(f.packetStore.auditCommitments().ok,true);
   })}finally{f.close()}
  }
+});
+
+
+test('ordinary commissioned work continues after an additive authority amendment without acquiring its new means',async()=>{
+ const f=fixture();try{await withTurns(f,async({a,plan,run,finish,local,runner})=>{
+   const initial=await run('before-addition');assert.equal(initial.ok,true,JSON.stringify(initial));
+   const creation=f.packetStore.listTopic('packet:'+a.packet_ref)[0];
+   const before=local(),parentBefore=f.ledger().snapshot(),m=resolveMandate(f.rootStore,REF);
+   const scope={...m.scope,allowed_actions:[...m.scope.allowed_actions,'browser.navigation.instances']};
+   const changed=await f.workflow.applyAuthenticated({session:f.input.session,mandate:{
+    mandate_ref:REF,principal_ref:m.principal_ref,expected_version:m.version,scope,
+    valid_from:m.valid_from,valid_until:m.valid_until,reason:'Synthetic independent capability addition'}});
+   assert.equal(changed.ok,true,JSON.stringify(changed));
+   assert.equal(commissionedEffectiveVersion(f.rootStore,REF,plan.intent.mandate_version),'v2');
+   assert.deepEqual(local(),before);
+   assert.deepEqual(f.ledger().snapshot().reserved,parentBefore.reserved);
+   assert.deepEqual(f.packetStore.listTopic('packet:'+a.packet_ref)[0],creation);
+   const bad=await runner.run({auth:f.input.auth,semanticSurface:true,args:{
+     work_ref:a.packet_ref,capability:'browser.navigation.instances',
+     arguments:{target:'node:fracta2',provider:'navigation-gateway',execution_mode:'normal',timeout_ms:1000},
+     work_turn:{id:'not-in-original-plan',kind:'act'}},invoke:async()=>{throw Error('must_not_dispatch')}});
+   assert.equal(bad.ok,false);assert.deepEqual(local(),before);
+   const next=await run('after-addition','pwd');assert.equal(next.ok,true,JSON.stringify(next));
+   assert.equal(next.turn_receipt.result.trace.verification.cop_spend.mandate_version,'v2');
+   const final=await finish();assert.equal(final.ok,true,JSON.stringify(final));
+   assert.equal(f.ledger().snapshot().reserved.max_steps,0);
+   assert.equal(f.ledger().snapshot().settled.max_steps,2);
+ })}finally{f.close()}
+});
+test('additive comparison rejects changes of existing rights, conditions, validity or identity',()=>{
+ const f=fixture();try{
+   const a=resolveMandate(f.rootStore,REF);
+   const b={...a,version:'v2',scope:{...a.scope,allowed_actions:[...a.scope.allowed_actions,'browser.navigation.instances']}};
+   assert.equal(onlyAllowedActionAdditions(a,b),true);
+   for(const changed of [
+     {...b,scope:{...b.scope,allowed_actions:['browser.navigation.instances']}},
+     {...b,scope:{...b.scope,allowed_actions:[...a.scope.allowed_actions,'*']}},
+     {...b,scope:{...b.scope,allowed_actions:[...a.scope.allowed_actions,a.scope.forbidden_actions[0]]}},
+     {...b,scope:{...b.scope,forbidden_actions:[]}},
+     {...b,scope:{...b.scope,standing_operations:[]}},
+     {...b,scope:{...b.scope,budget_ceiling:{max_steps:1}}},
+     {...b,valid_until:'2027-01-02T00:00:00Z'},{...b,logical_agent_ref:'agent:other'},
+     {...b,status:'suspended'},
+   ])assert.equal(onlyAllowedActionAdditions(a,changed),false,JSON.stringify(changed));
+ }finally{f.close()}
 });
