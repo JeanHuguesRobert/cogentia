@@ -82,10 +82,35 @@ test('one authenticated amendment, unchanged capabilities, recurring daily grant
 
    const again=await fund();assert.equal(again.already_funded,true);assert.equal(again.grant_ref,first.grant_ref);
    assert.equal(store.replay().length,count);
-   trusted=false;assert.equal(await resolved.context.verifyAdmission(input),false);assert.equal((await fund()).ok,false);assert.equal(store.replay().length,count);
+   // A real authenticated additive amendment is irrelevant to the native
+   // policy. Keep today's original grant; do not extend or reissue it.
+   const m=resolveMandate(store,ref);
+   const amended=await workflow.applyAuthenticated({session:{accessToken:'owner-session'},mandate:{
+     mandate_ref:ref,principal_ref:m.principal_ref,expected_version:m.version,
+     scope:{...m.scope,allowed_actions:[...m.scope.allowed_actions,'browser.navigation.instances']},
+     valid_from:m.valid_from,valid_until:m.valid_until,reason:'Synthetic independent capability addition'}});
+   assert.equal(amended.ok,true,JSON.stringify(amended));
+   assert.equal(await resolved.context.verifyAdmission(input),false);
+   const afterCount=store.replay().length;
+   const same=await fund();assert.equal(same.ok,true,JSON.stringify(same));
+   assert.equal(same.already_funded,true);assert.equal(same.grant_ref,first.grant_ref);
+   const fresh=await get();assert.equal(fresh.ok,true);assert.equal(fresh.grant_ref,first.grant_ref);
+   assert.equal(await fresh.context.verifyAdmission(input),true);
+   assert.equal(store.replay().length,afterCount);
+   trusted=false;assert.equal(await fresh.context.verifyAdmission(input),false);assert.equal((await fund()).ok,false);assert.equal(store.replay().length,afterCount);
    trusted=true;time+=86400000;assert.equal(await resolved.context.verifyAdmission(input),false);assert.equal((await get()).ok,false);
    const next=await fund();assert.equal(next.ok,true);assert.notEqual(next.budget_id,first.budget_id);
    assert.equal(store.replay().filter(e=>e.event_type==='ExecutionBudgetGrant').length,2);
+   const current=resolveMandate(store,ref);
+   const restricted=await workflow.applyAuthenticated({session:{accessToken:'owner-session'},mandate:{
+     mandate_ref:ref,principal_ref:current.principal_ref,expected_version:current.version,
+     scope:{...current.scope,forbidden_actions:[...current.scope.forbidden_actions,'browser.navigation.instances']},
+     valid_from:current.valid_from,valid_until:current.valid_until,reason:'Synthetic restriction'}});
+   assert.equal(restricted.ok,true,JSON.stringify(restricted));
+   const restrictedCount=store.replay().length;
+   assert.equal((await fund()).ok,false);
+   assert.equal((await get()).ok,false);
+   assert.equal(store.replay().length,restrictedCount);
    assert.equal(store.auditCommitments().ok,true);
  }finally{store.close()}
 });

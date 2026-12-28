@@ -11,6 +11,7 @@ import {JOHN_NATIVE_RESOURCE_POLICY as POLICY,JOHN_NATIVE_OBSERVATION_POLICY as 
 import {cloudflareDailyPoolRef,cloudflareQuantity,resolveCloudflareDailyPool} from './cloudflare-native-pool.mjs';
 import {STANDING_MANDATE_REF,STANDING_GENERAL_HOST_PROFILE} from './john-standing-mission-authority.js';
 import {onlyStepCeilingIncrease} from './john-step-budget-extension.mjs';
+import {onlyAllowedActionAdditions} from './commissioned-mandate-continuity.mjs';
 
 const REF=STANDING_MANDATE_REF;
 const deny=error=>({ok:false,error,mandate_amended:false});
@@ -108,8 +109,13 @@ function poolExpectation({store,verifyIssuer,account,now}){
  if(declarations.at(-1)?.version!==m.version)return null;
  for(let i=declarations.length-1;i>0;i--){
   const prior=declarations[i-1],next=declarations[i];
-  if((!onlyStepCeilingIncrease(prior,next)&&!onlyNativeObservationChange(prior,next))||!matchesJohnNativeResourcePolicy(prior.scope)||
-     Number(next.version.slice(1))!==Number(prior.version.slice(1))+1)break;
+  // The already issued daily grant retains its own original accounting
+  // mode and policy. A pure capability addition leaves that policy intact;
+  // the existing independent issuer/current-authority checks still apply.
+  if((!onlyStepCeilingIncrease(prior,next)&&!onlyNativeObservationChange(prior,next)&&
+      !onlyAllowedActionAdditions(prior,next))||!matchesJohnNativeResourcePolicy(prior.scope)||
+     Number(next.version.slice(1))!==Number(prior.version.slice(1))+1||
+     next.metadata?.amendment?.previous_version!==prior.version)break;
   compatible.set(Number(prior.version.slice(1)),prior.scope.native_resource_allowance);
  }
  const stillCurrent=()=>current()?.version===m.version&&cloudflareDailyPoolRef(account,now()).budget_id===budget_id;

@@ -166,6 +166,14 @@ the Principal's authenticated exact-plan decision and atomic funding
 remain required. The native-resource amendment preflight is unchanged.
 This is not a general mandate migration or a new grant.
 
+The existing daily native-resource pool also preserves its original
+grant through a pure capability addition that leaves all other scope
+fields unchanged. A new resolver context checks the current independently
+verified mandate; an older context is not silently rebound. The original
+daily grant, balance and accounting mode remain intact. This is not a
+new allowance, a top-up or an extension of a work's reviewed routes.
+
+
 ### Reconciliation of an expired commission (#324)
 
 The internal `reconcileExpiredOwnerCommission` maintenance function accepts
