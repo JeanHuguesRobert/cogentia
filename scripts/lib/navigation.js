@@ -59,6 +59,13 @@ export const SEED_CONCEPT_ALIASES = [
     canonical_url: "https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/second_method.md"
   },
   {
+    name: "Semantic Propagation Rule",
+    aliases: ["semantic propagation", "propagation sémantique", "propagation semantique"],
+    canonical_repo: "cogentia",
+    canonical_rel: "research/semantic_propagation_rule.md",
+    canonical_url: "https://github.com/JeanHuguesRobert/cogentia/blob/main/research/semantic_propagation_rule.md"
+  },
+  {
     name: "Conceptual Gravity",
     aliases: ["conceptual gravity", "self-orienting corpus", "self-orienting reactive corpus", "corpus.orient"],
     canonical_repo: "cogentia",

@@ -5,8 +5,8 @@ description: "Operational source rule for the Cogentia Commons Living/Reactive C
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: "2026-08-22"
-last_modified_at: "2026-08-22"
-version: "0.1"
+last_modified_at: "2026-12-28"
+version: "0.2"
 status: "working source rule"
 license: "CC BY-SA 4.0"
 language: "en"
@@ -238,3 +238,27 @@ semantic-delta
 ```
 
 This should remain assistive rather than sovereign. Semantic dependency discovery will necessarily contain false positives and omissions. The tool's job is to reduce forgotten propagation, not to decide doctrine.
+
+
+## 10. Propagation and reconciliation — 2026-12-28
+
+The Principal explicitly connects anticipatory maintenance and the Sleep Cycle to propagation in the Reactive Corpus. The following is an operational refinement to be tested, not a claim that the full propagation engine is already implemented.
+
+**Propagate a significant change and its possible consequences, not indiscriminately a replacement value.** A discovery may invalidate an assertion, but it may also complete it, open a new possibility or make a previously unrelated document relevant. A change to a dependent source may in turn initiate a new propagation. This is not restricted to the maintenance of derived products.
+
+Distinguish the kinds of edges in the [Corpus graph contract](../docs/corpus-graph-contract.md). A declared derivation or actual build input is stronger evidence of dependency than a navigation link. A reference, a shared concept, or semantic proximity supplies a candidate for Judgment, not a proven dependency. Direction of propagation follows the dependency or actual semantic consequence, not necessarily the direction of a hyperlink. Do not equate public visibility with source authority.
+
+There are two complementary paths:
+
+- **Reactive path:** when a material change is established, expose a version-bound delta to interested dependents through existing event and Cognitive Packet routing. Deterministic consequences can be recomputed under their own mandates; uncertain consequences become review candidates.
+- **Reconciliation path:** the existing Sleep Cycle discovers missed changes, reconsiders unfinished consequences and examines more distant semantic relationships on residual capacity. It is not the exclusive trigger or a second event protocol.
+
+A propagated effect should be idempotent over the relevant source delta, dependent identity and examined state. Coalesce successive changes when intermediate states are not needed for understanding; retain their historical evidence. Distinguish a changed dependent, a justified no-change decision, and an unresolved or deferred consequence. Do not advance its reviewed frontier on mere delivery. A relevant new semantic change can produce further propagation; an unrelated commit, observation timestamp or generated backlink is not itself such a change. Cyclic neighborhoods are normal: converge locally toward a reviewed fixed point, within budget, and retain unresolved frontiers as continuations rather than claiming global completion.
+
+The lineage is consistent with [Reactive Sets in Inox](https://github.com/JeanHuguesRobert/Inox/blob/master/research/reactive_sets_inox_cop_implementation.md) and the [Reactive Cognitive COP Extension](https://github.com/JeanHuguesRobert/inseme/blob/main/research/reactive_cognitive_cop_extension.md): declarative interest, governed packet circulation and eventual reconciliation. Reuse those contracts rather than introducing a separate cognitive message bus. Unlike deterministic reactive dataflow, semantic consequences may suspend execution for Judgment.
+
+### First practical slice: the Carnets
+
+An observed new or revised Substack appearance enters the sovereign Ubikia register. The public catalogue is a dynamic projection; the reading trail requires editorial Judgment; the dated appearance is historical evidence. The deterministic Sleep Cycle phase `derived_product_review` (Cogentia #124/#266, commit `3d42a474`) compares the guide against its previously examined graph and emits an idempotent candidate into the existing review queue where necessary. This qualifies detection and candidate production, not general semantic propagation, automatic external publication, or the execution of the next autonomous wake.
+
+Extend from that slice by connecting the immediate reconciliation event and the deferred review route to the same causal identity. A subsequent substantive improvement to the guide may reveal further consequences in the Corpus, including concept navigation, Living Books or other sources. Assess these rather than automatically rewriting them. The case is tracked in [Cogentia #116](https://github.com/JeanHuguesRobert/cogentia/issues/116), [#266](https://github.com/JeanHuguesRobert/cogentia/issues/266) and [Ubikia #45](https://github.com/JeanHuguesRobert/ubikia/issues/45).

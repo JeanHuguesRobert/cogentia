@@ -465,6 +465,10 @@ node scripts/cogentia.js sleep-cycle --resume cont_sleep_audit_1725055000_172505
 node scripts/test-corpus-sleep-cycle.js
 ```
 
+## Semantic propagation and reconciliation (#116)
+
+The [Semantic Propagation Rule](../research/semantic_propagation_rule.md) distinguishes immediate routing of material source changes from deferred reconciliation. The Sleep Cycle is the latter: discover missed or unresolved consequences, surface candidates, and use residual capacity to explore less evident semantic relations. It complements, rather than replaces, immediate reactive routing. A changed artifact may reveal new material consequences; an unchanged or merely reobserved artifact need not initiate another propagation. Do not confuse the existing candidate queue with a general propagation engine.
+
 ## Deterministic maintenance of living derivatives (#266, 2026-12-28)
 
 The ordinary Sleep Cycle now runs one bounded `derived_product_review` phase after the published Git refresh (including a cadenced reuse of already acquired refs), before Monte Carlo sampling. It is the first consumer of the anticipatory-maintenance proposal in [Update Policy Registry](update-policy-registry.md), not a new clock, per-document timer, or restoration of all grouped refreshes.

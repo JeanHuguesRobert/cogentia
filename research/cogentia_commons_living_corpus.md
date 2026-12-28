@@ -95,6 +95,8 @@ The Living Corpus is not merely a folder of Markdown files. It is a versioned co
 6. It is **reactive but not opaque**: mechanical views may be regenerated automatically, while semantic or public-facing refreshes are delegated to agents or humans through explicit continuations.
 7. It is **local-first and GitHub-compatible**: it must work on a local filesystem and also map naturally to GitHub URLs, issues, commits, branches, and pull requests.
 
+The [Semantic Propagation Rule](semantic_propagation_rule.md) extends property 6: a material source change exposes its possible consequences across the Corpus, beyond the maintenance of declared derived products. Immediate reactive routing and deferred Sleep Cycle reconciliation are complementary; a semantic consequence may suspend for Judgment. The Carnets review is a bounded first slice, not a general propagation engine.
+
 The current implementation surface is the CLI:
 
 ```bash

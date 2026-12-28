@@ -562,6 +562,8 @@ This is a derived-view step in the same family as backlinks, trails and document
 
 Taken together — mechanical views that regenerate themselves, and judgment-requiring products that are delegated and refreshed on demand — these artefacts define the intended **reactive corpus** loop: documents, websites, and other rendered surfaces stay live by reacting to changes in their sources rather than silently drifting. Consolidation note, 2026-06-09: this loop is doctrinally stable but only partially implemented in the current v2 CLI. Mechanical corpus verification is active; grouped derived-product scheduling still needs to be restored or redesigned.
 
+The [Semantic Propagation Rule](semantic_propagation_rule.md) generalizes the upkeep loop to material source changes and candidate semantic dependents. Route known consequences promptly and reconcile missed or deferred consequences through the existing Sleep Cycle. Only a genuinely new relevant change initiates further propagation; distinguish a reviewed no-op from an unresolved consequence. The first Carnets audit consumer is implemented (Cogentia #124/#266); general propagation tooling remains open in #116.
+
 ---
 
 ## 5. Transformation map of this document
