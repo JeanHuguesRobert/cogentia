@@ -497,8 +497,32 @@ targeted mode does not fetch, change checkouts or consume embedding wake
 markers. A mismatch or unavailable object is partial, not a no-op. The
 result provides the same candidate identity and, if relevant, its advisory
 review payload. This enables the active handler to continue Judgment in the
-owning packet (#45), without waiting for the ordinary cycle. The targeted
-path is read-only and the ordinary cycle remains the queue producer for this
-family. No claim of automatic event dispatch or concurrent queue admission
-is made. Qualify durable multi-producer admission using existing COP
-mechanisms before enabling a second writer; don't create another queue.
+owning packet (#45), without waiting for the ordinary cycle. The targeted path is read-only by default.
+
+### Owner-local durable admission (next increment, 2026-12-28)
+
+After Ubikia's ledger and navigation graph are reconciled and their commit
+published, run the same targeted command with `--admit-derived-review`.
+This mode requires the exact published Ubikia revision and uses the same
+state root as the ordinary cycle. A candidate is admitted to the existing
+advisory queue once; the receipt distinguishes `admitted`,
+`already_present` and `not_needed`. It also returns the candidate for the
+active handler. This is an explicit step of the existing publication
+procedure, not an automatic Git hook or another timer. A deferred or
+partial result does not undo the published source or advance the guide's
+reviewed frontier; the ordinary cycle can reconcile it later.
+
+On Linux, all writers through SleepCycleReviewQueue now serialize admission
+and decisions using flock on the existing append-only queue inode (no second
+queue or lock-file lifecycle). Initialization never truncates an existing
+file; successful append is synced before returning, and lock ownership ends
+with the process/descriptor lifetime. Contention is bounded; derived review
+can defer without an append. The queue inode must not be replaced while
+writers are active. Other platforms retain the legacy single-writer mode;
+foreground concurrent admission is refused there. The owner-local
+qualification is not distributed COP admission, nor does the advisory signal
+itself confer authority to mutate a product. No automatic dispatch,
+Judgment execution or effect settlement is claimed by this increment.
+The next slice is the return of Judgment on a real candidate through its
+owning Cognitive Packet, with a reviewed frontier and a verified effect or
+reasoned no-op.

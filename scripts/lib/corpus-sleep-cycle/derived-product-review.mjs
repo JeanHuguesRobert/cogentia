@@ -31,13 +31,14 @@ export function derivedReviewSignal({report,guide,graph,revision,reviewedRevisio
   maintenance:{packet_ref:'https://github.com/JeanHuguesRobert/ubikia/issues/45',report,may_execute:false}};
 }
 export function runDerivedProductReview({root,registryPath,cacheRoot,cacheOnly=false,scope='all',view='public',
- maxWallTimeMs=6000,isIdle=()=>false,queueRoot,reportOnly=false,expectedSourceRevision,includeCandidate=false}={}){
+ maxWallTimeMs=6000,isIdle=()=>false,queueRoot,reportOnly=false,expectedSourceRevision,includeCandidate=false,requireConcurrent=false}={}){
  const started=Date.now(),deadline=started+Math.min(6000,maxWallTimeMs);
  const receipt=(status,code,extra={})=>({phase,status,code,scope:'registered_public_observations_only',elapsed_ms:Date.now()-started,...extra});
  const stop=()=>Date.now()>=deadline?'review_wall_budget_exhausted':!isIdle()?'foreground_or_system_demand':null;
  const guard=()=>{const r=stop();if(r)throw Object.assign(Error(r),{deferred:true});};
  if(!Number.isFinite(maxWallTimeMs)||maxWallTimeMs<=0)return receipt('deferred','review_wall_budget_exhausted');
  if(view!=='public'||!['all','ubikia'].includes(scope))return receipt('skipped','outside_public_pilot_scope');
+ if(requireConcurrent&&(reportOnly||!(/^[a-f0-9]{40}$/.test(expectedSourceRevision||''))))return receipt('failed','published_admission_requires_revision');
  try{
   guard();
   const options={root,registryPath,view:'public',scope:'all',cacheRoot,cacheOnly};
@@ -79,14 +80,18 @@ export function runDerivedProductReview({root,registryPath,cacheRoot,cacheOnly=f
   let added=0;
   if(signal&&!reportOnly){
    guard();
-   added=new SleepCycleReviewQueue({root:queueRoot||root}).appendSignals([signal]).added;
+   added=new SleepCycleReviewQueue({root:queueRoot||root}).appendSignals([signal],{
+    requireConcurrent,maxWaitMs:Math.max(0,Math.min(250,deadline-Date.now())),beforeWrite:guard}).added;
   }
   return receipt('completed',signal?'editorial_review_candidate':'no_registered_drift',{
    article_count:report.article_count,linked_count:report.linked_count,review_required:report.review_required,
    candidate_count:signal?1:0,new_review_queue_signals:added,report_only:reportOnly,
    candidate_id:signal?.id??null,...(includeCandidate&&signal?{candidate:signal}:{}),
+   admission:reportOnly?'report_only':!signal?'not_needed':added?'admitted':'already_present',
    source_revision:pin.revision,reviewed_revision:reviewedRevision,guide_blob:guide.blob,graph_blob:graph.blob,
    changes:Object.fromEntries(keys.map(k=>[k,report[k].length]))});
  }catch(e){if(e.deferred||e.code==='AUDIT_DEADLINE')return receipt('deferred',e.deferred?e.message:'review_wall_budget_exhausted');
+  if(e.code==='REVIEW_QUEUE_BUSY')return receipt('deferred','review_queue_busy');
+  if(e.code==='REVIEW_QUEUE_LOCK_UNAVAILABLE')return receipt('PARTIAL','review_queue_lock_unavailable');
   return receipt('PARTIAL','published_guide_review_unavailable');}
 }

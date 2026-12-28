@@ -40,7 +40,10 @@ test('pinned public trail review uses the existing queue, stable across unrelate
  assert.equal(immediate.code,'editorial_review_candidate');assert.equal(immediate.candidate.id,immediate.candidate_id);
  assert.equal(immediate.new_review_queue_signals,0);assert.equal(existsSync(join(queueRoot,'.cogentia')),false);
  assert.equal(runDerivedProductReview({...opts,reportOnly:true,expectedSourceRevision:reviewed}).code,'published_source_revision_mismatch');
- const result=runDerivedProductReview(opts);assert.equal(result.candidate_id,immediate.candidate_id);assert.equal(result.status,'completed');assert.equal(result.new_review_queue_signals,1);assert.equal(result.changes.missing_from_guide,1);
+ const admitted=runDerivedProductReview({...opts,requireConcurrent:process.platform==='linux',expectedSourceRevision:changedRevision,includeCandidate:true});
+ assert.equal(admitted.candidate_id,immediate.candidate_id);assert.equal(admitted.admission,'admitted');assert.equal(admitted.new_review_queue_signals,1);
+ const result=runDerivedProductReview(opts);assert.equal(result.candidate_id,immediate.candidate_id);assert.equal(result.status,'completed');assert.equal(result.new_review_queue_signals,0);assert.equal(result.admission,'already_present');assert.equal(result.changes.missing_from_guide,1);
+ assert.equal(runDerivedProductReview({...opts,requireConcurrent:true}).code,'published_admission_requires_revision');
  const queue=join(queueRoot,'.cogentia/sleep_cycle_review_queue.jsonl'),before=readFileSync(queue,'utf8');
  assert.equal(JSON.parse(before).maintenance.may_execute,false);
  assert.equal(runDerivedProductReview(opts).new_review_queue_signals,0);
@@ -48,7 +51,10 @@ test('pinned public trail review uses the existing queue, stable across unrelate
  assert.equal(readFileSync(queue,'utf8'),before);assert.equal(readFileSync(join(repo,guide),'utf8'),original);
  put(graph,data([{...a,body_sha256:'c'.repeat(64)},b]));publish();assert.equal(runDerivedProductReview({...opts,reportOnly:true}).new_review_queue_signals,0);
  assert.equal(readFileSync(queue,'utf8'),before);
- assert.equal(runDerivedProductReview(opts).new_review_queue_signals,1);
+ const later=runDerivedProductReview(opts);assert.equal(later.new_review_queue_signals,1);
+ const laterRevision=git(repo,'rev-parse','HEAD');
+ const foregroundReplay=runDerivedProductReview({...opts,expectedSourceRevision:laterRevision,requireConcurrent:process.platform==='linux'});
+ assert.equal(foregroundReplay.candidate_id,later.candidate_id);assert.equal(foregroundReplay.admission,'already_present');assert.equal(foregroundReplay.new_review_queue_signals,0);
  assert.equal(runDerivedProductReview({...opts,isIdle:()=>false}).status,'deferred');
  assert.equal(runDerivedProductReview({...opts,maxWallTimeMs:0}).status,'deferred');
  put(checker,'raise Exception("unpublished")');assert.equal(runDerivedProductReview(opts).code,'checker_source_not_converged');
@@ -74,5 +80,11 @@ test('ordinary cycle consumes derived review after sync boundary; embedding-only
   candidateLearningHook:()=>assert.fail('unrelated mission'),embeddingRunner:()=>assert.fail('embedding')});
  assert.equal(immediate.mode,'derived_review_only');assert.equal(immediate.phases.length,2);
  assert.equal(immediate.phases[1].evidence.candidate_id,'same');
+ const admitted=await runCorpusSleepCycle({...opts,derivedReviewOnly:true,admitDerivedReview:true,expectedUbikiaRevision:'a'.repeat(40),
+  derivedReviewRunner:async(o)=>{assert.equal(o.reportOnly,false);assert.equal(o.requireConcurrent,true);assert.equal(o.includeCandidate,true);assert.equal(o.expectedSourceRevision,'a'.repeat(40));return {status:'completed',admission:'admitted',candidate_id:'same'}},
+  candidateLearningHook:()=>assert.fail('unrelated mission'),embeddingRunner:()=>assert.fail('embedding')});
+ assert.equal(admitted.phases[1].evidence.admission,'admitted');
+ assert.equal((await runCorpusSleepCycle({...opts,derivedReviewOnly:true,admitDerivedReview:true,derivedReviewRunner:()=>assert.fail('no pin')})).reason,'published_admission_requires_revision');
+
  }finally{for(const k of keys){if(prior[k]===undefined)delete process.env[k];else process.env[k]=prior[k]}}
 });

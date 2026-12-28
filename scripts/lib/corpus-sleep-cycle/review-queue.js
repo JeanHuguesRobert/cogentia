@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {createHash} from "node:crypto";
+import {spawnSync} from "node:child_process";
 
 export const REVIEW_DECISIONS = Object.freeze({
   PENDING: "pending_review",
@@ -77,23 +78,47 @@ export class SleepCycleReviewQueue {
   }
 
   _ensureStorage() {
-    if (!fs.existsSync(this.queueDir)) {
-      fs.mkdirSync(this.queueDir, { recursive: true });
+    fs.mkdirSync(this.queueDir, { recursive: true });
+    // Concurrent initialization must never truncate another writer's file.
+    for(const file of [this.queueFile,this.decisionsFile]){
+      const fd=fs.openSync(file,"a",0o600);fs.closeSync(fd);
     }
-    if (!fs.existsSync(this.queueFile)) {
-      fs.writeFileSync(this.queueFile, "", "utf8");
+  }
+
+  _withWriteLock(work,{requireConcurrent=false,maxWaitMs=1000,beforeWrite=()=>{}}={}){
+    // Reuse the append-only queue inode as the lock. Never rename/unlink it
+    // while writers exist. The child shares the open file description; the
+    // kernel releases its lock when the last descriptor closes, even on death.
+    // Other platforms retain the legacy single-writer mode; no new foreground
+    // admission there until a shared locking mechanism is qualified.
+    if(process.platform!=="linux"){
+      if(requireConcurrent)throw Object.assign(Error("review_queue_lock_unavailable"),{code:"REVIEW_QUEUE_LOCK_UNAVAILABLE"});
+      beforeWrite();return work(undefined);
     }
-    if (!fs.existsSync(this.decisionsFile)) {
-      fs.writeFileSync(this.decisionsFile, "", "utf8");
-    }
+    const fd=fs.openSync(this.queueFile,fs.constants.O_APPEND|fs.constants.O_RDWR|fs.constants.O_NOFOLLOW);
+    try{
+      const st=fs.fstatSync(fd);
+      if(!st.isFile())throw Error("review_queue_not_regular");
+      const wait=Math.max(0,Math.min(1000,Math.floor(maxWaitMs)));
+      const args=wait?["-w",String(wait/1000),"-E","75","3"]:["-n","-E","75","3"];
+      const locked=spawnSync("flock",args,{stdio:["ignore","ignore","pipe",fd],timeout:wait+250});
+      if(locked.status===75||locked.error?.code==="ETIMEDOUT")
+        throw Object.assign(Error("review_queue_busy"),{code:"REVIEW_QUEUE_BUSY"});
+      if(locked.error||locked.status!==0)
+        throw Object.assign(Error("review_queue_lock_unavailable"),{code:"REVIEW_QUEUE_LOCK_UNAVAILABLE"});
+      const current=fs.lstatSync(this.queueFile);
+      if(current.dev!==st.dev||current.ino!==st.ino)throw Error("review_queue_inode_changed");
+      beforeWrite();return work(fd);
+    }finally{fs.closeSync(fd);}
   }
 
   /**
    * Append candidate signals into the review queue.
    * Duplicates by ID are deduplicated.
    */
-  appendSignals(signals = []) {
+  appendSignals(signals = [], options={}) {
     if (!Array.isArray(signals) || signals.length === 0) return { added: 0, total: this.count() };
+    return this._withWriteLock(fd=>{
 
     const existing = this.loadAllSignalsMap();
     let added = 0;
@@ -109,10 +134,13 @@ export class SleepCycleReviewQueue {
     }
 
     if (linesToAppend.length > 0) {
-      fs.appendFileSync(this.queueFile, linesToAppend.join("\n") + "\n", "utf8");
+      options.beforeWrite?.();
+      fs.appendFileSync(fd??this.queueFile, linesToAppend.join("\n") + "\n", "utf8");
+      if(fd!==undefined)fs.fsyncSync(fd);
     }
 
     return { added, total: existing.size };
+    },options);
   }
 
   /**
@@ -207,6 +235,7 @@ export class SleepCycleReviewQueue {
       throw new Error(`Invalid review decision '${decision}'. Expected one of: ${Object.values(REVIEW_DECISIONS).join(", ")}`);
     }
 
+    return this._withWriteLock(()=>{
     const all = this.loadAllSignalsMap();
     if (!all.has(signalId)) {
       throw new Error(`Signal '${signalId}' not found in review queue.`);
@@ -220,8 +249,11 @@ export class SleepCycleReviewQueue {
       decided_at: new Date().toISOString(),
     };
 
-    fs.appendFileSync(this.decisionsFile, JSON.stringify(decisionRecord) + "\n", "utf8");
+    const fd=fs.openSync(this.decisionsFile,"a");
+    try{fs.appendFileSync(fd, JSON.stringify(decisionRecord) + "\n", "utf8");fs.fsyncSync(fd);}
+    finally{fs.closeSync(fd);}
     return decisionRecord;
+    });
   }
 
   /**

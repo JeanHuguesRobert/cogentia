@@ -122,13 +122,17 @@ export async function runCorpusSleepCycle(options = {}) {
   });
 
   // Foreground reconciliation can request the same public dependency review.
-  // Read only: the ordinary Sleep Cycle remains the single queue producer for
-  // this candidate family until multi-producer admission is qualified.
+  // Default read-only. Explicit admission uses the ordinary queue and its
+  // shared owner-local write lock, with the exact published source revision.
+  if (options.admitDerivedReview&&(!options.derivedReviewOnly||!/^[a-f0-9]{40}$/.test(options.expectedUbikiaRevision||""))){
+    return {status:"failed",attention_required:true,reason:"published_admission_requires_revision",phases};
+  }
   if (options.derivedReviewOnly) {
     const run = options.derivedReviewRunner || runDerivedProductReview;
     const remaining = budget.maxWallTimeMs === null ? 6000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
     const receipt = await run({root,registryPath:options.registryPath,cacheRoot:options.cacheRoot,cacheOnly:options.cacheOnly,
-      scope:options.repoSyncScope||"all",view:options.view||"public",reportOnly:true,includeCandidate:true,
+      scope:options.repoSyncScope||"all",view:options.view||"public",reportOnly:!options.admitDerivedReview,includeCandidate:true,
+      requireConcurrent:!!options.admitDerivedReview,queueRoot:options.sleepStateRoot||process.env.COGENTIA_SLEEP_STATE_ROOT,
       expectedSourceRevision:options.expectedUbikiaRevision,maxWallTimeMs:Math.min(6000,remaining),
       isIdle:()=>options.force||qualifySystemAvailability(options).is_idle});
     phases.push({name:"derived_product_review",status:receipt.status,evidence:receipt});
@@ -524,6 +528,7 @@ function parseCliArgs() {
     interactionsOnly: args.includes("--interactions-only"),
     continuationReviewOnly: args.includes("--continuation-review-only"),
     derivedReviewOnly: args.includes("--derived-review-only"),
+    admitDerivedReview: args.includes("--admit-derived-review"),
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -567,7 +572,8 @@ function parseCliArgs() {
 if (process.argv[1] && process.argv[1].includes("run-corpus-sleep-cycle.js")) {
   const cliOptions = parseCliArgs();
   if([cliOptions.interactionsOnly,cliOptions.continuationReviewOnly,cliOptions.derivedReviewOnly].filter(Boolean).length>1||
-    (cliOptions.expectedUbikiaRevision&&!cliOptions.derivedReviewOnly)){
+    (cliOptions.expectedUbikiaRevision&&!cliOptions.derivedReviewOnly)||
+    (cliOptions.admitDerivedReview&&(!cliOptions.derivedReviewOnly||!/^[a-f0-9]{40}$/.test(cliOptions.expectedUbikiaRevision||"")))){
     console.error("SLEEP CYCLE ERROR: conflicting targeted review options");process.exit(1);
   }
   if(!cliOptions.interactionsOnly&&!cliOptions.continuationReviewOnly&&!cliOptions.derivedReviewOnly)cliOptions.embeddingWake=consumeEmbeddingWake();
