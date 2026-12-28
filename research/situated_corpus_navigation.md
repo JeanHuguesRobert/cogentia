@@ -1,0 +1,139 @@
+---
+title: "Corpus situés et agents personnels — navigation documentaire des Livres Vivants"
+date: 2026-12-28
+last_modified_at: 2026-12-28
+language: fr
+visibility: public
+document_role: source
+document_kind: design
+status: working-paper
+lifecycle_state: working
+update_policy: UP-DEFAULT-REVIEWED
+---
+
+# Corpus situés et agents personnels
+
+## Finalité
+
+Le Principal propose le 28 décembre 2026 de permettre au lecteur de
+mobiliser son propre agent conversationnel lorsque le Guide hébergé ne
+répond pas, et d'offrir à chaque Livre Vivant un accès au Corpus situé
+dans sa thématique. La première possibilité doit rester accessible
+même lorsque le Guide fonctionne. Elle relève de l'Autonomie de Capacité
+et de la liberté instrumentale du lecteur, pas seulement de l'économie
+de Neurons.
+
+Ce prolongement réutilise le [contrat BYOAI des KYS Services](byoai_commons_service_protocol.md),
+le [portail du Corpus](../docs/corpus-portal.md), le
+[Knowledge Mesh](../docs/knowledge_mesh.md) et la [Living Book Factory](living_book_factory.md).
+Le fournisseur apporte la compétence documentaire publique ; l'usager
+mobilise son propre assistant. Aucune inférence hébergée n'est nécessaire
+pour préparer le passage de contexte.
+
+## Acquis observés
+
+Le portail corpus.fractavolta.com possède déjà le catalogue
+/livres-vivants, la recherche, les représentations Markdown/JSON/RAW,
+les guides llms.txt et les parcours du Corpus. Le catalogue est construit
+par buildBookCatalogue dans scripts/lib/corpus-portal-navigation.js depuis
+les profils de publication des Livres et le registre public-web d'Operium.
+
+Les Livres disposent déjà de corpus.yml, de profils guide-profile.yml
+et, souvent, de site/llms.txt. Le profil de PrivAI, par exemple, désigne
+des sources précises dans projects/privai et des documents de recherche
+transversaux hors de ce répertoire. Capable possède un autre profil.
+Une simple restriction au préfixe du dossier serait insuffisante.
+
+La Factory propose déjà « Poursuivre avec votre agent personnel » dans
+assets/guide-page.html et compose-agent dans assets/guide-client.js.
+La composition locale transporte la question, éventuellement la réponse
+et ses sources et, sur choix du lecteur, l'historique. Elle ne contient
+pas encore systématiquement les points d'entrée documentaires du Livre.
+Elle préfère actuellement lastUserText() à la question non envoyée :
+un fallback doit prendre d'abord la question effectivement présente
+dans le champ, afin de fonctionner sans premier appel distant.
+
+## Une projection située, pas un corpus dupliqué
+
+Proposition : prolonger le catalogue par une famille de vues,
+par exemple /livres-vivants/privai et /livres-vivants/capable sur
+corpus.fractavolta.com. Les chemins ci-dessous sont candidats, pas des
+URL attestées en production.
+
+- /livres-vivants/{id} : index lisible et liens vers le Livre, ses
+  éditions, ses sources et ses chemins de lecture.
+- /livres-vivants/{id}/llms.txt : aide de navigation courte avec liens
+  absolus, adaptée à l'assistant du lecteur.
+- /livres-vivants/{id}?format=json ou format=markdown : même modèle
+  de projection, sources et provenance.
+- /livres-vivants/{id}/search?q=... : recherche dans la vue située,
+  puis proposition explicite d'élargissement au Corpus global.
+- Liens de retour vers la vue générale et vers d'autres Livres.
+
+L'appartenance thématique est N:M. Une même source canonique peut
+participer à plusieurs vues. La projection doit distinguer le noyau
+éditorial (manifeste et sources du profil), les prolongements publics
+explicitement associés, les rapprochements proposés et l'extérieur.
+Un lien sortant n'est pas à lui seul une inclusion. Le périmètre est
+une aide à la pertinence, non une nouvelle frontière d'autorité.
+Une source reste soumise à l'admission publique du lecteur canonique.
+L'agent du lecteur peut élargir ses recherches lorsqu'il le juge utile,
+en rendant visible ce changement de contexte.
+
+Réutiliser le lecteur Git publié et ses métadonnées de provenance.
+Pour la recherche, appliquer le périmètre avant la troncature du
+classement, ou interroger les sources du périmètre : filtrer seulement
+les 15 premiers résultats globaux peut masquer les bons documents.
+Distinguer source indisponible, absence de résultat et absence de
+connaissance. Ne pas recopier le texte des sources ou constituer un
+nouvel index indépendant sans nécessité démontrée.
+
+Les sites des Livres peuvent exposer un lien vers la même vue centrale
+dans leur llms.txt et sur la page Guide. Une adresse locale ou un
+sous-domaine thématique éventuel reste un alias de cette projection,
+pas un serveur ni un dépôt supplémentaire par Livre.
+
+## Passage de contexte BYOAI
+
+Proposer à côté de « Interroger le Guide » une action « Interroger mon
+propre agent ». Le prompt modifiable est composé dans le navigateur,
+sans inférence ni envoi automatique. Il comprend au minimum :
+
+1. L'identité et la finalité du Livre, sa page et son index situé.
+2. Les points d'entrée absolus Markdown/JSON, le guide llms.txt et les
+   liens directs vers les documents structurants.
+3. La question actuelle ; optionnellement les extraits publics déjà
+   trouvés, les réponses et l'historique choisis par le lecteur.
+4. La méthode : lire les sources avant de conclure, citer les passages
+   utiles, distinguer propositions, faits et inconnus, signaler si
+   l'élargissement au Corpus général est pertinent.
+
+Si l'assistant ne dispose pas de navigation Web, donner aussi un
+contexte textuel copiable ou téléchargeable, limité aux sources publiques
+sélectionnées, avec références. Ne pas remplacer un contexte par une
+simple URL inaccessible. L'action doit rester utilisable avant toute
+réponse du Guide, en cas de quota, d'indisponibilité ou de réponse
+insuffisante. Le lecteur peut choisir un agent sans que notre interface
+doive choisir son fournisseur ni faire un appel à sa place. La réponse
+externe peut être réimportée selon le mécanisme local existant.
+
+## Actualisation et progression agile
+
+La vue et le guide de navigation sont des projections déterministes
+des manifestes publics admis, et non des éditions gelées. Réutiliser
+les contrats de produits dérivés et le Corpus Réactif : une modification
+des sources ou du périmètre se répercute sur la vue ; un changement
+sémantique du périmètre peut demander un Judgment. Ne pas introduire
+de génération IA périodique pour maintenir des liens déterministes.
+
+Premier incrément : améliorer le composer BYOAI existant avec les
+liens actuels réellement accessibles, même sans appel Guide. Qualifier
+PrivAI et Capable, deux livres de périmètres différents partageant
+des documents transversaux. Ensuite ajouter la projection située
+dans le portail à partir des profils de publication, corpus.yml et
+guide-profile.yml publics, sans imposer une nouvelle taxonomie.
+Tester la cohérence HTML/Markdown/JSON, l'exclusion des fichiers non
+publics, le changement de manifeste et les recherches ciblées.
+Puis vérifier un passage de contexte réel dans deux agents choisis,
+sur une question documentaire, sans appeler nos fournisseurs.
+Le service hébergé reste complémentaire pour les lecteurs sans agent.
