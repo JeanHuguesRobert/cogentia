@@ -72,7 +72,7 @@ export async function observeOwnCommentWait({store,id,version,session,resolveEvi
  const verified=await readBoundObservation({p,w,session,resolveEvidence,now});
  if(verified.status!=='verified')return verified;
  const {payload}=verified;
- const lifecycle=classifyFacebookCompositionLifecycle({write_receipt:{status:'confirmed',ok:true,submitted:false,inserted_length:s.plan.final_text.length},publication_observation:{confirmed:true,permalink:verified.observation?.appearance?.locator?.canonical_url}});
+ const lifecycle=classifyFacebookCompositionLifecycle({write_receipt:{status:'confirmed',ok:true,submitted:false,inserted_length:verified.observation?.appearance?.text_snapshot?.length ?? 0},publication_observation:{confirmed:true,permalink:verified.observation?.appearance?.locator?.canonical_url}});
  if(lifecycle.state!=='published')return {status:'waiting',reason:'publication_lifecycle_unconfirmed'};
 
  if(persistVerifiedObservation!==undefined){
