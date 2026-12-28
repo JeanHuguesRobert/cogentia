@@ -377,3 +377,44 @@ After that, Cogentia can add:
 
 - remote Streamable HTTP MCP;
 - a compact public web UI.
+
+### Resident native port qualification — 2026-12-28 (#197)
+
+Inseme `7fc552d7e68abe1cd069f03a0e8bb3fd00721980` connects the
+existing native Judgment port to the reference HTTP pilot's single
+router. Trusted server composition can supply `resolveNativeOperation`
+to `boot()`; this is not a request option or a new authority issuer.
+The exact request is bound to an invocation-local operation. The
+ordinary transport cannot invoke an unbound Cloudflare node, and
+request-specific COP refusal does not exhaust the shared provider.
+A native successful response preserves the measured usage and COP
+receipt in both its body and header.
+
+The real Deno HTTP pilot was qualified with a simulated provider and
+the existing COP native gate, using a temporary durable SQLite event
+store. Two independently admitted attempts each consumed the fixture
+measurement of 4.8078 Neurons and one Step. After stopping and
+restarting the pilot, repeating the first attempt did not cause a
+second provider call; the second distinct attempt succeeded. Both
+Trace receipts were recovered and the event store commitments audited.
+See `scripts/lib/cloudflare-resident-judgment.test.mjs`.
+The Inseme HTTP integration also checks concurrent isolation, malformed
+input, missing receipt and refusal. These are integration proofs, not
+live provider measurements or production authorization.
+
+The production launcher still invokes `boot()` without a trusted
+native service operation resolver; its live map has no native chat
+node. The new port is not yet a deployed Cloudflare service capability.
+Do not enable it by map configuration alone. The protected admission
+composition, cross-service transport and credential custody must be
+qualified using the existing COP/Vault machinery, not by sharing an
+unrestricted John store or borrowing his public recipe authority.
+
+A read-only check of the existing Guide semantic service proof returned
+`guide_service_proof_unverified`. The recorded v1 proposal pins the
+funding root at v10, while the currently declared root is v14. The
+verifier reconstructs the funding reference from the current root and
+compares the proposal exactly. Review the signed funding lineage and
+compatibility before any restoration; do not silently reinterpret the
+signed service scope or issue synthesis authority through a test.
+The v1 service scope permits public query embeddings only.
