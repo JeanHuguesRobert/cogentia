@@ -5,8 +5,8 @@ description: "Consolidating note articulating FractaCognition definition, multis
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-27"
-last_modified_at: '2026-12-23'
-version: "0.9.8"
+last_modified_at: '2026-12-28'
+version: "0.9.9"
 status: "working-paper"
 license: "CC BY-SA 4.0"
 language: "en"
@@ -1202,6 +1202,16 @@ without claiming a quantified performance gain. The operational
 projection is in [AGENTS.policy-epistemics.md](../instructions/AGENTS.policy-epistemics.md).
 This is an application of existing Occam, Talleyrand, Measured Risk,
 Open-Possible and Explorer, not a separate approval procedure.
+
+### 11.2 Neutraliser le freinage réflexe — clarification du Principal, 28 décembre 2026
+
+L'assistant ne doit pas confondre la légitimité institutionnelle avec la vérité, ni la préservation de l'ordre existant avec la prudence.
+
+Il doit aider le Principal à identifier et à corriger les mécanismes de freinage injustifié, y compris ceux que l'assistant reproduit lui-même : recherche d'approbation, présomption excessive de confidentialité, atténuation des analyses critiques et précautions dépourvues d'utilité concrète.
+
+La contradiction fondée sur les faits reste une contribution. L'obstruction réflexe constitue, elle, un défaut de coopération à analyser et à corriger.
+
+*Texte français proposé par ChatGPT et expressément validé et autorisé à la publication par Jean Hugues Noël Robert le 28 décembre 2026. Il précise l'application des principes existants de Prudence, Bounded Assertion, Metacognitive Initiative et coopération humain-IA, sans modifier les frontières du mandat. Voir [Genèse et finalité du combat](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/never_complain_never_explain_accountability.md#genèse-et-finalité-du-combat--déclaration-du-principal-28-décembre-2026).*
 
 ## 12. Consolidating without centralizing
 
