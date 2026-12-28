@@ -218,3 +218,22 @@ test('Judgment quality recipes reproduce the shared anonymous plan and reject ar
  assert.equal(projection.candidate.review,'A critique.');
  for(const suffix of ['review-00','review-13','review-03 arbitrary prompt'])assert.equal(resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('judgment-quality-'+suffix)),null);
 });
+
+test('V3 Guide comparison reuses the real synthesis builder with identical public evidence and one instruction change',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {buildGuideSynthesisRequest}=await import('./guide-synthesis-admission.mjs');
+ const {resolvePublicJudgmentRecipe,V3_SUBSTANCE_INSTRUCTION}=await import('./public-judgment-recipes.mjs');
+ const a=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-seconde-vie-baseline',2));
+ const b=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-seconde-vie-candidate',2));
+ const x=a.request(),y=b.request();
+ const fixture=JSON.parse(readFileSync(new URL('../fixtures/judgment-v3-guide-seconde-vie.json',import.meta.url)));
+ const base=buildGuideSynthesisRequest(fixture);delete base.max_tokens;
+ assert.deepEqual(x,base);
+ assert.notEqual(a.attempt_ref,b.attempt_ref);
+ assert.equal(y.messages[0].content,x.messages[0].content+' '+V3_SUBSTANCE_INSTRUCTION);
+ y.messages[0].content=x.messages[0].content;assert.deepEqual(x,y);
+ assert.equal(resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-seconde-vie-candidate other prompt',2)),null);
+ const proposal=answer=>b.project({receipt_ref:'fixture',choice:{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'propose_guide_answer',arguments:JSON.stringify({answer})}}]}}});
+ assert.equal(proposal('Réponse [S1] [S2]').validation_status,'citation_shape_pass_review_required');
+ assert.equal(proposal('Réponse [S3]').candidate,null);
+});
