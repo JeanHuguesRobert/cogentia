@@ -212,7 +212,7 @@ def contribution(cfg, manifest, home):
     lead=intro.get("lead","Une correction, une contradiction, une source ou une proposition peut enrichir le Livre Vivant. Il n'est pas nécessaire d'approuver ses conclusions.")
     email=cfg.get("contact_email","")
     email_path=(f'<p>Sans compte GitHub : écrivez à <a href="mailto:{e(email)}">{e(email)}</a>. Indiquez le nom du Livre, votre question ou votre proposition. Vous pouvez aussi préparer votre message ci-dessous.</p>') if email else ""
-    email_preview=(f'<p>Destinataire : <strong>{e(email)}</strong> · Objet : Contribution au Livre Vivant {e(home["name"])}</p><a id="btn-email" href="mailto:{e(email)}">Ouvrir mon logiciel de messagerie</a>') if email else ""
+    email_preview=(f'<p>Destinataire : <strong>{e(email)}</strong> · Objet : Contribution au Livre Vivant {e(home["name"])}</p><a id="btn-email" href="mailto:{e(email)}">Ouvrir votre logiciel de messagerie</a>') if email else ""
     cooperation=f'''<section id="cooperation" class="card">
 <h2>Construisons ensemble la suite</h2>
 <p>Ce Livre Vivant est un espace ouvert de connaissance et de coopération. Il n'est pas nécessaire de partager les convictions de ses initiateurs pour y participer.</p>

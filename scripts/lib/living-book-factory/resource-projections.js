@@ -102,7 +102,7 @@ function contextualHelp(topics) {
       '<p data-help-description>' + escape(topic.description) + '</p>' +
       '<div class="help-handoff" hidden><label for="' + id + '-question">Votre question complémentaire</label>' +
       '<textarea id="' + id + '-question" data-help-question rows="2" maxlength="1200"></textarea>' +
-      '<button type="button" data-help-compose>Préparer pour mon assistant</button>' +
+      '<button type="button" data-help-compose>Préparer pour votre assistant</button>' +
       '<div data-help-prepared hidden><label for="' + id + '-prompt">Texte à transmettre (modifiable)</label>' +
       '<textarea id="' + id + '-prompt" data-help-prompt rows="6"></textarea>' +
       '<button type="button" data-help-copy>Copier le texte</button></div>' +

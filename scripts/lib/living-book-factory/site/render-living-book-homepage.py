@@ -257,7 +257,7 @@ def assistants(cfg):
 }})();
 </script>
 '''
-    return layout(cfg,"Avec mon IA — "+cfg["name"],a["lead"],body,"assistants.html")
+    return layout(cfg,"Avec votre IA — "+cfg["name"],a["lead"],body,"assistants.html")
 
 
 def paragraphs(items):

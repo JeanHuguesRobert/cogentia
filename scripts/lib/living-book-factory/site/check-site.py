@@ -40,6 +40,13 @@ assert 'id="cogentia-waitlist"' in page
 assert 'href="https://services.acorsica.org/waitlist?source=cogentia" rel="noreferrer"' in page
 assert "Vous pouvez contribuer sans compte ni inscription." in page
 assert "Il ne crée ni compte ni inscription automatique." in page
+assert 'Ouvrir mon logiciel de messagerie' not in page
+assert 'demander mon accord avant de transmettre mes coordonnées' in page
+assert 'Avec mon IA —' not in (HERE/"render-living-book-homepage.py").read_text()
+assert 'Avec votre IA —' in (HERE/"render-living-book-homepage.py").read_text()
+assert 'avec votre agent personnel' in (HERE.parent/"assets/guide-page.html").read_text()
+assert 'Préparer pour votre assistant' in (HERE.parent/"resource-projections.js").read_text()
+
 for expected in ('Construisons ensemble la suite','data-contribution-kind="Rencontre"','data-contribution-kind="Coopération"','id="meet"','mailto:institutmariani@gmail.com','id="btn-email"','encodeURIComponent'):
     assert expected in page,expected
 with tempfile.TemporaryDirectory(prefix="lbf-site-consumer-") as td:
