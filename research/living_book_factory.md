@@ -5,8 +5,8 @@ description: "Operational specification derived from existing Living Book Realit
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-10-04"
-last_modified_at: "2026-12-04"
-version: "0.7"
+last_modified_at: "2026-12-28"
+version: "0.8"
 status: "working-paper"
 license: "CC BY-SA 4.0"
 language: "en"
@@ -156,6 +156,15 @@ repeated but harmful / high-friction
 ~~~
 
 The two-Reality-Case threshold is a heuristic, not an axiom.
+
+### Progressive factorization — Principal clarification, 2026-12-28
+
+The objective is a generic solution with local adaptation capabilities for each Living Book, progressively factorized as new Reality Cases appear. Start with the shared production and publication chain. Represent the book's actual differences as local data, selections, editorial composition, presentation or bounded extensions, using the existing contracts first. Generalize a mechanism when concrete cases justify its reuse, not merely to eliminate visible differences between books.
+
+A local extension is not a second production chain: it must compose with the common verification, provenance, immutable release and activation contracts. Conversely, a generic mechanism must not silently erase a meaningful local characteristic in order to claim convergence. Compare actual reader outputs, retain the established routes where useful, and distinguish a legitimate local difference from a recurrent gap in the common mechanism. Keep experimental local adaptations reversible; promote their shared part when subsequent cases supply evidence. This is the Super Agile pattern of progressive factorization, not advance construction of a universal renderer.
+
+Reality Case: Rise & Fall, [Barons-Mariani #148](https://github.com/JeanHuguesRobert/barons-Mariani/issues/148#issuecomment-8157687457). The missing working reader and publication convergence were discovered during Casabianca research. [Commit d3ec4a4d](https://github.com/JeanHuguesRobert/barons-Mariani/commit/d3ec4a4d) selects the ten existing chapters explicitly and enrolls the common working projection, adopting the old reader trio only by verified historical ownership. The local homepage declares its own routes for the common navigation reuse mechanism; the common renderer does not need a Rise & Fall branch. The first isolated render verified ten chapters, all three formats and zero reported source-link warnings. This is evidence for reuse, not yet evidence of automatic HTTPS convergence. Future genuine cover, layout or delivery needs should be classified and factorized from concrete examples, without reopening the complete Factory design for this repair.
+
 
 ## 3. Minimal system decomposition
 
