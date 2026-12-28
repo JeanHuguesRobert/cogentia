@@ -2114,3 +2114,7 @@ This distinction is especially important when the Principal performs the final F
 **Failure pattern captured on 2026-12-28:** a browser DOM/status message was initially interpreted as evidence that a newly prepared comment had been published. A direct inspection of the visible contenteditable showed the comment still in the composer. The Reality Test therefore demonstrated that transport success, DOM/status text and external publication are three different observations. The preferred source of truth is the external post/permalink once observed; until then, preserve `prepared` or `unknown`.
 
 Related regression test: `scripts/lib/browser-rendered-composition.test.js` — `lifecycle never upgrades editor preparation to publication without independent observation`.
+
+### Semantic revision of an existing Substack article (2026-12-28, #291 / Ubikia #45)
+
+The Navigation Assistant now includes the bounded [published-article revision recipe](substack-draft-navigation.md#réviser-un-article-déjà-publié--28-décembre-2026-ubikia-45-navigation-291). It prepares typed additive changes against the verified public baseline and the native editor snapshot; it preserves existing nodes, validates the effect independently, and leaves Update to the author. Observation of the resulting public HTML is separate from the editor effect. The existing Ubikia appearance remains the same; successive snapshots and directed editorial links are recorded idempotently. Reuse this library and the existing tab lease, not an ad hoc sequence of clicks or a second publication.
