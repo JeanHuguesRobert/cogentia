@@ -6,7 +6,7 @@ author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-27"
 last_modified_at: '2026-12-28'
-version: "0.9.9"
+version: "0.9.10"
 status: "working-paper"
 license: "CC BY-SA 4.0"
 language: "en"
@@ -509,6 +509,19 @@ stale checkout
 The underlying metacognitive error is reliance on an unstated assumption: "of course the handler will refresh the shared state first."
 
 Talleyrand makes that assumption explicit.
+
+### Bon Sens — reuse known information
+
+**Principal clarification, 28 December 2026.** This is ordinary Bon Sens, made explicit in the spirit of Talleyrand (*Ce qui va sans dire va encore mieux en le disant*), not a new independent doctrine.
+
+> Do not ask an actor to supply information that the system already possesses or can reasonably derive.
+
+The rule applies to humans and artificial actors, to conversational cooperation and to machine interfaces. The infrastructure should absorb the auxiliary work: recover an existing fact, reuse a verified binding, derive an appropriate projection, or prefill the information. Ask only when a material fact or judgment is genuinely missing. Derivation does not substitute for an act of decision or independent evidence where the latter is substantively required.
+
+Example from the retrospective audit (#329, #324): the commissioned-work request already contains its purpose and the reviewed route. The existing COP settlement can reference these through the committed request rather than requiring the agent to declare them again. A new compulsory field would transfer work to the caller without adding information.
+
+This is an application of Bon Sens, Occam and the reduction of cognitive load. Its success is measured by fewer redundant inputs, procedures and interruptions, not by the addition of another control. The corpus-wide operational projection is [invariant 4 of the shared constitution](../instructions/AGENTS.shared.md#4-net-value-and-minimum-human-attention).
+
 
 ### 4.2 Handoffs and resumability
 
