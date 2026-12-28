@@ -40,7 +40,7 @@ test('confirmed composition, same-tab read without navigation, reopen, admission
   store.close();store=open(path);
   const methods=[];
   const observed=await run(store,{session:session(published,methods)});
-  assert.equal(observed.status,'observed');assert.equal(observed.duplicate,false);
+  assert.equal(observed.status,'observed');assert.equal(observed.lifecycle?.state,'published');assert.equal(observed.duplicate,false);
   assert.deepEqual(methods,['tabs.list','page.evaluate']);
   store.close();store=open(path);
   assert.equal((await run(store)).duplicate,true);

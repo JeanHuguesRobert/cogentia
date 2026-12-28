@@ -4,7 +4,7 @@
 import {createHash} from 'node:crypto';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 import {registerEventWaitWithinTransaction,projectEventWait} from './continuation-event-wait.js';
-import {classifyFacebookCompositionReceipt} from './browser-rendered-composition.js';
+import {classifyFacebookCompositionReceipt,classifyFacebookCompositionLifecycle} from './browser-rendered-composition.js';
 import {validElementTarget} from './browser-element-target.js';
 import {compileFacebookCommentObservation,inspectOwnFacebookComment} from './facebook-comment-observer.js';
 import {createObservedAppearance} from '../../../ubikia/src/publication/appearance-trace.js';
@@ -72,6 +72,9 @@ export async function observeOwnCommentWait({store,id,version,session,resolveEvi
  const verified=await readBoundObservation({p,w,session,resolveEvidence,now});
  if(verified.status!=='verified')return verified;
  const {payload}=verified;
+ const lifecycle=classifyFacebookCompositionLifecycle({write_receipt:{status:'confirmed',ok:true,submitted:false,inserted_length:s.plan.final_text.length},publication_observation:{confirmed:true,permalink:verified.observation?.appearance?.locator?.canonical_url}});
+ if(lifecycle.state!=='published')return {status:'waiting',reason:'publication_lifecycle_unconfirmed'};
+
  if(persistVerifiedObservation!==undefined){
   if(typeof persistVerifiedObservation!=='function')throw Error('comment_observation_custody_invalid');
   const observation_ref=await persistVerifiedObservation(verified.observation);
@@ -92,7 +95,7 @@ export async function observeOwnCommentWait({store,id,version,session,resolveEvi
    return {status:'observed',duplicate:false,event_ref:appended.event.event_id};
  });
  if(!r.ok)throw Error(r.error);
- return r.value;
+ return {...r.value,lifecycle:{state:'published',proof:'independent_publication_observation'}};
 }
 
 async function readBoundObservation({p,w,session,resolveEvidence,now}){
