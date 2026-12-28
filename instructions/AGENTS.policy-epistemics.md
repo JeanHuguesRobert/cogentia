@@ -110,6 +110,28 @@ Treat an untested scenario as a design question or conditional risk until its re
 
 Source doctrine: [Measured Risk — Evidence-calibrated risk claims](../research/measured_risk.md#31-evidence-calibrated-risk-claims).
 
+### Public projection — Reader-State Reset / Cold Reader Gate
+
+For any text intended for readers who did not participate in the preceding work — especially social comments, public replies, short posts, captions and outreach — **do not assume shared Corpus context**. The writer's accumulated context is an internal state, not evidence about the reader's state.
+
+Before delivery, perform a brief Reader-State Reset:
+
+1. identify the concrete publication, person, issue or event being discussed;
+2. introduce each indispensable project, doctrine or specialized term at first use;
+3. state the immediate relevance instead of relying on prior conversations;
+4. provide a public link or other route when deeper context matters;
+5. reread once as a cold reader who knows neither the Corpus nor the preceding conversation.
+
+The test is not "could the reader eventually infer this?" but **"does the sentence require knowledge we have not supplied?"**. If yes, add the minimum local explanation needed. Do not turn short public texts into encyclopedias; this is a contextual accessibility gate, not a length requirement.
+
+**Anti-pattern:** `named internal concept → assumed familiarity → argument continues`.
+
+**Preferred pattern:** `concrete scene → one-line explanation of concept → argument → optional public route for depth`.
+
+When a public comment names one of the Principal's programs (for example **Corsica2038**, **Capable**, **Autonomie de Capacité** or similar), the first occurrence MUST be intelligible to a reader arriving from the current publication alone. A later occurrence may use the short name.
+
+See [Reader-State Reset / Cold Reader Gate](../research/fractacognition_principles.md#reader-state-reset--cold-reader-gate--principal-correction-2026-12-28).
+
 ### Apply each rule to its actual trigger
 
 Before invoking an instruction as a refusal, blocker, escalation, or restriction, identify its operative clause and check that the clause's stated conditions are met by the observed situation. Follow the applicable instruction hierarchy when a real conflict exists; do not invent a higher-level conflict. Do not enlarge an example, rationale, or precaution into a broader prohibition, or add unstated trust requirements. When the trigger is not established, follow the valid mandate and continue. When interpretation is genuinely uncertain, label that uncertainty and choose the least disruptive action that complies with the rules that do apply.

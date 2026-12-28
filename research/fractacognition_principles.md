@@ -331,6 +331,63 @@ Joint rule:
 
 > **Say explicitly what must be shared for the work to succeed; omit what adds no useful closure.**
 
+### Reader-State Reset / Cold Reader Gate — Principal correction, 2026-12-28
+
+A recurring failure has been observed in public comments and other short projections: the writer silently assumes the reader shares the working corpus, the preceding conversation, its terminology, its programs, and the author's identity or intentions. This produces text that is locally coherent for the agent but context-poor for the actual reader.
+
+Canonical rule:
+
+> **A public projection MUST be written from the reader's reachable context, not from the author's accumulated context.**
+
+Before delivering a public-facing text, perform a **Reader-State Reset**: temporarily ignore the corpus as assumed reader knowledge and retain only what the reader can reasonably know from the current publication, the public identity being addressed, and explicit links or explanations included in the text.
+
+Operational gate:
+
+```text
+current draft
+→ erase assumed shared context
+→ identify the immediate scene
+→ name the subject/person/program on first relevant use
+→ explain each indispensable corpus term locally
+→ provide the smallest useful route to verification/depth
+→ reread as a person arriving from the outside
+→ revise any sentence that only makes sense to an insider
+```
+
+Five questions before delivery:
+
+1. **Who am I, here?** Is the author/speaker sufficiently identifiable from the text or the surrounding publication?
+2. **What are we discussing?** Could a reader understand the concrete subject without knowing the previous conversation?
+3. **Why does my named concept matter here?** If a program, project, doctrine or method is invoked, is it introduced rather than merely named?
+4. **What does the reader need to do next?** Read, verify, disagree, explore, or simply understand? Provide the smallest sufficient route.
+5. **What survives without the Corpus?** Remove the imagined shared memory and test the paragraph again.
+
+### The insider-language test
+
+A phrase fails the gate when it points inward without mediating outward, for example:
+
+- « dans Corsica2038 » without saying what Corsica2038 is or linking a readable public entry;
+- « notre doctrine de l'Autonomie de Capacité » without a local one-line explanation;
+- « comme nous l'avons déjà montré » when the present reader has not seen the earlier demonstration;
+- unexplained project names, issue numbers, packet names or corpus vocabulary.
+
+The correction is normally cheap: **replace the insider reference with a short public description, then offer the canonical route for depth.**
+
+### Important distinction
+
+This is not a requirement to explain everything. Occam still applies. The target is not encyclopedic completeness but **minimum sufficient local intelligibility**. A public comment should usually require less than a full article, but more than a cryptic reference to the author's private or corpus context.
+
+### Relation to existing FractaCognition rules
+
+- **Talleyrand** says to make material assumptions explicit. Reader-State Reset identifies the most frequently hidden material assumption in public prose: *the reader already knows the context*.
+- **Locality** keeps the necessary context close to the statement that uses it.
+- **Self-contained Documents** supplies the deeper methodological test. Cold Reader Gate is its fast operational projection for public communication.
+- **Bounded Assertion** governs evidential strength; Cold Reader Gate governs contextual accessibility. They are complementary.
+
+### Failure signal
+
+If a reviewer can truthfully say « cela n'a de sens que parce que nous savons déjà ce que c'est », the draft is not ready for an external reader. Do not repair this with a glossary dump. Rewrite the first occurrence so the concept acquires meaning in the immediate scene.
+
 ### 4.1 The diplomatic Talleyrand register — beyond the maxim
 
 **Principal clarification, 15 November 2026.** Invoking *Talleyrand* for a legal, institutional or political communication means more than metacognitive explicitness. It also calls for an **entire diplomatic method**, inspired by the historical negotiator's restraint, patience, command of principles, attention to the other party's interests, and ability to bring interlocutors face to face with consequences of their own declared commitments. This is a **modern working interpretation**, not an assertion that every rule below is a verified quotation, or an endorsement of historical deception.
