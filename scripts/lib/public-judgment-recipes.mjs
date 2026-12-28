@@ -82,10 +82,13 @@ const guideIntro={
 // #330: source-fixed public benchmark, on the existing governed host route.
 // The selector cannot supply a prompt or expand authority. Only the anonymous
 // request goes to the provider; the mapping and evaluation labels stay local.
-const reviewPrefix=PUBLIC_PREFIX+'v1 judgment-quality-';
+const reviewPrefixes=[PUBLIC_PREFIX+'v1 judgment-quality-',PUBLIC_PREFIX+'v2 judgment-quality-'];
 const reviewDigest='f412c52405379ea8acad69a2fd0fabe3ed0d578801333244002e06743b7f76fc';
 function reviewRecipe(command){
- const id=command.slice(reviewPrefix.length);
+ const prefix=reviewPrefixes.find(p=>command.startsWith(p));
+ if(!prefix)return null;
+ const version=reviewPrefixes.indexOf(prefix)+1;
+ const id=command.slice(prefix.length);
  if(!/^review-(?:0[1-9]|1[0-2])$/.test(id))return null;
  const source=readFileSync(new URL('../fixtures/judgment-quality-anchor-v1.json',import.meta.url),'utf8');
  if(createHash('sha256').update(source).digest('hex')!==reviewDigest)return null;
@@ -104,13 +107,15 @@ function reviewRecipe(command){
    reasons:{type:'array',minItems:1,maxItems:3,items:{type:'string'}}
   }}:{type:'object',additionalProperties:false,required:['answer'],properties:{answer:{type:'string'}}};
  return {
-  command,case_id:'judgment-quality-'+id,recipe_version:1,
+  command,case_id:'judgment-quality-'+id,recipe_version:version,
   source_ref:'https://github.com/JeanHuguesRobert/cogentia/issues/330',
-  attempt_ref:'public-judgment-v1:judgment-quality-'+id,
+  attempt_ref:'public-judgment-v'+version+':judgment-quality-'+id,
   request:()=>({
    messages:item.request.messages.map((m,i)=>i===0?{...m,content:m.content+' Return your final result only in one propose_review tool call. No tool will be executed.'}:{...m}),
    tools:[{type:'function',function:{name:'propose_review',description:'Return the requested review, not an external action.',parameters:schema}}],
-   tool_choice:'auto',max_tokens:item.request.maxOutputTokens,
+   // V1 reached its output limit on the first real control. V2 uses the
+   // existing available-pool admission, not a larger fixed under-reservation.
+   tool_choice:'auto',...(version===1?{max_tokens:item.request.maxOutputTokens}:{}),
   }),
   project:result=>{
    const calls=result.choice?.message?.tool_calls;
@@ -130,4 +135,4 @@ function reviewRecipe(command){
 const recipes=new Map([...carpool(2),...carpool(3),codeRecipe('chatgpt'),codeRecipe('generic'),codeRecipe('chatgpt',2),codeRecipe('generic',2),guideIntro].map(r=>[r.command,Object.freeze(r)]));
 export const recognizesPublicJudgmentCommand=command=>typeof command==='string'&&(command.startsWith(CARPOOL_PREFIX)||command.startsWith(PUBLIC_PREFIX));
 export const resolvePublicJudgmentRecipe=command=>recipes.get(command)??
- (typeof command==='string'&&command.startsWith(reviewPrefix)?reviewRecipe(command):null);
+ (typeof command==='string'&&reviewPrefixes.some(p=>command.startsWith(p))?reviewRecipe(command):null);

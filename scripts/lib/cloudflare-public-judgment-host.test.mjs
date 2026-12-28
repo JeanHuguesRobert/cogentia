@@ -206,6 +206,13 @@ test('Judgment quality recipes reproduce the shared anonymous plan and reject ar
   assert.equal(r.project({choice:{finish_reason:'stop',message:{content:'Some result'}}}).candidate,null);
  }
  assert.equal(attempts.size,12);
+ const v1=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('judgment-quality-review-03',1));
+ const v2=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('judgment-quality-review-03',2));
+ assert.notEqual(v1.attempt_ref,v2.attempt_ref);
+ const capped=v1.request(),uncapped=v2.request();
+ assert.equal(capped.max_tokens,1000);delete capped.max_tokens;
+ assert.deepEqual(capped,uncapped);
+
  const r=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('judgment-quality-review-05'));
  const projection=r.project({receipt_ref:'fixture',choice:{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'propose_review',arguments:JSON.stringify({answer:'A critique.'})}}]}}});
  assert.equal(projection.candidate.review,'A critique.');
