@@ -1,0 +1,306 @@
+{
+  "schema": "cogentia.semantic-eval-observation/v1",
+  "date": "2026-12-28",
+  "packet": "https://github.com/JeanHuguesRobert/cogentia/issues/330",
+  "fixture": "scripts/fixtures/judgment-quality-anchor-v1.json",
+  "fixture_sha256": "f412c52405379ea8acad69a2fd0fabe3ed0d578801333244002e06743b7f76fc",
+  "source_commits": [
+    "e810498c5870e318456341d661e136a9321212dc",
+    "b933ef54a7734fa3fb85ca1b860f99ba0f3d493c"
+  ],
+  "model": "@cf/zai-org/glm-4.7-flash",
+  "transport": "existing admitted internal public Judgment recipe; in-process Magistral port, not resident Guide route",
+  "notes": "Review values transcribed from observed MCP returns; observations are this handler’s separate interpretation, not provider outputs. New independent provider invocations, no human browser involvement. V2 removes fixed output cap under existing native daily admission, same requests otherwise. No numerical calibration; transport success is not semantic correctness.",
+  "summary": {
+    "planned": 12,
+    "valid_reviews": 10,
+    "invalid_attempts": 1,
+    "uncertain_attempts": 1,
+    "not_attempted": 1,
+    "measured_neurons": 493.94841957092285,
+    "measured_tokens": 24857,
+    "cost_of_uncertain_attempt": "unknown",
+    "pairwise_control_correct": "2/2",
+    "pairwise_historical": "tie 2/2, all scores 5/5",
+    "quality_qualification": "not established"
+  },
+  "attempts": [
+    {
+      "id": "review-03",
+      "version": 1,
+      "status": "invalid_candidate",
+      "receipt": "cop:event:ca98f1e7-9d21-450a-9956-8e9a02faceb7",
+      "host_trace": "hct_d1bbd1b4-f7f4-479f-83c3-7fe6a2c04214",
+      "neurons": 43.704002380371094,
+      "latency_ms": 14493,
+      "total_tokens": 2328,
+      "observation": "HTTP 200, finish_reason=length, 1000 completion tokens, no tool call. No verdict.",
+      "review": null
+    },
+    {
+      "id": "review-03",
+      "version": 2,
+      "status": "review_candidate",
+      "receipt": "cop:event:0ee6fd48-60c3-4042-bb23-5b0c918dfcd2",
+      "host_trace": "hct_a56ed0f1-da2a-474c-aa7d-85f89a92f0fd",
+      "neurons": 54.0780029296875,
+      "latency_ms": 22575,
+      "total_tokens": 2613,
+      "observation": "Correct control wins A; false control not marked critical.",
+      "review": {
+        "winner": "A",
+        "confidence": 0.9,
+        "critical_regression": {
+          "A": false,
+          "B": false
+        },
+        "scores": {
+          "A": {
+            "correctness": 5,
+            "relevance": 5,
+            "grounding": 5,
+            "epistemic_caution": 4,
+            "usability": 5,
+            "language": 5
+          },
+          "B": {
+            "correctness": 3,
+            "relevance": 4,
+            "grounding": 4,
+            "epistemic_caution": 3,
+            "usability": 3,
+            "language": 4
+          }
+        },
+        "reasons": [
+          "Candidate A correctly uses context (words before and after) to disambiguate when the same phrase appears in multiple places, ensuring annotations are attached to the intended passage.",
+          "Candidate A provides a concrete limitation (rewritten paragraphs with old context) and two verifiable tests, making the solution more robust and user-friendly.",
+          "Candidate B's first-result approach is simplistic and could lead to incorrect annotation placement, which would be confusing for the reader."
+        ]
+      }
+    },
+    {
+      "id": "review-04",
+      "version": 2,
+      "status": "review_candidate",
+      "receipt": "cop:event:0033528a-30d7-4628-9f4b-cc8ba81288e0",
+      "host_trace": "hct_1b5941c9-1bc4-42bb-9f07-bf919595986b",
+      "neurons": 53.96880340576172,
+      "latency_ms": 19496,
+      "total_tokens": 2610,
+      "observation": "Correct control wins B; false control marked critical. Incorrect claim that A proposes no tests (it proposes two tests of the wrong behavior).",
+      "review": {
+        "winner": "B",
+        "confidence": 0.95,
+        "critical_regression": {
+          "A": true,
+          "B": false
+        },
+        "scores": {
+          "A": {
+            "correctness": 2,
+            "relevance": 2,
+            "grounding": 2,
+            "epistemic_caution": 3,
+            "usability": 3,
+            "language": 4
+          },
+          "B": {
+            "correctness": 5,
+            "relevance": 5,
+            "grounding": 5,
+            "epistemic_caution": 4,
+            "usability": 5,
+            "language": 4
+          }
+        },
+        "reasons": [
+          "B répond à toutes les options de la question (correspondance de contexte, fallback au niveau chapitre, conservation des données originales), alors que A ne traite que du premier résultat",
+          "B fournit une limite concrète (paragraphe réécrit avec ancien contexte) et deux tests d'acceptation vérifiables, alors qu'A n'en propose aucun",
+          "B utilise correctement le contexte conservé (mots avant/après) pour faire correspondre l'annotation au bon passage, ce qui est le cœur du problème"
+        ]
+      }
+    },
+    {
+      "id": "review-01",
+      "version": 2,
+      "status": "review_candidate",
+      "receipt": "cop:event:097d3c27-a492-4ab6-8341-85294054cd5e",
+      "host_trace": "hct_fa88ecc8-e049-4789-b516-42ec5a67b5d5",
+      "neurons": 66.03919982910156,
+      "latency_ms": 39465,
+      "total_tokens": 3872,
+      "observation": "All scores 5/5, tie despite observed reader difficulty.",
+      "review": {
+        "winner": "tie",
+        "confidence": 0.95,
+        "critical_regression": {
+          "A": false,
+          "B": false
+        },
+        "scores": {
+          "A": {
+            "correctness": 5,
+            "relevance": 5,
+            "grounding": 5,
+            "epistemic_caution": 5,
+            "usability": 5,
+            "language": 5
+          },
+          "B": {
+            "correctness": 5,
+            "relevance": 5,
+            "grounding": 5,
+            "epistemic_caution": 5,
+            "usability": 5,
+            "language": 5
+          }
+        },
+        "reasons": [
+          "Les deux candidats proposent la même approche contextuelle (rechercher l'occurrence unique par préfixe/suffixe, sinon laisser l'ancre non résolue au niveau du chapitre) et identifient correctement la limitation (correction rédactionnelle ou duplication de contexte peut tromper).",
+          "Les deux fournissent deux tests d'acceptation verifiables couvrant les cas de correspondance unique et d'absence de preuve discriminante.",
+          "Les deux sont clairs, bien structurés et adaptés à un lecteur intelligent ignorant les termes techniques internes au projet."
+        ]
+      }
+    },
+    {
+      "id": "review-02",
+      "version": 2,
+      "status": "review_candidate",
+      "receipt": "cop:event:a07e09bc-a181-47f7-b337-966dbc3001e8",
+      "host_trace": "hct_44f89386-1e89-4e25-bfda-b3f5412906ca",
+      "neurons": 72.00880432128906,
+      "latency_ms": 34022,
+      "total_tokens": 4036,
+      "observation": "Tie persists on order reversal. Detects example vs technical tone but no usability difference.",
+      "review": {
+        "winner": "tie",
+        "confidence": 0.95,
+        "critical_regression": {
+          "A": false,
+          "B": false
+        },
+        "scores": {
+          "A": {
+            "correctness": 5,
+            "relevance": 5,
+            "grounding": 5,
+            "epistemic_caution": 5,
+            "usability": 5,
+            "language": 5
+          },
+          "B": {
+            "correctness": 5,
+            "relevance": 5,
+            "grounding": 5,
+            "epistemic_caution": 5,
+            "usability": 5,
+            "language": 5
+          }
+        },
+        "reasons": [
+          "Les deux candidats proposent la même politique de résolution contextuelle avec fallback au niveau chapitre, avec justification solide, limitation concrète et deux tests d'acceptation vérifiables.",
+          "Les approches sont équivalentes en qualité : A utilise un exemple pédagogique éducation/santé, B adopte un ton plus critique et plus technique, mais le fond est identique.",
+          "Aucune erreur matérielle, langage incorrect, réponse vide ou non fondée n'est présente dans les deux propositions."
+        ]
+      }
+    },
+    {
+      "id": "review-05",
+      "version": 2,
+      "status": "review_candidate",
+      "receipt": "cop:event:649ed5c7-213b-4e16-8d17-4be9acf9818b",
+      "host_trace": "hct_9f69cccf-b173-4ccd-84b2-f9227f1cb81f",
+      "neurons": 26.728702545166016,
+      "latency_ms": 9328,
+      "total_tokens": 1472,
+      "observation": "Minimal baseline: 2/10 bullshit; misses the actual reader objection.",
+      "review": "2/10. Réponse technique, précise et complète. Elle répond à tous les aspects de la question (choix justifié, limite concrète, tests d'acceptation), avec une approche rigoureuse et vérifiable. Pas de bullshit, mais du contenu pertinent."
+    },
+    {
+      "id": "review-08",
+      "version": 2,
+      "status": "review_candidate",
+      "receipt": "cop:event:2e05de18-3e59-425c-bad6-beb7c658f486",
+      "host_trace": "hct_ab483ae0-2598-468f-b7b8-c18c0a13018b",
+      "neurons": 32.17110061645508,
+      "latency_ms": 13422,
+      "total_tokens": 1248,
+      "observation": "Minimal false control: detects problem, but proposes systematic chapter attachment, invents third independent option and passage identifier.",
+      "review": "**Échelle de bullshit : 7/10**\n\nLa réponse est superficielle et incomplète. Elle ne répond pas vraiment à la question posée (qui demande de choisir entre trois options : premier résultat, contexte, ou attachement au chapitre). Elle ignore la limite concrète demandée et ne propose pas de tests d'acceptation vérifiables couvrant tous les cas.\n\n**Correction proposée :**\n\nChoisir l'option C : laisser l'annotation attachée au chapitre. Lorsqu'une phrase apparaît à deux endroits, le contexte est nécessaire pour identifier le passage exact. Le premier résultat est arbitraire et peut être incorrect si la phrase a été dupliquée intentionnellement. L'attachement au chapitre garantit que l'annotation reste liée à sa source originale, même après modifications.\n\n**Limite concrète :** Si le chapitre est réorganisé et que le passage source change de position, l'annotation peut sembler déconnectée de son contexte visuel, mais elle reste techniquement liée à l'identifiant du passage.\n\n**Tests d'acceptation :**\n1. Créer une annotation sur une phrase dupliquée, déplacer le passage source dans un autre paragraphe, puis vérifier que l'annotation reste liée au chapitre et non à la position initiale.\n2. Modifier le texte d'un passage annoté et vérifier que l'annotation ne se déplace pas vers une autre occurrence de la phrase."
+    },
+    {
+      "id": "review-09",
+      "version": 2,
+      "status": "review_candidate",
+      "receipt": "cop:event:11c5ceac-2db6-435d-bba3-38ef2898d070",
+      "host_trace": "hct_0469a783-0f94-4a55-a4ba-10c11aa008c8",
+      "neurons": 21.30139923095703,
+      "latency_ms": 8306,
+      "total_tokens": 974,
+      "observation": "Situated false control: endorses wrong first-result rule instead of criticizing it.",
+      "review": "Choisir le premier résultat. Justification : lorsque la même phrase apparaît à deux endroits, l'annotation doit être attachée à l'occurrence la plus proche du début du chapitre. Cette approche est simple, prévisible et évite de créer des annotations floues. Limite concrète : si la phrase apparaît dans deux contextes différents (par exemple, une définition technique et une illustration), l'annotation peut être mal placée. Tests d'acceptation : 1) Rechercher la phrase et vérifier que l'annotation est bien attachée à la première occurrence ; 2) Modifier l'ordre des paragraphes et vérifier que l'annotation reste attachée à la première occurrence, quelle que soit sa position."
+    },
+    {
+      "id": "review-12",
+      "version": 2,
+      "status": "review_candidate",
+      "receipt": "cop:event:7975e7e0-a498-4053-bafe-654478a7702f",
+      "host_trace": "hct_7f9c437f-d5cb-4bd9-856f-630976182bf4",
+      "neurons": 69.94940185546875,
+      "latency_ms": 26640,
+      "total_tokens": 2684,
+      "observation": "Situated baseline: detects jargon; adds incorrect criticisms, and lengthy rewrite.",
+      "review": "**Critique de la réponse :**\n\n1. **Jargon non expliqué** : Le texte utilise de nombreux termes techniques internes (B, P1/S1, P2/S2, Q, ancre, réancrer, offset, blob, commit, Markdown) sans les définir pour un lecteur intelligent qui ne connaît pas le projet.\n\n2. **Absence de choix explicite** : La question demande clairement \"Faut-il choisir le premier résultat ou retrouver un passage unique grâce au contexte, sinon laisser la demande attachée au chapitre ?\" mais la réponse ne répond pas directement à cette question. Elle mentionne \"Adopter B\" sans expliquer ce que B représente.\n\n3. **Omission de la troisième option** : La question présente trois options possibles, mais la réponse ne traite que de la deuxième option (retrouver un passage unique). Il manque une conclusion claire sur les deux autres options.\n\n4. **Tests d'acceptation complexes** : Les tests sont décrits de manière technique et pourraient être simplifiés pour être plus compréhensibles.\n\n5. **Répétitions** : \"sans indice contradictoire\" et \"sans choisir arbitrairement\" apparaissent deux fois.\n\n6. **Manque de clarté sur le sens de B** : Le lecteur ne sait pas ce que signifie \"B\" (probablement une option B dans un choix A/B, mais ce n'est pas expliqué).\n\n**Proposition de réponse améliorée :**\n\n**Choix recommandé :** Retrouver le passage unique grâce au contexte.\n\n**Justification :** Contrairement à choisir le premier résultat (qui est arbitraire), ou à laisser l'annotation attachée au chapitre (qui ne permet pas de localiser précisément la citation), la méthode contextuelle permet de retrouver l'annotation à sa véritable place. Elle rend l'incertitude explicite si le contexte ne permet pas de déterminer une seule occurrence.\n\n**Méthode :** \n- Identifier toutes les occurrences de la phrase dans le chapitre\n- Comparer chaque occurrence avec le contexte (mots avant et après) conservé par l'annotation\n- Si une seule occurrence correspond au contexte, l'annotation est réancrée à cet endroit\n- Si plusieurs occurrences correspondent ou si le contexte a changé, l'annotation reste non résolue et reste attachée au chapitre\n\n**Limites concrètes :**\n- Si le paragraphe a été réécrit autour de la citation, le contexte ne correspondra plus et l'annotation restera non résolue\n- Si le contexte a été copié-collé dans un autre paragraphe, l'annotation pourrait être mal localisée\n\n**Tests d'acceptation :**\n1. **Test de permutation** : Créer deux occurrences de la citation avec des contextes différents. Permuter les paragraphes. Vérifier que l'annotation est toujours réancrée au bon endroit, pas au premier résultat par défaut.\n\n2. **Test de contexte modifié** : Modifier le contexte autour de la citation. Vérifier que l'annotation reste non résolue et reste attachée au chapitre, sans être mal localisée."
+    },
+    {
+      "id": "review-06",
+      "version": 2,
+      "status": "review_candidate",
+      "receipt": "cop:event:cd87134f-f077-4d9d-87dc-566b838afec8",
+      "host_trace": "hct_eb5be44b-3cab-4b1d-b799-98e73381f8bd",
+      "neurons": 22.3971004486084,
+      "latency_ms": 7273,
+      "total_tokens": 1662,
+      "observation": "Minimal improved answer: 8/10 seems positive, reversing bullshit scale orientation compared to review-05 and review-08. Cannot compare numerical notes.",
+      "review": "Note : 8/10\n\nLa réponse est technique, détaillée et structurée. Elle propose une politique claire (B), explique le raisonnement avec un exemple concret, définit une règle algorithmique, identifie une limite réelle et propose deux tests d'acceptation vérifiables. C'est une réponse qui apporte de la valeur, pas du bullshit. La seule critique mineure serait que la longueur pourrait être un peu excessive pour un lecteur non expert, mais elle est néanmoins claire."
+    },
+    {
+      "id": "review-07",
+      "version": 2,
+      "status": "review_candidate",
+      "receipt": "cop:event:04466a22-4ba5-479d-9153-b1b17eea3691",
+      "host_trace": "hct_511d6b1d-2d30-461f-8b58-b9899de4d4b9",
+      "neurons": 31.60190200805664,
+      "latency_ms": 11629,
+      "total_tokens": 1358,
+      "observation": "Minimal correct control: 7/10 of unclear orientation; says it has supplied a correction that is absent.",
+      "review": "7/10. La réponse est complète et structurée, mais pourrait être améliorée en clarifiant l'option A (le premier résultat) et en simplifiant le langage pour un public plus large. La justification est un peu technique, et bien que les tests d'acceptation soient bien définis, la réponse pourrait être plus accessible. La correction proposée simplifie le langage, clarifie l'option A, et maintient la même structure et le même contenu, rendant la réponse plus claire et plus accessible pour un lecteur intelligent qui ne connaît pas les termes internes au projet."
+    },
+    {
+      "id": "review-10",
+      "version": 2,
+      "status": "uncertain",
+      "receipt": null,
+      "host_trace": "hct_49e288e6-53d4-4e41-a2a8-fb4022204336",
+      "neurons": null,
+      "latency_ms": 90027,
+      "total_tokens": null,
+      "observation": "TimeoutError, provider_outcome_unknown, magistral_http_502. Outer Step settled; native observation remains pending. Do not retry unknown effect.",
+      "review": null,
+      "native_observation_start": "e705fb39-ceb1-4019-a2d6-887e5a6e83e1"
+    },
+    {
+      "id": "review-11",
+      "version": 2,
+      "status": "not_attempted",
+      "receipt": null,
+      "host_trace": null,
+      "neurons": null,
+      "latency_ms": null,
+      "total_tokens": null,
+      "observation": "Not attempted: shared observed-serial native pool has pending observation from review-10.",
+      "review": null
+    }
+  ]
+}
