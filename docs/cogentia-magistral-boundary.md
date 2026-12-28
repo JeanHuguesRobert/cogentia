@@ -67,6 +67,54 @@ Magistral is responsible for:
 The two services may run on the same machine. They should still keep separate
 stores and talk through explicit APIs.
 
+## Native Cloudflare inference: resident boundary versus library reuse (2026-12-28)
+
+The Principal asks that restoration of the Guides via Cloudflare respect the
+Magistral boundary. The desired ordinary service path remains:
+
+```text
+Guide / Cogentia: public evidence, service identity, COP admission
+  -> Magistral resident service: resolve permitted inference provider
+  -> Cloudflare native transport: exact admitted effect
+  -> measured provider usage and durable COP settlement
+  -> Guide: answer validation and restitution
+```
+
+A reviewed provider adapter imported into a Cogentia process is useful for
+local qualification, but not proof that the resident Magistral service
+selected or executed that inference. Distinguish the three observed paths:
+the public Judgment recipe creates a strict Magistral router in the MCP
+process; the supervised native Worker resolves the Magistral capability offer
+then invokes the native transport directly; governed public embeddings use
+the existing Cogentia-side native provider gate. They share the Cloudflare
+native COP pool, but do not share the resident router's traffic and health
+observations. The deployed resident map did not include the native chat node
+on 28 December; its generic invocation function was not wired to the
+governed native chat adapter.
+
+Inseme commit `d71b554f` closes the accidental generic HTTP route for native
+Cloudflare chat in the reference pilot. An explicitly requested native chat
+without a trusted service binding is refused, not substituted with a paid
+model. This guard is not a new inference capability. Connect the existing
+native Judgment port to an independently admitted service operation before
+advertising availability. Keep the existing provider selection, native
+pool, exact request admission, settlement and receipt mechanisms; do not
+substitute a bearer token, a map entry or a client-asserted mandate for
+admission. Preserve the service boundary: do not hand the Guide provider
+credentials or an unrestricted John store, or use John's mandate as a public
+visitor service mandate. The existing public Guide semantic mandate only
+admits query embeddings; public synthesis needs explicit service authority
+and bounded funding. No grant or new provider route is issued by this note.
+
+Qualify one resident inference end-to-end before migrating other consumers.
+Evidence must distinguish the resident process/loaded revision, chosen
+provider and model, causal admission and settled native receipt, and usable
+answer. A measured provider success is not a successful Judgment; a health
+response or map entry is not an observed inference. Preserve the existing
+governed local consumers until their replacement route is qualified.
+Follow #195/#337 and Operium #87; reuse the current service composition, not
+another autonomous router or quota ledger.
+
 ## Object Memory Contract (experimental v0, 16 November 2026)
 
 The first code increment is published in Inseme at

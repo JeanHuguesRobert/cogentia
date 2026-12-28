@@ -226,3 +226,30 @@ the recipe via the mock provider is distinct from a real Cloudflare
 response and from restoring the public Guide. Next compare the measured
 candidate to the source passages, then qualify the public service route
 and retrieval separately under explicit bounded service funding.
+
+
+### First native benchmark observed; resident route not yet qualified
+
+On 28 December the existing Living Code recovery loaded Cogentia
+`01906cfb`, Inseme `d71b554f`, Inox `b64da638` and Operium `52ed80c7`.
+The MCP restart is observed at 08:26:03 UTC, new PID 999229, health with
+all four startup revisions, and the public Carnets JSON endpoint returned
+HTTP 200. The initiating host connection lost its terminal return during
+recovery; independent readback verified convergence. The resident
+Magistral process was not restarted by this action.
+
+The fixed internal recipe ran once using the already reviewed **in-process**
+Magistral port, not the resident HTTP service. Cloudflare HTTP 200,
+641 prompt tokens + 512 completion tokens = 1153 tokens,
+22.16230010986328 Neurons provider-reported, 10.179 seconds elapsed.
+COP receipt `cop:event:5afc8e67-e79d-48a7-83d3-0237253b7ad0`,
+host trace `hct_9c079738-4b7f-4697-ba09-5fb2c6696b01`,
+accounting verified. One tool call, finish reason tool_calls, but the
+projector returned invalid_candidate. It does not expose the rejected
+arguments; the exact validation failure is not established. The output
+cap was reached; do not assert that this proves truncation. No second
+attempt, no answer published, no new service authority. Compare future
+native evaluation with the same two sources and record bounded diagnostic
+of invalid output; do not turn a successful provider call into a quality
+pass. The resident service route remains the target specified in
+[cogentia-magistral-boundary.md](cogentia-magistral-boundary.md).
