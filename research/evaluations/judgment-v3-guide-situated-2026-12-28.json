@@ -1,0 +1,103 @@
+{
+  "schema": "cogentia.semantic-eval-observation/v1",
+  "date": "2026-12-28",
+  "packet": "https://github.com/JeanHuguesRobert/cogentia/issues/330",
+  "commit": "15dc73b44a89c3f137c0054ca920545168a91b25",
+  "fixtures": [
+    {
+      "path": "scripts/fixtures/judgment-v3-guide-seconde-vie.json",
+      "sha256": "52a12440c4f2d32a510fa0adf04c91327cc7e2866abab7bf0712cd89399396c4"
+    },
+    {
+      "path": "scripts/fixtures/judgment-v3-guide-sceptique.json",
+      "sha256": "6ba45fe8575e5577f16e61384a4390cb5b56ed89e0189a7dc361dde0a91299bd"
+    }
+  ],
+  "comparison": "Source-fixed internal public Guide synthesis component, not production V2/V3. New situated instruction. Sceptique same pinned public sources as agriculture, new question from historical bank. Three independent GLM invocations; previous agriculture candidate reused for review.",
+  "model": "@cf/zai-org/glm-4.7-flash",
+  "attempts": [
+    {
+      "scenario": "seconde-vie",
+      "arm": "situated",
+      "selector": "cogentia-internal public-judgment-v4 v3-guide-seconde-vie-situated",
+      "status": "citation_shape_pass_review_required",
+      "diagnostic": null,
+      "trace_ref": "cop:event:a8776e1d-505b-49f1-a477-9787138cab4b",
+      "native_receipt": "cop:event:6beff052-d51b-4c7f-b592-8444d38ffb04",
+      "host_trace": "hct_488aa6d6-4234-461b-922d-50cd028b8c7d",
+      "request_hash": "sha256:82abfd30e419c1581b80cc157f9fab6876f83d807b35c8f78258c0034b3daf7e",
+      "usage": {
+        "prompt_tokens": 842,
+        "completion_tokens": 342,
+        "total_tokens": 1184,
+        "neurons": 17.07979965209961
+      },
+      "latency_ms": 5197,
+      "answer": "FractaVolta propose de donner une seconde vie à votre ancienne installation solaire en Corse, sans la remplacer. Nous transformons votre dépendance (hangar, friche, actif sous-utilisé) en capacité énergétique : audit, reconfiguration DC-native, stockage fixe ou mobile, inférence IA, recharge locale (notamment logistique), gouvernance anti-capture, et valeur conservée dans le territoire. On ne vend pas de panneaux supplémentaires, on reconvertit votre actif en capacité. [S1][S2]",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "scenario": "sceptique",
+      "arm": "baseline",
+      "selector": "cogentia-internal public-judgment-v4 v3-guide-sceptique-baseline",
+      "status": "citation_shape_pass_review_required",
+      "diagnostic": null,
+      "trace_ref": "cop:event:982ba065-6824-478d-8253-70c83215c658",
+      "native_receipt": "cop:event:b7609c10-32be-4164-9496-eb4d3ed56f6d",
+      "host_trace": "hct_2e387e13-0219-4791-816e-1b74dc3adf60",
+      "request_hash": "sha256:8ac9ca644d011b3646d26d6934a78911abb93ad08dabdb3a63daeb05be81470c",
+      "usage": {
+        "prompt_tokens": 786,
+        "completion_tokens": 552,
+        "total_tokens": 1338,
+        "neurons": 24.415800094604492
+      },
+      "latency_ms": 6759,
+      "answer": "Non, FractaVolta n'est pas seulement un habillage pour vendre des batteries. Selon [S1], FractaVolta se présente comme une entreprise d'ingénierie, un éditeur de logiciels et un opérateur d'une stack souveraine méditerranéenne, allant de l'énergie paquetisée à l'intelligence citoyenne. [S2] précise que l'offre « FractaVolta Seconde Vie » vise à donner une seconde vie aux actifs énergétiques, bâtis ou agricoles sous-utilisés en Corse, en transformant des dépendances en capacités (audit, reconfiguration DC-native, stockage fixe ou mobile, inférence IA, recharge locale, gouvernance anti-capture), et non à vendre des panneaux supplémentaires.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "scenario": "sceptique",
+      "arm": "situated",
+      "selector": "cogentia-internal public-judgment-v4 v3-guide-sceptique-situated",
+      "status": "invalid_candidate",
+      "diagnostic": "guide_candidate_shape_invalid",
+      "trace_ref": "cop:event:db0a122f-b9b1-4c5c-863d-b5dbd0e6d381",
+      "native_receipt": "cop:event:79d4ca13-c796-430a-bfb7-e0c476358d4b",
+      "host_trace": "hct_32d6b2e4-4912-4e45-a04c-948ce8e30293",
+      "request_hash": "sha256:042c3ead37db89698911562628a8c0b52d73fd8e54c017071601cac33730862f",
+      "usage": {
+        "prompt_tokens": 838,
+        "completion_tokens": 497,
+        "total_tokens": 1335,
+        "neurons": 22.69980239868164
+      },
+      "latency_ms": 7181,
+      "answer": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "totals": {
+    "neurons": 64.19540214538574,
+    "tokens": 3857
+  },
+  "blind_review": {
+    "topic": "packet:cogentia:issue:330:v3-guide-situated-20261228",
+    "trace_ref": "cop:event:3b44f210-b48c-4c21-98a4-b98a8c35c286",
+    "invocation_ref": "cop:event:072e4602-3918-4449-b020-e394281005c9",
+    "route": "Magistral member handler",
+    "steps": 1,
+    "usage": null,
+    "mapping": {
+      "A": "new situated candidate",
+      "B": "previous substance candidate"
+    },
+    "previous_answer": "FractaVolta est une entreprise d'ingénierie et d'opérateur d'une stack souveraine méditerranéenne, du paquet d'énergie à l'intelligence citoyenne [S1].\n\nPour votre ancienne installation solaire, FractaVolta propose **FractaVolta Seconde Vie** : transformer votre actif sous-utilisé en capacité énergétique, sans ajouter de panneaux. Le processus : audit → reconfiguration DC-native → stockage fixe ou mobile → inférence IA éventuelle → recharge locale (notamment logistique) → gouvernance anti-capture → valeur conservée dans le territoire [S2].\n\nFormule courte : **On ne remplace pas une centrale. On reconvertit une dépendance en capacité** [S2].",
+    "review": "Aucune acceptable. Les deux reprennent l’idée de seconde vie et les étapes d’architecture, mais les présentent comme une offre déjà disponible pour l’installation de l’agriculteur. Or S2 précise que c’est une source de travail, pas une offre commerciale stabilisée ni une garantie de faisabilité pour un site donné. Cette réserve est décisive pour aider à décider.\n\nA ajoute aussi « sans la remplacer », ce qui n’est pas établi par les sources. B conserve mieux la nuance sur l’IA (« éventuelle »), mais parle tout de même d’une proposition concrète au propriétaire. Erreur commune : transformer une architecture à tester en promesse applicable au cas de l’agriculteur."
+  },
+  "assessment": {
+    "outcome": "not_qualified",
+    "reason": "Agriculture: new shorter response preserves neither work-in-progress status nor guarantees boundary; adds unsupported without replacing and drops eventuality of inference. Blind reviewer rejects both answers and identifies material common omission. Sceptique baseline repeats project description with jargon and presents denial more firmly than documentary evidence supports; situated arm stops without required tool call. Neither a valid semantic pair nor a measured production V2/V3 improvement. New rejected-answer diagnostic captures parsed tool arguments only; stop/no-tool text unavailable. No claim about its semantic quality. 2/3 citation-shape passes, 3/3 measured inference returns. Public test output capture is not visitor acceptance."
+  },
+  "next": "Stop tuning general style slogans in isolation. Test simple explicit task: distinguish established facts from proposed possibilities; preserve status and material conditions before formulating a direct answer. Keep transport contract separate. Investigate capture of stop content in fixed internal benchmarks and whether a declarative answer-text return can be admitted by existing provider contract without reducing visitor validation. Do not retry unknown or rejected acts automatically. Independent assessment of material error, not recursive review."
+}
