@@ -107,7 +107,7 @@ Le [29 avril](https://github.com/JeanHuguesRobert/cogentia/blob/0c6d272e63b2e0fa
 
 Pour permettre à un agent de reprendre une activité, il ne suffit pas de lui transmettre la personnalité de son utilisateur. Il lui faut aussi les documents pertinents, le problème à résoudre, les décisions déjà prises et l'état du travail.
 
-Le [14 mai](https://github.com/JeanHuguesRobert/cogentia/commit/4441e645d3fe725d6749d3fa073d5f142df84194), l'interface en ligne de commande adopte une approche inspirée des continuations et de call/cc. Le [15 mai](https://github.com/JeanHuguesRobert/cogentia/commit/81774affd6f3498237e27c35c3257f40c5dcb2f5), un premier protocole de continuation est ajouté. Le [1er juin](https://github.com/JeanHuguesRobert/cogentia/commit/2c67cf297d17ae88c43e4f88b9cc19992e491c11), un document est consacré à la commutation de paquets cognitifs.
+Le [14 mai](https://github.com/JeanHuguesRobert/cogentia/commit/4441e645d3fe725d6749d3fa073d5f142df84194), une spécification d'interface en ligne de commande propose une approche inspirée des continuations et de call/cc. Le [15 mai](https://github.com/JeanHuguesRobert/cogentia/commit/81774affd6f3498237e27c35c3257f40c5dcb2f5), un premier protocole de continuation est ajouté. Le [1er juin](https://github.com/JeanHuguesRobert/cogentia/commit/2c67cf297d17ae88c43e4f88b9cc19992e491c11), un document est consacré à la commutation de paquets cognitifs.
 
 Ces jalons documentent le passage d'un modèle de cognition à des instruments de continuité du travail. Le paquet cognitif ne transporte pas seulement un texte : il vise à transmettre suffisamment de contexte et d'intention pour permettre à un autre intervenant de poursuivre un travail. Les modalités de cette reprise évolueront considérablement par la suite.
 
