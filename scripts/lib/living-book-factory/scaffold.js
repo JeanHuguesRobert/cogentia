@@ -878,7 +878,7 @@ ${footerHtml}
   <url><loc>https://${canonical_host}/magazine.html</loc></url>
   <url><loc>https://${canonical_host}/annexes.html</loc></url>
   <url><loc>https://${canonical_host}/contribuer.html</loc></url>
-  ${guideEnabled ? '<url><loc>https://${canonical_host}/guide.html</loc></url>' : ''}
+  ${guideEnabled ? `<url><loc>https://${canonical_host}/guide.html</loc></url>` : ''}
   <url><loc>https://${canonical_host}/mentions.html</loc></url>
 </urlset>
 `);

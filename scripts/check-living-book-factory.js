@@ -138,6 +138,10 @@ try {
     'Scaffold must not promise unverified remote retention');
   assert(!generatedGuide.includes('{{'), 'All generic tokens must be substituted');
   assert.ok(fs.existsSync(path.join(bookDir, 'site', 'index.html')), 'site/index.html must exist');
+  const sitemap = fs.readFileSync(path.join(bookDir, 'site', 'sitemap.xml'), 'utf8');
+  assert.ok(sitemap.includes('https://test.acorsica.org/guide.html'), 'Guide sitemap must resolve the canonical host');
+  assert.ok(!sitemap.includes('${canonical_host}'), 'Sitemap must not leak scaffold placeholders');
+
   assert.ok(fs.existsSync(path.join(bookDir, 'site', 'styles.css')), 'site/styles.css must exist');
   assert.ok(fs.existsSync(path.join(bookDir, 'site', 'magazine.html')), 'site/magazine.html must exist');
   assert.ok(fs.existsSync(path.join(bookDir, 'site', 'contribuer.html')), 'site/contribuer.html must exist');
