@@ -4,7 +4,7 @@ subtitle: L'assistance cognitive par ordinateur au service de votre autonomie
 author: Jean Hugues Noël Robert
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-04'
-version: '0.2'
+version: '0.3'
 status: working-paper
 license: CC BY-SA 4.0
 language: fr
@@ -34,15 +34,23 @@ review:
 
 ## Comment parcourir ce Livre Vivant
 
-Vous pouvez lire ce livre selon votre curiosité. Si vous découvrez Cogentia, commencez par cette introduction, puis les chapitres « Cogentia à l'œuvre » (09) et « Du Wiki au Corpus Vivant » (05). Vous y retrouverez des situations concrètes, avant de vous intéresser aux mécanismes qui les rendent possibles.
+Les dix-huit chapitres de cette première composition peuvent être lus dans l'ordre ou selon vos questions :
 
-Si vous êtes informaticien, les racines informatiques (03), l'anatomie (07), la physiologie (08) et l'ontogenèse (10) offrent un parcours technique : modèles d'exécution, protocoles, preuves de reprise et méthodes de développement. Si la question de la connaissance vous intéresse, les chapitres 06 et 11 exposent la FractaCognition et l'épistémologie.
+| Votre question | Parcours conseillé |
+|---|---|
+| Que peut m'apporter Cogentia ? | 01 Introduction, 09 Cogentia à l'œuvre, 12 Mémoire, 14 Souveraineté |
+| D'où vient cette démarche ? | 02 Genèse, 03 Racines informatiques, 04 Agent John, 05 Du Wiki au Corpus Vivant |
+| Comment fonctionne le système ? | 03 Racines, 07 Anatomie, 08 Physiologie, 10 Ontogenèse, 13 Économie cognitive |
+| Comment une intelligence apprend-elle ? | 06 FractaCognition, 11 Épistémologie, 12 Mémoire, 16 Échecs, 17 Amis conceptuels |
+| Quelle société voulons-nous rendre possible ? | 13 Économie, 14 Souveraineté, 15 Coopération, 18 Possibles |
+
+Le chapitre 18 rassemble les principaux horizons de recherche. Les exemples du chapitre 09 et les échecs du chapitre 16 permettent de confronter ces horizons à des réalisations et à des difficultés observées.
 
 Ces parcours ne sont pas des versions concurrentes du livre. Ils permettent de circuler dans le même texte et de remonter aux sources techniques et historiques.
 
-Quelques mots reviennent souvent. Le Principal est la personne ou le collectif dont les intentions orientent le travail et dont procède l'autorité déléguée. Un Corpus est un ensemble organisé de connaissances, programmes, traces et relations. Un paquet cognitif représente un travail susceptible d'être confié à un autre exécutant (handler). Une continuation décrit ce qui reste à faire à une frontière de reprise. Le mandat définit ce que l'exécutant peut faire au nom de son Principal. Ces notions seront approfondies au fil des chapitres.
+Quelques mots reviennent souvent. Le Principal est la personne ou le collectif dont les intentions orientent le travail et dont procède l'autorité déléguée. Un Corpus est un ensemble organisé de connaissances, programmes, traces et relations. Un paquet cognitif représente un travail susceptible d'être confié à un autre exécutant (handler). Une continuation décrit ce qui reste à faire à une frontière de reprise. Le mandat définit ce que l'exécutant peut faire au nom de son Principal. Ces notions seront approfondies au fil des chapitres. Le Judgment désigne ici une appréciation qui ne peut pas être simplement déduite d'une recette déterministe déjà disponible ; il peut être apporté par une personne ou un agent. COP (Cognitive Orchestration Protocol) organise la coordination du travail ; CPS (Cognitive Packet Switching) explore sa circulation et sa reprise. MCP (Model Context Protocol) est une interface permettant notamment à des assistants de mobiliser des outils ; ONA (Operium Node Agent) est un agent d'exploitation qui supervise et déclenche certains travaux. La Factory est l'outillage commun de fabrication des Livres Vivants.
 
-Vous trouverez des observations datées, des expérimentations contrôlées et des orientations encore en recherche. Le Livre Vivant les distingue pour que vous puissiez juger de ce qui est déjà utilisable et de ce qui reste à construire.
+Vous trouverez des observations datées, des expérimentations contrôlées et des orientations encore en recherche. Le Livre Vivant les distingue pour que vous puissiez juger de ce qui est déjà utilisable et de ce qui reste à construire. Les observations du 28 décembre peuvent décrire des états successifs d'un même service : leur heure fait partie de la preuve. Le Magazine et les Annexes complètent le manuscrit, notamment par les résultats des revues et des contrôles.
 
 ## 1. Rendre capable
 
@@ -88,4 +96,4 @@ Cogentia est une invitation à construire ensemble de nouvelles capacités. Cher
 
 ---
 
-Première rédaction assistée par ChatGPT, à partir des sources du Corpus et des orientations validées par le Principal le 4 décembre 2026 (issues #354 et #355). Texte en préparation, à relire. Les capacités et conditions d’accès effectives sont documentées séparément dans les éditions datées.
+Première rédaction assistée par ChatGPT, à partir des sources du Corpus et des orientations validées par le Principal le 4 décembre 2026 (issues #354 et #355). La composition de dix-huit chapitres du 28 décembre a été largement rédigée par ChatGPT, avec les orientations et décisions de Jean Hugues Noël Robert, directeur éditorial. Les contributions matérielles de l'assistant, le jugement éditorial et la responsabilité de l'éditeur sont distincts. Il s'agit d'une composition publique de travail, non d'une édition gelée. Les capacités et conditions d'accès effectives sont documentées dans les observations datées et le Magazine.

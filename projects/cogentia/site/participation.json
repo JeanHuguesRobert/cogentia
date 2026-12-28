@@ -11,7 +11,7 @@
         "id": "experimenter",
         "title": "Expérimenter votre jumeau numérique",
         "paragraphs": [
-          "Nous souhaitons ouvrir progressivement des expérimentations alpha et bêta. Les conditions d’accès, d’installation, de coût et d’accompagnement seront précisées dans le numéro de Noël.",
+          "Nous préparons l’accueil progressif des expérimentateurs alpha et bêta. Le numéro de Noël présente le projet ; le chantier d’accueil documente les conditions d’accès, d’installation, de coût et d’accompagnement à qualifier.",
           "La file commune de Cogentia Personal est ouverte. Cette page ne collecte aucune coordonnée pour une inscription."
         ],
         "links": [
@@ -58,5 +58,11 @@
       }
     ]
   },
+  "institutional_notes": [
+    {
+      "text": "Contribution rédactionnelle : la première composition du 28 décembre 2026 est largement rédigée par ChatGPT, à partir du Corpus et sous la direction éditoriale de Jean Hugues Noël Robert. Les contributions matérielles, les décisions humaines et la responsabilité éditoriale sont distinctes.",
+      "source": "manuscript/01-introducing-cogentia.md"
+    }
+  ],
   "contact_email": "institutmariani@gmail.com"
 }

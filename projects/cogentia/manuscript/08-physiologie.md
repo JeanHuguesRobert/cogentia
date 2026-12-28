@@ -4,7 +4,7 @@ subtitle: "Circulation, suspension, retour et assimilation du travail"
 author: "Cogentia — rédaction assistée par ChatGPT"
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-28'
-version: '0.1'
+version: '0.2'
 status: working-paper
 license: CC BY-SA 4.0
 language: fr
@@ -123,6 +123,6 @@ Notre propre chantier fournit un parcours complémentaire observable. Le [paquet
 
 Les commits et commentaires du paquet identifient les résultats rendus durables. Le [checkpoint du chapitre 07](https://github.com/JeanHuguesRobert/cogentia/issues/356#issuecomment-8156356874) consigne notamment la carte, les tests de génération et un écart entre la projection publique et les sources. Un défaut observé dans le Sleep Cycle est transmis à son chantier existant #124, plutôt que d'être absorbé dans le travail éditorial.
 
-Le parcours illustre une coopération effective entre le Principal, l'agent, le Corpus et les instruments informatiques. Il ne prouve pas une exécution autonome par un ordonnanceur unique, ni un changement de handler au sein de cette conversation. La consommation totale d'inférence de la conversation n'est pas observée ici. La réception des chapitres dans le Corpus Git est attestée par les commits ; leur lecture, leur adoption et leur effet sur les travaux futurs restent des événements distincts.
+Le parcours de rédaction décrit ici illustre une coopération effective entre le Principal, l'agent, le Corpus et les instruments informatiques. Il ne prouve pas une exécution autonome de toute la rédaction par un ordonnanceur unique, ni un changement de handler au sein de cette conversation. La fabrication et la publication des compositions ultérieures sont en revanche devenues autonomes au cours de cette même journée, comme le documentent les chapitres 13 et 14. La consommation totale d'inférence de la conversation n'est pas observée ici. La réception des chapitres dans le Corpus Git est attestée par les commits ; leur lecture, leur adoption et leur effet sur les travaux futurs restent des événements distincts.
 
 La physiologie de Cogentia est ainsi celle d'un système qui doit pouvoir rendre ses transformations intelligibles : non seulement ce qu'il a fait, mais ce qui est arrivé, ce qui a été reçu, ce qui a effectivement changé et ce qui reste à faire.

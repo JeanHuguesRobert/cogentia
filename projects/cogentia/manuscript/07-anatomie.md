@@ -4,7 +4,7 @@ subtitle: "Une architecture modulaire, distribuée et gouvernée"
 author: "Cogentia — rédaction assistée par ChatGPT"
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-28'
-version: '0.1'
+version: '0.2'
 status: working-paper
 license: CC BY-SA 4.0
 language: fr
@@ -144,4 +144,4 @@ Révisions locales consultées (elles ne prouvent pas les révisions chargées p
 
 Un exemple de coopération est l'écriture même de ce chapitre : le Principal formule une intention, un agent conversationnel retrouve le paquet de travail existant, inspecte des sources et observe des services via une capacité déléguée. Il prépare une projection éditoriale, la valide, publie ses sources et conserve une trace de reprise. Il ne faut pas en déduire que chaque étape a déjà traversé un ordonnanceur autonome unique.
 
-La prochaine exploration suivra un travail réel de son origine à son retour : admission, choix de capacité, exécution, éventuelles suspensions, restitution, assimilation et trace. Ce sera la physiologie de Cogentia. L'anatomie elle-même reste une carte révisable, à compléter avec les observations et les contrats de chaque organe, plutôt qu'un inventaire figé de produits.
+Le chapitre 08, « Physiologie de Cogentia », suit un travail de son origine à son retour : admission, choix de capacité, exécution, éventuelles suspensions, restitution, assimilation et trace. Les chapitres 12 et 16 reviennent sur les états ultérieurs du Sleep Cycle ; le chapitre 14 documente la résolution de l'écart de publication observé ici. L'anatomie elle-même reste une carte révisable, à compléter avec les observations et les contrats de chaque organe, plutôt qu'un inventaire figé de produits.

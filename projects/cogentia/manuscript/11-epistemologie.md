@@ -4,7 +4,7 @@ subtitle: "La Seconde Méthode, les traces et l'exploration rationnelle du Possi
 author: "Cogentia — rédaction assistée par ChatGPT"
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-28'
-version: '0.2'
+version: '0.3'
 status: working-paper
 license: CC BY-SA 4.0
 language: fr
@@ -99,7 +99,7 @@ La méthode [Interroger le Réel](https://github.com/JeanHuguesRobert/cogentia/b
 
 Le Principe Rossignol invite à aménager une situation dans laquelle le Réel peut répondre autrement que prévu. La triangulation rapproche des accès différents à une même question et confronte plusieurs hypothèses. Une absence de réponse ne doit pas recevoir arbitrairement une explication causale.
 
-L'inspection du Sleep Cycle, au chapitre Anatomie, constitue un exemple élémentaire. Le service existe et son processus a échoué. Le code de sortie et le journal établissent l'échec, non sa cause précise. Le fait de disposer d'une théorie plausible de la panne ne dispense donc pas de rechercher l'observation capable de la départager de ses alternatives.
+L'inspection du Sleep Cycle, au chapitre Anatomie, constitue un exemple élémentaire. À l'heure de cette observation, le service existe et son processus a échoué. Le code de sortie et le journal établissent l'échec, non sa cause précise. Le fait de disposer d'une théorie plausible de la panne ne dispense donc pas de rechercher l'observation capable de la départager de ses alternatives.
 
 La sonde la plus utile n'est pas nécessairement la plus élaborée : elle est celle qui permet de réduire une incertitude pertinente au coût et au risque appropriés.
 

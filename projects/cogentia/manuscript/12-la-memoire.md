@@ -4,7 +4,7 @@ subtitle: "Du mnème à la consolidation : conserver, retrouver, apprendre et ou
 author: "Cogentia — rédaction assistée par ChatGPT"
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-28'
-version: '0.1'
+version: '0.2'
 status: working-paper
 license: CC BY-SA 4.0
 language: fr
@@ -169,9 +169,9 @@ Le Sleep Cycle ne se limite plus à échantillonner des documents. Il intervient
 
 La conservation des résultats partiels et des diagnostics est elle-même un enjeu de mémoire opérationnelle. Le [correctif suivant l'échec des embeddings](https://github.com/JeanHuguesRobert/cogentia/issues/338#issuecomment-8141580639) améliore la restitution des erreurs et des lots accomplis ; il ne prétend pas avoir reproduit leur cause initiale.
 
-Un contrôle en lecture seule effectué lors de la rédaction relève à 20:16:27 UTC un dernier retour systemd de code zéro et un timer actif. Cela actualise le constat d'échec du chapitre 8 sans établir le détail des missions réalisées pendant ce dernier réveil.
+Un contrôle en lecture seule effectué lors de la rédaction relève à 20:16:27 UTC un dernier retour systemd de code zéro et un timer actif. Cela actualise le constat d'échec du chapitre 7 sans établir le détail des missions réalisées pendant ce dernier réveil.
 
-Ces mesures annoncent le chapitre suivant : le coût d'une opération mémorielle ne se confond ni avec son temps écoulé ni avec le gain cognitif obtenu. L'objectif est de mesurer ce que la consolidation rend effectivement possible, rapporté aux ressources consommées.
+Ces mesures éclairent le chapitre 13, consacré à l'économie cognitive : le coût d'une opération mémorielle ne se confond ni avec son temps écoulé ni avec le gain cognitif obtenu. L'objectif est de mesurer ce que la consolidation rend effectivement possible, rapporté aux ressources consommées.
 
 ## 9. Une mémoire qui permet de poursuivre
 
