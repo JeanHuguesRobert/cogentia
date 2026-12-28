@@ -13,6 +13,16 @@ export function validNavigationOpen(args){
  catch{return false}
 }
 
+/** Non-authorizing description of the exact validated operation. A destination
+ * is a requested origin, not proof of ownership or of every page-side effect.
+ */
+export function describeNavigationOpen(args){
+ if(!validNavigationOpen(args))return null;
+ return {capability:'browser.hosted.interact',operation:'open',
+  browser_instance_id:args.browser_instance_id,requested_origins:[new URL(args.url).origin],
+  effect_classes:['effect:navigate'],effect_coverage:'operation_only'};
+}
+
 export function navigationOpenContract(capability,inspect,{pause=ms=>new Promise(r=>setTimeout(r,ms)),attempts=8}={}){
  if(capability?.name!=='browser.hosted.interact'||capability.risk!=='internal_recoverable'||
   inspect?.name!=='browser.hosted.inspect'||inspect.risk!=='read_only')return null;

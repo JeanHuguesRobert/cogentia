@@ -36,6 +36,22 @@ export function validCanonicalFormArguments(args){
    typeof args.expected_url!=='string'||!args.expected_url.startsWith('https://')||
    !validFormText(args.text));
 }
+/** Describe only the explicit, document-bound form edit. Legacy index-only
+ * targets remain supported by existing admission but cannot supply this
+ * stronger comparison evidence. No text or claimed role is emitted.
+ */
+export function describeCanonicalFormEdit(args){
+ if(!validCanonicalFormArguments(args)||!args.browser_instance_id||!args.element_target)return null;
+ try{
+  const u=new URL(args.expected_url);
+  if(u.protocol!=='https:'||u.username||u.password)return null;
+  const origins=[...new Set([u.origin,...(args.expected_frame_origin?[args.expected_frame_origin]:[])])];
+  return {capability:FORM_ASSIST_CAPABILITY,operation:'edit',
+   browser_instance_id:args.browser_instance_id,requested_origins:origins,
+   effect_classes:['effect:prepare-form-text'],effect_coverage:'operation_only'};
+ }catch{return null}
+}
+
 export async function executeJohnCanonicalForm({store,authorizedKeysPath,auth,request,run,issuerFingerprint=FINGERPRINT}={}){
  if(!validBoundedOnceEnvelope(request,FORM_ASSIST_CAPABILITY)||typeof run!=='function'||!validCanonicalFormArguments(request.input?.arguments))
    return fail('canonical_form_envelope_invalid');

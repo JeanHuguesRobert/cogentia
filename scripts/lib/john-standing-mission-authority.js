@@ -7,8 +7,9 @@
  * No caller-supplied permission, natural-language instruction or environment
  * flag can enlarge that signed scope.
  *
- * The active v4 signed standing profile currently admits diagnostics only;
- * this is an authority limitation, not a missing host execution capability.
+ * The historical v4 signed standing profile admitted diagnostics only.
+ * Later signed scopes may admit general normal host execution; resolve the
+ * actual active version and route instead of inferring a current limitation.
  * Do not replace general execution with task-specific effect tools.
  */
 import { randomUUID } from "node:crypto";
