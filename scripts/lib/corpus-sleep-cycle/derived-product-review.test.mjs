@@ -35,8 +35,12 @@ test('pinned public trail review uses the existing queue, stable across unrelate
  const original=readFileSync(join(repo,guide),'utf8');
  assert.equal(runDerivedProductReview(opts).code,'no_registered_drift');
  assert.equal(existsSync(join(queueRoot,'.cogentia')),false);
- put(graph,data([a,b]));publish();
- const result=runDerivedProductReview(opts);assert.equal(result.status,'completed');assert.equal(result.new_review_queue_signals,1);assert.equal(result.changes.missing_from_guide,1);
+ put(graph,data([a,b]));const changedRevision=publish();
+ const immediate=runDerivedProductReview({...opts,reportOnly:true,includeCandidate:true,expectedSourceRevision:changedRevision});
+ assert.equal(immediate.code,'editorial_review_candidate');assert.equal(immediate.candidate.id,immediate.candidate_id);
+ assert.equal(immediate.new_review_queue_signals,0);assert.equal(existsSync(join(queueRoot,'.cogentia')),false);
+ assert.equal(runDerivedProductReview({...opts,reportOnly:true,expectedSourceRevision:reviewed}).code,'published_source_revision_mismatch');
+ const result=runDerivedProductReview(opts);assert.equal(result.candidate_id,immediate.candidate_id);assert.equal(result.status,'completed');assert.equal(result.new_review_queue_signals,1);assert.equal(result.changes.missing_from_guide,1);
  const queue=join(queueRoot,'.cogentia/sleep_cycle_review_queue.jsonl'),before=readFileSync(queue,'utf8');
  assert.equal(JSON.parse(before).maintenance.may_execute,false);
  assert.equal(runDerivedProductReview(opts).new_review_queue_signals,0);
@@ -65,5 +69,10 @@ test('ordinary cycle consumes derived review after sync boundary; embedding-only
   process.env.COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY='1';
   const e=await runCorpusSleepCycle({...opts,remoteEmbeddingQualification:()=>({is_idle:true}),embeddingRunner:async()=>({status:'completed'})});
   assert.equal(e.mode,'embedding_backfill_only');assert.equal(calls,1);
+ const immediate=await runCorpusSleepCycle({...opts,derivedReviewOnly:true,expectedUbikiaRevision:'a'.repeat(40),
+  derivedReviewRunner:async(o)=>{assert.equal(o.reportOnly,true);assert.equal(o.includeCandidate,true);assert.equal(o.expectedSourceRevision,'a'.repeat(40));return {status:'completed',candidate_id:'same'}},
+  candidateLearningHook:()=>assert.fail('unrelated mission'),embeddingRunner:()=>assert.fail('embedding')});
+ assert.equal(immediate.mode,'derived_review_only');assert.equal(immediate.phases.length,2);
+ assert.equal(immediate.phases[1].evidence.candidate_id,'same');
  }finally{for(const k of keys){if(prior[k]===undefined)delete process.env[k];else process.env[k]=prior[k]}}
 });

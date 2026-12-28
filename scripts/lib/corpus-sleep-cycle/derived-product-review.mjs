@@ -31,7 +31,7 @@ export function derivedReviewSignal({report,guide,graph,revision,reviewedRevisio
   maintenance:{packet_ref:'https://github.com/JeanHuguesRobert/ubikia/issues/45',report,may_execute:false}};
 }
 export function runDerivedProductReview({root,registryPath,cacheRoot,cacheOnly=false,scope='all',view='public',
- maxWallTimeMs=6000,isIdle=()=>false,queueRoot,reportOnly=false}={}){
+ maxWallTimeMs=6000,isIdle=()=>false,queueRoot,reportOnly=false,expectedSourceRevision,includeCandidate=false}={}){
  const started=Date.now(),deadline=started+Math.min(6000,maxWallTimeMs);
  const receipt=(status,code,extra={})=>({phase,status,code,scope:'registered_public_observations_only',elapsed_ms:Date.now()-started,...extra});
  const stop=()=>Date.now()>=deadline?'review_wall_budget_exhausted':!isIdle()?'foreground_or_system_demand':null;
@@ -47,6 +47,9 @@ export function runDerivedProductReview({root,registryPath,cacheRoot,cacheOnly=f
   // checker, verified against the pinned published source, may execute.
   if(admitted.cache)return receipt('PARTIAL','local_checker_not_installed');
   const [pin]=pinPublishedCorpus({...options,scope:'ubikia',deadlineMs:deadline});
+  if(expectedSourceRevision!==undefined&&(!/^[a-f0-9]{40}$/.test(expectedSourceRevision)||pin.revision!==expectedSourceRevision))
+   return receipt('PARTIAL','published_source_revision_mismatch',{source_revision:pin.revision});
+
   const read=(path,rev=pin.revision,maxBytes=1024*1024)=>{
    guard();return readPublishedFileAtRevision(admitted,rev,path,{deadline,maxBytes});
   };
@@ -81,6 +84,7 @@ export function runDerivedProductReview({root,registryPath,cacheRoot,cacheOnly=f
   return receipt('completed',signal?'editorial_review_candidate':'no_registered_drift',{
    article_count:report.article_count,linked_count:report.linked_count,review_required:report.review_required,
    candidate_count:signal?1:0,new_review_queue_signals:added,report_only:reportOnly,
+   candidate_id:signal?.id??null,...(includeCandidate&&signal?{candidate:signal}:{}),
    source_revision:pin.revision,reviewed_revision:reviewedRevision,guide_blob:guide.blob,graph_blob:graph.blob,
    changes:Object.fromEntries(keys.map(k=>[k,report[k].length]))});
  }catch(e){if(e.deferred||e.code==='AUDIT_DEADLINE')return receipt('deferred',e.deferred?e.message:'review_wall_budget_exhausted');

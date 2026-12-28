@@ -478,3 +478,23 @@ The Carnets pilot reads the public Ubikia guide and navigation graph at the same
 A changed registered dependency or incomplete guide coverage produces an advisory `projection_drift` signal with method `reviewed_navigation_dependency_change` in the existing Sleep Cycle review queue. Its identity derives from relevant document fingerprints, graph edges and coverage, not the run timestamp or unrelated commits. Replay does not append another signal. The finding is a need for judgment, not a diagnosis of semantic error or an authorization to change or publish anything. The owning packet is Ubikia #45; the grouped refresh work remains in Cogentia #266. The review handler should decide whether a changed source justifies an editorial revision or a recorded no-op; advance the guide's reviewed graph pin only after that judgment. Older queue observations and decisions remain historical; this increment does not automatically close them.
 
 The typed phase receipt includes counts, pinned source and reviewed revisions and the guide/graph blob identities, without document bodies. It is included in the existing COP sleep-cycle evidence. No separate database, budget, publication permission, or runtime configuration is introduced. This is a reconciliation of **registered observations**, not an external Substack scan; external appearance discovery and reconciliation remain upstream Ubikia duties. A successful scheduled wake and restitution of an actual review candidate still require independent observation; local fixtures and a read-only real-data run do not establish that production has run the new phase.
+
+### Incremental foreground path (#116, 2026-12-28)
+
+After publishing a reconciled Ubikia graph, the current handler can immediately
+invoke the same bounded review, without running a full Sleep Cycle:
+
+```sh
+node scripts/run-corpus-sleep-cycle.js --derived-review-only --expected-ubikia-revision <published-commit> --budget-ms 6000 --json --no-cop-evidence
+```
+
+The expected commit must match the acquired canonical published ref; the
+targeted mode does not fetch, change checkouts or consume embedding wake
+markers. A mismatch or unavailable object is partial, not a no-op. The
+result provides the same candidate identity and, if relevant, its advisory
+review payload. This enables the active handler to continue Judgment in the
+owning packet (#45), without waiting for the ordinary cycle. The targeted
+path is read-only and the ordinary cycle remains the queue producer for this
+family. No claim of automatic event dispatch or concurrent queue admission
+is made. Qualify durable multi-producer admission using existing COP
+mechanisms before enabling a second writer; don't create another queue.

@@ -121,6 +121,20 @@ export async function runCorpusSleepCycle(options = {}) {
     evidence: availability
   });
 
+  // Foreground reconciliation can request the same public dependency review.
+  // Read only: the ordinary Sleep Cycle remains the single queue producer for
+  // this candidate family until multi-producer admission is qualified.
+  if (options.derivedReviewOnly) {
+    const run = options.derivedReviewRunner || runDerivedProductReview;
+    const remaining = budget.maxWallTimeMs === null ? 6000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
+    const receipt = await run({root,registryPath:options.registryPath,cacheRoot:options.cacheRoot,cacheOnly:options.cacheOnly,
+      scope:options.repoSyncScope||"all",view:options.view||"public",reportOnly:true,includeCandidate:true,
+      expectedSourceRevision:options.expectedUbikiaRevision,maxWallTimeMs:Math.min(6000,remaining),
+      isIdle:()=>options.force||qualifySystemAvailability(options).is_idle});
+    phases.push({name:"derived_product_review",status:receipt.status,evidence:receipt});
+    return {status:receipt.status,attention_required:["PARTIAL","failed"].includes(receipt.status),mode:"derived_review_only",phases};
+  }
+
   // Explicit local demand uses the same bounded phase, never the other missions.
   if (options.continuationReviewOnly) {
     const run = options.continuationReviewRunner || runConfiguredContinuationReview;
@@ -509,10 +523,13 @@ function parseCliArgs() {
     noCopEvidence: args.includes("--no-cop-evidence"),
     interactionsOnly: args.includes("--interactions-only"),
     continuationReviewOnly: args.includes("--continuation-review-only"),
+    derivedReviewOnly: args.includes("--derived-review-only"),
   };
 
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--published-cache-root" && args[i+1]) {
+    if (args[i] === "--expected-ubikia-revision" && args[i+1]) {
+      options.expectedUbikiaRevision=args[++i];
+    } else if (args[i] === "--published-cache-root" && args[i+1]) {
       options.cacheRoot=args[++i];
     } else if (args[i] === "--published-cache-only") {
       options.cacheOnly=true;
@@ -549,7 +566,11 @@ function parseCliArgs() {
 
 if (process.argv[1] && process.argv[1].includes("run-corpus-sleep-cycle.js")) {
   const cliOptions = parseCliArgs();
-  if(!cliOptions.interactionsOnly&&!cliOptions.continuationReviewOnly)cliOptions.embeddingWake=consumeEmbeddingWake();
+  if([cliOptions.interactionsOnly,cliOptions.continuationReviewOnly,cliOptions.derivedReviewOnly].filter(Boolean).length>1||
+    (cliOptions.expectedUbikiaRevision&&!cliOptions.derivedReviewOnly)){
+    console.error("SLEEP CYCLE ERROR: conflicting targeted review options");process.exit(1);
+  }
+  if(!cliOptions.interactionsOnly&&!cliOptions.continuationReviewOnly&&!cliOptions.derivedReviewOnly)cliOptions.embeddingWake=consumeEmbeddingWake();
   runCorpusSleepCycle(cliOptions).then((res) => {
     if (cliOptions.json) {
       console.log(JSON.stringify(res, null, 2));
