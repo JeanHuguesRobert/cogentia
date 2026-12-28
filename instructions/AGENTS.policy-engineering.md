@@ -3,7 +3,7 @@ title: "Engineering and publication operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-26'
+last_modified_at: '2026-12-28'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -41,6 +41,14 @@ For ordinary bounded changes:
 2. Refresh the canonical baseline. Use optimistic locking: blob-SHA / expected version for remote file updates, and `fetch`, `pull --ff-only`, and narrowly staged diffs for local Git workflows as applicable. Never reset, discard, `stash` indiscriminately, or overwrite someone else's uncommitted work to achieve a clean tree.
 3. Make the smallest useful edit directly on `main`; validate; stage **only task-owned files**; commit promptly and push. Preserve an agent/mandate trace. If a real conflict occurs, inspect, reconcile, repair, and retry against the new version. A later correction or revert is legitimate; pretending no accidents are possible is not.
 4. Treat stabilization as completion: avoid long-lived unmerged branches and forgotten local commits. At milestones, inspect unpushed commits, dirty files, and existing branches/worktrees; surface actionable leftovers rather than automatically creating a new isolation surface.
+
+### Reference-first retention of bulky artifacts (Principal decision, 2026-12-28)
+
+Across the Corpus repositories, prefer compact, versioned references and reconstruction descriptions over committing bulky materializations that can be obtained elsewhere or reproduced. This applies independently of format: high-resolution images, video, audio, externally hosted documents (including PDF), datasets, archives, and generated outputs. Preserve the source authority, stable locator and version, descriptive metadata, access and reuse conditions, expected size and content digest when applicable, and a bounded acquisition or derivation recipe with its verification/equivalence contract. Reuse an admissible verified local copy when useful; otherwise resolve on demand outside Git. Do not silently substitute an approximation for an exact documentary source. A recipe or digest alone does not ensure availability or exact reproduction.
+
+When the materialization is irreplaceable, or exact preservation is required by patrimonial, evidentiary or publication obligations, secure durable storage appropriate to that purpose (prefer existing addressable object or archival storage outside Git for bulky media), and version the reference and provenance. Do not delete the last effective copy merely because it is large. Respect the separate retention policy of frozen editions and active public releases. Choose the proportionate strategy according to uniqueness, availability, reconstruction cost and retention cost; this is not a universal file-size limit or permission for an automatic purge. Before committing a bulky file, determine whether its bytes belong in Git rather than a recoverable cache or a separate durable store. A removal from the current tree leaves historical blobs; any history rewrite requires its own applicable authority and coordination, including the references to affected commit identities. Preserve concurrent contributions, verify recoverability before removal, and distinguish logical bytes removed from actual storage or transfer savings.
+
+See [Derivation addressing and FractaCache](../research/locality_principle.md#132-programmability-and-data-local-execution-principal-clarification-2026-12-22), [Atelier retention policy](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/atelier_du_livre_vivant.md#91-rétention-des-artefacts--proposition-de-politique-24-décembre-2026), and [Corti #165](https://github.com/JeanHuguesRobert/barons-Mariani/issues/165) for the first verified recovery of reference-only cover assets.
 
 **Incremental Git reconciliation (2026-11-23; Cogentia #344).**
 At work start, refresh and safely fast-forward when possible using
