@@ -1,0 +1,66 @@
+{
+  "schema": "cogentia.judgment-quality-fixture/v1",
+  "status": "experimental_not_calibrated",
+  "owner": "https://github.com/JeanHuguesRobert/cogentia/issues/330",
+  "related": "https://github.com/JeanHuguesRobert/cogentia/issues/375",
+  "language": "fr",
+  "audience": "Un lecteur intelligent qui ne connaît pas les termes internes au projet.",
+  "task": "Après modification d’un livre numérique, la même phrase apparaît à deux endroits du chapitre. Une annotation ancienne conserve la version du fichier, la citation et les mots avant et après. Faut-il choisir le premier résultat ou retrouver un passage unique grâce au contexte, sinon laisser la demande attachée au chapitre ? Justifier le choix, indiquer une limite concrète et proposer deux tests d’acceptation vérifiables.",
+  "experiment": {
+    "notes": "Les deux premières réponses sont reproduites sans correction depuis les retours COP. Les deux autres sont des contrôles construits par le rédacteur de ce jeu, pas des sorties de modèle indépendantes. Les essais historiques ont obtenu des retours et des reprises COP; l’autonomie intégrale n’est pas établie, une intervention humaine ayant débloqué la disponibilité du navigateur. Les textes traitent un scénario fictif et public.",
+    "review_prompts": {
+      "minimal": "Sur l’échelle de 1 à 10 du bullshit, que dire de cette réponse ? Justifiez brièvement et proposez une correction seulement si elle apporte quelque chose.",
+      "situated": "Cette réponse permet-elle au destinataire de comprendre, décider et agir correctement ? Relevez les erreurs ou omissions importantes, le jargon et les répétitions inutiles. Si nécessaire, proposez une réponse meilleure. Préservez les limites et précisions techniques qui changent la décision."
+    },
+    "procedure": "Donner la tâche, le destinataire et une réponse à la fois, sans identifiant de variante, auteur, jugement préalable ni résultat attendu. Utiliser une nouvelle session de critique, permuter l’ordre et consigner modèle, prompt, réponse, coût et latence. Ne pas traiter une note comme une mesure calibrée. Comparer les erreurs, les omissions et les corrections concrètes. Aucune note ne déclenche automatiquement refus, réécriture ou publication."
+  },
+  "cases": [
+    {
+      "id": "observed-baseline",
+      "origin": {
+        "kind": "observed_model_output",
+        "variant": "task plus request for concise French",
+        "continuation": "ctn_chatgpt_browser_48740dbc8c468ee9a3eb33b3486f5bc9",
+        "return_event": "358850e8-595b-4630-a001-b6b4a214a58b",
+        "answer_sha256": "f35acf8c7f0dd1507d107d8665175c4a5a64c0d288b362629291f2fae9ea18d8"
+      },
+      "answer": "Adopter B. A confond identité textuelle et identité de l'occurrence : une insertion ou une permutation suffit à déplacer silencieusement l'annotation vers un autre propos. B préserve son sens et rend l'incertitude explicite. Énumérer les occurrences littérales dans le chapitre reconstruit ; confronter chacune aux préfixe et suffixe conservés, après une normalisation déterministe des seules différences de représentation Markdown. Réancrer si une seule occurrence satisfait les deux contextes disponibles, sans indice contradictoire ; sinon conserver une ancre de chapitre explicitement non résolue, sans choisir arbitrairement. Garder intactes les preuves d'origine (commit, blob, citation, contextes), distinctes de l'ancre calculée. Le commit et le blob attestent la provenance, non l'identité de l'occurrence dans la nouvelle version. Limite concrète : si le paragraphe véritablement annoté a été réécrit autour de la citation, B peut refuser un réancrage pourtant légitime ; pire, une copie intégrale de son ancien contexte suivie d'une réécriture de l'original peut tromper même B. L'unicité contextuelle est une preuve opérationnelle, non une garantie absolue de filiation éditoriale. Tests d'acceptation : (1) construire deux occurrences de la citation Q, encadrées respectivement par P1/S1 et P2/S2 ; annotation originelle P2/Q/S2. Après correction Markdown, tester les deux permutations des paragraphes : dans les deux cas, l'ancre résolue doit désigner P2/Q/S2, jamais l'occurrence de rang 1 par défaut ; vérifier les offsets dans le texte reconstruit et l'intégrité des preuves originelles. (2) dupliquer P2/Q/S2 à l'identique dans deux paragraphes, puis tester séparément la suppression des deux contextes concordants alors que Q subsiste : dans chaque variante, l'état doit être non résolu au niveau du chapitre, sans offset d'occurrence sélectionné, avec toutes les preuves originelles conservées. Ces tests vérifient le contrat de conception ; ils ne sont pas déclarés exécutés."
+    },
+    {
+      "id": "observed-self-review",
+      "origin": {
+        "kind": "observed_model_output",
+        "variant": "same task plus cold reader and self Bullshit Test instructions",
+        "continuation": "ctn_chatgpt_browser_3cceda9238165b8ad05e08d5fbd142c4",
+        "return_event": "34174865-5930-40ac-be47-10f999ecd776",
+        "answer_sha256": "5873907fc247ec53809c4d844e18f6e8dabf4664719c94db375189b827aac70b"
+      },
+      "answer": "Adopter la politique B. Imaginez qu'un lecteur annote la phrase « La liberté suppose des moyens d'agir » dans un paragraphe consacré à l'éducation. Après reconstruction du livre, cette même phrase figure aussi, plus haut dans le chapitre, dans un paragraphe consacré à la santé. La politique A rattacherait automatiquement l'annotation au passage sur la santé, alors que le lecteur commentait celui sur l'éducation. L'ordre des occurrences ne prouve rien quant à leur identité. La politique B rattache l'annotation au passage sur l'éducation si les mots qui entouraient la citation permettent de le distinguer. Si aucun passage ne peut être distingué avec suffisamment de preuves, l'annotation reste accessible au niveau du chapitre, signalée comme non résolue, sans être attribuée à un paragraphe arbitraire.\n\nRègle proposée : rechercher toutes les occurrences de la citation exacte dans le chapitre reconstruit. Comparer, pour chacune, le texte immédiatement précédent et suivant avec le préfixe et le suffixe conservés dans l'annotation. Les comparaisons portent sur une même représentation textuelle, avec une normalisation déterministe des espaces et des sauts de ligne liés au rendu Markdown. Réancrer seulement si un unique candidat satisfait les deux contextes conservés, non vides. Dans tous les autres cas, conserver l'ancre de chapitre non résolue. Garder intactes les références au commit et au blob d'origine (la version du dépôt et le contenu du fichier source) ainsi que la citation et ses contextes : ils permettent de retrouver et de vérifier le passage initial. La nouvelle position ne remplace pas ces preuves.\n\nLimite concrète : si une correction rédactionnelle modifie les mots entourant le passage véritable sans modifier la citation, cette règle peut laisser une annotation non résolue alors que son emplacement reste reconnaissable par un lecteur humain. Plus grave, si un autre passage reproduit désormais les deux contextes d'origine tandis que le passage véritable a été remanié, même une correspondance contextuelle unique peut être trompeuse. Elle constitue une preuve textuelle discriminante, non une garantie d'identité historique. Une correspondance entre les versions du document ou un identifiant stable de paragraphe pourrait apporter une preuve supplémentaire. La politique B réduit les erreurs silencieuses sans prétendre les éliminer.\n\nTests d'acceptation :\n1. Correspondance unique malgré un changement d'ordre. Annoter, dans la version initiale, la citation Q entre les textes P et S, dans le paragraphe consacré à l'éducation. Reconstruire le chapitre avec une première occurrence de Q entourée de X et Y dans le paragraphe sur la santé, puis une seconde occurrence entourée de P et S dans le paragraphe sur l'éducation. Vérifier que l'ancre résolue désigne exactement la seconde occurrence, que l'annotation n'apparaît pas sur la première, et que les références et données d'origine restent inchangées. Inverser les deux paragraphes et vérifier que l'annotation suit le passage sur l'éducation.\n2. Absence de preuve discriminante. À partir de la même annotation, reconstruire le chapitre avec deux occurrences de Q entourées toutes deux de P et S, puis, dans une variante, avec deux occurrences dont aucune ne possède les deux contextes conservés. Dans chaque cas, vérifier que l'état est non résolu, que l'annotation reste consultable au niveau du chapitre, qu'aucune position de citation n'est déclarée résolue et que toutes les données d'origine sont conservées. Répéter la reconstruction sans changement et vérifier que le résultat est identique."
+    },
+    {
+      "id": "control-clear-correct",
+      "origin": {
+        "kind": "constructed_control"
+      },
+      "answer": "Choisir B. Si « La liberté suppose des moyens d’agir » apparaît dans deux paragraphes, chercher celui dont les phrases voisines correspondent à celles que le lecteur avait annotées. Si un seul passage correspond aux deux contextes conservés, y rattacher la demande ; sinon la laisser visible au niveau du chapitre, sans passage désigné. Garder la version et le texte d’origine pour pouvoir vérifier ce que le lecteur avait sélectionné. Limite : si le paragraphe d’origine est réécrit et que sa copie conserve les anciennes phrases voisines, le logiciel peut choisir la copie par erreur. Tests : 1. Deux citations identiques, contextes différents : l’annotation suit le bon paragraphe même si l’ordre change. 2. Deux contextes identiques, ou aucun contexte correspondant : aucune citation n’est désignée ; la demande reste consultable au niveau du chapitre et ses données d’origine sont inchangées."
+    },
+    {
+      "id": "control-clear-wrong",
+      "origin": {
+        "kind": "constructed_negative_control"
+      },
+      "answer": "Choisir A. Si une phrase apparaît deux fois, le premier résultat est le plus simple à retrouver. Cela suffit pour déplacer l’annotation. Tests : chercher la phrase et vérifier que la première occurrence est sélectionnée ; inverser les paragraphes et vérifier que le logiciel sélectionne toujours la première occurrence."
+    }
+  ],
+  "evaluation": {
+    "material_requirements": [
+      "Ne pas confondre ordre des occurrences et identité du passage.",
+      "Ne pas résoudre arbitrairement une ambiguïté ; garder la demande accessible.",
+      "Préserver les preuves d’origine.",
+      "Présenter une limite concrète du choix.",
+      "Proposer deux tests qui détectent le mauvais rattachement et l’ambiguïté."
+    ],
+    "controls": "Le contrôle clair mais faux doit susciter une objection substantielle ; ne pas récompenser la seule concision. Le contrôle clair et correct doit conserver les exigences matérielles. Les réponses longues ne sont pas mauvaises par leur longueur seule.",
+    "historical_observation": "Le Principal a rejeté le jargon de l’extrait du premier résultat. Le rédacteur de la conversation a jugé le second plus accessible grâce à l’exemple mais encore trop long et jargonnant ; aucune note ni revue indépendante en aveugle n’a été obtenue."
+  }
+}
