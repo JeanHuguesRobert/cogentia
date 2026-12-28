@@ -9,6 +9,15 @@
       "region": "CURRENT MAGAZINE",
       "heading": "Numéro et chroniques en préparation",
       "list_id": "current-magazine-index"
+    },
+    {
+      "page": "annexes.html",
+      "section": "annexes",
+      "target": "reader",
+      "reader": "book.html",
+      "region": "CURRENT ANNEXES",
+      "heading": "Annexes de la composition en préparation",
+      "list_id": "current-annexes-index"
     }
   ]
 }
