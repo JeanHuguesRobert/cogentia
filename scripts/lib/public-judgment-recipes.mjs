@@ -5,6 +5,7 @@
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {buildGuideSynthesisRequest} from './guide-synthesis-admission.mjs';
+import {projectGuideSynthesisCandidate} from './guide-synthesis-client.mjs';
 import {prepareFixturePlan,parseSemanticVerdict} from './agent-jhn-whatsapp/semantic-judge.js';
 import {CASES,baselineCarpoolBenchmark} from './agent-jhn-whatsapp/carpool-judgment-benchmark.js';
 import {createCarpoolJudgmentRequest,validateCarpoolJudgment,describeCarpoolJudgmentArguments} from './agent-jhn-whatsapp/carpool-judgment.js';
@@ -139,12 +140,12 @@ function reviewRecipe(command){
 // omitted on both arms after the earlier observed reasoning truncation.
 const v3GuideDigest='52a12440c4f2d32a510fa0adf04c91327cc7e2866abab7bf0712cd89399396c4';
 export const V3_SUBSTANCE_INSTRUCTION='Répondez à la question avec un minimum de mots et un maximum de substance. Conservez les faits, distinctions, conditions et tests qui changent la compréhension ou l’action.';
-function v3GuideRecipe(arm){
+function v3GuideRecipe(arm,version=2){
  const id='v3-guide-seconde-vie-'+arm;
  return {
-  command:publicJudgmentRecipeCommand(id,2),case_id:id,recipe_version:2,
+  command:publicJudgmentRecipeCommand(id,version),case_id:id,recipe_version:version,
   source_ref:'https://github.com/JeanHuguesRobert/cogentia/issues/330',
-  attempt_ref:'public-judgment-v2:'+id,
+  attempt_ref:'public-judgment-v'+version+':'+id,
   request:()=>{
    const bytes=readFileSync(new URL('../fixtures/judgment-v3-guide-seconde-vie.json',import.meta.url));
    if(createHash('sha256').update(bytes).digest('hex')!==v3GuideDigest)throw Error('guide_v3_fixture_changed');
@@ -153,10 +154,16 @@ function v3GuideRecipe(arm){
    if(arm==='candidate')request.messages[0].content+=' '+V3_SUBSTANCE_INSTRUCTION;
    return request;
   },
-  project:result=>guideIntro.project(result),
+  project:result=>{
+   if(version===2)return guideIntro.project(result);
+   const fixture=JSON.parse(readFileSync(new URL('../fixtures/judgment-v3-guide-seconde-vie.json',import.meta.url)));
+   const projected=projectGuideSynthesisCandidate(result.choice,fixture.sources);
+   return projected.ok?{candidate:{answer:projected.answer,sources:projected.sources,epistemic_status:'candidate',receipt_ref:result.receipt_ref},validation_status:projected.validation_status}:
+    {candidate:null,validation_status:'invalid_candidate',candidate_diagnostic:projected.code};
+  },
  };
 }
-const recipes=new Map([...carpool(2),...carpool(3),codeRecipe('chatgpt'),codeRecipe('generic'),codeRecipe('chatgpt',2),codeRecipe('generic',2),guideIntro,v3GuideRecipe('baseline'),v3GuideRecipe('candidate')].map(r=>[r.command,Object.freeze(r)]));
+const recipes=new Map([...carpool(2),...carpool(3),codeRecipe('chatgpt'),codeRecipe('generic'),codeRecipe('chatgpt',2),codeRecipe('generic',2),guideIntro,v3GuideRecipe('baseline'),v3GuideRecipe('candidate'),v3GuideRecipe('baseline',3),v3GuideRecipe('candidate',3)].map(r=>[r.command,Object.freeze(r)]));
 export const recognizesPublicJudgmentCommand=command=>typeof command==='string'&&(command.startsWith(CARPOOL_PREFIX)||command.startsWith(PUBLIC_PREFIX));
 export const resolvePublicJudgmentRecipe=command=>recipes.get(command)??
  (typeof command==='string'&&reviewPrefixes.some(p=>command.startsWith(p))?reviewRecipe(command):null);

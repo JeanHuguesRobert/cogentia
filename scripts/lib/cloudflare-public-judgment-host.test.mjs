@@ -237,3 +237,18 @@ test('V3 Guide comparison reuses the real synthesis builder with identical publi
  assert.equal(proposal('Réponse [S1] [S2]').validation_status,'citation_shape_pass_review_required');
  assert.equal(proposal('Réponse [S3]').candidate,null);
 });
+
+test('V3 Guide experiment uses exact visitor citation contract without changing earlier attempts',async()=>{
+ const {resolvePublicJudgmentRecipe}=await import('./public-judgment-recipes.mjs');
+ for(const arm of ['baseline','candidate']){
+  const old=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-seconde-vie-'+arm,2));
+  const next=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-seconde-vie-'+arm,3));
+  assert.deepEqual(next.request(),old.request());assert.notEqual(next.attempt_ref,old.attempt_ref);
+  const choice=answer=>({receipt_ref:'fixture',choice:{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'propose_guide_answer',arguments:JSON.stringify({answer})}}]}}});
+  assert.equal(old.project(choice('Seconde Vie [S2]')).candidate,null);
+  assert.equal(next.project(choice('Seconde Vie [S2]')).candidate.answer,'Seconde Vie [S2]');
+  assert.equal(next.project(choice('Seconde Vie [S9]')).candidate_diagnostic,'guide_candidate_citations_invalid');
+  assert.equal(next.project({choice:{finish_reason:'stop'}}).candidate_diagnostic,'guide_candidate_shape_invalid');
+  assert.equal(next.project({choice:{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'propose_guide_answer',arguments:'not JSON'}}]}}}).candidate_diagnostic,'guide_candidate_json_invalid');
+ }
+});

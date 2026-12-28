@@ -37,16 +37,21 @@ export function createGuideSynthesisClient({baseUrl,apiKey,transportKey,fetchImp
    return fail('guide_resident_receipt_unconfirmed','uncertain');
   const usage=Object.fromEntries(['neurons','prompt_tokens','completion_tokens','total_tokens'].map(k=>[k,body.usage[k]]));
   const evidence={provider:'cloudflare_workers_free',model:body.model,receipt_ref:receipt,usage};
-  const choice=body.choices?.length===1?body.choices[0]:null,calls=choice?.message?.tool_calls;
-  if(choice?.finish_reason!=='tool_calls'||calls?.length!==1||calls[0].function?.name!=='propose_guide_answer')
-   return fail('guide_candidate_shape_invalid','invalid_provider_result',evidence);
-  let a;
-  try{a=JSON.parse(calls[0].function.arguments);}catch{return fail('guide_candidate_json_invalid','invalid_provider_result',evidence);}
-  if(!a||Object.keys(a).length!==1||typeof a.answer!=='string'||!a.answer.trim()||a.answer.length>6000)
-   return fail('guide_candidate_shape_invalid','invalid_provider_result',evidence);
-  const refs=[...a.answer.matchAll(/\[([^\]\n]+)\]/g)].map(m=>m[1]),allowed=new Set(sources.map(s=>s.id));
-  if(!refs.length||!refs.every(id=>allowed.has(id)))return fail('guide_candidate_citations_invalid','invalid_provider_result',evidence);
-  return {ok:true,epistemic_status:'candidate',validation_status:'citation_shape_pass_review_required',
-   answer:a.answer,sources:sources.filter(s=>refs.includes(s.id)).map(({id,url})=>({id,url})),...evidence};
+  return {...projectGuideSynthesisCandidate(body.choices?.length===1?body.choices[0]:null,sources),...evidence};
  };
+}
+
+// Pure shared validation for the visitor client and the fixed internal A/B recipes.
+export function projectGuideSynthesisCandidate(choice,sources){
+ const calls=choice?.message?.tool_calls;
+  if(choice?.finish_reason!=='tool_calls'||calls?.length!==1||calls[0].function?.name!=='propose_guide_answer')
+   return fail('guide_candidate_shape_invalid','invalid_provider_result');
+  let a;
+  try{a=JSON.parse(calls[0].function.arguments);}catch{return fail('guide_candidate_json_invalid','invalid_provider_result');}
+  if(!a||Object.keys(a).length!==1||typeof a.answer!=='string'||!a.answer.trim()||a.answer.length>6000)
+   return fail('guide_candidate_shape_invalid','invalid_provider_result');
+  const refs=[...a.answer.matchAll(/\[([^\]\n]+)\]/g)].map(m=>m[1]),allowed=new Set(sources.map(s=>s.id));
+  if(!refs.length||!refs.every(id=>allowed.has(id)))return fail('guide_candidate_citations_invalid','invalid_provider_result');
+  return {ok:true,epistemic_status:'candidate',validation_status:'citation_shape_pass_review_required',
+   answer:a.answer,sources:sources.filter(s=>refs.includes(s.id)).map(({id,url})=>({id,url}))};
 }
