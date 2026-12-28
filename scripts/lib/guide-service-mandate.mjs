@@ -4,12 +4,14 @@
  */
 import {canonicalProposalBytes,proposalHash,RESERVED_ACTIONS} from './john-root-mandate.js';
 import {verifyRawSshSignature} from './john-mandate-amendment-proof.js';
-import {matchesJohnNativeResourcePolicy} from './john-native-resource-scope.mjs';
+import {matchesJohnNativeResourcePolicy,JOHN_NATIVE_RESOURCE_POLICY,JOHN_NATIVE_OBSERVATION_POLICY} from './john-native-resource-scope.mjs';
 import {resolveMandate,evaluateMandate,recordMandateDeclaration,readMandateEvents} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 export const GUIDE_REF='mandate:fractavolta-public-guide:semantic';
 export const GUIDE_ACTOR='agent:fractavolta-public-guide';
 export const GUIDE_CAPABILITY='corpus.query.embed.public';
+export const GUIDE_SYNTHESIS_REF='mandate:fractavolta-public-guide:synthesis';
+export const GUIDE_SYNTHESIS_CAPABILITY='guide.synthesis';
 export const GUIDE_NAMESPACE='cogentia-guide-service-mandate-v1';
 const ROOT='mandate:jhn:john-root',PRINCIPAL='principal:jhn';
 const DAY=86400000;
@@ -30,8 +32,33 @@ function funding(store,verifyIssuer,now){
   expected_actor_ref:'agent:jhn',capability:'host.process.run',at_time:now}).granted)return null;
  const e=store.listTopic('mandate:'+ROOT).filter(x=>x.payload?.kind==='MandateDeclaration').at(-1);
  if(!e||!same(root,e.payload))return null;
- return {root,ref:{mandate_ref:ROOT,version:root.version,declaration_event_id:e.event_id,
-  policy_hash:hashPayload(root.scope.native_resource_allowance)}};
+ return {root,ref:fundingRef(e)};
+}
+function fundingRef(e){
+ return {mandate_ref:ROOT,version:e.payload.version,declaration_event_id:e.event_id,
+  policy_hash:hashPayload(e.payload.scope.native_resource_allowance)};
+}
+// A signed service references a historical funding declaration, not a
+// dynamically rewritten proposal. The existing issuer verifier validates
+// the entire root lineage; only explicitly compatible native policies can
+// preserve an allocation across that lineage. Other changes need ratification.
+function preservedFunding(store,p,f){
+ const declarations=readMandateEvents(store,ROOT).filter(e=>e.payload?.kind==='MandateDeclaration'&&e.payload.mandate_id===ROOT);
+ const index=declarations.findIndex(e=>e.event_id===p?.funding?.declaration_event_id);
+ if(index<0||!same(fundingRef(declarations[index]),p.funding)||!same(fundingRef(declarations.at(-1)),f.ref))return null;
+ const from=Date.parse(p.valid_from),until=Date.parse(p.valid_until);
+ let observed=false;
+ for(const {payload:m} of declarations.slice(index)){
+  const policy=m.scope?.native_resource_allowance;
+  if(m.principal_ref!==PRINCIPAL||m.logical_agent_ref!=='agent:jhn'||
+   !m.scope?.allowed_actions?.includes('host.process.run')||m.scope?.forbidden_actions?.includes('host.process.run')||
+   !Number.isFinite(Date.parse(m.valid_from))||!Number.isFinite(Date.parse(m.valid_until))||
+   from<Date.parse(m.valid_from)||until>Date.parse(m.valid_until))return null;
+  if(same(policy,JOHN_NATIVE_OBSERVATION_POLICY))observed=true;
+  else if(observed||!same(policy,JOHN_NATIVE_RESOURCE_POLICY))return null;
+ }
+ return {signed_version:p.funding.version,current_version:f.ref.version,
+  mode:p.funding.version===f.ref.version?'exact':'preserved_explicit_allocation'};
 }
 function scope(){
  return {allowed_actions:[GUIDE_CAPABILITY],forbidden_actions:[...RESERVED_ACTIONS,'host.process.run','vault.secret.read','corpus.private.read','guide.synthesis'],
@@ -44,24 +71,48 @@ function scope(){
     minimum_parent_available_after_allocation:'2000',require_durable_reservation:true,require_measured_settlement:true},
    max_delegation_depth:0};
 }
-function plan(f,from,until){
- return {kind:'cop.guide-service-mandate.proposal/v1',mandate_id:GUIDE_REF,version:'v1',
-  principal_ref:PRINCIPAL,logical_agent_ref:GUIDE_ACTOR,valid_from:from,valid_until:until,
-  scope:scope(),funding:f.ref};
+function synthesisScope(){
+ return {allowed_actions:[GUIDE_SYNTHESIS_CAPABILITY],forbidden_actions:[...RESERVED_ACTIONS,'host.process.run',
+   'vault.secret.read','corpus.private.read',GUIDE_CAPABILITY],
+   service_policy:{profile:'guide-public-synthesis/v1',surface:'fractavolta-public-guide',repo:'FractaVolta',
+    source_visibility:'public',require_explicit_query_disclosure:true,query_max_utf16:2000,
+    request_max_utf16:24000,completion_max_tokens:1024,provider:'cloudflare_workers_free',
+    model:'@cf/zai-org/glm-4.7-flash',execution_surface:'magistral-resident',
+    allow_paid_fallback:false,allow_auxiliary_inference:false,allow_tool_execution:false,
+    cache_visitor_queries:false,allow_synthesis:true},
+   native_allocation:{resource:'neurons',unit:'neurons',scale:4,window:'utc-day',
+    ceiling:'500',per_attempt_ceiling:'100',maximum_billable_usd:'0',parent_pool_ceiling:'10000',
+    minimum_parent_available_after_allocation:'2000',require_durable_reservation:true,require_measured_settlement:true},
+   max_delegation_depth:0};
 }
-function inspect(store,p,verifyIssuer,now){
+function profileFor(ref){
+ if(ref===GUIDE_REF)return {ref,capability:GUIDE_CAPABILITY,scope};
+ if(ref===GUIDE_SYNTHESIS_REF)return {ref,capability:GUIDE_SYNTHESIS_CAPABILITY,scope:synthesisScope};
+ return null;
+}
+function plan(f,from,until,profile=profileFor(GUIDE_REF)){
+ return {kind:'cop.guide-service-mandate.proposal/v1',mandate_id:profile.ref,version:'v1',
+  principal_ref:PRINCIPAL,logical_agent_ref:GUIDE_ACTOR,valid_from:from,valid_until:until,
+  scope:profile.scope(),funding:f.ref};
+}
+function inspect(store,p,verifyIssuer,now,{historical=false}={}){
+ const profile=profileFor(p?.mandate_id);if(!profile)return deny('guide_service_profile_unknown');
  const f=funding(store,verifyIssuer,now);
  if(!f)return deny('guide_parent_pool_authority_unverified');
  const a=Date.parse(p?.valid_from),b=Date.parse(p?.valid_until),t=+now;
  if(!Number.isFinite(t)||!Number.isFinite(a)||!Number.isFinite(b)||a>t||t>=b||b<=a||b-a>30*DAY||
   a<Date.parse(f.root.valid_from)||b>Date.parse(f.root.valid_until))return deny('guide_pilot_validity_invalid');
- if(!same(p,plan(f,new Date(a).toISOString(),new Date(b).toISOString())))return deny('guide_service_proposal_mismatch');
- return {ok:true};
+ const continuation=historical?preservedFunding(store,p,f):null;
+ if(historical&&!continuation)return deny('guide_funding_continuity_unverified');
+ const reference=historical?{...f,ref:p.funding}:f;
+ if(!same(p,plan(reference,new Date(a).toISOString(),new Date(b).toISOString(),profile)))return deny('guide_service_proposal_mismatch');
+ return {ok:true,...(continuation?{continuation}:{})};
 }
-export function prepareGuideServiceMandate({store,verifyIssuer,valid_from,valid_until,now=new Date()}={}){
+export function prepareGuideServiceMandate({store,verifyIssuer,valid_from,valid_until,mandate_ref=GUIDE_REF,now=new Date()}={}){
  try{
   const f=funding(store,verifyIssuer,now);if(!f)return deny('guide_parent_pool_authority_unverified');
-  const p=plan(f,valid_from,valid_until),r=inspect(store,p,verifyIssuer,now);
+  const profile=profileFor(mandate_ref);if(!profile)return deny('guide_service_profile_unknown');
+  const p=plan(f,valid_from,valid_until,profile),r=inspect(store,p,verifyIssuer,now);
   if(!r.ok)return r;
   return {ok:true,proposal:p,proposal_hash:proposalHash(p),signing_namespace:GUIDE_NAMESPACE,grants_authority:false};
  }catch{return deny('guide_proposal_unavailable')}
@@ -71,47 +122,51 @@ function signatureVerified(p,signature,keys){
   trustedPublicKey:keys.trustedSshPublicKey,expectedFingerprint:keys.expectedSshFingerprint,namespace:GUIDE_NAMESPACE});
 }
 function declaration(p,signature){
- return {mandate_id:GUIDE_REF,version:'v1',principal_ref:PRINCIPAL,logical_agent_ref:GUIDE_ACTOR,
+ return {mandate_id:p.mandate_id,version:'v1',principal_ref:PRINCIPAL,logical_agent_ref:GUIDE_ACTOR,
   valid_from:p.valid_from,valid_until:p.valid_until,scope:p.scope,
   metadata:{service_ratification:{proposal:p,signature,proposal_hash:proposalHash(p),scheme:'sshsig',namespace:GUIDE_NAMESPACE}}};
 }
-export function verifyGuideServiceMandate({store,verifyIssuer,now=new Date(),...keys}={}){
+export function verifyGuideServiceMandate({store,verifyIssuer,mandate_ref=GUIDE_REF,now=new Date(),...keys}={}){
  try{
-  const m=resolveMandate(store,GUIDE_REF);
-  if(!m||!verifiedHistory(store,GUIDE_REF))return deny('guide_service_history_unverified');
+  const profile=profileFor(mandate_ref);if(!profile)return deny('guide_service_profile_unknown');
+  const m=resolveMandate(store,profile.ref);
+  if(!m||!verifiedHistory(store,profile.ref))return deny('guide_service_history_unverified');
   const {proposal:p,signature,proposal_hash}=m.metadata?.service_ratification||{};
-  if(!p||proposal_hash!==proposalHash(p)||!inspect(store,p,verifyIssuer,now).ok||!signatureVerified(p,signature,keys))
+  if(!p||p.mandate_id!==profile.ref||proposal_hash!==proposalHash(p)||!signatureVerified(p,signature,keys))
    return deny('guide_service_proof_unverified');
+  const checked=inspect(store,p,verifyIssuer,now,{historical:true});
+  if(!checked.ok)return checked;
   const expected=declaration(p,signature);
   if(Object.keys(expected).some(k=>!same(expected[k],m[k]))||m.parent_mandate_ref!==null||
     m.principal_subject_id!==PRINCIPAL||m.representative_subject_id!==GUIDE_ACTOR||m.representative_kind!=='agent')
    return deny('guide_service_declaration_mismatch');
-  if(!evaluateMandate(store,{mandate_ref:GUIDE_REF,version_pin:'v1',expected_principal_ref:PRINCIPAL,
-   expected_actor_ref:GUIDE_ACTOR,capability:GUIDE_CAPABILITY,at_time:now}).granted)return deny('guide_service_inactive');
-  return {ok:true,verified:true,mandate_ref:GUIDE_REF,principal_ref:PRINCIPAL,actor_ref:GUIDE_ACTOR,
-   version:'v1',proposal_hash,scope:m.scope,funding:p.funding};
+  if(!evaluateMandate(store,{mandate_ref:profile.ref,version_pin:'v1',expected_principal_ref:PRINCIPAL,
+   expected_actor_ref:GUIDE_ACTOR,capability:profile.capability,at_time:now}).granted)return deny('guide_service_inactive');
+  return {ok:true,verified:true,mandate_ref:profile.ref,principal_ref:PRINCIPAL,actor_ref:GUIDE_ACTOR,
+   version:'v1',proposal_hash,scope:m.scope,funding:p.funding,funding_continuity:checked.continuation};
  }catch{return deny('guide_service_authority_unavailable')}
 }
 export function issueGuideServiceMandate({store,proposal,signature,verifyIssuer,now=new Date(),...keys}={}){
  if(store?.kind!=='sqlite'||typeof store.transaction!=='function')return deny('canonical_atomic_store_required');
  try{
+  const profile=profileFor(proposal?.mandate_id);if(!profile)return deny('guide_service_profile_unknown');
   if(!signatureVerified(proposal,signature,keys))return deny('guide_service_signature_unverified');
   const r=store.transaction(tx=>{
    // These read methods use the SAME SQLite connection and therefore the
    // already held write transaction. No nested transaction or external reader.
    const locked={...tx,auditTopicCommitment:store.auditTopicCommitment,
     listMandateEvents:store.listMandateEvents,eventById:store.eventById};
-   const checked=inspect(locked,proposal,verifyIssuer,now);if(!checked.ok)throw Error(checked.error);
-   const previous=resolveMandate(tx,GUIDE_REF);
+   const previous=resolveMandate(tx,profile.ref);
    if(previous){
-    const v=verifyGuideServiceMandate({store:locked,verifyIssuer,now,...keys});
+    const v=verifyGuideServiceMandate({store:locked,verifyIssuer,mandate_ref:profile.ref,now,...keys});
     if(!v.ok||!same(previous.metadata.service_ratification.proposal,proposal)||
       previous.metadata.service_ratification.signature!==signature)throw Error('guide_service_existing_conflict');
-    return {ok:true,duplicate:true,mandate_ref:GUIDE_REF,budget_funded:false,proposal_hash:v.proposal_hash};
+    return {ok:true,duplicate:true,mandate_ref:profile.ref,budget_funded:false,proposal_hash:v.proposal_hash};
    }
+   const checked=inspect(locked,proposal,verifyIssuer,now);if(!checked.ok)throw Error(checked.error);
    const result=recordMandateDeclaration(tx,declaration(proposal,signature));
    if(!result.ok)throw Error('guide_service_declaration_failed');
-   return {ok:true,duplicate:false,mandate_ref:GUIDE_REF,budget_funded:false,proposal_hash:proposalHash(proposal),receipt:result.receipt};
+   return {ok:true,duplicate:false,mandate_ref:profile.ref,budget_funded:false,proposal_hash:proposalHash(proposal),receipt:result.receipt};
   });
   return r.ok?r.value:deny(r.error||'guide_service_issuance_failed');
  }catch{return deny('guide_service_issuance_failed')}

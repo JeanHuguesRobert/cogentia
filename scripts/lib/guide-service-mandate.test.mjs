@@ -10,8 +10,10 @@ import {issueVerifiedJohnRoot} from './john-root-issuance.js';
 import {ROOT_MANDATE_KIND,canonicalProposalBytes,proposalHash,RESERVED_ACTIONS} from './john-root-mandate.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
 import {sshFingerprint,SSHSIG_NAMESPACE} from './john-sshsig-approval.js';
-import {JOHN_NATIVE_RESOURCE_POLICY} from './john-native-resource-scope.mjs';
-import {prepareGuideServiceMandate,issueGuideServiceMandate,verifyGuideServiceMandate,GUIDE_NAMESPACE,GUIDE_REF,GUIDE_ACTOR,GUIDE_CAPABILITY} from './guide-service-mandate.mjs';
+import {JOHN_NATIVE_RESOURCE_POLICY,JOHN_NATIVE_OBSERVATION_POLICY} from './john-native-resource-scope.mjs';
+import {amendVerifiedJohnRoot} from './john-mandate-amendment.js';
+import {AMENDMENT_SSH_NAMESPACE} from './john-mandate-amendment-proof.js';
+import {prepareGuideServiceMandate,issueGuideServiceMandate,verifyGuideServiceMandate,GUIDE_NAMESPACE,GUIDE_REF,GUIDE_ACTOR,GUIDE_CAPABILITY,GUIDE_SYNTHESIS_REF,GUIDE_SYNTHESIS_CAPABILITY} from './guide-service-mandate.mjs';
 const now=new Date('2026-12-14T06:00:00.000Z');
 function fixture(){
  const dir=mkdtempSync(join(tmpdir(),'guide-service-')),store=createSqliteCopEventStore(':memory:');
@@ -35,7 +37,20 @@ function fixture(){
  const dates={valid_from:'2026-12-14T00:00:00.000Z',valid_until:'2027-01-13T00:00:00.000Z'};
  const p=prepareGuideServiceMandate({...args,...dates});
  assert.equal(p.ok,true,JSON.stringify(p));
- return {args,p,sign,store,dates,close:()=>{store.close();rmSync(dir,{recursive:true,force:true})}};
+ const amend=patch=>{
+  const prior=store.listTopic('mandate:mandate:jhn:john-root').filter(e=>e.payload.kind==='MandateDeclaration').at(-1);
+  const old=prior.payload,scope={...old.scope,...patch};
+  const proposal={kind:'cop.mandate-amendment.proposal/v1',mandate_ref:old.mandate_id,previous_version:old.version,
+   new_version:'v'+(Number(old.version.slice(1))+1),previous_event_id:prior.event_id,
+   principal_ref:old.principal_ref,logical_agent_ref:old.logical_agent_ref,scope,
+   valid_from:old.valid_from,valid_until:old.valid_until,reason:'fixture signed funding amendment'};
+  const approval={kind:'cogentia.john-mandate-amendment-proof/v1',signature_scheme:'sshsig',
+   issuer_fingerprint:fingerprint,proposal_hash:proposalHash(proposal),signature:sign(proposal,AMENDMENT_SSH_NAMESPACE)};
+  const result=amendVerifiedJohnRoot({store,input:{mandate_ref:old.mandate_id,expected_version:old.version,
+   principal_ref:old.principal_ref,scope,reason:proposal.reason,approval},...keys,now:()=>now});
+  assert.equal(result.ok,true,JSON.stringify(result));return result;
+ };
+ return {args,p,sign,store,dates,amend,close:()=>{store.close();rmSync(dir,{recursive:true,force:true})}};
 }
 test('real independent signature, narrow direct service, no grant, idempotent and revocable',()=>{
  const f=fixture();try{
@@ -74,4 +89,65 @@ test('funding authority version/revocation and unsigned local declarations fail 
   assert.equal(verifyGuideServiceMandate(g.args).ok,false);
   assert.equal(issueGuideServiceMandate({...g.args,proposal:g.p.proposal,signature:g.sign(g.p.proposal)}).ok,false);
  }finally{g.close()}
+});
+
+test('historical signed funding survives unrelated changes and explicit allocation preservation, never enlarges scope',()=>{
+ const f=fixture();try{
+  const {proposal}=f.p,signature=f.sign(proposal);
+  assert.equal(issueGuideServiceMandate({...f.args,proposal,signature}).ok,true);
+  const original=resolveMandate(f.store,GUIDE_REF);
+  f.amend({allowed_actions:['host.process.run','vault.secret.use','fixture.extra']});
+  f.amend({native_resource_allowance:JOHN_NATIVE_OBSERVATION_POLICY});
+  const result=verifyGuideServiceMandate(f.args);
+  assert.equal(result.verified,true,JSON.stringify(result));
+  assert.deepEqual(result.funding_continuity,{signed_version:'v1',current_version:'v3',mode:'preserved_explicit_allocation'});
+  assert.deepEqual(result.funding,proposal.funding);
+  assert.deepEqual(resolveMandate(f.store,GUIDE_REF),original);
+  assert.equal(evaluateMandate(f.store,{mandate_ref:GUIDE_REF,expected_actor_ref:GUIDE_ACTOR,capability:'guide.synthesis',at_time:now}).granted,false);
+  const before=f.store.replay();
+  assert.equal(issueGuideServiceMandate({...f.args,proposal,signature}).duplicate,true);
+  assert.deepEqual(f.store.replay(),before);
+  // A real incompatible intermediate policy cannot be healed by merely
+  // restoring the original allowance at a later tip.
+  f.amend({native_resource_allowance:{...JOHN_NATIVE_OBSERVATION_POLICY,ceiling:'9000'}});
+  assert.equal(verifyGuideServiceMandate(f.args).ok,false);
+  f.amend({native_resource_allowance:JOHN_NATIVE_OBSERVATION_POLICY});
+  assert.equal(verifyGuideServiceMandate(f.args).error,'guide_funding_continuity_unverified');
+ }finally{f.close()}
+});
+test('a stale prepared proposal cannot be issued as a new grant even if funding is compatible',()=>{
+ const f=fixture();try{
+  f.amend({native_resource_allowance:JOHN_NATIVE_OBSERVATION_POLICY});
+  const before=f.store.replay(),proposal=f.p.proposal;
+  assert.equal(issueGuideServiceMandate({...f.args,proposal,signature:f.sign(proposal)}).ok,false);
+  assert.deepEqual(f.store.replay(),before);
+  const fresh=prepareGuideServiceMandate({...f.args,...f.dates});
+  assert.equal(fresh.proposal.funding.version,'v2');
+  assert.equal(issueGuideServiceMandate({...f.args,proposal:fresh.proposal,signature:f.sign(fresh.proposal)}).ok,true);
+  assert.equal(verifyGuideServiceMandate(f.args).verified,true);
+ }finally{f.close()}
+});
+
+test('synthesis is a separately ratified narrow service, never authority inferred from semantic pilot',()=>{
+ const f=fixture();try{
+  const {proposal}=f.p;
+  assert.equal(issueGuideServiceMandate({...f.args,proposal,signature:f.sign(proposal)}).ok,true);
+  const old=resolveMandate(f.store,GUIDE_REF),before=f.store.replay();
+  const next=prepareGuideServiceMandate({...f.args,...f.dates,mandate_ref:GUIDE_SYNTHESIS_REF});
+  assert.equal(next.ok,true);assert.equal(next.grants_authority,false);assert.deepEqual(f.store.replay(),before);
+  assert.equal(next.proposal.scope.service_policy.execution_surface,'magistral-resident');
+  assert.equal(next.proposal.scope.native_allocation.maximum_billable_usd,'0');
+  assert.equal(verifyGuideServiceMandate({...f.args,mandate_ref:GUIDE_SYNTHESIS_REF}).ok,false);
+  assert.equal(issueGuideServiceMandate({...f.args,proposal:next.proposal,signature:f.sign(proposal)}).ok,false);
+  const changed=structuredClone(next.proposal);changed.scope.service_policy.allow_paid_fallback=true;
+  assert.equal(issueGuideServiceMandate({...f.args,proposal:changed,signature:f.sign(changed)}).ok,false);
+  assert.deepEqual(f.store.replay(),before);
+  const issued=issueGuideServiceMandate({...f.args,proposal:next.proposal,signature:f.sign(next.proposal)});
+  assert.equal(issued.ok,true,JSON.stringify(issued));assert.equal(issued.budget_funded,false);
+  assert.equal(verifyGuideServiceMandate({...f.args,mandate_ref:GUIDE_SYNTHESIS_REF}).verified,true);
+  assert.deepEqual(resolveMandate(f.store,GUIDE_REF),old);
+  for(const [ref,capability,granted] of [[GUIDE_REF,GUIDE_SYNTHESIS_CAPABILITY,false],[GUIDE_SYNTHESIS_REF,GUIDE_SYNTHESIS_CAPABILITY,true],
+    [GUIDE_SYNTHESIS_REF,GUIDE_CAPABILITY,false],[GUIDE_SYNTHESIS_REF,'host.process.run',false],[GUIDE_SYNTHESIS_REF,'vault.secret.read',false]])
+   assert.equal(evaluateMandate(f.store,{mandate_ref:ref,expected_actor_ref:GUIDE_ACTOR,capability,at_time:now}).granted,granted);
+ }finally{f.close()}
 });

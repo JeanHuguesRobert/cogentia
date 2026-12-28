@@ -418,3 +418,70 @@ compares the proposal exactly. Review the signed funding lineage and
 compatibility before any restoration; do not silently reinterpret the
 signed service scope or issue synthesis authority through a test.
 The v1 service scope permits public query embeddings only.
+
+### Funding continuity and separate synthesis proposal — 2026-12-28
+
+The Guide's semantic service declaration is not a delegation of John's
+rights. Its signed funding reference is v10. Verified amendments v11–v13
+leave the native policy unchanged; v14 changes direct unallocated work to
+observed-serial accounting and expressly preserves explicit allocations.
+The verifier now checks the exact historical declaration, its policy hash,
+the existing independently verified full root lineage, and the current
+active authority. Every intervening declaration must retain the supported
+allocation policy, host capability and covering validity interval. Only
+the known v1 policy and its explicit allocation-preserving v2 successor
+are accepted. An incompatible intermediate policy is not healed by merely
+restoring the old policy at the tip. Revocation and expiry still refuse.
+The original signature and declaration remain unchanged. New issuance
+still requires the exact current funding reference; exact existing replay
+does not issue a new mandate or credit.
+
+Read-only verification against the real canonical store now returns
+verified=true, signed_version=v10, current_version=v14,
+mode=preserved_explicit_allocation. This is proof verification, not
+evidence of an active embedding allocation or a live Guide turn.
+
+A distinct, deliberately narrow synthesis proposal is now available from
+the existing owner-side tool. It does not modify the semantic mandate.
+Candidate limits: FractaVolta public sources only, explicit disclosure of
+the visitor query, GLM-4.7-Flash exclusively via the resident Magistral
+surface, one synthesis (no auxiliary inference, paid fallback or tool
+execution), 2000 UTF-16 query units, 24000 serialized request units and
+1024 completion tokens for the pilot, no visitor-query caching. Maximum
+500 Neurons/day for this service, at most 100 reserved per attempt, parent
+headroom 2000, zero USD. These are pilot policy bounds, not a forecast or
+a guarantee of the provider's final native charge. The existing semantic
+500/day remains separate; neither allocation is created by preparation.
+
+The following read-only preparation was executed on 28 December against
+the verified v14 root:
+
+```sh
+printf '%s' '{"valid_from":"2026-12-28T00:00:00.000Z","valid_until":"2027-01-11T00:00:00.000Z"}' |
+  node scripts/ops/guide-service-mandate.mjs prepare-synthesis
+```
+
+Canonical proposal hash at that observation:
+`sha256:35dae3e09e0a41d975e56fbc74241aec3c15226dbdcd3ad971bca1a4e7513b3a`.
+The owner must ratify the exact proposal through the existing independent
+SSHSIG namespace `cogentia-guide-service-mandate-v1`; preparation and
+signature verification are not issuance. The existing `apply` path
+verifies the exact independently signed bytes, and `verify-synthesis`
+checks the separate mandate. No signature was produced or applied here.
+If the root changes before first issuance, prepare again. The dates and
+limits are a candidate chosen for this bounded experiment, not a standing
+authorization.
+
+The parent observed-serial contract excludes direct inference while a
+quantitative reservation is open. Do not reserve the entire Guide daily
+allocation indefinitely: that would immobilize John even with remaining
+capacity. A new integration test verifies a short delegated attempt on an
+observation-mode parent: reserve 100, settle the simulated measured
+22.1623, seal the child, return the unused capacity, then admit a direct
+observation. Replaying closure does not debit twice. An uncertain effect
+must still retain its reservation for reconciliation. The protected
+production admission must enforce the cumulative daily service ceiling,
+parent headroom, exact request and attempt identity before dispatch.
+These per-attempt lifecycle primitives are qualified; no automatic daily
+aggregation, service funding, production broker or native dispatch was
+enabled by this increment.

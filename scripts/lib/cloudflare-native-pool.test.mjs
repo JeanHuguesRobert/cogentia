@@ -323,3 +323,37 @@ test('shared Cloudflare FIFO waits before reservation across Judgment and embedd
   assert.equal(store.auditCommitments().ok,true);
  }finally{releaseFirst();store.close()}
 });
+
+test('observation-mode parent can resume direct work after a short delegated Guide attempt is settled',async()=>{
+ const {reserveEventSourcedDelegatedBudget:delegate}=await import('../../../inseme/packages/cop-core/src/delegated-budget.js');
+ const store=createSqliteCopEventStore(':memory:',{guardBudgetHistory:true});
+ const start=Math.floor(Date.now()/86400000)*86400000;
+ const d=nativeBudgetDimension({scope:cloudflarePoolScope(account),resource:'neurons',unit:'neurons',scale:4,start,end:start+86400000});
+ const n=x=>Math.round(x*10000),hash='sha256:'+'1'.repeat(64);
+ try{
+  assert.equal(recordExecutionBudgetGrant(store,{budget_id:'fixture-observed-parent',mandate_ref:'mandate:fixture-parent',principal_ref:'principal:fixture',
+    limits:{[d]:n(10000)},accounting_mode:'observed-serial/v1'}).ok,true);
+  const parent=createEventSourcedExecutionBudgetLedger({store,budget_id:'fixture-observed-parent',require_authority_grant:true});
+  const admit=()=>parent.startObservation({idempotency_key:'direct',request_hash:hash,expected_version:parent.snapshot().version});
+  const child=delegate({store,parent_ledger:parent,child_budget_id:'fixture-synthesis-attempt',child_mandate_ref:'mandate:fixture-synthesis',
+    principal_ref:'principal:fixture',allocation:{[d]:n(100)},idempotency_key:'fixture-guide-turn'});
+  assert.equal(child.ok,true);assert.equal(admit().ok,false);
+  let posts=0;
+  const gate=createCloudflareNativePoolGate({store,ledger:child.child_ledger,dimension:d,demand:n(100),
+   packet_ref:'fixture-guide',attempt_ref:'fixture-attempt',consumer:'judgment',verifyAdmission:async()=>true,
+   fetchImpl:async(url,opts)=>{
+    if(opts.method==='GET')return Response.json({success:true,result:url.endsWith('/tokens/verify')?{status:'active'}:url.endsWith('/subscriptions')?[]:{configured:true}});
+    posts++;return Response.json({choices:[{finish_reason:'stop',message:{content:'fixture'}}],
+      usage:{neurons:22.1623,prompt_tokens:641,completion_tokens:512,total_tokens:1153}});
+   }});
+  assert.equal(gate.result(await runCloudflareFreeChat({vault,request,fetchImpl:gate.fetch})).ok,true);
+  assert.equal(posts,1);assert.equal(parent.snapshot().reserved[d],n(100));
+  assert.equal(child.close().ok,true);
+  assert.equal(parent.snapshot().reserved[d],0);assert.equal(parent.snapshot().settled[d],n(22.1623));
+  assert.equal(child.close().ok,true);assert.equal(parent.snapshot().settled[d],n(22.1623));
+  const observation=admit();assert.equal(observation.ok,true);
+  assert.equal(parent.recordObservation({observation_id:observation.observation_id,expected_version:parent.snapshot().version,
+    usage:{[d]:n(1)},evidence:{evidence_ref:'fixture:measured-direct'}}).ok,true);
+  assert.equal(parent.snapshot().settled[d],n(23.1623));assert.equal(store.auditCommitments().ok,true);
+ }finally{store.close()}
+});

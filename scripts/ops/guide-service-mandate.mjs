@@ -8,14 +8,14 @@ import {sshFingerprint} from '../lib/john-sshsig-approval.js';
 import {createOfflineJohnIssuerVerifier} from '../lib/john-offline-issuer-verifier.js';
 import {openExistingJohnCopStore} from '../lib/john-cop-existing-store.js';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
-import {prepareGuideServiceMandate,issueGuideServiceMandate,verifyGuideServiceMandate} from '../lib/guide-service-mandate.mjs';
+import {prepareGuideServiceMandate,issueGuideServiceMandate,verifyGuideServiceMandate,GUIDE_SYNTHESIS_REF} from '../lib/guide-service-mandate.mjs';
 const DB='/var/lib/cogentia/cop/john-root-v1.sqlite';
 const FP='SHA256:lG9BC3fIjurrBccYLO1w7VQpmc9ZMr8MvM1o3zJ6L3c';
 function read(path,limit){const b=readFileSync(path);if(b.length>limit)throw Error('input_too_large');return b}
 try{
  const [action,file,sig,...extra]=process.argv.slice(2);
- if(extra.length||!['prepare','apply','verify'].includes(action)||(action==='apply'?(!file||!sig):(file||sig)))
-  throw Error('usage: guide-service-mandate.mjs prepare < dates.json | apply proposal.json proposal.json.sig | verify');
+ if(extra.length||!['prepare','apply','verify','prepare-synthesis','verify-synthesis'].includes(action)||(action==='apply'?(!file||!sig):(file||sig)))
+  throw Error('usage: guide-service-mandate.mjs prepare|prepare-synthesis < dates.json | apply proposal.json proposal.json.sig | verify|verify-synthesis');
  if(realpathSync(DB)!==DB||!statSync(DB).isFile())throw Error('canonical_store_identity_mismatch');
  const key=read('/home/ubuntu/.ssh/authorized_keys',1048576).toString().split('\n').find(line=>{
   try{return sshFingerprint(line)===FP}catch{return false}
@@ -32,13 +32,13 @@ try{
  }else{
   const opened=openExistingJohnCopStore(DB);if(!opened.ok)throw Error(opened.error);
   try{
-   if(action==='prepare'){
+   if(action==='prepare'||action==='prepare-synthesis'){
     const dates=JSON.parse(read(0,4096).toString());
     if(Object.keys(dates).sort().join(',')!=='valid_from,valid_until')throw Error('unexpected_request_field');
-    const r=prepareGuideServiceMandate({...dates,store:opened.store,verifyIssuer});
+    const r=prepareGuideServiceMandate({...dates,store:opened.store,verifyIssuer,...(action==='prepare-synthesis'?{mandate_ref:GUIDE_SYNTHESIS_REF}:{})});
     if(!r.ok)throw Error(r.error);process.stdout.write(canonicalProposalBytes(r.proposal));
    }else{
-    const r=verifyGuideServiceMandate({store:opened.store,verifyIssuer,...keys});
+    const r=verifyGuideServiceMandate({store:opened.store,verifyIssuer,...keys,...(action==='verify-synthesis'?{mandate_ref:GUIDE_SYNTHESIS_REF}:{})});
     console.log(JSON.stringify(r));if(!r.ok)process.exitCode=1;
    }
   }finally{opened.close()}
