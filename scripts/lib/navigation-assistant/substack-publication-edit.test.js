@@ -63,3 +63,11 @@ test('native transaction preserves all original nodes, rejects a destructive tra
  }
  run();run({destructive:true});run({stale:true});
 });
+
+test('historical snapshot uses an independent complement source and refuses invented provenance',()=>{
+ const legacy={...baseline,source:null,evidence:{type:'public_substack_api_retrospective',post_id:'123',remote_verification:'confirmed',body_html_sha256:sha(body)}};
+ const p=buildSubstackRevisionPlan({baseline:legacy,source,addition});assert.equal(p.source_role,'editorial_complement');
+ assert.equal(verifySubstackRevisionBaseline(p,{status:'verified',entry:legacy}).state,'baseline');
+ assert.throws(()=>verifySubstackRevisionBaseline(p,{status:'verified',entry:baseline}),/baseline_unverified/);
+ assert.throws(()=>buildSubstackRevisionPlan({baseline:{...legacy,evidence:{...legacy.evidence,post_id:'999'}},source,addition}),/baseline_invalid/);
+});

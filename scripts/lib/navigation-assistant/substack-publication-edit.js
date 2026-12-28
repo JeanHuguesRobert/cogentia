@@ -37,18 +37,21 @@ function validSource(s){
   digest.test(s?.source_sha256||'')&&typeof s?.path==='string'&&s.path.endsWith('.md')&&
   !s.path.split('/').some(v=>!v||v==='.'||v==='..');
 }
+const retrospectiveEvidence=new Set(['public_substack_api_retrospective','public_substack_api_existing_post_revision']);
 export function buildSubstackRevisionPlan({baseline,source,addition}={}){
  const b=baseline,a=validateAddition(addition),patch=renderSubstackAddition(a);
+ const retrospective=retrospectiveEvidence.has(b?.evidence?.type);
  let u;try{u=new URL(b?.url)}catch{throw Error('substack_baseline_invalid')}
  if(!/^[a-z0-9-]+\.substack\.com$/.test(u.hostname)||u.protocol!=='https:'||u.port||u.username||u.password||u.search||u.hash||
     !/^\/p\/[a-zA-Z0-9_-]+$/.test(u.pathname)||!/^([1-9][0-9]*)$/.test(b?.platform_id||'')||
     b.platform!=='substack'||b.id!=='substack:'+b.platform_id||b.canonical_url!==b.url||
     b.visibility!=='public'||b.status!=='published'||!titleText(b.title)||typeof b.subtitle!=='string'||
     typeof b.published_at!=='string'||!Number.isFinite(Date.parse(b.published_at))||
-    b.evidence?.type!=='public_substack_api_and_bound_draft_id'||b.evidence.remote_verification!=='confirmed'||
+    (!retrospective&&b.evidence?.type!=='public_substack_api_and_bound_draft_id')||b.evidence.remote_verification!=='confirmed'||
+    (retrospective&&b.evidence.post_id!==b.platform_id)||
     typeof b.published_html!=='string'||!b.published_html||b.published_html.length>1_000_000||
     sha(b.published_html)!==b.evidence.body_html_sha256||!validSource(source)||
-    b.source?.repository!==source.repository||b.source?.path!==source.path)
+    (!retrospective&&(b.source?.repository!==source.repository||b.source?.path!==source.path)))
   throw Error('substack_baseline_invalid');
  const before=b.published_html;
  // Refuse existing target: this recipe never silently duplicates a link.
@@ -57,6 +60,7 @@ export function buildSubstackRevisionPlan({baseline,source,addition}={}){
  const after=patch.mode==='list_tail'?before.slice(0,-5)+patch.html+'</ul>':before+patch.html;
  return {schema:'ubikia.substack-revision/v1',draft_url:u.origin+'/publish/post/'+b.platform_id,public_url:b.url,
   title:b.title,subtitle:b.subtitle,published_at:b.published_at,source,addition:a,
+  ...(retrospective?{source_role:'editorial_complement'}:{}),
   expected_previous_sha256:sha(before),expected_body_html_sha256:sha(after)};
 }
 export function validateSubstackRevisionPlan(plan){
@@ -66,6 +70,7 @@ export function validateSubstackRevisionPlan(plan){
     p.origin!==u.origin||p.username||p.password||p.search||p.hash||!/^\/p\/[a-zA-Z0-9_-]+$/.test(p.pathname)||
     !titleText(plan.title)||typeof plan.subtitle!=='string'||typeof plan.published_at!=='string'||
     !Number.isFinite(Date.parse(plan.published_at))||!validSource(plan.source)||
+    (plan.source_role!==undefined&&plan.source_role!=='editorial_complement')||
     !digest.test(plan.expected_previous_sha256||'')||!digest.test(plan.expected_body_html_sha256||'')||
     plan.expected_previous_sha256===plan.expected_body_html_sha256)throw Error('substack_revision_plan_invalid');
  return renderSubstackAddition(plan.addition);
@@ -76,7 +81,10 @@ export function verifySubstackRevisionBaseline(plan,observation){
  if(observation?.status!=='verified'||b?.id!=='substack:'+id||b.platform_id!==id||
     b.platform!=='substack'||b.url!==plan.public_url||b.canonical_url!==plan.public_url||
     b.status!=='published'||b.visibility!=='public'||b.title!==plan.title||(b.subtitle??'')!==plan.subtitle||
-    b.published_at!==plan.published_at||b.evidence?.type!=='public_substack_api_and_bound_draft_id'||
+    b.published_at!==plan.published_at||
+    (plan.source_role==='editorial_complement'?
+      (!retrospectiveEvidence.has(b.evidence?.type)||b.evidence.post_id!==id):
+      b.evidence?.type!=='public_substack_api_and_bound_draft_id')||
     b.evidence.remote_verification!=='confirmed'||typeof b.published_html!=='string'||
     b.published_html.length>1_000_000||sha(b.published_html)!==b.evidence.body_html_sha256)
   throw Error('substack_public_baseline_unverified');
