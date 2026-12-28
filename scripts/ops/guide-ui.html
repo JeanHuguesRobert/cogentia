@@ -543,6 +543,10 @@
     <div class="chat-container" id="chat-container"></div>
 
     <!-- Input Bar -->
+    <label style="display:block;padding:0.5rem 1rem;font-size:0.85rem">
+      <input type="checkbox" id="guide-cloudflare-consent">
+      Pilote gratuit / Free pilot: transmettre uniquement cette question à Cloudflare Workers AI / send this question only to Cloudflare Workers AI.
+    </label>
     <form class="input-container" id="chat-form" onsubmit="handleSend(event)">
       <input type="text" id="user-input" class="chat-input" placeholder="Ask a question about the corpus..." autocomplete="off" required>
       <button type="submit" id="send-btn" class="send-btn">➔</button>
@@ -608,6 +612,9 @@
       const question = input.value.trim();
       if (!question) return;
 
+      const disclosure = document.getElementById('guide-cloudflare-consent');
+      const pilot = disclosure.checked;
+      disclosure.checked = false;
       input.value = '';
       
       // Hide starters once conversation begins
@@ -628,7 +635,7 @@
             'Content-Type': 'application/json',
             'Accept': 'text/event-stream'
           },
-          body: JSON.stringify({ question, locale: currentLocale, stream: true })
+          body: JSON.stringify({ question, locale: currentLocale, stream: true, ...(pilot ? { profile:"fractavolta", synthesis_policy:"cloudflare_resident", cloudflare_disclosure_confirmed:true } : {}) })
         });
 
         if (!response.body) {

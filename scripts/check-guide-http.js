@@ -814,8 +814,78 @@ try {
       assert.equal(after.context.chat.last_observation?.status??null,good?"completed":null);
     } finally {lean.kill();}
   }
+  // Qualify the actual HTTP entry point with a temporary service transport
+  // credential and admitted Git fixture; no production credential or POST.
+  const {execFileSync}=await import("node:child_process");
+  const {createGuideAdmissionVerifier,GUIDE_ADMISSION_HEADER}=await import("./lib/guide-synthesis-admission.mjs");
+  const fixtureRepo=path.join(envDir,"published-fractavolta");fs.mkdirSync(fixtureRepo);
+  const git=(...args)=>execFileSync("git",["-C",fixtureRepo,...args],{encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+  git("init","-b","main");git("remote","add","origin","https://github.com/JeanHuguesRobert/FractaVolta.git");
+  fs.writeFileSync(path.join(fixtureRepo,"README.md"),"---\nvisibility: public\n---\n# FractaVolta\n\nPublic fixture evidence for an integrated energy and computation system, intended for a synthetic Guide qualification only.\n");
+  git("add","README.md");git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","-m","Public fixture");
+  git("update-ref","refs/remotes/origin/main","HEAD");
+  const fixtureRev=git("rev-parse","HEAD");
+  fs.appendFileSync(path.join(fixtureRepo,"README.md"),"PRIVATE_WORKTREE_SENTINEL");
+  const registry=path.join(envDir,"registry.json"),origins=path.join(envDir,"origins.json"),transport=path.join(envDir,"guide.key");
+  fs.writeFileSync(registry,JSON.stringify({repos:[{name:"cogentia",path:root,branch:"main"},{name:"FractaVolta",path:fixtureRepo,branch:"main",visibility:"public",github:"JeanHuguesRobert/FractaVolta"}]}));
+  fs.writeFileSync(origins,JSON.stringify({schema:"cogentia.public-origins/v1",verified_at:new Date().toISOString(),origins:{FractaVolta:"JeanHuguesRobert/FractaVolta"}}));
+  const fixtureKey=Buffer.alloc(32,23);fs.writeFileSync(transport,fixtureKey,{mode:0o600});
+  const verify=createGuideAdmissionVerifier({key:fixtureKey});
+  let nativeCalls=0;
+  const nativePort=await freePort();
+  const nativeServer=http.createServer(async(req,res)=>{
+    const payload=JSON.parse(await readBody(req)),{model,stream,...request}=payload;
+    assert.equal(model,"cloudflare-free");assert.equal(stream,false);
+    assert.ok(verify({request,token:req.headers[GUIDE_ADMISSION_HEADER]}));
+    const input=JSON.parse(request.messages[1].content);
+    assert.equal(input.question,"Qu’est-ce que FractaVolta ?");
+    assert.equal(input.sources.length,1);assert.ok(input.sources[0].url.includes(fixtureRev));
+    assert.match(input.sources[0].text,/Public fixture evidence/);
+    assert.doesNotMatch(JSON.stringify(request),/PRIVATE_WORKTREE_SENTINEL|PRIVATE_HISTORY_SENTINEL/);
+    nativeCalls++;
+    const receipt="cop:event:01234567-89ab-4cde-8f01-234567890abc";
+    res.setHeader("X-COP-Accounting-Receipt",receipt);
+    return sendJson(res,200,{model:"@cf/zai-org/glm-4.7-flash",_cloudflare_receipt_ref:receipt,
+      usage:{neurons:12,prompt_tokens:22,completion_tokens:10,total_tokens:32},
+      choices:[{finish_reason:"tool_calls",message:{tool_calls:[{function:{name:"propose_guide_answer",arguments:JSON.stringify({answer:"Fixture answer [S1]"})}}]}}]});
+  });
+  await listen(nativeServer,nativePort);
+  const residentPort=await freePort(),residentBase="http://127.0.0.1:"+residentPort;
+  const resident=spawn(process.execPath,["scripts/cogentia-mcp-http.js"],{cwd:root,
+    env:{...process.env,PORT:String(residentPort),COGENTIA_MCP_HOST:"127.0.0.1",COGENTIA_MCP_VIEW:"public",
+      COGENTIA_MCP_STANDING_MISSION_ENABLED:"0",COGENTIA_CPS_DURABLE_ACTIONS_ENABLED:"0",COGENTIA_DAEMON_URL:daemonBase,
+      COGENTIA_GUIDE_SYNTHESIS_PROVIDER:"cloudflare_resident",COGENTIA_GUIDE_MAGISTRAL_URL:"http://127.0.0.1:"+nativePort,
+      MAGISTRAL_API_KEY:"fixture",COGENTIA_GUIDE_TRANSPORT_KEY_FILE:transport,
+      CORPUS_PUBLIC_ORIGINS_FILE:origins,CORPUS_REGISTRY:registry,
+      COGENTIA_GUIDE_AGENT_GATEWAY:"1",COGENTIA_GUIDE_PLANNER:"1",COGENTIA_GUIDE_WEB_SEARCH:"1",
+      OPENROUTER_API_KEY:"test-openrouter-key",COGENTIA_OPENROUTER_BASE_URL:daemonBase+"/openrouter",
+      COGENTIA_GUIDE_ENV_FILE:envFile},stdio:["ignore","ignore","pipe"]});
+  let residentErr="";resident.stderr.on("data",b=>residentErr+=b);
+  try{
+    let health;
+    for(let i=0;i<80;i++){
+      try{const r=await fetch(residentBase+"/guide/health");if(r.ok){health=await r.json();break}}catch{}
+      await new Promise(r=>setTimeout(r,100));
+    }
+    assert.ok(health,residentErr);assert.equal(health.context.chat.inference_policy,"cloudflare_resident_only");
+    const old=[seenMagistralPayloads.length,seenChatPayloads.length,seenPlannerPayloads.length,seenOpenRouterPayloads.length,seenBrave];
+    const q={question:"Qu’est-ce que FractaVolta ?",locale:"fr",profile:"fractavolta",history:[{role:"user",content:"PRIVATE_HISTORY_SENTINEL"}]};
+    const noConsent=await fetch(residentBase+"/guide/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(q)});
+    assert.equal(noConsent.status,400);assert.equal((await noConsent.json()).error,"guide_disclosure_required");
+    const wrongProfile=await fetch(residentBase+"/guide/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...q,profile:"privai",cloudflare_disclosure_confirmed:true})});
+    assert.equal(wrongProfile.status,403);assert.equal(nativeCalls,0);
+    const answer=await postJson(residentBase+"/guide/chat",{...q,cloudflare_disclosure_confirmed:true});
+    assert.equal(answer.answer,"Fixture answer [S1]");assert.equal(answer.inference.usage.neurons,12);assert.equal(answer.mode,"cloudflare_resident");
+    const streamed=await postSse(residentBase+"/guide/chat",{...q,cloudflare_disclosure_confirmed:true,stream:true});
+    assert.equal(streamed.find(x=>x.name==="guide_answer")?.data.answer,answer.answer);
+    assert.equal(nativeCalls,2);
+    assert.deepEqual([seenMagistralPayloads.length,seenChatPayloads.length,seenPlannerPayloads.length,seenOpenRouterPayloads.length,seenBrave],old);
+    const notEnabled=await fetch(mcpBase+"/guide/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...q,synthesis_policy:"cloudflare_resident",cloudflare_disclosure_confirmed:true})});
+    assert.equal(notEnabled.status,503);assert.equal((await notEnabled.json()).error,"guide_resident_not_enabled");
+  }finally{resident.kill();nativeServer.close();}
   console.log(JSON.stringify({
     ok: true,
+    guide_resident_http:true,
     guide_free_only: true,
     guide_chat: true,
     guide_stream: true,

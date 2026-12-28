@@ -75,6 +75,8 @@ import { createProviderCircuitBreaker } from "./lib/provider-circuit-breaker.js"
 import { resolveSourceUrl, formatSourceMarkdownLink } from "./lib/source-deep-links.js";
 import { synthesizeSmartExtractiveAnswer } from "./lib/smart-extractive-synthesizer.js";
 import { createSemanticAnswerCache } from "./lib/semantic-answer-cache.js";
+import { createConfiguredGuideSynthesisClient } from "./lib/guide-synthesis-runtime.mjs";
+import { createGuidePublishedRetrieval, createGuideSynthesisSurface } from "./lib/guide-synthesis-surface.mjs";
 import {
   filterRetrievalForProfile,
   preparePublicGuideAct,
@@ -169,7 +171,19 @@ const host = process.env.COGENTIA_MCP_HOST || "0.0.0.0";
 const guideAgentGateway = process.env.COGENTIA_GUIDE_AGENT_GATEWAY === "1";
 // The existing explicitly selected free route must constrain the entire turn,
 // not only the final synthesis. No model is selected by visitor input.
-const guideFreeOnly = guideSynthesisProvider() === "openrouter_free";
+const guideResidentOnly = guideSynthesisProvider() === "cloudflare_resident";
+const guideFreeOnly = guideResidentOnly || guideSynthesisProvider() === "openrouter_free";
+let guideResidentSurface = null;
+let guideResidentObservation = null;
+if (guideResidentOnly) {
+  try {
+    const client = createConfiguredGuideSynthesisClient(process.env);
+    const retrieve = createGuidePublishedRetrieval({ root: path.dirname(moduleDir), env: process.env });
+    guideResidentSurface = createGuideSynthesisSurface({ client, retrieve });
+  } catch {
+    console.error("Guide resident synthesis composition unavailable");
+  }
+}
 let guideFreeObservation = null;
 // An optional OpenAI-compatible Magistral endpoint.  When configured it is
 // the public Guide's first LLM boundary and may itself route to a local ACP
@@ -201,6 +215,11 @@ let guideSemanticRetrieval = { state: "unknown", observed_at: null, warnings: []
  */
 async function guideChatCapability() {
   const now = Date.now();
+  if (guideResidentOnly) {
+    return { available: Boolean(guideResidentSurface), reason: guideResidentSurface ?
+      "cloudflare_resident_configured" : "cloudflare_resident_unconfigured", probe_ms:0,
+      inference_policy:"cloudflare_resident_only",last_observation:guideResidentObservation };
+  }
   if (guideFreeOnly) {
     const configured = Boolean(guideOpenRouterFreeEnabled() && configuredGuideFreeModel() &&
       String(process.env.OPENROUTER_API_KEY || process.env.COGENTIA_OPENROUTER_API_KEY || "").trim());
@@ -318,6 +337,7 @@ function isCodexModelDiagnosticPrefix(content) {
 }
 
 async function guideSynthesisPost(payload, options = {}) {
+  if (guideResidentOnly) return {ok:false,status:503,error:"guide_resident_requires_scoped_surface"};
   if (guideFreeOnly) {
     const result = validateGuideSynthesisResult(
       await guideOpenRouterChatCompletions(payload, { freeOnly: true }),
@@ -1116,6 +1136,9 @@ async function parseUserIntent(question, history, defaultLocale = "en", options 
  * @returns {Promise<{ok:boolean,status:number,body:object}>}
  */
 async function produceGuideTurn(question, history, payload = {}, options = {}) {
+  // The resident pilot is a distinct, narrowly ratified public service;
+  // legacy/OpenAI/V2 callers may not borrow its authority or paid fallbacks.
+  if (guideResidentOnly) return {ok:false,status:503,body:{ok:false,error:"guide_resident_requires_scoped_surface"}};
   const defaultLocale = normalizeLocale(payload.locale || options.locale);
   const cleanHistory = normalizeGuideHistory(history);
   const profileResolution = resolvePublicGuideProfile(payload.profile, guideProfileOptions());
@@ -1474,8 +1497,39 @@ async function handleGuideChat(req, res) {
     return sendJson(res, 400, { ok: false, service: "fractavolta-guide", error: profileResolution.error });
   }
 
-  const history = normalizeGuideHistory(payload.history);
   const defaultLocale = normalizeLocale(payload.locale);
+  if (!guideResidentOnly && payload.synthesis_policy === "cloudflare_resident") {
+    const body={ok:false,error:"guide_resident_not_enabled",message:publicErrorMessage(defaultLocale)};
+    if(guideWantsStream(req,payload)){writeSseHeaders(res);sendSse(res,"guide_error",body);sendSse(res,"done",{ok:false});return res.end();}
+    return sendJson(res,503,body);
+  }
+  if (guideResidentOnly) {
+    const stream = guideWantsStream(req, payload);
+    if (stream) {
+      writeSseHeaders(res);
+      sendSse(res, "guide_status", {stage:"received", message:"Guide public FractaVolta"});
+    }
+    let result;
+    if (resolvePublicChatSurface(payload)!=="fractavolta-public-guide" ||
+        (payload.profile!=null&&String(payload.profile).trim()&&!["fractavolta"].includes(String(payload.profile).trim().toLowerCase()))) {
+      result={status:403,body:{ok:false,error:"guide_resident_profile_not_authorized",message:"Ce profil ne relève pas du pilote FractaVolta."}};
+    } else if (!guideResidentSurface) {
+      result={status:503,body:{ok:false,error:"guide_resident_unconfigured",message:publicErrorMessage(defaultLocale)}};
+    } else {
+      try { result=await guideResidentSurface({question,locale:defaultLocale,payload}); }
+      catch { result={status:503,body:{ok:false,error:"guide_resident_turn_failed",message:publicErrorMessage(defaultLocale)}}; }
+    }
+    // No query, history or answer retained by this observation.
+    if(result.body.inference) guideResidentObservation={at:new Date().toISOString(),status:result.body.ok?"candidate":"failed",
+      usage:result.body.inference.usage,code:result.body.error||null};
+    if(stream){
+      sendSse(res,result.body.ok?"guide_answer":"guide_error",result.body);
+      sendSse(res,"done",{ok:result.body.ok===true});
+      return res.end();
+    }
+    return sendJson(res,result.status,result.body);
+  }
+  const history = normalizeGuideHistory(payload.history);
   if (guideWantsStream(req, payload)) {
     return handleGuideChatStream(res, question, defaultLocale, history, payload, null, null, profileResolution.profile);
   }

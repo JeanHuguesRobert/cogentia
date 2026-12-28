@@ -555,3 +555,101 @@ ratification of the exact synthesis proposal, and deployment/readback.
 No production service key, budget grant, mandate, map, configuration
 or external inference was created by this slice. No real visitor
 request was sent. The existing semantic grant remains unchanged.
+
+### Production composition and activation handoff — 2026-12-28
+
+The production entry point is the existing Magistral launcher with the
+explicit `local-codex-acp-guide` map (preserves the ACP node and adds the
+exact native Cloudflare node) and the Cogentia
+`scripts/ops/magistral-guide-pilot.mjs` pilot composition. It imports the
+reference pilot's single `boot()`, with the trusted resolver and observed
+published startup sources. No alternate router or public admission issuer.
+The composition checks the signed synthesis mandate with the existing
+read-only COP reader **before** opening the canonical writer. It refuses
+startup when that authority is absent. The protected runtime uses the
+existing pinned issuer, canonical store and Vault lease; it does not expose
+those through any HTTP tool.
+
+A deployment-local 32-byte transport credential was created once on
+Fracta2 in the existing owner-only directory
+`/srv/cogentia/secrets/guide-synthesis-transport.key` (ubuntu, mode 0600,
+no symlink, single hard link). This is a local IPC credential, not an
+issuer key, provider key, grant, or new external account. Do not copy it
+to Git, the browser, Vault, or a workstation. Both existing services run
+as ubuntu. The trusted local launcher already has the platform bootstrap
+environment; no new Supabase service-role credential was granted.
+The Deno production composition was tested read-only and correctly refused
+the missing signed synthesis authority.
+
+The public Guide now has an explicit
+`COGENTIA_GUIDE_SYNTHESIS_PROVIDER=cloudflare_resident` pilot mode with one
+shared JSON/SSE path, no auxiliary model or paid fallback, no transmission
+of conversation history, and no server answer caching. It is restricted to
+the FractaVolta profile. Other Guide profiles and John public OpenAI
+surfaces are not admitted to this pilot; selecting this global mode
+therefore suspends their legacy conversational synthesis. Do not claim
+that other Guides have been restored. Before switching, preserve their
+deterministic navigation and draft-preparation surfaces. An explicit
+visitor request for this pilot while it is disabled receives an
+unavailable response, never a legacy provider substitution.
+
+The visitor explicitly confirms Cloudflare disclosure per question; both
+the built-in Guide UI and FractaVolta widget support that confirmation.
+The latter does not add pilot questions/answers to its local history.
+Retrieval uses the existing local keyword index restricted to FractaVolta,
+then rereads only current, admitted published Git blobs, not stale index
+snippets or working-tree bytes. Introductory questions use the README and
+Seconde Vie introduction; other questions use bounded multi-term then
+single-term keyword searches. Actual public retrieval found those two
+versioned sources for "Qu’est-ce que FractaVolta ?" and four for "Comment
+fonctionne le stockage mobile ?". This is an evidence retrieval test,
+not a real inference or general search quality guarantee.
+
+Production activation (not performed in this increment):
+
+1. Review and independently sign the canonical synthesis proposal with
+   the existing Principal SSH signing key, namespace
+   `cogentia-guide-service-mandate-v1`. Rechecked exact proposal SHA-256:
+   `35dae3e09e0a41d975e56fbc74241aec3c15226dbdcd3ad971bca1a4e7513b3a`;
+   1802 bytes, no trailing newline, funding root v14, validity
+   2026-12-28T00:00Z to 2027-01-11T00:00Z. If stale, prepare again.
+   Only the exact proposal and detached signature return to the host.
+   Use the existing owner-side `guide-service-mandate.mjs apply` and
+   `verify-synthesis` paths. Do not use the transport key to ratify.
+2. Preflight published clean source inputs and existing service state.
+   Use the authorized maintenance path for systemd changes, not generic
+   host authority. Add only a dedicated new Magistral drop-in, preserving
+   all existing settings, with:
+   ```ini
+   [Service]
+   ExecStart=
+   ExecStart=/usr/local/bin/node /srv/cogentia/repos/inseme/packages/magistral/scripts/launcher.js --pilot /srv/cogentia/repos/cogentia/scripts/ops/magistral-guide-pilot.mjs --blueprint coding --map local-codex-acp-guide
+   ```
+   Ensure it follows the existing zzzz-codex-acp.conf in precedence.
+   Reload systemd, restart Magistral alone, verify existing node plus
+   native service_binding=configured and source_at_startup in
+   `http://127.0.0.1:8880/service-info`. An unbound map is not activation.
+3. Before changing the public surface, execute one independently admitted
+   synthetic-public question via the trusted Guide client from the
+   canonical checkout, with actual user/Principal disclosure consent.
+   Read back measured native and parent COP receipts, provider choice,
+   elapsed time and candidate fidelity. Do not retry an uncertain act.
+4. Only after a usable real result, add a separate MCP drop-in setting
+   `COGENTIA_GUIDE_SYNTHESIS_PROVIDER=cloudflare_resident` and the existing
+   loopback Magistral URL; restart MCP through authorized Living Code
+   maintenance and verify loaded sources. Test the public JSON and SSE
+   surfaces with fresh explicitly consented questions. Qualify static
+   website deployment and actual visitor interaction separately.
+5. Rollback removes only the newly added drop-ins, restores preceding
+   service configuration and verifies original services. Preserve signed
+   authority history and all actual/unknown consumption receipts.
+   Do not restart or disable unrelated services.
+
+The existing full HTTP integration suite passed, including the legacy
+paths and the new pilot JSON/SSE with a synthetic admitted Git fixture,
+mock Magistral provider result, consent and scope refusals, no legacy
+provider calls, and no worktree/history disclosure. Dedicated custody and
+retrieval tests plus resident/mandate/native-pool regression tests passed.
+Real native inference is still unqualified. The new key alone does not
+grant authority; no mandate, budget, provider account, systemd drop-in or
+live service configuration was altered.
