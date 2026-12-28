@@ -3,7 +3,7 @@ title: "Genèse de Cogentia — de la transmission cognitive à l'assistance par
 author: "Cogentia — rédaction assistée par ChatGPT"
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-28'
-version: '0.1'
+version: '0.2'
 status: working-paper
 license: CC BY-SA 4.0
 language: fr
@@ -19,6 +19,15 @@ provenance:
   origin_date: '2026-12-28'
   derived_from:
     - https://github.com/JeanHuguesRobert/barons-Mariani/blob/e47f98cfdb5d37c6101b00049a46392beb896ebd/research/backup_blogpost.md
+    - https://github.com/JeanHuguesRobert/barons-Mariani/blob/41f37747a947605b1315980a50af0848b96a4b4f/research/opheline_ophelia_pertitellu_genesis.md
+    - https://github.com/JeanHuguesRobert/survey/commit/34e34424da304991fde02250edc50f35629a8877
+    - https://github.com/JeanHuguesRobert/survey/commit/cc9dab5017e1a2db8a865f422841c827aa64b530
+    - https://github.com/JeanHuguesRobert/survey/commit/bb577a4d177f13e73c5b364d58d361b2dcc51015
+    - https://github.com/JeanHuguesRobert/survey/commit/83dbc4e0ea7a7e6d7bdc98a40eed5759393e40ba
+    - https://github.com/JeanHuguesRobert/pertitellu/blob/378c613421519dfb4e11e9d7b94f25f9225b1c9e/wiki/Accueil.md
+    - https://github.com/JeanHuguesRobert/survey/commit/3e4f441105b4caf194f5c53d2a2ccb5e531938bd
+    - https://github.com/JeanHuguesRobert/survey/commit/005945771db16cc0a3852410a362db9c7ceff052
+    - https://github.com/JeanHuguesRobert/inseme/commit/1cdac1ccecfec8b8e5b82802d3084eaf012af20c
     - https://github.com/JeanHuguesRobert/cogentia/commit/86784822
     - https://github.com/JeanHuguesRobert/cogentia/blob/f82c5213/README.md
     - https://github.com/JeanHuguesRobert/cogentia/blob/01606ce7c78dcedf707d1a3c3b6f47e2f3f26505/congentia-project.md
@@ -37,6 +46,22 @@ review:
 
 Cogentia se raconte aujourd'hui avec les instruments qu'il a contribué à construire. Ce chapitre est une première reconstitution historique produite par ses agents, sous la responsabilité éditoriale de Jean Hugues Noël Robert. Les archives permettent de retrouver les formulations successives du projet, et de comprendre comment des préoccupations initialement distinctes ont convergé.
 
+## Octobre 2025 : de la consultation citoyenne à Ophélia
+
+L'une des racines de Cogentia est une expérience civique à Corte. Le [20 octobre 2025](https://github.com/JeanHuguesRobert/survey/commit/34e34424da304991fde02250edc50f35629a8877) commence l'histoire Git de Survey, une plateforme de consultation citoyenne. Le wiki collaboratif, les propositions citoyennes et la consultation s'y associent progressivement. Le [28 octobre](https://github.com/JeanHuguesRobert/survey/commit/cc9dab5017e1a2db8a865f422841c827aa64b530), un commit documente la synchronisation du wiki avec le dépôt GitHub du Pertitellu.
+
+Ce même jour, une expérience de terrain illustre la différence entre information publiée et information effectivement accessible : les participants qui souhaitent assister au conseil municipal ne parviennent pas à rejoindre la séance à temps. L'épisode et la bifurcation vers une assistance civique artificielle sont documentés dans [D'Ophéline à Ophélia](https://github.com/JeanHuguesRobert/barons-Mariani/blob/41f37747a947605b1315980a50af0848b96a4b4f/research/opheline_ophelia_pertitellu_genesis.md), note historique du 27 août 2026.
+
+Le [30 octobre 2025](https://github.com/JeanHuguesRobert/survey/commit/bb577a4d177f13e73c5b364d58d361b2dcc51015), un commit intitulé « Agent conversationnel AI, WIP » ajoute la page Bob. Le [2 novembre](https://github.com/JeanHuguesRobert/survey/commit/83dbc4e0ea7a7e6d7bdc98a40eed5759393e40ba), la configuration devient adaptable à d'autres communes et le message du commit nomme « IA Ophélie à Corte ».
+
+Le [4 novembre, à 17 h 52 UTC](https://github.com/JeanHuguesRobert/pertitellu/blob/378c613421519dfb4e11e9d7b94f25f9225b1c9e/wiki/Accueil.md), le wiki du Pertitellu enregistre cette annonce :
+
+> Nouveau (4/11/2025) : Ophélia, l'assistante civique IA, tient compte du wiki pour répondre, c'est sa "mémoire".
+
+Le lendemain, le [code de synchronisation du wiki](https://github.com/JeanHuguesRobert/survey/commit/3e4f441105b4caf194f5c53d2a2ccb5e531938bd) met en place l'actualisation d'un résumé destiné au prompt système de Bob. Une première forme de mémoire documentaire explicite se trouve ainsi reliée à l'agent.
+
+Ophélia ne représente pas une personne numérisée : elle incarne une fonction d'assistance civique. La continuité de cette fonction, le recours à une mémoire externe et l'adaptation à plusieurs contextes locaux constituent des antécédents fonctionnels de Cogentia et de ses jumeaux numériques. Cela ne suppose pas une continuité intégrale de code entre les systèmes.
+
 ## Avant Cogentia : transmettre une vie de pensée
 
 Le 30 octobre 2025, Jean Hugues Noël Robert publie [Backup](https://github.com/JeanHuguesRobert/barons-Mariani/blob/e47f98cfdb5d37c6101b00049a46392beb896ebd/research/backup_blogpost.md), un récit prospectif où un jumeau numérique prend la parole après la mort biologique de son sujet. Il ne s'agit pas du compte rendu d'une expérience accomplie, mais d'une fiction qui expose une intention : éviter que la disparition d'une personne entraîne celle de l'organisation singulière de ses connaissances et de son expérience.
@@ -44,6 +69,14 @@ Le 30 octobre 2025, Jean Hugues Noël Robert publie [Backup](https://github.com/
 Une archive conserve les écrits d'une personne. Le projet esquissé dans Backup ambitionne davantage : conserver des relations entre ces écrits, des méthodes de raisonnement, des dispositions et des façons d'agir, pour rendre ce patrimoine cognitif mobilisable.
 
 Cette publication constitue un antécédent documenté. Elle ne suffit pas à dater la première conception de Cogentia ; la recherche de ses racines antérieures reste ouverte.
+
+## Décembre 2025 : coordonner les agents
+
+Le rapprochement des deux lignées, personnelle et collective, mérite d'être étudié : le premier commit de l'agent Bob et la publication de Backup sont datés du même 30 octobre 2025. Cette contemporanéité est établie ; le lien causal précis reste à documenter.
+
+Dès le 21 novembre, l'historique de Survey témoigne de travaux sur une API, un serveur MCP et un widget Ophélia. Le [7 décembre](https://github.com/JeanHuguesRobert/survey/commit/005945771db16cc0a3852410a362db9c7ceff052), le dépôt accueille un paquet logiciel nommé cop-core : Cognitive Orchestration Protocol. Le commit présente un projet de coordination distribuée et fiable des agents, avec des interfaces d'agent, de bus, de stockage, un ordonnanceur et un test. Il s'agit d'une implémentation en cours, non d'une preuve de service opérationnel achevé.
+
+Le [24 décembre](https://github.com/JeanHuguesRobert/inseme/commit/1cdac1ccecfec8b8e5b82802d3084eaf012af20c), Survey est intégré à Inseme. Ainsi, bien avant la création du dépôt Cogentia en mars 2026, sont déjà documentées plusieurs préoccupations qui deviendront centrales : la mémoire explicite, la pluralité des agents et de leurs incarnations, et l'orchestration de leurs travaux.
 
 ## Mars 2026 : se connaître soi-même
 
