@@ -7,8 +7,8 @@ language: en
 last_stamped_at: 2026-06-01T00:00:00.000Z
 title: Derived Products
 date: '2026-05-24'
-last_modified_at: '2026-12-04'
-version: '0.4'
+last_modified_at: '2026-12-28'
+version: '0.5'
 status: working-paper — auto-filled (frontmatter cleanup)
 document_role: source
 document_kind: research-paper
@@ -828,6 +828,28 @@ The provenance record must preserve the distinguishable roles of the
 principal, Twin or other agent, sources, substantive reviewers, and responsible
 publisher. A platform's category of account or technical authorization does
 not replace editorial responsibility.
+
+#### Positive transparency of assistance — Principal clarification, 2026-12-28
+
+The Principal, Jean Hugues Noël Robert, explicitly wants the extent of AI assistance in his work to be visible, not concealed behind an appearance of unaided human authorship. In many products, agents perform considerably more of the actual drafting than the Principal does directly. This is not a deficiency to disguise: demonstrating the power of AI assistance in the service of individuals is itself a purpose of the work. **Intellectual sovereignty does not require exclusively human intellectual production.** Make assistance visible rather than simulate self-sufficiency.
+
+Distinguish the following roles for a situated product or utterance:
+
+- intention and editorial direction: who sets or revises the ends;
+- material production: who researches, reasons, drafts, transforms or implements;
+- enunciation: whose voice is expressed (the Principal, an assistant, the Digital Twin speaking in its own capacity, the Twin speaking for the Principal under a mandate, or the service addressing its user);
+- addressee and mandate: to whom the utterance is addressed and under what authority, if any, it speaks for another;
+- judgment and review: who selects, checks, corrects or approves, and at which actual level;
+- accountability: who assumes the decision to publish and its consequences;
+- contributions: the human and artificial participants and their actual roles.
+
+These distinctions are independent: a human editorial decision is not evidence of human drafting, and delegated production is not evidence of individual human approval of every passage. A first-person utterance prepared on behalf of the Principal must not erase the agent's material contribution. A Digital Twin's voice must not by itself imply a new act or authorization of the Principal. The voice may be a parameter of a situated projection; provenance, attribution and responsibility must remain reconstructible. This is a conceptual distinction, not a claim that a universal executable enunciation schema is already implemented.
+
+For the Principal's demonstrative projects, the positive disclosure of significant AI contributions belongs in the accessible presentation of the work, not only in machine metadata or a hidden change history. Use the actual evidence of contributions: identify the material roles and, where useful and known, the agents and human decisions involved. Do not invent numerical shares, model identities, independent reviews or personal human drafting. Provide detail proportionate to the product without turning every sentence into a disclosure label. This extends, rather than replaces, the contextual transparency criterion above.
+
+The Living Books can thereby demonstrate effective *Autonomie de Capacité* through their very production, alongside the substantive knowledge they convey. The corresponding editorial application is documented in [Livre Vivant, §10.2](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/livre_vivant.md#102-rendre-visible-lassistance--décision-du-28-décembre-2026). The [interface voice convention](../instructions/AGENTS.policy-engineering.md#interface-voice-and-possessives-principal-decision-2026-12-28) is a particular case of the enunciation distinction, not a reason to suppress authentic first-person speech.
+
+This formulation was drafted by the conversational agent on the Principal's explicit instruction to record his clarification in the Corpus on 28 December 2026. It records that decision; it does not assert a subsequent human rereading of every word.
 
 ### 13.7 Non-Capture
 
