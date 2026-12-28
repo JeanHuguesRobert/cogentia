@@ -3,7 +3,6 @@ import {listRegisteredMcpAppTools,callRegisteredMcpAppTool} from "./cogentia-mcp
 import {executeJohnCanonicalForm} from "./john-cop-form-execution.js";
 import {executeJohnCanonicalBounded} from "./john-cop-bounded-execution.js";
 import {navigationOpenContract} from "./john-cop-navigation-contract.js";
-import {createConfiguredStandingIssuerVerifier} from "./cogentia-mcp-standing-mission-runtime.js";
 import {resolveMandate} from "../../../inseme/packages/cop-core/src/governed-act.js";
 import {executeJohnCanonicalUpload} from "./john-cop-upload-execution.js";
 import {executeJohnCanonicalRead} from "./john-cop-read-execution.js";
@@ -2936,7 +2935,10 @@ export function createMcpCore(env = process.env, extras = {}) {
             const mandate_ref="mandate:jhn:john-root";
             const mandate=resolveMandate(store,mandate_ref);
             let verifyIssuer;
-            try{verifyIssuer=createConfiguredStandingIssuerVerifier(authorizedKeysPath)}
+            try{
+              const {createConfiguredStandingIssuerVerifier}=await import("./cogentia-mcp-standing-mission-runtime.js");
+              verifyIssuer=createConfiguredStandingIssuerVerifier(authorizedKeysPath);
+            }
             catch{return {ok:false,executed:false,error:"canonical_bounded_issuer_unavailable"}}
             return executeJohnCanonicalBounded({store,auth:callOpts.auth,request:req,
               capability:navigationContract.capability.name,mandate_ref,version_pin:mandate?.version,
