@@ -1,0 +1,248 @@
+---
+title: "Effectivité des capacités et homéostasie opérationnelle"
+date: 2026-12-28
+last_modified_at: 2026-12-28
+language: fr
+visibility: public
+document_role: source
+document_kind: design
+status: working-paper
+lifecycle_state: working
+update_policy: UP-DEFAULT-REVIEWED
+---
+
+# Effectivité des capacités et homéostasie opérationnelle
+
+Chantier transversal [Operium #88](https://github.com/JeanHuguesRobert/operium/issues/88),
+cas Guide [Cogentia #195](https://github.com/JeanHuguesRobert/cogentia/issues/195).
+Ce document prolonge [Corpus situés et agents personnels](situated_corpus_navigation.md).
+Il s'agit d'une proposition de design, non d'une nouvelle politique
+d'autorité ni d'une implémentation déployée.
+
+## Observation réelle et problème
+
+Le 28 décembre 2026 à 15:05:27 UTC, un Reality Test volontaire a
+sollicité le pilote de synthèse Cloudflare résident alors inactif.
+Il a obtenu cinq pistes documentaires, HTTP 200, en 52 ms côté serveur,
+sans inférence. Observation Guide
+`838736b4-3074-48f1-b242-ff7eb474c09c`, raison
+`guide_resident_not_enabled`. Origine du test documentée dans
+le reçu CPS #88 `eac043aee90d5e8adc90`.
+
+À 20:11:53 UTC, la lecture réelle de /guide/health indique toujours
+degraded_observed, un seul traitement dans la fenêtre retenue de 24 h,
+et ce même résultat. ONA remonte encore la dégradation. Ce constat est
+correct comme historique, mais n'établit ni incident spontané d'un
+lecteur ni panne actuelle. Une nouvelle interrogation du même
+historique ne constitue pas un nouvel échec. La sonde sémantique
+rapporte également ok=true avec semantic_retrieval=unknown ; les
+compteurs de catégories absentes remontent null malgré une fenêtre
+observée. Ce sont deux défauts de projection à traiter FBF.
+
+## Acquis à réutiliser
+
+- Guide : journal système et identifiant de traitement début/fin ;
+  projection bornée 24 h, distinction entre réponse documentaire et
+  synthèse candidate, référence de consommation COP si disponible.
+- Operium lib/node-agent/whatsapp-health.js : une observation de
+  connexion seule ne suffit pas ; acquittement serveur frais et
+  invocation courante sont nécessaires. Le probe-worker compare
+  les états et écrit health.whatsapp_transition dans event_log.
+- Operium lib/node-agent/homeostasis.js : journalisation des transitions
+  matérielles plutôt que chaque échantillon inchangé.
+- Operium lib/node-agent/ci-anomalies.js : faits durables COP dans la
+  base ONA existante, identité déterministe, transaction et projection,
+  pas de fermeture déduite d'une disparition. Le modèle CI est une
+  meilleure base de persistance que probe_history (500 lignes au
+  maximum, TTL 7 jours) ou event_log (TTL).
+- Sleep Cycle : phases bornées, reçus, mesures CPU et contrôle de
+  disponibilité ; review queue et paquets existants. La queue de
+  revue documentaire n'est pas à transformer en registre générique
+  de pannes. Réutiliser plutôt la projection FBF existante d'ONA
+  et les paquets cognitifs propriétaires ; ne pas ouvrir un ticket
+  par échantillon.
+
+## Quatre dimensions indépendantes
+
+1. Disponibilité du transport : joignable, indisponible, inconnu.
+2. Effectivité par capacité attendue : attestée, dégradée, inconnue.
+3. Fraîcheur et couverture : preuve fraîche, ancienne, absente,
+   observation partielle ou indisponible.
+4. Situation opérationnelle : aucun incident connu, à examiner,
+   incident ouvert, rétablissement attesté, ou résolution de cause
+   distinctement vérifiée.
+
+La quatrième dimension est une projection de faits et décisions
+durables, non une traduction mécanique du booléen HTTP.
+Un service peut rendre une orientation documentaire utile, manquer
+de capacité d'inférence et ne présenter aucun défaut logiciel.
+Une attente de disponibilité est liée au profil, à la capacité et
+à la politique effective : un pilote non activé ne doit pas être
+traité comme un service engagé à fournir cette capacité.
+À l'inverse, une capacité attendue mais désactivée peut justifier
+un incident de configuration.
+
+Une synthèse candidate valide structurellement atteste une capacité
+d'inférence pour le traitement considéré, pas sa fidélité sémantique
+universelle. Cache, orientation documentaire et inférence fraîche
+restent distincts.
+
+## Origine, intention et résultat attendu
+
+La seule distinction test/production est insuffisante. Un test
+délibérément négatif peut réussir en obtenant le refus attendu.
+Un test nominal qui échoue peut au contraire être la première preuve
+d'une dégradation réelle. Un test nominal qui réussit peut attester
+un rétablissement, s'il exerce la même capacité pertinente dans le
+périmètre et la configuration en cause.
+
+Associer à l'observation une origine et une attente qualifiées :
+trafic ordinaire, test nominal, test de dégradation attendue,
+ou origine non attestée. Conserver le résultat réellement observé,
+et séparément l'écart à l'attente. Ne pas prendre un champ arbitraire
+fourni par un visiteur pour une attestation de test ; cela permettrait
+de soustraire ses requêtes à l'observation. Utiliser le canal local
+de test ou le reçu COP de l'acte déjà authentifié, en le corrélant
+à l'identifiant exact du traitement. Aucune nouvelle clé de
+ratification ni procédure humaine par test.
+
+Pour le test historique cité ci-dessus, rattacher une annotation
+d'évidence à cet identifiant et au reçu existant, sans réécrire
+les événements originaux. Les autres observations historiques
+sans origine vérifiable restent non qualifiées. Ne pas rétroactivement
+inventer leur provenance.
+
+## Identité et transitions
+
+L'identité d'une capacité n'est pas l'identité d'une requête.
+Premier périmètre : nœud/service/profil/capacité attendue/politique
+applicable. Pour les Guides, distinguer au minimum orientation,
+retrieval sémantique et synthèse ; conserver fournisseur/modèle/route
+en preuves, et ne segmenter les incidents par eux que lorsqu'ils
+désignent des capacités effectivement différentes.
+
+Une observation doit garder une identité stable de fait, sa date
+d'effet (non celle du poll), sa provenance, son périmètre, sa
+classification et sa relation au résultat attendu. Les répétitions
+du même fait sont idempotentes. Les nouveaux faits concordants
+enrichissent le même épisode ; une nouvelle cause observée peut
+justifier un dossier distinct après diagnostic, mais ne doit pas
+automatiquement créer une nouvelle panne globale.
+
+Règles de transition proposées :
+
+| Évidence nouvelle | Conséquence |
+|---|---|
+| Absence de preuve, lecture interrompue, historique partiel | Observation inconnue/partielle ; ne pas effacer l'incident antérieur. |
+| Test de dégradation conforme à son attente | Test réussi ; pas d'incident de service par ce seul fait. |
+| Premier écart avéré à une capacité attendue | Dossier à examiner, éventuellement ouverture immédiate selon la gravité. |
+| Nouvel écart concordant | Enrichissement de l'épisode existant ; escalade selon impact et politique. |
+| Même fait relu | Aucun nouvel incident, aucun nouveau compteur d'occurrence. |
+| Preuve positive plus récente dans le même périmètre | Rétablissement observé de la capacité ; conserver la cause et sa résolution distinctes. |
+| Preuve positive antérieure, cache ou autre profil | Ne clôt pas l'épisode. |
+| Expiration de la fenêtre statistique ou silence | La fraîcheur diminue ; aucun rétablissement déduit. |
+| Écart après rétablissement | Nouvelle occurrence liée à l'incident précédent. |
+
+Les seuils d'escalade et fenêtres de fraîcheur sont des paramètres
+liés à la nature de la capacité, non une constante arbitraire commune.
+Une capacité à trafic passif peut rester non attestée faute de
+demande ; ne pas générer d'inférences pour remplir un indicateur.
+Les sondes actives de qualification s'inscrivent dans les budgets
+et les mandats existants.
+
+Le quota effectivement atteint, un refus conforme au mandat, une
+configuration incorrecte, un échec fournisseur, une candidate
+invalide et une panne de l'observateur appellent des réponses
+différentes. Le diagnostic peut réviser une classification initiale
+sans altérer les preuves. Une panne de l'observateur n'est pas
+une panne de la capacité observée.
+
+## Persistance et projection
+
+Garder les traces détaillées dans les journaux existants et
+transmettre à ONA un petit flux d'évidences qualifiées, borné,
+avec identifiants et ordre de source stables ; le résumé 24 h
+seul est insuffisant pour les transitions. Examiner d'abord une
+projection enrichie avec références d'événements et continuité
+de lecture ; si un flux paginé est nécessaire, utiliser les
+interfaces locales existantes. Un trou ou un dépassement de
+couverture est explicite, pas assimilé à un acquittement.
+
+Réutiliser la table cop_events d'ONA pour les faits d'incident
+et transitions durables, suivant le précédent CI. Les identifiants
+des événements doivent dériver de la capacité, de la preuve
+et de la transition, non de l'heure du poll. Dans une transaction,
+append idempotent et projection du dernier épisode ; détecter
+les conflits de même identité et contenu différent plutôt que
+les ignorer. Vérifier la reprise après interruption, ordre
+des observations, preuves tardives et rejeu. Aucun nouveau
+magasin d'incidents ou ledger de dépense.
+
+La Nasa, /node/fbf et le Sleep Cycle doivent lire les mêmes
+faits et épisodes. Exposer séparément statistiques d'activité,
+dernière preuve pertinente, fraîcheur et état de l'incident.
+La lecture d'un reçu ne donne aucune autorité supplémentaire.
+Les compteurs absents dans une fenêtre effectivement observée
+peuvent valoir zéro dans cette fenêtre retenue ; sans observation
+ni lecture valide, null. Le coût natif non mesuré reste null.
+
+## Boucle de régulation
+
+Observer -> qualifier -> corriger -> vérifier -> réconcilier.
+
+Les règles déterministes identifient les écarts et regroupent
+les épisodes, sans Judgment ni nouvelle inférence. John peut
+reprendre les cas nouveaux ou matériellement modifiés au cours
+de ses travaux FBF, ou lors d'une phase bornée du Sleep Cycle,
+avec les mécanismes de réveil existants si l'urgence le justifie.
+Le paquet propriétaire reçoit la preuve et l'identité de
+l'incident, pas une copie de tout le journal.
+
+Un diagnostic plus complexe peut mobiliser du Judgment si les
+ressources et le mandat le permettent. La correction est un Acte
+distinct. John choisit et effectue les corrections couvertes par
+son mandat ; pas d'approbation par opération à l'intérieur du
+périmètre déjà confié. Une capacité supplémentaire ou un acte
+hors mandat ne se déduit jamais d'une anomalie. La correction
+peut être technique, une réallocation autorisée, une attente
+jusqu'au renouvellement du quota, ou une amélioration
+documentaire. Aucun redémarrage aveugle déclenché par un poll.
+
+La preuve de rétablissement doit vérifier la capacité visée
+dans le Réel. Vérifier ensuite l'effet de la correction et
+conserver le lien entre preuve initiale, Acte, version chargée
+et nouvelle preuve. Une reprise du fournisseur peut rétablir
+le service sans que la cause profonde ait été supprimée :
+rétablissement et résolution technique sont distincts.
+
+## Incréments proposés et critères
+
+1. FBF de l'observation : inconnue != ok, zéro conditionnel à
+   une fenêtre observée, provenance des tests, annotation du
+   Reality Test historique exact. Tester la non-usurpation par
+   un champ public et le maintien du diagnostic historique.
+2. Projecteur pur des transitions avec fixtures : rejeu du même
+   échec, cinq échecs distincts, cache, test négatif conforme,
+   test nominal échoué, preuve tardive, rétablissement plus
+   récent, récidive, nouveau profil, silence et couverture
+   partielle. Vérifier qu'aucune inférence ni effet n'est requis.
+3. Raccorder le projecteur à ONA et à son journal COP existant,
+   d'abord en report-only puis écriture des faits qualifiés ;
+   comparer à la production, qualification après restart.
+4. Projeter les épisodes dans La Nasa et /node/fbf ; vérifier
+   l'interface authentifiée et distinguer la santé du Guide
+   de la capacité du fournisseur.
+5. Intégrer la revue FBF au Sleep Cycle avec phase bornée,
+   déduplication et reprise du paquet existant ; mesurer
+   le coût CPU/mur et la quantité réelle de travail évitée.
+   Un premier cas réel doit parcourir correction et preuve
+   de rétablissement avant généralisation à WhatsApp et
+   autres capacités.
+
+Au moment de l'étude, seuls les mécanismes d'observation et
+la projection historique du Guide sont déployés et vérifiés.
+Les transitions d'incident, l'annotation qualifiée du test,
+la correction autonome et leur raccordement au Sleep Cycle
+ne sont pas encore implémentés. Aucun test de consommation
+d'inférence ni changement de configuration n'est nécessaire
+pour cette étude.
