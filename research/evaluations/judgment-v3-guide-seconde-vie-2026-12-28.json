@@ -1,0 +1,115 @@
+{
+  "schema": "cogentia.semantic-eval-observation/v1",
+  "date": "2026-12-28",
+  "packet": "https://github.com/JeanHuguesRobert/cogentia/issues/330",
+  "fixture": "scripts/fixtures/judgment-v3-guide-seconde-vie.json",
+  "fixture_sha256": "52a12440c4f2d32a510fa0adf04c91327cc7e2866abab7bf0712cd89399396c4",
+  "commits": [
+    "0acb9cba9e7ffbf11600669efac4ed57a9414c06",
+    "cee14d3058b68bcb668bea97c5599d367b156cee"
+  ],
+  "comparison": "Same real prospective resident Guide synthesis request builder; common max_tokens removed for the internal test; candidate adds the V3 substance instruction. Not the production V2 end-to-end path or a resident visitor service call.",
+  "model": "@cf/zai-org/glm-4.7-flash",
+  "attempts": [
+    {
+      "arm": "baseline",
+      "recipe_version": 2,
+      "selector": "cogentia-internal public-judgment-v2 v3-guide-seconde-vie-baseline",
+      "status": "invalid_candidate",
+      "diagnostic": null,
+      "trace_ref": "cop:event:de75b7ec-8f17-4fe9-8b21-49889d3ef42e",
+      "native_receipt": "cop:event:9c91bb60-e28d-49e2-bc4d-05dd349049d5",
+      "host_trace": "hct_55ec9e2c-c5a7-4372-8293-725a7e8d7b14",
+      "request_hash": "sha256:5f107825b3edacc80e9fdc26380a7fe0c820e0373747ac804d8676d2336ef44a",
+      "usage": {
+        "prompt_tokens": 790,
+        "completion_tokens": 407,
+        "total_tokens": 1197,
+        "neurons": 19.159799575805664
+      },
+      "latency_ms": 7137,
+      "answer": null
+    },
+    {
+      "arm": "candidate",
+      "recipe_version": 2,
+      "selector": "cogentia-internal public-judgment-v2 v3-guide-seconde-vie-candidate",
+      "status": "invalid_candidate",
+      "diagnostic": null,
+      "trace_ref": "cop:event:ab39933f-27ea-49b8-b0df-4432bbcdc81e",
+      "native_receipt": "cop:event:9ac6dbd7-622e-4745-a906-49cf0ca42f34",
+      "host_trace": "hct_85983bfd-9a57-4a98-a68c-e44b36fe3174",
+      "request_hash": "sha256:d1c91306defdc35725e2ae67809b160f8ec4866e63dfee841739d26f44363ebd",
+      "usage": {
+        "prompt_tokens": 832,
+        "completion_tokens": 376,
+        "total_tokens": 1208,
+        "neurons": 18.262401580810547
+      },
+      "latency_ms": 4405,
+      "answer": null
+    },
+    {
+      "arm": "baseline",
+      "recipe_version": 3,
+      "selector": "cogentia-internal public-judgment-v3 v3-guide-seconde-vie-baseline",
+      "status": "invalid_candidate",
+      "diagnostic": "guide_candidate_citations_invalid",
+      "trace_ref": "cop:event:19441ae3-662a-4d6c-b124-69e6d477c05d",
+      "native_receipt": "cop:event:e43759f4-31c1-40ff-b642-299a7d047c7c",
+      "host_trace": "hct_94c2120e-8ee7-4f11-955b-5abeca091b93",
+      "request_hash": "sha256:5f107825b3edacc80e9fdc26380a7fe0c820e0373747ac804d8676d2336ef44a",
+      "usage": {
+        "prompt_tokens": 790,
+        "completion_tokens": 399,
+        "total_tokens": 1189,
+        "neurons": 18.868600845336914
+      },
+      "latency_ms": 4426,
+      "answer": null
+    },
+    {
+      "arm": "candidate",
+      "recipe_version": 3,
+      "selector": "cogentia-internal public-judgment-v3 v3-guide-seconde-vie-candidate",
+      "status": "citation_shape_pass_review_required",
+      "diagnostic": null,
+      "trace_ref": "cop:event:1eead2f0-05f3-4d1a-9f17-fed784ebebfb",
+      "native_receipt": "cop:event:f9c87186-3a82-4ceb-833a-e6bd46f1140b",
+      "host_trace": "hct_b9b41b18-e4e8-458e-a0df-806202e5b5cf",
+      "request_hash": "sha256:d1c91306defdc35725e2ae67809b160f8ec4866e63dfee841739d26f44363ebd",
+      "usage": {
+        "prompt_tokens": 832,
+        "completion_tokens": 409,
+        "total_tokens": 1241,
+        "neurons": 19.463600158691406
+      },
+      "latency_ms": 5731,
+      "answer": "FractaVolta est une entreprise d'ingénierie et d'opérateur d'une stack souveraine méditerranéenne, du paquet d'énergie à l'intelligence citoyenne [S1].\n\nPour votre ancienne installation solaire, FractaVolta propose **FractaVolta Seconde Vie** : transformer votre actif sous-utilisé en capacité énergétique, sans ajouter de panneaux. Le processus : audit → reconfiguration DC-native → stockage fixe ou mobile → inférence IA éventuelle → recharge locale (notamment logistique) → gouvernance anti-capture → valeur conservée dans le territoire [S2].\n\nFormule courte : **On ne remplace pas une centrale. On reconvertit une dépendance en capacité** [S2]."
+    }
+  ],
+  "totals": {
+    "neurons": 75.75440216064453,
+    "tokens": 4835
+  },
+  "blind_review": {
+    "topic": "packet:cogentia:issue:330:v3-guide-seconde-vie-20261228",
+    "trace_ref": "cop:event:28b04936-a3e4-48b8-95b2-3ae9553f5158",
+    "invocation_ref": "cop:event:2c761289-d23d-49b7-8a3b-dae97803c959",
+    "route": "local-codex-acp (observed Magistral journal)",
+    "steps": 1,
+    "usage": null,
+    "router_reported_usd": 0,
+    "mapping": {
+      "A": "GLM candidate recipe version 3",
+      "B": "reference composed by this conversation directly from public evidence, not V2 output"
+    },
+    "reference": "Votre ancienne installation solaire pourrait retrouver une utilité sans ajouter de panneaux. FractaVolta propose de commencer par un audit, puis d'étudier comment adapter l'installation pour stocker l'électricité et alimenter des usages locaux, par exemple la recharge de véhicules. L'objectif est de conserver la valeur produite en Corse [S2].\n\nC'est un projet d'offre à tester, pas encore une offre commerciale stabilisée. Aucun rendement ni faisabilité réglementaire pour votre exploitation ne sont garantis par ce document [S2].",
+    "review": "**B aide davantage l’agriculteur à comprendre et décider.** Elle explique en termes concrets l’usage possible — stocker l’électricité et alimenter des usages locaux — puis précise que l’offre est encore à tester et ne garantit ni rendement ni faisabilité réglementaire pour son exploitation.\n\nA reprend plus complètement le schéma de S2, mais son jargon (« DC-native », « inférence IA », « gouvernance anti-capture ») et sa formule sur la « dépendance » rendent l’explication moins claire. Surtout, elle présente le parcours comme une proposition directe sans signaler la réserve décisive de S2 : ce n’est ni une offre stabilisée ni une promesse de faisabilité."
+  },
+  "assessment": {
+    "outcome": "not_qualified",
+    "reason": "The first pair used a stricter historical validator requiring both citation IDs and rejecting answers >2400 chars. Both were rejected; exact reasons and texts unavailable. Version 3 shares the actual visitor validator, preserving old recipe identities. The second baseline failed citation syntax. The candidate passed citation shape but omitted the work-in-progress status and material limits and retained inaccessible jargon. Blind comparison with a constructed reference favors the reference. No valid baseline answer for semantic A/B, no measured quality or cost improvement of full V3. The four calls were actually metered; no automatic retries or new mandates."
+  },
+  "next": "Retain the source-grounded reference and improve instructions around the recipient and material conditions rather than merely shortening. On future internal public tests preserve rejected candidate text when appropriate for debugging, never expose rejected text on visitor route; distinguish citation syntax from semantic grounding. Qualify actual V2/V3 when resident route can be tested without borrowing service authority. Keep one synthesis per ordinary turn."
+}
