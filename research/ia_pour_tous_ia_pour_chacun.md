@@ -13,7 +13,7 @@ document_kind: "doctrinal-note"
 visibility: "public"
 lifecycle_state: "working"
 language: fr
-last_modified_at: "2026-11-26"
+last_modified_at: '2026-12-28'
 update_policy: UP-DEFAULT-REVIEWED
 provenance:
   origin_type: repository
@@ -335,6 +335,18 @@ Mais la réduction de la solitude subie ne peut pas consister uniquement à fabr
 L'agent ne remplace pas la communauté. Il peut devenir un chemin vers elle.
 
 ---
+
+### Coopération comme capacité de premier rang — synthèse de reprise du 28 décembre 2026
+
+Les échanges des 9–12 décembre 2026 entre le Principal et Agent John ont mis au premier plan une question d'effectivité : les ordinateurs rendent-ils les humains davantage capables de coopérer entre eux, ou favorisent-ils au contraire des relations verticales avec les machines au détriment des relations horizontales ? Le Principal applique cette question à sa propre collaboration avec l'IA. Les rencontres, contributions et travaux humains rendus possibles comptent parmi les résultats à observer, au-delà de la seule activité technique. La solidarité humaine et la primauté morale de la Fraternité sont documentées dans son [noyau d'intention](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/identity/INTENT_KERNEL.md).
+
+**Hypothèse de conception à éprouver :** l'Autonomie de Capacité s'étend à la faculté de constituer et gouverner des interdépendances volontaires. L'agent personnel et l'agent collectif ont des Principaux distincts. La coopération entre Principaux indépendants n'est pas réductible à la délégation verticale. Examiner les offres et demandes de contribution, leur rapprochement consenti et les accords de coopération en réutilisant les objets COP, Campaign, Call, Contribution, Commitment et PeerInstance existants avant d'ajouter un type.
+
+Partir d'un travail humain concret ; tester d'abord le parcours minimal par navigateur, courriel ou copier-coller avec assistants indépendants, y compris sans IA personnelle. Une campagne peut donner lieu à une communauté puis à un CCDT sans imposer cette progression. L'autonomie décisionnelle n'exige pas l'indépendance immédiate de l'hébergement. Conserver les frontières d'autorité, de mémoire et de visibilité, la possibilité de refus et de sortie et la distinction entre engagement et réalisation.
+
+**Épreuves proposées :** contribution effectivement reçue et utilisée ; travail commun achevé ; temps et attention de coordination économisés ; décision attribuable et contestable ; retrait ou changement d'assistant sans captation. Documenter les résultats négatifs et éviter de transformer ces critères en surveillance des participants. Une simulation multi-agents n'établit pas à elle seule une coopération humaine réelle.
+
+Routage opérationnel : [Cogentia #319](https://github.com/JeanHuguesRobert/cogentia/issues/319) (campagnes contributives, enfants #320–#322), [Inseme #185](https://github.com/JeanHuguesRobert/inseme/issues/185) (communautés et CCDT), [#30](https://github.com/JeanHuguesRobert/inseme/issues/30) et [#57](https://github.com/JeanHuguesRobert/inseme/issues/57) (frontières de capacité et d'autorité). Le [Pacte Républicain d'Effectivité](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/projects/capable/doctrine/pacte-republicain-effectivite.md) constitue une application doctrinale distincte ; le protocole de coopération reste générique et indépendant d'une affiliation politique.
 
 ## 8. IA, temps souverain et dividende de capacité
 
