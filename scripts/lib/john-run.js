@@ -336,12 +336,22 @@ export async function runJohnRequest(request, options = {}) {
     if (!reasoner) {
       if (request.handler.kind === "capability_once" || request.handler.kind === "capability_once_bounded") {
         const selected = registry.get(request.capability);
-        // This deterministic handler can never mutate a page or perform an
-        // internal/external effect, regardless of caller-supplied labels.
+        // A deterministic bounded call consumes an admission already granted
+        // by the trusted server-side COP route, not a permission from the
+        // request or the registry. The selected capability's contract defines
+        // the effect class; its name is not an authority policy.
         const bounded = request.handler.kind === "capability_once_bounded";
-        const approved = bounded && selected?.name === "browser.form.fill"
-          && selected.risk === "internal_recoverable"
-          && options.approvedBoundedOnceCapability === selected.name;
+        const approved = bounded && selected?.risk === "internal_recoverable"
+          && options.approvedBoundedOnceCapability === selected.name
+          && options.allowedCapabilities?.includes(selected.name)
+          && request.handler.allowed_capabilities?.length === 1
+          && request.handler.allowed_capabilities[0] === selected.name
+          && request.exposure === "bounded"
+          && request.execution_budget.max_tool_calls === 1
+          && request.execution_budget.max_internal_effects === 1
+          && request.execution_budget.max_external_effects === 0
+          && request.execution_budget.max_subagents === 0
+          && options.maxInternalEffects >= 1;
         if (!selected || (bounded ? !approved : selected.risk !== "read_only")) {
           // An absent capability means the *server-side* registry did not
           // expose it to this caller (often due to missing authentication).

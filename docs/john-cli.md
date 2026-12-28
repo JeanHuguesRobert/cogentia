@@ -1,7 +1,7 @@
 ---
 title: "John CLI — headless event contract"
 date: "2026-08-20"
-last_modified_at: '2026-10-27'
+last_modified_at: '2026-12-28'
 author: unknown
 affiliation: unknown
 license: CC BY-SA 4.0
@@ -89,6 +89,38 @@ Following the Capability Symmetry pattern (#110), `john` is projected into the C
 - **Output**: Structured MCP packet response containing `ok`, `packet_id`, `status`, `text`, `yield` (semantic + operational), `accounting`, and reconstructed `odyssey`.
 
 External assistants and clients (Claude Desktop, IDEs, peer agents) can invoke the exact same COP-governed execution without duplicating the loop.
+
+### Deterministic bounded execution (#397)
+
+A `capability_once_bounded` handler executes exactly one
+`internal_recoverable` capability after the trusted server-side COP
+route has admitted that exact operation. It is capability-neutral:
+the registry descriptor establishes the effect class, the server's
+admitted capability and allowlist must agree with the request, and the
+budget must permit one internal effect, one call, no subagents and no
+external effects. A descriptor or a caller's requested allowlist alone
+is not admission. The read-only deterministic handler remains read-only.
+
+The form-assistance route retains its independently verified mandate,
+target validation and reserve-before-effect/settlement. Its trusted
+`approvedBoundedOnceCapability` option is passed by the server, not the
+MCP caller. Other routes may reuse the handler once their existing
+authority, scope, reservation and effect contracts have been wired to
+it; this is not a new authorization route. External effects retain their
+own governing contracts.
+
+Reality Test of 28 December 2026 (Ubikia #45): the original direct
+`browser.hosted.interact(open)` request was rejected by the former
+form-specific handler. The independently inspected current COP root
+v14 and form-assist v1 do not authorize that direct capability
+(`capability_out_of_scope`). The existing normal host route and
+`openFacebookPublicationComposer` recipe did open and verify the
+intended tab, then canonical form assistance succeeded. Distinguish a
+recognized capability, a compatible handler, a granted act and a
+confirmed result. Reuse an authorized route instead of inventing a
+permission or transferring routine work to the Principal. The
+generalized handler by itself neither grants direct browser navigation
+nor deploys a new MCP runtime.
 
 ## Inter-Machine / Inter-Agent Handoff (`john handoff`)
 
