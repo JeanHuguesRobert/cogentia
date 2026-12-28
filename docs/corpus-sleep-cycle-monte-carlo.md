@@ -526,3 +526,44 @@ Judgment execution or effect settlement is claimed by this increment.
 The next slice is the return of Judgment on a real candidate through its
 owning Cognitive Packet, with a reviewed frontier and a verified effect or
 reasoned no-op.
+
+### Verified Judgment restitution and resource accounting (2026-12-28)
+
+The first Carnets closure is intentionally narrow. After the owning handler
+has examined a candidate from the existing review queue, record the
+Judgment and its reason in Ubikia #45, publish the reviewed guide through
+the ordinary source route, then use:
+
+```sh
+node scripts/ops/resolve-derived-review.mjs --signal <candidate-id> --expected-ubikia-revision <published-guide-commit> --outcome applied --reason "<reason>" --reviewer "<handler>"
+```
+
+Use `maintained` if no change of guide wording or metadata other than the
+reviewed pin is necessary. `applied` requires actual change to the guide
+body. The resolver re-reads the immutable candidate guide and graph, checks
+the current published graph has not changed, verifies the guide's reviewed
+pin and independently re-runs the existing coverage check. It records the
+terminal result once in the existing decisions log under the shared lock.
+Recovery of the exact prior receipt is read-only even after the tip advances;
+a contradictory decision is refused. Generic acceptance cannot substitute
+for verified resolution of this signal family. An incomplete effect or newer
+graph remains unresolved; use the owning packet/continuation, rather than
+advancing the pin or manufacturing a successful decision. The reason remains
+the handler's Judgment, not a proof of semantic correctness by the checker.
+The CLI is an owner-local restitution step, not a distributed execution
+claim or proof that the external packet itself was updated. Older pending
+candidates are not automatically superseded in this increment.
+
+The runner now emits `resource_usage` and per-phase `resource_interval`
+measurements: monotonic wall time, Node user/system CPU and their sum. When
+running inside the named Linux systemd Sleep Cycle service cgroup, it also
+samples cgroup v2 `cpu.stat` usage, including child processes, and the mean
+percentage of one logical CPU. Otherwise service CPU is unavailable (null),
+not inferred from a shared shell cgroup. Phase intervals include orchestration
+between phase completions, not only the body of the phase. The final JSON
+receipt measures the runner through return; existing COP evidence includes a
+snapshot before the evidence publication itself. Systemd's existing
+`CPUUsageNSec` remains the independent whole-service measurement, including
+startup and descendants. Do not equate time waiting for inference with CPU.
+Do not add a CPU budget or change the cadence until observations justify it.
+No new timer, metrics database, mandate or systemd configuration.

@@ -20,6 +20,7 @@ import {consumeEmbeddingWake,embeddingWakeEnvironment} from "./lib/corpus-sleep-
 import { runConfiguredBudgetAudit } from "./lib/corpus-sleep-cycle/configured-budget-audit.mjs";
 import { runConfiguredContinuationReview } from "./lib/corpus-sleep-cycle/configured-continuation-review.mjs";
 import { runDerivedProductReview } from "./lib/corpus-sleep-cycle/derived-product-review.mjs";
+import { createSleepCycleMeter } from "./lib/corpus-sleep-cycle/resource-meter.mjs";
 
 function nowMs() {
   return Date.now();
@@ -95,9 +96,16 @@ async function runHookPhase({ name, hook, context, required = false }) {
 }
 
 export async function runCorpusSleepCycle(options = {}) {
+  const meter=createSleepCycleMeter();
+  const result=await runMeasuredCycle(options,meter);
+  return {...result,resource_usage:meter.total()};
+}
+
+async function runMeasuredCycle(options,meter) {
   const root = options.root || process.cwd();
   const budget = makeBudget(options);
   const phases = [];
+  const recordPhase=phase=>phases.push({...phase,resource_interval:meter.interval()});
 
   if (!options.json) {
     console.log("==========================================================================");
@@ -115,7 +123,7 @@ export async function runCorpusSleepCycle(options = {}) {
     console.log(`  Qualified: ${availability.is_idle ? "yes" : "no"}`);
   }
 
-  phases.push({
+  recordPhase({
     name: "resource_qualification",
     status: availability.is_idle || options.force ? "completed" : "deferred",
     evidence: availability
@@ -135,7 +143,7 @@ export async function runCorpusSleepCycle(options = {}) {
       requireConcurrent:!!options.admitDerivedReview,queueRoot:options.sleepStateRoot||process.env.COGENTIA_SLEEP_STATE_ROOT,
       expectedSourceRevision:options.expectedUbikiaRevision,maxWallTimeMs:Math.min(6000,remaining),
       isIdle:()=>options.force||qualifySystemAvailability(options).is_idle});
-    phases.push({name:"derived_product_review",status:receipt.status,evidence:receipt});
+    recordPhase({name:"derived_product_review",status:receipt.status,evidence:receipt});
     return {status:receipt.status,attention_required:["PARTIAL","failed"].includes(receipt.status),mode:"derived_review_only",phases};
   }
 
@@ -144,7 +152,7 @@ export async function runCorpusSleepCycle(options = {}) {
     const run = options.continuationReviewRunner || runConfiguredContinuationReview;
     const receipt = await run({root,registryPath:options.registryPath||process.env.COGENTIA_REGISTRY,maxWallTimeMs:budget.maxWallTimeMs === null ? 1000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs),
       isIdle:()=>options.force || qualifySystemAvailability(options).is_idle,includeCandidates:true});
-    phases.push({name:"continuation_condition_review",status:receipt.status,evidence:receipt});
+    recordPhase({name:"continuation_condition_review",status:receipt.status,evidence:receipt});
     return {status:receipt.status,attention_required:receipt.status==="failed"||receipt.status==="PARTIAL",mode:"continuation_review_only",phases};
   }
 
@@ -157,13 +165,13 @@ export async function runCorpusSleepCycle(options = {}) {
       activeRequests: options.activeRequests ?? null,
     }));
     const remote = qualify();
-    phases.push({name:"remote_embedding_qualification",status:remote.is_idle?"completed":"deferred",evidence:remote});
+    recordPhase({name:"remote_embedding_qualification",status:remote.is_idle?"completed":"deferred",evidence:remote});
     const remaining = budget.maxWallTimeMs === null ? 110000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
     const run = options.embeddingRunner || runConfiguredEmbeddings;
     const receipt = remote.is_idle
       ? await run({...(eventWake?{env:embeddingWakeEnvironment()}:{}),maxWallTimeMs:Math.min(110000,remaining),isIdle:()=>qualify().is_idle})
       : {status:"deferred",code:"remote_resources_busy",phase:"public_embedding_fill"};
-    phases.push({name:"public_embedding_fill",status:receipt.status,evidence:receipt});
+    recordPhase({name:"public_embedding_fill",status:receipt.status,evidence:receipt});
     const attention = receipt.status==="failed" || receipt.status==="skipped";
     return {status:attention?"completed_partial":receipt.status,
       attention_required:attention,mode:eventWake?"embedding_event_wake":"embedding_backfill_only",
@@ -189,7 +197,7 @@ export async function runCorpusSleepCycle(options = {}) {
     const remaining = budget.maxWallTimeMs === null ? 10000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
     const run = options.budgetAuditRunner || runConfiguredBudgetAudit;
     const receipt = await run({maxWallTimeMs:remaining,isIdle:()=>qualifySystemAvailability(options).is_idle});
-    phases.push({name:"cop_budget_integrity",status:receipt.status,evidence:receipt});
+    recordPhase({name:"cop_budget_integrity",status:receipt.status,evidence:receipt});
     if(receipt.status==="failed")
       return {status:"completed_partial",attention_required:true,reason:receipt.code,availability,budget:budgetStatus(budget),phases};
     if(receipt.status==="deferred")
@@ -202,7 +210,7 @@ export async function runCorpusSleepCycle(options = {}) {
     const run = options.continuationReviewRunner || runConfiguredContinuationReview;
     const remaining = budget.maxWallTimeMs === null ? 1000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
     const receipt = await run({root,registryPath:options.registryPath||process.env.COGENTIA_REGISTRY,maxWallTimeMs:Math.min(1000,remaining),isIdle:()=>options.force || qualifySystemAvailability(options).is_idle});
-    phases.push({name:"continuation_condition_review",status:receipt.status,evidence:receipt});
+    recordPhase({name:"continuation_condition_review",status:receipt.status,evidence:receipt});
     if(receipt.status==="deferred")return {status:"preempted",reason:receipt.code,availability,budget:budgetStatus(budget),phases};
   }
 
@@ -217,7 +225,7 @@ export async function runCorpusSleepCycle(options = {}) {
       configFile: options.interactionConfig, maxWallTimeMs: Math.min(90000, remaining),
       force: options.force, gmailReader: options.interactionGmailReader,
     });
-    phases.push({ name: "interaction_evidence", status: receipt.status, evidence: receipt });
+    recordPhase({ name: "interaction_evidence", status: receipt.status, evidence: receipt });
     if (receipt.status === "PREEMPTED") return { status: "preempted", reason: receipt.code, phases };
     if (options.interactionsOnly) return { status: receipt.status === "COMPLETED" ? "completed" : "completed_partial", phases };
   }
@@ -230,7 +238,7 @@ export async function runCorpusSleepCycle(options = {}) {
       maxWallTimeMs: remaining,
       isIdle: () => qualifySystemAvailability(options).is_idle,
     });
-    phases.push({ name: "public_embedding_fill", status: receipt.status, evidence: receipt });
+    recordPhase({ name: "public_embedding_fill", status: receipt.status, evidence: receipt });
     if (receipt.code === "foreground_or_system_demand") {
       return { status: "preempted", reason: receipt.code, availability, budget: budgetStatus(budget), phases };
     }
@@ -267,7 +275,7 @@ export async function runCorpusSleepCycle(options = {}) {
     });
     repoSync = { name: "repo_sync", status: syncResult.status, evidence: syncResult.evidence, error: syncResult.error };
   }
-  phases.push(repoSync);
+  recordPhase(repoSync);
   if (!options.json) {
     console.log(`  Status: ${repoSync.status}${repoSync.error ? ` (${repoSync.error})` : ""}`);
     if (repoSync.evidence?.summary) {
@@ -290,7 +298,7 @@ export async function runCorpusSleepCycle(options = {}) {
       : await run({root,registryPath:options.registryPath,cacheRoot:options.cacheRoot,cacheOnly:options.cacheOnly,
         scope:options.repoSyncScope||"all",view:options.view||"public",queueRoot:options.sleepStateRoot||process.env.COGENTIA_SLEEP_STATE_ROOT,
         maxWallTimeMs:Math.min(6000,remaining),isIdle:()=>options.force||qualifySystemAvailability(options).is_idle});
-    phases.push({name:"derived_product_review",status:receipt.status,evidence:receipt});
+    recordPhase({name:"derived_product_review",status:receipt.status,evidence:receipt});
     if(receipt.status==="deferred")return {status:"preempted",reason:receipt.code,availability,budget:budgetStatus(budget),phases};
   }
 
@@ -336,7 +344,7 @@ export async function runCorpusSleepCycle(options = {}) {
     };
   }
 
-  phases.push(candidateLearning);
+  recordPhase(candidateLearning);
   if (!options.json) {
     console.log(`  Status: ${candidateLearning.status}`);
     if (candidateLearning.evidence?.metrics) {
@@ -366,6 +374,8 @@ export async function runCorpusSleepCycle(options = {}) {
           reason: preemptedResult.reason,
           elapsed_ms: preemptedResult.budget?.elapsed_ms || 0,
           preempted: true,
+          resource_usage_before_cop: meter.total(),
+          phase_resources: phases.map(p=>({name:p.name,...p.resource_interval})),
           continuation: preemptedResult.continuation
         }
       }).catch(() => ({ok:false,published:false,code:"evidence_emission_failed"}));
@@ -387,7 +397,7 @@ export async function runCorpusSleepCycle(options = {}) {
     hook: options.regressionHook,
     context: { ...context, candidateLearning }
   });
-  phases.push(regression);
+  recordPhase(regression);
   if (!options.json) console.log(`  ${regression.status}`);
 
   // Phase 5: Cold-handler / substitution tests
@@ -403,7 +413,7 @@ export async function runCorpusSleepCycle(options = {}) {
     hook: options.handlerSubstitutionHook,
     context: { ...context, candidateLearning, regression }
   });
-  phases.push(substitution);
+  recordPhase(substitution);
   if (!options.json) console.log(`  ${substitution.status}`);
 
   // Phase 6: Existing weekly consolidation
@@ -418,13 +428,13 @@ export async function runCorpusSleepCycle(options = {}) {
     }
 
     consolidation = await runWeeklyConsolidation({ root });
-    phases.push({
+    recordPhase({
       name: "weekly_consolidation",
       status: "completed",
       evidence: consolidation
     });
   } else {
-    phases.push({
+    recordPhase({
       name: "weekly_consolidation",
       status: "skipped",
       evidence: null
@@ -450,7 +460,7 @@ export async function runCorpusSleepCycle(options = {}) {
       consolidation
     }
   });
-  phases.push(assimilation);
+  recordPhase(assimilation);
   if (!options.json) console.log(`  ${assimilation.status}`);
 
   const completion = assessSleepCycleCompletion({phases,repoSync});
@@ -499,6 +509,8 @@ export async function runCorpusSleepCycle(options = {}) {
           cognitive_gain_score: result.metrics?.cognitive_yield?.cognitive_gain_score || 0,
           elapsed_ms: finalBudget.elapsedMs || 0,
           preempted: false,
+          resource_usage_before_cop: meter.total(),
+          phase_resources: phases.map(p=>({name:p.name,...p.resource_interval})),
           interaction_evidence: phases.find((p) => p.name === "interaction_evidence")?.evidence || null,
           public_embedding_fill: phases.find((p) => p.name === "public_embedding_fill")?.evidence || null,
           cop_budget_integrity: phases.find((p) => p.name === "cop_budget_integrity")?.evidence || null,

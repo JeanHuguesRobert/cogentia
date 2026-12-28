@@ -5,6 +5,8 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {runDerivedProductReview} from './derived-product-review.mjs';
+import {resolveDerivedReview} from './derived-review-resolution.mjs';
+import {SleepCycleReviewQueue} from './review-queue.js';
 import {runCorpusSleepCycle} from '../../run-corpus-sleep-cycle.js';
 
 const git=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{encoding:'utf8'}).trim();
@@ -57,6 +59,40 @@ test('pinned public trail review uses the existing queue, stable across unrelate
  assert.equal(foregroundReplay.candidate_id,later.candidate_id);assert.equal(foregroundReplay.admission,'already_present');assert.equal(foregroundReplay.new_review_queue_signals,0);
  assert.equal(runDerivedProductReview({...opts,isIdle:()=>false}).status,'deferred');
  assert.equal(runDerivedProductReview({...opts,maxWallTimeMs:0}).status,'deferred');
+ if(process.platform==='linux'){
+ const decision={root,registryPath,queueRoot,signalId:later.candidate_id,expectedSourceRevision:laterRevision,outcome:'applied',reason:'Add the missing article B to the trail',reviewer:'fixture-handler'};
+ assert.equal(resolveDerivedReview(decision).code,'reviewed_frontier_not_published');
+ assert.throws(()=>new SleepCycleReviewQueue({root:queueRoot}).recordReviewDecision(later.candidate_id,{decision:'accepted'}),/derived_resolution_requires_verified_effect/);
+ // Publishing the pin without actually adding the missing article cannot close.
+ put(guide,original.replace(reviewed,laterRevision));const incomplete=publish();
+ assert.equal(resolveDerivedReview({...decision,expectedSourceRevision:incomplete,outcome:'maintained'}).code,'published_effect_not_verified');
+ put(guide,original.replace(reviewed,laterRevision)+'[B]('+b.url+')\n');const appliedRevision=publish();
+ const appliedOpts={...decision,expectedSourceRevision:appliedRevision};
+ const resolved=resolveDerivedReview(appliedOpts);
+ assert.equal(resolved.code,'judgment_restituted');assert.equal(resolved.resolution.outcome,'applied');
+ const decisions=join(queueRoot,'.cogentia/sleep_cycle_review_decisions.jsonl'),appliedBytes=readFileSync(decisions,'utf8');
+ assert.equal(resolveDerivedReview(appliedOpts).code,'already_restituted');
+ assert.equal(readFileSync(decisions,'utf8'),appliedBytes);
+ assert.equal(resolveDerivedReview({...appliedOpts,reason:'different reason'}).code,'derived_resolution_conflict');
+ assert.equal(new SleepCycleReviewQueue({root:queueRoot}).listPending().some(x=>x.id===later.candidate_id),false);
+ assert.equal(runDerivedProductReview(opts).code,'no_registered_drift');
+ // A real content change can leave the thematic guide entirely pertinent.
+ put(graph,data([{...a,body_sha256:'d'.repeat(64)},b]));const delta=publish();
+ const candidate=runDerivedProductReview(opts);
+ assert.equal(candidate.new_review_queue_signals,1);
+ const existingGuide=readFileSync(join(repo,guide),'utf8');
+ put(guide,existingGuide.replace(laterRevision,delta));const maintainedRevision=publish();
+ const noop={...decision,signalId:candidate.candidate_id,expectedSourceRevision:maintainedRevision,outcome:'maintained',reason:'A changed article remains appropriately described; no editorial change'};
+ assert.equal(resolveDerivedReview({...noop,outcome:'applied'}).code,'applied_requires_guide_change');
+ const no=resolveDerivedReview(noop);assert.equal(no.code,'judgment_restituted');assert.equal(no.resolution.outcome,'maintained');
+ const both=readFileSync(decisions,'utf8');assert.equal(resolveDerivedReview(noop).code,'already_restituted');assert.equal(readFileSync(decisions,'utf8'),both);
+ assert.equal(runDerivedProductReview(opts).code,'no_registered_drift');
+ assert.throws(()=>new SleepCycleReviewQueue({root:queueRoot}).recordReviewDecision(candidate.candidate_id,{decision:'rejected'}),/derived_resolution_requires_explicit_correction/);
+ assert.equal(resolveDerivedReview(appliedOpts).code,'already_restituted');
+ // An old candidate may not close against a newer graph.
+ assert.equal(resolveDerivedReview({...decision,signalId:immediate.candidate_id,expectedSourceRevision:maintainedRevision}).code,'graph_changed_since_candidate');
+ }
+
  put(checker,'raise Exception("unpublished")');assert.equal(runDerivedProductReview(opts).code,'checker_source_not_converged');
  registry('private');assert.equal(runDerivedProductReview(opts).code,'ubikia_not_admitted');
 });
@@ -79,6 +115,7 @@ test('ordinary cycle consumes derived review after sync boundary; embedding-only
   derivedReviewRunner:async(o)=>{assert.equal(o.reportOnly,true);assert.equal(o.includeCandidate,true);assert.equal(o.expectedSourceRevision,'a'.repeat(40));return {status:'completed',candidate_id:'same'}},
   candidateLearningHook:()=>assert.fail('unrelated mission'),embeddingRunner:()=>assert.fail('embedding')});
  assert.equal(immediate.mode,'derived_review_only');assert.equal(immediate.phases.length,2);
+ assert.ok(immediate.resource_usage.node_cpu_ms>=0);assert.ok(immediate.phases.every(p=>p.resource_interval.wall_ms>=0));
  assert.equal(immediate.phases[1].evidence.candidate_id,'same');
  const admitted=await runCorpusSleepCycle({...opts,derivedReviewOnly:true,admitDerivedReview:true,expectedUbikiaRevision:'a'.repeat(40),
   derivedReviewRunner:async(o)=>{assert.equal(o.reportOnly,false);assert.equal(o.requireConcurrent,true);assert.equal(o.includeCandidate,true);assert.equal(o.expectedSourceRevision,'a'.repeat(40));return {status:'completed',admission:'admitted',candidate_id:'same'}},

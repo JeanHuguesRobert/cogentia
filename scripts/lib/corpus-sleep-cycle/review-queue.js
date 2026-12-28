@@ -240,6 +240,10 @@ export class SleepCycleReviewQueue {
     if (!all.has(signalId)) {
       throw new Error(`Signal '${signalId}' not found in review queue.`);
     }
+    if(all.get(signalId).review_decision?.derived_resolution)
+      throw Error("derived_resolution_requires_explicit_correction");
+    if(all.get(signalId).method==="reviewed_navigation_dependency_change"&&decision==="accepted")
+      throw Error("derived_resolution_requires_verified_effect");
 
     const decisionRecord = {
       signal_id: signalId,
@@ -254,6 +258,33 @@ export class SleepCycleReviewQueue {
     finally{fs.closeSync(fd);}
     return decisionRecord;
     });
+  }
+
+  // Narrow typed restitution. The caller verifies the published effect;
+  // the existing queue serializes the terminal decision with other writers.
+  recordDerivedResolution(signalId,resolution,{beforeWrite=()=>{}}={}){
+    return this._withWriteLock(()=>{
+      const signal=this.loadAllSignalsMap().get(signalId);
+      if(resolution?.schema!=="cogentia.derived-review-resolution/v1"||
+         resolution.candidate_id!==signalId||!["applied","maintained"].includes(resolution.outcome)||
+         typeof resolution.reason!=="string"||!resolution.reason.trim()||
+         !signal||signal.method!=="reviewed_navigation_dependency_change"||
+         signal.doc_a?.blob!==resolution.previous_guide_blob||signal.doc_b?.blob!==resolution.graph_blob||
+         signal.maintenance?.packet_ref!==resolution.packet_ref)throw Error("derived_resolution_signal_mismatch");
+      const prior=signal.review_decision?.derived_resolution;
+      if(prior){
+        if(JSON.stringify(prior)===JSON.stringify(resolution))return {changed:false,decision:signal.review_decision};
+        throw Error("derived_resolution_conflict");
+      }
+      if(signal.review_status!=="pending_review")throw Error("derived_resolution_not_pending");
+      beforeWrite();
+      const record={signal_id:signalId,decision:"accepted",reviewer:resolution.reviewer,notes:resolution.reason,
+        decided_at:new Date().toISOString(),derived_resolution:resolution};
+      const fd=fs.openSync(this.decisionsFile,"a");
+      try{fs.appendFileSync(fd,JSON.stringify(record)+"\n","utf8");fs.fsyncSync(fd);}
+      finally{fs.closeSync(fd);}
+      return {changed:true,decision:record};
+    },{requireConcurrent:true,maxWaitMs:250});
   }
 
   /**
