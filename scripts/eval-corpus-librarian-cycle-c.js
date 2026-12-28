@@ -130,6 +130,12 @@ function scoreSide(result, item) {
     provider: result.provider,
     packet_coverage: result.packet?.coverage,
     sample_sources: (result.packet?.source_ids || []).slice(0, 3),
+    // Capture the actual retrieval packet, not a reconstruction at judge time.
+    // These are retrieval excerpts, not a claim to have captured the provider wire prompt.
+    retrieval_evidence: result.packet ? {
+      excerpts: result.packet.excerpts || [],
+      index_hash: result.packet.diagnostics?.index_hash ?? null,
+    } : null,
   };
 }
 
