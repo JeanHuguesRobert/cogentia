@@ -57,6 +57,7 @@ execFileSync(process.execPath,['--test',
  'scripts/lib/mcp-source-observation.test.js',
  'scripts/lib/john-handoff-transport.test.js',
  'scripts/lib/connected-host-process-contract.test.js','scripts/lib/john-standing-mission-authority.test.js',
+ 'scripts/lib/commissioned-mission-evidence.test.js',
  'scripts/lib/multimcp-service-runtime.test.mjs',
  'scripts/lib/agent-mail-http.test.mjs','scripts/lib/jhn-agent-mail-consent-autocommit.test.js',
  'scripts/lib/john-subwork-commissioning.test.js','scripts/lib/principal-agent-mail-viewer.test.js',
@@ -64,6 +65,6 @@ execFileSync(process.execPath,['--test',
  'scripts/lib/cogentia-mcp-judgment-result-host.test.js',
  'scripts/lib/john-step-budget-extension.test.mjs','scripts/lib/john-native-resource-policy.test.mjs',
  'scripts/lib/jhn-canonical-consent-workflow.test.js','scripts/lib/jhn-consent-http-handler.test.js','test/work-notebooks.test.js','test/judgment-notebook.test.js','test/judgment-response.test.js','scripts/lib/continuation-emitter.test.mjs'],{stdio:'inherit',timeout:90000});
-execFileSync(process.execPath,['--test','--test-name-pattern=commissioned Unix turn survives real process death|one semantic packet alternates real Unix','scripts/lib/john-commission-existing-work.test.js'],{stdio:'inherit',timeout:40000});
+execFileSync(process.execPath,['--test','--test-name-pattern=commissioned Unix turn survives real process death|one semantic packet alternates real Unix|real HTTP owner commissioning then authenticated MCP agent executes','scripts/lib/john-commission-existing-work.test.js'],{stdio:'inherit',timeout:40000});
 execFileSync(process.execPath,['--test','--test-name-pattern=signed COP fixture: process death','scripts/lib/public-index-cop-resident-reentry.test.mjs'],{stdio:'inherit',timeout:60000});
 console.log('MCP release preflight PASS');

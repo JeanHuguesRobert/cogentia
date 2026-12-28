@@ -160,6 +160,16 @@ test('real HTTP owner commissioning then authenticated MCP agent executes and se
   assert.equal(done.ok,true,JSON.stringify(done));
   assert.equal(done.task.result.result.stdout.trim(),hostname());
   assert.equal(done.task.result.result.trace.verification.cop_spend.packet_ref,a.packet_ref);
+  const settlement=f.packetStore.listTopic('execution-budget:'+a.budget_id)
+    .find(e=>e.event_type==='ExecutionBudgetSettlement');
+  const mission=settlement?.payload?.evidence?.mission_evidence;
+  assert.equal(mission?.source_ref,f.plan.request.work_ref);
+  assert.equal(mission.request_hash,f.plan.intent.request_hash);
+  assert.equal(mission.plan_hash,f.commissioner.plan_hash);
+  assert.equal(mission.purpose_ref,'purpose:'+hashPayload({work_ref:f.plan.request.work_ref,purpose:f.plan.request.purpose}));
+  assert.equal(mission.target_ref,'node:fracta2');
+  assert.equal(mission.semantic_effect_classification,'not_evaluated');
+  assert.ok(!JSON.stringify(mission).includes(f.plan.request.purpose));
   assert.equal(done.task.result.work_complete,false);
   assert.equal(f.ledger().snapshot().settled.max_steps,1);
   assert.equal(f.ledger().snapshot().reserved.max_steps,0);

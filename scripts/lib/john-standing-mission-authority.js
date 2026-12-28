@@ -108,7 +108,8 @@ export function createCanonicalStandingMissionResolver({
           target:request.target,provider:request.provider,execution_mode:request.execution_mode});
         return inspectCommissionedPacketAllocation({rootStore:store,context:c,
           packet_ref:request.packet_ref,actor_ref:auth.actor,principal_ref:auth.principal_ref,
-          mandate_ref,mandate_version:mandate.version,capability:request.capability,budget_id});
+          mandate_ref,mandate_version:mandate.version,capability:request.capability,
+          target:request.target,provider:request.provider,execution_mode:request.execution_mode,budget_id});
       }catch{return null}
     }
     const submissionKey=request.submission_key;
@@ -128,7 +129,7 @@ export function createCanonicalStandingMissionResolver({
       accounting_locality:local?"packet":"principal",
       packet_ref:local?request.packet_ref:null,
       ...(local?{primary_store_id:local.context.primary_store_id,allocation_ref:local.context.allocation_ref,
-        assignment_ref:local.assignment_ref}:{})};
+        assignment_ref:local.assignment_ref,...(local.mission_evidence?{mission_evidence:local.mission_evidence}:{})}:{})};
     const preflight=assessJohnCopAuthority({
       store,auth,mandate_ref,version_pin:mandate.version,
       transport_mandate_label,capability:request.capability,

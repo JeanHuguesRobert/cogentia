@@ -136,6 +136,20 @@ grant. An unknown destination is an unconfirmed effect, not a reason to
 replay. Other interaction operations are not yet qualified for this
 adapter. The common gate does not grant any additional authority.
 
+### Mission evidence for commissioned work (#324)
+
+For an already verified commissioned normal-host operation, the existing
+packet allocation inspector projects optional mission evidence from the
+committed work request and the reviewed route. The existing budget
+settlement records the source reference, request and plan hashes, a
+purpose reference derived from the committed purpose, and the target
+and route hash. It does not duplicate the purpose text or command.
+Legacy packets or unbound evidence retain their existing admission and
+accounting behaviour; missing projection is not a new refusal condition.
+A target reference is not yet a semantic domain, and the evidence
+explicitly records that semantic effect classification was not evaluated.
+
+
 Reality Test of 28 December 2026 (Ubikia #45): the original direct
 `browser.hosted.interact(open)` request was rejected by the former
 form-specific handler. The independently inspected current COP root

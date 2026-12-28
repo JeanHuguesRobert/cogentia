@@ -7,7 +7,37 @@
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {projectPacketWorkAssignment} from '../../../inseme/packages/cop-core/src/packet-work-assignment.js';
 import {workAuthorityAllows} from './work-commissioning-contract.js';
-export function inspectCommissionedPacketAllocation({rootStore,context:c,packet_ref,actor_ref,principal_ref,mandate_ref,mandate_version,capability,budget_id}={}){
+import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
+import {validNormalWorkRoute} from './commissioned-work-routes.js';
+
+// Optional provenance projection, never a new admission condition. The
+// caller has already checked the packet, assignment, budget and route.
+// Bind the purpose to the committed request rather than a new agent label.
+// A technical target is not a semantic domain classification.
+export function projectCommissionedMissionEvidence(creation,route){
+ try{
+  const request=creation?.args?.request,work=creation?.access_context;
+  const evidence=work?.commissioning_evidence;
+  if(!request||typeof request.purpose!=='string'||!request.purpose.trim()||
+     typeof request.work_ref!=='string'||!request.work_ref||
+     evidence?.scheme!=='supabase_authenticated_owner_work_intent/v1'||
+     evidence.source_work_ref!==request.work_ref||
+     evidence.source_issue_id!==request.source_issue_id||
+     !/^sha256:[a-f0-9]{64}$/.test(evidence.plan_hash||'')||
+     hashPayload(request)!==work.request_hash||
+     !validNormalWorkRoute(route))return null;
+  const {capability,target,provider,execution_mode}=request.first_act??{};
+  const routes=request.routes??(request.route?[request.route]:[{capability,target,provider,execution_mode}]);
+  if(!Array.isArray(routes)||!routes.some(r=>validNormalWorkRoute(r)&&hashPayload(r)===hashPayload(route)))return null;
+  return {schema:'cogentia.commissioned-mission-evidence/v1',
+   source_ref:request.work_ref,request_hash:work.request_hash,plan_hash:evidence.plan_hash,
+   purpose_ref:'purpose:'+hashPayload({work_ref:request.work_ref,purpose:request.purpose}),
+   target_ref:route.target,route_hash:hashPayload(route),
+   semantic_effect_classification:'not_evaluated'};
+ }catch{return null}
+}
+
+export function inspectCommissionedPacketAllocation({rootStore,context:c,packet_ref,actor_ref,principal_ref,mandate_ref,mandate_version,capability,target,provider,execution_mode,budget_id}={}){
  try{
   if(!c || c.budget_id===budget_id || c.budget_id!=="budget:"+packet_ref ||
      typeof c.primary_store_id!=="string" || !c.primary_store_id ||
@@ -51,7 +81,8 @@ export function inspectCommissionedPacketAllocation({rootStore,context:c,packet_
        e.payload?.reservation_id===c.allocation_ref)||
      c.store.listTopic("execution-budget:"+c.budget_id).some(e=>e.event_type==="ExecutionBudgetSeal"))
     return null;
+  const mission_evidence=projectCommissionedMissionEvidence(creation,{capability,target,provider,execution_mode});
   return {context:c,ledger:l,assignment_revision:assignment.revision,
-    assignment_ref:assignment.receipt_ref};
+    assignment_ref:assignment.receipt_ref,...(mission_evidence?{mission_evidence}:{})};
  }catch{return null}
 }
