@@ -5,8 +5,8 @@ description: "Self-contained synthesis of the Calculette as an instrument to ext
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-10-16"
-last_modified_at: "2026-12-18"
-version: "0.7"
+last_modified_at: "2026-12-28"
+version: "0.8"
 status: "working-paper — principal-approved synthesis"
 license: "CC BY-SA 4.0"
 language: en
@@ -478,9 +478,25 @@ There is no need to wait for the full Learning Computer to deliver relief. **The
 1. **Orienter avant d'exécuter** : relier la demande au mandat et à la frontière BFS du projet parent ; préserver les contraintes déjà fixées.
 2. **Parcourir les frères avant les enfants** : tant qu'une dimension majeure du projet parent reste inconnue, lui accorder une première passe avant de creuser une dimension déjà suffisamment cadrée.
 3. **Différer sans perdre** : noter brièvement une branche utile dans un paquet ou registre existant ; **ne pas** créer automatiquement une cascade d'issues ni une nouvelle architecture pour toute idée incidente.
-4. **Approfondir uniquement sous condition** : blocage réel, risque majeur ou irréversible, décision maintenant nécessaire, ou approfondissement expressément mandaté.
+4. **Approfondir au bon moment** : avant la première couverture du niveau parent, une descente est justifiée par un blocage réel, une vérification discriminante de faible coût, un risque majeur, une décision maintenant nécessaire ou une priorité explicite du Principal. Après cette couverture suffisante, approfondir sélectivement les branches selon leur contribution à la finalité, leur dépendance, leur valeur prospective et leur coût ; l'approfondissement utile reste une activité normale du mandat, sans nouvelle autorisation par branche.
 5. **Revenir à Ithaca** : après chaque outil, recherche ou modification significative, synthétiser ce qui a changé et rétablir l'objectif parent, sans demander une confirmation inutile.
 6. **Économiser le jugement humain** : ne présenter que les options qui exigent réellement une décision ; les détails techniques sont conservés dans le Corpus et accessibles à la demande.
+
+### Exploration à Approfondissement Différé — stratégie par défaut (28 décembre 2026)
+
+**Clarification du Principal : « en largeur d'abord, mais sans sacrifier la profondeur ».** L'Exploration à Approfondissement Différé (*Breadth-First Exploration with Deferred Deepening*) désigne ici une stratégie métacognitive par défaut, non le nom normalisé d'un algorithme. Elle prolonge le garde-fou du 26 octobre : il ne s'agit pas de faire moins de recherche, mais d'en maîtriser l'ordonnancement. La découverte d'une piste, sa conservation, son admission comme travail et son exécution immédiate sont quatre décisions distinctes.
+
+1. Définir Ithaca, le niveau pertinent et un critère de première couverture suffisant pour la finalité (pas une énumération exhaustive de tous les possibles).
+2. Parcourir d'abord les dimensions sœurs ; traiter les vérifications courtes qui éclairent la couverture ou débloquent le résultat. Une piste prometteuse ne devient pas prioritaire du seul fait qu'elle vient d'être découverte.
+3. Préserver les pistes significatives : question, raison de leur intérêt, acquis et sources accessibles, incertitude, prochaine action et condition de retour. Réutiliser le paquet parent ou un paquet existant ; créer un Cognitive Packet autonome si la piste représente un véritable travail différable, délégable ou susceptible de survivre à la session. Un paquet ouvert n'est pas une instruction d'exécution immédiate.
+4. Livrer un premier résultat cohérent, observable et utile au niveau parent. Puis approfondir par vagues successives, avec une sélection motivée des branches ; réintégrer les résultats au parent et réévaluer la frontière. Il n'est pas nécessaire d'épuiser tous les frères pour commencer une descente devenue utile.
+5. Conserver la possibilité réelle de reprise : un report n'est ni un abandon ni un engagement d'explorer indéfiniment. Reconsidérer, fusionner, écarter explicitement ou reprendre les pistes lorsque la finalité, les preuves ou les ressources le justifient.
+
+La stratégie combine une priorité de couverture inspirée de BFS et une sélection ultérieure des approfondissements proche de Best-First Search ; elle n'impose ni file FIFO stricte, ni profondeur uniforme, ni fonction de score numérique. L'IDDFS classique procède autrement (limites de profondeur croissantes et reprises de parcours). Ici la mémoire durable des acquis et des continuations évite de refaire inutilement le chemin. CPS fournit des moyens de reprise et de coopération, pas un nouvel ordonnanceur ni une nouvelle autorité. La stratégie est récursive à chaque niveau, mais reste subordonnée à Ithaca : une branche locale bien couverte ne vaut pas couverture du mandat parent.
+
+**Exemple observé — Livre Vivant Rise & Fall, Les Casabianca.** Le dépouillement du livre de Moussia fait apparaître des manuscrits, le Prieuré de Bastia, des actes à corroborer et un corpus naval et héraldique. Le Principal demande de conserver ces pistes sans perdre la progression principale. Les paquets [#193](https://github.com/JeanHuguesRobert/barons-Mariani/issues/193), [#194](https://github.com/JeanHuguesRobert/barons-Mariani/issues/194), [#195](https://github.com/JeanHuguesRobert/barons-Mariani/issues/195) et [#196](https://github.com/JeanHuguesRobert/barons-Mariani/issues/196) sont créés et différés ; [#97](https://github.com/JeanHuguesRobert/barons-Mariani/issues/97) est réutilisé. Le travail de couverture reprend dans [#64, reçu 903ba7fb8ea81ddeafc1](https://github.com/JeanHuguesRobert/barons-Mariani/issues/64#issuecomment-8156972820), avec 37 nouvelles fiches biographiques et une correction de filiation. La correspondance Donati (344 pages signalées par Moussia) est rattachée à #193 sans lancer son étude. C'est une observation de la méthode en action, pas une preuve comparative d'optimalité.
+
+**Critère de réussite :** produire effectivement une première couverture utile, puis des approfondissements qui améliorent le résultat. Mesurer aussi la proportion de pistes réellement reprises ou explicitement réévaluées lorsqu'elles deviennent pertinentes, afin que le report ne masque pas un abandon systématique. Ne pas instituer une nouvelle bureaucratie de suivi : utiliser le registre, les paquets et les traces existants. La profondeur reste une exigence de qualité, et non une priorité automatique de parcours.
 
 ### Test du réel / dogfooding
 

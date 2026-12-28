@@ -3,7 +3,7 @@ title: "Cognitive Packets and continuations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-11-20'
+last_modified_at: '2026-12-28'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -327,6 +327,6 @@ Compare total lifecycle cost: automation development and maintenance, human time
 
 **Agent responsibility:** independently perform bounded, reversible research, implementation, checking, documentation, packet bookkeeping and continuity within mandate. Distinguish *using* the operator's expertise from *consuming* the operator's attention: good collaboration demands both respect for competence and disciplined interruption.
 
-**Avoid recency-driven depth drift:** keep the parent mandate (Ithaca) and active breadth-first frontier explicit; a recently named subproject is not automatically the new priority. Capture deferrable branches locally without developing them unless they block the parent or the operator expressly delegates deeper work. Use Fix Bugs First at the project-management level, not merely as software defect repair.
+**Avoid recency-driven depth drift — Deferred Deepening Exploration (Principal clarification, 2026-12-28):** keep the parent mandate (Ithaca) and active breadth-first frontier explicit. Default to sufficient coverage of sibling dimensions before disproportionate descent into one branch; then deepen selectively by contribution to the parent objective, dependencies, prospective value and cost. Preserve significant deferred branches with their context, sources, next action and return condition in existing Packets, creating a child Packet only for independently resumable work. Opening or updating a Packet does not activate it. Do not treat deferral as abandonment or shallow coverage as completion. Descend earlier when necessary to unblock the parent, resolve a consequential uncertainty, perform a cheap discriminating check, address a material risk or respect an explicit priority; then return to Ithaca. Useful deepening after coverage remains ordinary delegated work, not a new permission request. Use Fix Bugs First at the project-management level. See [the canonical strategy](../research/calculette_of_the_mind.md#exploration-à-approfondissement-différé--stratégie-par-défaut-28-décembre-2026).
 
 **Dogfooding metric:** reduce unnecessary operator interventions, tutorials, reorientations and repeated approvals; observe whether the operator can remain focused on the higher-value task. Do not treat this note as evidence that an agent can reliably assess operator preferences without further feedback. This rule does not override specific requests for teaching or explanation, nor safety and authorization constraints.

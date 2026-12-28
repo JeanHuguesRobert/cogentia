@@ -6,7 +6,7 @@ author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-27"
 last_modified_at: '2026-12-28'
-version: "0.9.10"
+version: "0.9.11"
 status: "working-paper"
 license: "CC BY-SA 4.0"
 language: "en"
@@ -939,6 +939,10 @@ The rule's effect will be observed **naturally** in subsequent explorations. Rec
 
 **Historical continuity (2026-11-14):** freeing the future from the past does not authorize rewriting past acts. Corrections are new events in local timestamped COP/FractaLog chains; residual full-host compromise is consciously accepted at this stage. See [the shared doctrine](https://github.com/JeanHuguesRobert/inseme/blob/main/docs/mandates-fractalog-historical-continuity.md).
 
+### Deferred Deepening Exploration — breadth first without sacrificing depth (Principal clarification, 2026-12-28)
+
+**Default metacognitive search order:** first obtain sufficient breadth at the level of the entrusted objective; preserve worthwhile branches as resumable possibilities; then deepen selectively according to their contribution to that objective. Discovery is not a decision to divert attention. A deferral is not a renunciation; a useful first pass is not the final depth of the inquiry. Apply this recursively at the actual level of Ithaca, not just within the most recent subtopic. Necessary short discriminating checks, blockers, material risks and genuinely time-sensitive opportunities can justify an earlier descent. See the [canonical Deferred Deepening Exploration strategy in the Calculette](calculette_of_the_mind.md#exploration-à-approfondissement-différé--stratégie-par-défaut-28-décembre-2026), including the Casabianca Reality example. This extends Peripheral Attention into the ordering of work, rather than restricting what can be noticed. It requires neither an exhaustive tree nor a new scheduling service.
+
 ### 8.2 Anti-presentism and the third woodcutter — invest in changing the means
 
 **Canonical maxim:** *Free the future from capture by the past.* A plan, decomposition, backlog, or chosen tool is a dated hypothesis about how to act, not a permanent claim of authority over possibilities discovered later.
@@ -1283,6 +1287,7 @@ Specialized projections and source homes:
 | **Friends before competitors** | `research/telescript_as_a_friend.md` | `instructions/AGENTS.shared.md` (commons research, prior art as prepaid Reality) |
 | **Minimum Sufficient Locality** | `research/locality_principle.md` | `instructions/AGENTS.shared.md` (Accessible Inputs Gate, handler capacity routing) |
 | **Frontmatter Instrumentation** | `docs/frontmatter-schema.md` | `scripts/cogentia.js frontmatter verify`, living metadata conventions |
+| **Deferred Deepening Exploration** | [Calculette of the Mind](calculette_of_the_mind.md#exploration-à-approfondissement-différé--stratégie-par-défaut-28-décembre-2026) | Default breadth-first coverage, resumable deferred branches, selective deepening; epistemics and continuations policies |
 | **Peripheral Attention / Serendipity** | `research/reality_probe_selection.md` §9.2/9.4 and §8.1 of this document | Situated vigilance during normal exploration; optional trace of unintended discoveries |
 | **Selective Propagation** | `research/propagation_register.md` | `research/memory_and_corpus_sleep_cycle.md` (verified vs propagated) |
 | **Indirection** | `research/indirection_as_metacognitive_heuristic.md` | Mediations where coupling is demonstrated under Occam constraint |
