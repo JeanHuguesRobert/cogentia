@@ -174,6 +174,21 @@ daily grant, balance and accounting mode remain intact. This is not a
 new allowance, a top-up or an extension of a work's reviewed routes.
 
 
+### Continuity of existing child mandates (#324)
+
+Existing Principal-ratified or canonically delegated child declarations
+may retain their original scope across pure additions to the parent
+capability list or increases in its Step ceiling. Reuse the same
+structural comparisons as commissioned work, alongside the historical
+mail-provision-only case. The parent lineage and issuer must still be
+verified, the child scope must equal the attenuation computed against
+the current parent, and every original capability must remain admitted.
+A control event in the intervening history prevents this continuity.
+The child receives neither a new capability nor a larger budget.
+New proposals and historical reusable signing-key issuer bindings retain
+their exact-parent checks. This change does not migrate a subwork's
+allocation or issue any new child.
+
 ### Reconciliation of an expired commission (#324)
 
 The internal `reconcileExpiredOwnerCommission` maintenance function accepts

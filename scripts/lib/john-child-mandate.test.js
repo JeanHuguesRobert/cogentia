@@ -429,7 +429,7 @@ test('provisioning supports named JHN members and prevents mailbox alias collisi
 });
 
 
-test('existing signed child survives only provision-only root amendments',()=>{
+test('existing signed child retains historical provision-only continuity and rejects a ceiling decrease',()=>{
  const f=fixture({mail:true});try{
   const proposal=f.plan().proposal;
   assert.equal(f.issue(proposal).ok,true);
@@ -444,6 +444,32 @@ test('existing signed child survives only provision-only root amendments',()=>{
   assert.equal(f.amend(s=>({...s,budget_ceiling:{max_steps:7}})).ok,true);
   assert.equal(f.verifyChild().verified,false);
  }finally{f.close()}
+});
+test('existing result and host children survive independent additions and Step increases without widening',()=>{
+ for(const host of [false,true]){
+  const f=fixture({mail:true});try{
+   const route={capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'};
+   const plan=host?f.plan({capabilities:[route.capability],routes:[route]}):f.plan();
+   assert.equal(plan.ok,true,JSON.stringify(plan));
+   assert.equal(f.issue(plan.proposal).ok,true);
+   const child=resolveMandate(f.store,CHILD);
+   assert.equal(f.amend(s=>({...s,allowed_actions:[...s.allowed_actions,'browser.navigation.instances']})).ok,true);
+   assert.equal(f.verifyChild().verified,true);
+   assert.equal(f.amend(s=>({...s,budget_ceiling:{max_steps:16}})).ok,true);
+   const proof=f.verifyChild();
+   assert.equal(proof.verified,true,JSON.stringify(proof));
+   assert.equal(proof.parent_mandate_version,'v3');
+   assert.equal(proof.signed_parent_mandate_version,'v1');
+   assert.deepEqual(resolveMandate(f.store,CHILD),child);
+   assert.equal(child.scope.allowed_actions.includes('browser.navigation.instances'),false);
+   assert.equal(child.scope.budget_ceiling.max_steps,2);
+   assert.equal(f.store.listTopic('execution-budget:budget:'+CHILD).length,0);
+   // No stale proposal is usable to issue a fresh child.
+   assert.equal(f.issue(plan.proposal).ok,false);
+   assert.equal(f.amend(s=>({...s,allowed_actions:s.allowed_actions.filter(a=>a!=='browser.navigation.instances'),forbidden_actions:[...s.forbidden_actions,'browser.navigation.instances']})).ok,true);
+   assert.equal(f.verifyChild().verified,false);
+  }finally{f.close()}
+ }
 });
 test('revoked parent never carries forward an existing child',()=>{
  const f=fixture({mail:true});try{

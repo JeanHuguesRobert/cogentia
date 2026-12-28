@@ -15,6 +15,8 @@ import {projectLogicalAgent,declareLogicalAgent,transitionLogicalAgent} from '..
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 import {isResolvedCallerAuth} from './cogentia-mcp-auth.js';
 import {STANDING_TRANSPORT_LABEL} from './john-standing-host-policy.js';
+import {onlyAllowedActionAdditions} from './commissioned-mandate-continuity.mjs';
+import {onlyStepCeilingIncrease} from './john-step-budget-extension.mjs';
 
 export const CHILD_KIND='cop.mandate-delegation.proposal/v1';
 export const CHILD_PROOF='cogentia.principal-ratified-delegation/v1';
@@ -65,9 +67,11 @@ function scopeFor(root,capabilities,routes,maxSteps,agent){
  return {...inherited,allowed_actions:[...capabilities],forbidden_actions:[...root.scope.forbidden_actions],
    budget_ceiling:{max_steps:maxSteps},...(standing.length?{standing_operations:standing}:{})};
 }
-// An already signed child keeps its original scope across changes solely to
-// the provisioning capability. New proposals still require the exact current
-// parent. The current root is independently verified by parentContext().
+// An existing child retains its immutable scope across compatible parent
+// amendments. Reuse the qualified comparisons, retaining the historical
+// provision-only case. New proposals still require the exact current
+// parent. parentContext independently verifies the root lineage and
+// inspectProposal checks exact attenuation against the current scope.
 function existingParentContinuity(store,p,root,declaration){
  const events=readMandateEvents(store,ROOT);
  const start=events.findIndex(e=>e.event_id===p.parent_declaration_ref&&
@@ -86,7 +90,8 @@ function existingParentContinuity(store,p,root,declaration){
      b.version!=='v'+(Number(a.version.slice(1))+1)||
      ['principal_ref','logical_agent_ref','parent_mandate_ref','representative_kind','valid_from','valid_until']
        .some(k=>a[k]!==b[k])||
-     !same(withoutProvision(a),withoutProvision(b)))return false;
+     !(onlyAllowedActionAdditions(a,b)||onlyStepCeilingIncrease(a,b)||
+       same(withoutProvision(a),withoutProvision(b))))return false;
  }
  return same(versions.at(-1).payload,root);
 }
