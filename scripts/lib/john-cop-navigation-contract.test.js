@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {navigationOpenContract,validNavigationOpen} from './john-cop-navigation-contract.js';
+const args={action:'open',browser_instance_id:'fixture-browser',url:'https://example.org/',active:false};
+test('navigation contract pins the instance and limits its operation to opening an HTTPS tab',()=>{
+ assert.equal(validNavigationOpen(args),true);
+ for(const invalid of [{...args,action:'close'},{...args,action:'insert_text'},{...args,tab_id:42},
+   {...args,browser_instance_id:''},{...args,url:'http://example.org/'},
+   {...args,url:'https://user:password@example.org/'},{...args,active:'false'}])
+   assert.equal(validNavigationOpen(invalid),false);
+});
+function adapters({observations=[{tabs:[{id:42,url:''}]},{tabs:[{id:42,url:args.url}]}]}={}){
+ let opened=0,reads=0;
+ const raw={name:'browser.hosted.interact',risk:'internal_recoverable',kind:'tool',
+  async execute(input){assert.deepEqual(input,args);opened++;return {tab:{id:42,url:''}}}};
+ const read={name:'browser.hosted.inspect',risk:'read_only',kind:'tool',
+  async execute(input){assert.deepEqual(input,{action:'tabs',browser_instance_id:args.browser_instance_id,include_url:true});
+   const result=observations[Math.min(reads,observations.length-1)];reads++;return result}};
+ return {raw,read,counts:()=>({opened,reads})};
+}
+test('open acknowledges only the requested destination; reads do not replay the effect',async()=>{
+ const {raw,read,counts}=adapters();
+ const c=navigationOpenContract(raw,read,{pause:async()=>{}});
+ const r=await c.capability.execute(args);
+ assert.equal(r.destination_confirmed,true);
+ assert.equal(r.tab.id,42);
+ assert.equal(r.tab.url,args.url);
+ assert.deepEqual(counts(),{opened:1,reads:2});
+});
+test('wrong or ambiguous destination remains unconfirmed and is not opened twice',async()=>{
+ for(const observations of [
+  [{tabs:[{id:43,url:args.url}]}],
+  [{tabs:[{id:42,url:'https://other.example/'}]}],
+  [{tabs:[{id:42,url:args.url},{id:42,url:args.url}]}]
+ ]){
+  const {raw,read,counts}=adapters({observations});
+  const c=navigationOpenContract(raw,read,{attempts:2,pause:async()=>{}});
+  await assert.rejects(c.capability.execute(args),{code:'BROWSER_OPEN_RESULT_UNCONFIRMED'});
+  assert.deepEqual(counts(),{opened:1,reads:2});
+ }
+});

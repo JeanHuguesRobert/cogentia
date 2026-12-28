@@ -1,6 +1,10 @@
 import {attachTransientImage,takeTransientImage} from './mcp-transient-image.js';
 import {listRegisteredMcpAppTools,callRegisteredMcpAppTool} from "./cogentia-mcp-app-registry.js";
 import {executeJohnCanonicalForm} from "./john-cop-form-execution.js";
+import {executeJohnCanonicalBounded} from "./john-cop-bounded-execution.js";
+import {navigationOpenContract} from "./john-cop-navigation-contract.js";
+import {createConfiguredStandingIssuerVerifier} from "./cogentia-mcp-standing-mission-runtime.js";
+import {resolveMandate} from "../../../inseme/packages/cop-core/src/governed-act.js";
 import {executeJohnCanonicalUpload} from "./john-cop-upload-execution.js";
 import {executeJohnCanonicalRead} from "./john-cop-read-execution.js";
 import {executeJohnCanonicalChatgptTurn} from "./john-cop-chatgpt-turn-execution.js";
@@ -2912,28 +2916,52 @@ export function createMcpCore(env = process.env, extras = {}) {
               events_count:e.length,events:e};
           }finally{canonicalStore.close()}
         }
-        // #291/#299: opt-in only after a distinct human-signed form mandate.
-        if(req.capability === "browser.form.fill") {
-          // The canonical form gate signs and validates exactly one capability.
-          // Generic browser/workspace routing may filter the handler allowlist,
-          // but must never carry that filtered projection into the form gate.
-          req.handler.allowed_capabilities=["browser.form.fill"];
-          if(env.COGENTIA_JHN_CANONICAL_FORM_ENABLED!=="1"||!jhnCaller||!formCapability)
-            return {ok:false,status:"failed",failure:{code:"canonical_form_not_enabled"},accounting:null};
+        // #397: shared bounded execution path. Each registered adapter
+        // supplies a real capability, argument contract and existing mandate
+        // binding. The motor and MCP result projection are capability-neutral.
+        const boundedAdapters=new Map();
+        boundedAdapters.set("browser.form.fill",{
+          required:true,enabled:env.COGENTIA_JHN_CANONICAL_FORM_ENABLED==="1"&&jhnCaller&&!!formCapability,
+          unavailable:"canonical_form_not_enabled",
+          execute:({store,authorizedKeysPath})=>executeJohnCanonicalForm({store,authorizedKeysPath,
+            auth:callOpts.auth,request:req,
+            run:admission=>runJohnRequest(req,{env,capabilities:[formCapability],...admission})})
+        });
+        const navigationContract=navigationOpenContract(
+          allBrowserCapabilities.find(c=>c.name==="browser.hosted.interact"),
+          allBrowserCapabilities.find(c=>c.name==="browser.hosted.inspect"));
+        boundedAdapters.set("browser.hosted.interact",{
+          enabled:trustedJhn&&!!navigationContract,unavailable:"canonical_bounded_executor_unavailable",
+          execute:async({store,authorizedKeysPath})=>{
+            const mandate_ref="mandate:jhn:john-root";
+            const mandate=resolveMandate(store,mandate_ref);
+            let verifyIssuer;
+            try{verifyIssuer=createConfiguredStandingIssuerVerifier(authorizedKeysPath)}
+            catch{return {ok:false,executed:false,error:"canonical_bounded_issuer_unavailable"}}
+            return executeJohnCanonicalBounded({store,auth:callOpts.auth,request:req,
+              capability:navigationContract.capability.name,mandate_ref,version_pin:mandate?.version,
+              verifyIssuer,validateArguments:navigationContract.validateArguments,
+              run:admission=>runJohnRequest(req,{env,capabilities:[navigationContract.capability],...admission,requiredEvents:false})});
+          }
+        });
+        const boundedAdapter=boundedAdapters.get(req.capability);
+        if(boundedAdapter&&(boundedAdapter.required||req.handler.kind==="capability_once_bounded")){
+          if(!boundedAdapter.enabled)
+            return {ok:false,status:"failed",failure:{code:boundedAdapter.unavailable},accounting:null};
+          // Restore the exact single-capability projection for the dedicated
+          // form route, which is deliberately absent from the legacy registry.
+          if(boundedAdapter.required)req.handler.allowed_capabilities=[req.capability];
+          else req.handler.allowed_capabilities=requestedCapabilities;
           const path=String(env.COGENTIA_JHN_CANONICAL_STORE_PATH||"");
           const existing=openExistingJohnCopStore(path);
           if(!existing.ok)return {ok:false,status:"failed",failure:{code:existing.error},accounting:null};
           existing.close();
           const canonicalStore=createSqliteCopEventStore(path);
-          try {
-            const result=await executeJohnCanonicalForm({store:canonicalStore,
-              authorizedKeysPath:String(env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS||""),
-              auth:callOpts.auth,request:req,
-              run:()=>runJohnRequest(req,{env,capabilities:[formCapability],
-                allowedCapabilities:["browser.form.fill"],
-                maxInternalEffects:1,approvedBoundedOnceCapability:"browser.form.fill",
-              })});
-            if(!result.ok)return {ok:false,status:"failed",failure:{code:result.error,...(result.diagnostic?{cause:result.diagnostic}: {})},accounting:null};
+          try{
+            const result=await boundedAdapter.execute({store:canonicalStore,
+              authorizedKeysPath:String(env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS||"")});
+            if(!result.ok)return {ok:false,status:"failed",executed:result.executed,
+              failure:{code:result.error,...(result.diagnostic?{cause:result.diagnostic}:{})},accounting:null};
             const e=result.events,completed=e.find(x=>x.type==="john.run.completed");
             const settled=e.find(x=>x.type==="john.accounting.settled");
             const admitted=e.find(x=>x.type==="john.packet.admitted");

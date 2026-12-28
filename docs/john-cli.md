@@ -104,10 +104,24 @@ is not admission. The read-only deterministic handler remains read-only.
 The form-assistance route retains its independently verified mandate,
 target validation and reserve-before-effect/settlement. Its trusted
 `approvedBoundedOnceCapability` option is passed by the server, not the
-MCP caller. Other routes may reuse the handler once their existing
-authority, scope, reservation and effect contracts have been wired to
-it; this is not a new authorization route. External effects retain their
-own governing contracts.
+MCP caller. The shared `john-cop-bounded-execution.js` gate evaluates the
+existing mandate and issuer, reserves the existing COP budget before
+invocation, passes the exact admitted execution context to the handler,
+settles the observed usage and checks the capability and effect counts
+in the receipt. The form adapter preserves its existing verifier,
+argument contract, budget and idempotency namespace. MCP resolves the
+server-registered bounded adapters and projects their receipts through a
+shared return path. External effects retain their own governing contracts.
+
+The first additional adapter is `browser.hosted.interact` for opening
+an HTTPS tab in an explicit browser instance. It reuses the hosted
+navigation capability and the existing tab inventory to confirm the
+requested destination on the returned tab ID, without repeating an
+uncertain opening. Its direct admission uses the current, independently
+verified root mandate; the host-process grant is not a direct navigation
+grant. An unknown destination is an unconfirmed effect, not a reason to
+replay. Other interaction operations are not yet qualified for this
+adapter. The common gate does not grant any additional authority.
 
 Reality Test of 28 December 2026 (Ubikia #45): the original direct
 `browser.hosted.interact(open)` request was rejected by the former
