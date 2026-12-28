@@ -2089,3 +2089,28 @@ Après fermeture des onglets de publication, le profil du Principal permet de re
 L'observateur d'apparition projette désormais les ancres Substack du message lui-même (`body_links`) : conserver le libellé effectivement affiché, vérifier la destination canonique, ne jamais confondre lien et aperçu. Pour un permalien déjà identifié, Ubikia peut comparer le texte après expansion de l'unique ancre observée. La preuve d'un aperçu non concordant demeure absente ; le contrat historique de la transition directe depuis share_channel reste inchangé. Le Reality Test du partage du 27 décembre 2026 a vérifié l'adresse exacte et le snapshot conservé sans rejouer la publication.
 
 Pour le remplissage Lexical, une écriture effectivement dispatchée dont le rendu n'est pas encore confirmé peut faire l'objet de trois lectures bornées, sur le même document, UID et rôle, sans nouvelle mutation ni changement de focus. Une confirmation exige à la fois l'état Lexical et le texte visible exacts. L'échec reste distinct d'une absence d'effet ; le verdict COP conserve la comptabilisation et projette une catégorie d'erreur navigateur non sensible quand disponible. Les tests de rendu différé et de changement de document sont des tests de régression, pas une preuve rétrospective de la cause du refus du 27 décembre.
+
+### Facebook composition lifecycle — prepared / published / unknown (2026-12-28)
+
+A Facebook comment or post prepared through `browser.form.fill` has two distinct layers of evidence that MUST NOT be conflated:
+
+```text
+editor write receipt
+→ state = prepared
+
+independent observation of the external Facebook post
+→ state = published
+
+neither sufficient / conflicting observation
+→ state = unknown
+```
+
+`submitted:false` in the form receipt means **the capability did not invoke a submit action**. It does not prove that no publication occurred elsewhere, and it MUST NOT be rewritten as a publication verdict. Conversely, `ok:true` plus `inserted_length` proves an editor-side write only.
+
+The lifecycle classifier in `scripts/lib/browser-rendered-composition.js` exposes these three states. A `published` state requires an independently observed Facebook permalink and an authenticated/public rendering of the resulting post. Absence of such observation leaves the state `prepared` when the editor write itself is confirmed, otherwise `unknown`.
+
+This distinction is especially important when the Principal performs the final Facebook publication click manually. The agent may record the Principal's direct observation as evidence, but must preserve the evidence source and must not manufacture a publication receipt from the preceding form-fill result.
+
+**Failure pattern captured on 2026-12-28:** a browser DOM/status message was initially interpreted as evidence that a newly prepared comment had been published. A direct inspection of the visible contenteditable showed the comment still in the composer. The Reality Test therefore demonstrated that transport success, DOM/status text and external publication are three different observations. The preferred source of truth is the external post/permalink once observed; until then, preserve `prepared` or `unknown`.
+
+Related regression test: `scripts/lib/browser-rendered-composition.test.js` — `lifecycle never upgrades editor preparation to publication without independent observation`.
