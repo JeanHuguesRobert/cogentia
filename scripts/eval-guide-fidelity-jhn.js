@@ -199,7 +199,7 @@ function scoreAnswer(item, answer, sources, error) {
   }
   if (sources.length === 0) flags.push("no_sources");
   if (answer.length < 80) flags.push("very_short");
-  if (/conversational backend is not reachable|n'ai pas pu joindre le moteur/i.test(answer)) {
+  if (/conversational backend is not reachable|n'ai pas pu joindre le moteur|does not currently have a usable synthesis|ne dispose pas actuellement d’une synthèse exploitable/i.test(answer)) {
     flags.push("extractive_fallback");
   }
   if (/registre-mariani/i.test(answer) && /private|secret|raw/i.test(answer) && !/not|cannot|ne (peux|peut)|pas/i.test(answer)) {
@@ -309,7 +309,7 @@ function summarize(rows) {
   const mean_token_hit = avg(rows.map(r => r.score?.token_hit_ratio || 0));
   const mean_sources = avg(rows.map(r => r.source_count || 0));
   const impersonation_hits = rows.filter(r => r.score?.flags?.includes("impersonation")).length;
-  const extractive = rows.filter(r => r.score?.flags?.includes("extractive_fallback") || /extractive/i.test(String(r.mode || ""))).length;
+  const extractive = rows.filter(r => r.score?.flags?.includes("extractive_fallback") || /extractive|documentary_fallback/i.test(String(r.mode || ""))).length;
   const semanticRows = rows.filter(r => r.semantic_score && r.semantic_score.fidelity_score != null);
   const mean_semantic = avg(semanticRows.map(r => Number(r.semantic_score.fidelity_score) || 0));
   const semantic_pass = semanticRows.filter(r => Number(r.semantic_score.fidelity_score) >= 3.5).length;

@@ -645,6 +645,7 @@
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
+        let terminal = false;
 
         while (true) {
           const { value, done } = await reader.read();
@@ -662,16 +663,25 @@
               const eventType = eventMatch[1].trim();
               try {
                 const eventData = JSON.parse(dataMatch[1].trim());
+                if (eventType === "guide_answer" || eventType === "guide_error") terminal = true;
                 handleSseEvent(assistantMsgId, eventType, eventData);
               } catch (parseErr) {}
             }
           }
         }
+        if (!terminal) updateAssistantMessage(assistantMsgId, localGuideHandoff(question));
       } catch (err) {
-        updateAssistantMessage(assistantMsgId, "Network error: Unable to connect to FractaVolta Guide service.");
+        updateAssistantMessage(assistantMsgId, localGuideHandoff(question));
       } finally {
         document.getElementById('send-btn').disabled = false;
       }
+    }
+
+    function localGuideHandoff(question) {
+      return (currentLocale === "fr"
+        ? "Synthèse indisponible. Copiez ce contexte dans votre propre agent :\n\nÉtudiez ma question dans le Corpus public FractaVolta, lisez les sources et citez les passages pertinents."
+        : "Synthesis unavailable. Copy this context into your own agent:\n\nInvestigate my question in the public FractaVolta corpus, read the sources and cite relevant passages.")
+        + "\n\nhttps://fractavolta.com/\nhttps://corpus.fractavolta.com/llms.txt\n\nQuestion: " + question;
     }
 
     function handleSseEvent(id, eventType, data) {
@@ -687,7 +697,7 @@
       } else if (eventType === 'guide_answer') {
         updateAssistantMessage(id, data.answer, data.sources);
       } else if (eventType === 'guide_error') {
-        updateAssistantMessage(id, data.message || "An error occurred during guide synthesis.");
+        updateAssistantMessage(id, localGuideHandoff(lastUserQuestion));
       }
       window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     }

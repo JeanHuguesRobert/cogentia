@@ -130,7 +130,7 @@ try {
   assert.equal(httpMcp.guideHealth.service, "fractavolta-guide");
   assert.equal(httpMcp.guideCors, "https://fractavolta.com");
   assert.equal(httpMcp.guideChat.ok, true);
-  assert.equal(httpMcp.guideChat.mode, "extractive_fallback");
+  assert.equal(httpMcp.guideChat.mode, "documentary_fallback");
   assert.ok(httpMcp.guideChat.sources.length > 0);
 
   const rateStatuses = [];

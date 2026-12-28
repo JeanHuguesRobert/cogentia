@@ -137,3 +137,45 @@ publics, le changement de manifeste et les recherches ciblées.
 Puis vérifier un passage de contexte réel dans deux agents choisis,
 sur une question documentaire, sans appeler nos fournisseurs.
 Le service hébergé reste complémentaire pour les lecteurs sans agent.
+
+## Incrément : le fallback devient une orientation documentaire
+
+Le Principal précise que la disponibilité permanente de BYOAI ne remplace
+pas le comportement de repli du Guide hébergé. En cas d'échec de mobilisation
+des ressources d'inférence, quelle qu'en soit la cause, le Guide doit
+continuer à rendre un service documentaire utile.
+
+Le mode `documentary_fallback` remplace `extractive_fallback` sur les
+surfaces Guide HTTP existantes. Il ne présente plus un assemblage de
+phrases comme une synthèse. Il restitue des pistes attribuées (référence,
+lien disponible et extrait public associé) et un contexte copiable pour
+l'agent personnel, même en l'absence d'extraits. Les liens généraux
+utilisent les portes d'entrée existantes du portail, non les futures
+routes thématiques. Une vue de Livre ne s'élargit pas automatiquement
+parce que ses résultats sont vides.
+
+`ok:true` indique ici la livraison d'un service d'orientation, tandis que
+`synthesis_available:false` et
+`epistemic_status:documentary_orientation` distinguent explicitement
+cette restitution d'une réponse inférée. Le diagnostic reste dans
+`fallback.reason`; le coût et le reçu natif déjà observés sont préservés
+si une inférence a été consommée sans résultat valide. Le fallback lui-même
+ne lance aucune nouvelle inférence ni recherche web ; une recherche
+locale par mots-clés est possible si aucun résultat précédent n'est
+disponible et si la surface n'est pas restreinte à un Livre.
+
+Le client de distribution de la Factory préfère la question non envoyée
+à la précédente, ajoute le site du Livre et les points d'entrée du
+Corpus, et remplit le contexte BYOAI dès réception du fallback. Si le
+serveur ne répond pas, le navigateur peut toujours composer localement
+un contexte avec la question et ces liens. Le widget FractaVolta réutilise
+son panneau BYOAI existant et l'ouvre automatiquement sur ce mode ; il
+fait de même en cas d'erreur réseau. Ces mécanismes n'envoient rien à
+l'agent choisi par le lecteur.
+
+Qualification : suite HTTP JSON/SSE (legacy et pilote résident),
+test fail-fast (zéro appel de chat), et quatre tests dédiés couvrant
+références, quota, absence de sources, erreur de retrieval, résultat
+invalide, conservation du coût et résultat inconnu. Les fournisseurs
+sont simulés. Les copies distribuées des Guides des Livres restent à
+propager, et les vues thématiques du portail restent à implémenter.

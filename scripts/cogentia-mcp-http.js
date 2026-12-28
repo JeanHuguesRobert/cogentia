@@ -73,7 +73,7 @@ import { CapabilityInspector } from "./lib/john-diagnostic/inspectors/capability
 import {isWorkTurnHandoff,isHandoffYield,receiveWorkTurnHandoff} from "./lib/cop-work-turn-handoff.js";
 import { createProviderCircuitBreaker } from "./lib/provider-circuit-breaker.js";
 import { resolveSourceUrl, formatSourceMarkdownLink } from "./lib/source-deep-links.js";
-import { synthesizeSmartExtractiveAnswer } from "./lib/smart-extractive-synthesizer.js";
+import { documentaryFallback } from "./lib/guide-documentary-fallback.mjs";
 import { createSemanticAnswerCache } from "./lib/semantic-answer-cache.js";
 import { createConfiguredGuideSynthesisClient } from "./lib/guide-synthesis-runtime.mjs";
 import { createGuidePublishedRetrieval, createGuideSynthesisSurface } from "./lib/guide-synthesis-surface.mjs";
@@ -1499,9 +1499,9 @@ async function handleGuideChat(req, res) {
 
   const defaultLocale = normalizeLocale(payload.locale);
   if (!guideResidentOnly && payload.synthesis_policy === "cloudflare_resident") {
-    const body={ok:false,error:"guide_resident_not_enabled",message:publicErrorMessage(defaultLocale)};
-    if(guideWantsStream(req,payload)){writeSseHeaders(res);sendSse(res,"guide_error",body);sendSse(res,"done",{ok:false});return res.end();}
-    return sendJson(res,503,body);
+    const result=await guideFallback(question,defaultLocale,{error:"guide_resident_not_enabled"},null,null,profileResolution.profile);
+    if(guideWantsStream(req,payload)){writeSseHeaders(res);sendSse(res,"guide_answer",result.body);sendSse(res,"done",{ok:true});return res.end();}
+    return sendJson(res,result.status,result.body);
   }
   if (guideResidentOnly) {
     const stream = guideWantsStream(req, payload);
@@ -1519,8 +1519,12 @@ async function handleGuideChat(req, res) {
       try { result=await guideResidentSurface({question,locale:defaultLocale,payload}); }
       catch { result={status:503,body:{ok:false,error:"guide_resident_turn_failed",message:publicErrorMessage(defaultLocale)}}; }
     }
+    if(!result.body.ok && result.status>=500) {
+      result=documentaryFallback({question,locale:defaultLocale,profile:"fractavolta",reason:result.body.error,
+        inference:result.body.inference});
+    }
     // No query, history or answer retained by this observation.
-    if(result.body.inference) guideResidentObservation={at:new Date().toISOString(),status:result.body.ok?"candidate":"failed",
+    if(result.body.inference) guideResidentObservation={at:new Date().toISOString(),status:result.body.synthesis_available===false?"failed":result.body.ok?"candidate":"failed",
       usage:result.body.inference.usage,code:result.body.error||null};
     if(stream){
       sendSse(res,result.body.ok?"guide_answer":"guide_error",result.body);
@@ -1536,12 +1540,17 @@ async function handleGuideChat(req, res) {
 
   // The governed turn resolves intent exactly once (V2 or legacy).
   // Do not dispatch a second, discarded inference at the HTTP entry point.
-  const result = await produceGuideTurn(question, history, payload, {
-    locale: defaultLocale,
-    surface: resolvePublicChatSurface(payload, { surface: "fractavolta-public-guide" }),
-    model: guideModel,
-  });
-  return sendJson(res, result.status, result.body);
+  try {
+    const result = await produceGuideTurn(question, history, payload, {
+      locale: defaultLocale,
+      surface: resolvePublicChatSurface(payload, { surface: "fractavolta-public-guide" }),
+      model: guideModel,
+    });
+    return sendJson(res, result.status, result.body);
+  } catch {
+    const fallback=documentaryFallback({question,locale:defaultLocale,profile:profileResolution.profile||"fractavolta",reason:"guide_turn_failed"});
+    return sendJson(res,fallback.status,fallback.body);
+  }
 }
 
 async function handleGuidePrepareAct(req, res) {
@@ -1604,8 +1613,8 @@ async function handleGuideChatStream(res, question, locale, history = [], payloa
       emit("guide_status", {
         stage: "chat_unavailable",
         message: locale === "fr"
-          ? "Moteur conversationnel indisponible; reponse extractive."
-          : "Conversational backend unavailable; using extractive answer.",
+          ? "Moteur conversationnel indisponible ; préparation de pistes documentaires."
+          : "Conversational backend unavailable; preparing documentary leads.",
         reason: chatCap.reason,
       });
     }
@@ -1762,13 +1771,9 @@ async function handleGuideChatStream(res, question, locale, history = [], payloa
       elapsed_ms: Date.now() - startedAt,
     });
   } catch (error) {
-    sendSse(res, "guide_error", {
-      ok: false,
-      error: "guide_stream_failed",
-      message: publicErrorMessage(locale),
-      detail: process.env.NODE_ENV === "production" ? undefined : error.message,
-      elapsed_ms: Date.now() - startedAt,
-    });
+    const fallback=documentaryFallback({question,locale,profile:profile||"fractavolta",reason:"guide_stream_failed"});
+    sendSse(res,"guide_answer",fallback.body);
+    sendSse(res,"done",{ok:true,elapsed_ms:Date.now()-startedAt});
   } finally {
     res.end();
   }
@@ -3297,64 +3302,25 @@ function normalizeGuideCitations(answer, sources) {
 }
 
 async function guideFallback(question, locale, routed, retrieval = null, web = null, profile = null) {
-  // A scoped Guide must never broaden an empty selection to the entire corpus.
-  if (profile?.sourceScope) {
-    retrieval = filterRetrievalForProfile(retrieval || {}, profile);
-    if (!retrieval.sources?.length) {
-      return { status: 200, body: {ok: true, service: "fractavolta-guide", mode: "extractive_fallback",
-        mandate: profile.mandate, question, locale, sources: [], grounding: "no_profile_sources",
-        answer: locale === "fr" ? "Aucun passage du livre ne permet de répondre à cette question." : "No matching passage was found in the book.",
-        warnings: ["guide_chat_backend_unavailable", "profile_no_admissible_sources"]} };
-    }
-  }
-  let pack = null;
-  if (retrieval?.sources?.length) {
-    pack = retrievalPack(question, retrieval);
-  } else {
+  // Never broaden a scoped book's selection or launch an auxiliary inference.
+  if (profile?.sourceScope) retrieval = filterRetrievalForProfile(retrieval || {}, profile);
+  let pack = retrieval?.sources?.length ? retrievalPack(question, retrieval) : null;
+  if (!pack && !profile?.sourceScope) {
     try {
       pack = await core.callTool("cogentia_context_pack", {
-        query: question,
-        mode: guideFreeOnly ? "keyword" : "hybrid",
-        limit: Math.min(guideLimit, 5),
-        budget: Math.min(guideBudget, 6000),
-        format: "json",
+        query:question,mode:"keyword",limit:Math.min(guideLimit,5),
+        budget:Math.min(guideBudget,6000),format:"json"
       });
     } catch {}
   }
-  if (pack?.ok) {
-    return {
-      status: 200,
-      body: {
-        ok: true,
-        service: "fractavolta-guide",
-        mode: "extractive_fallback",
-        mandate: guideMandate,
-        question,
-        locale,
-        answer: sanitizeSurfaceAnswer(extractiveAnswer(locale, pack, question, profile)),
-        sources: mergeGuideSources(pack.sources, web?.sources),
-        context: summarizeGuideContext(pack, retrieval, web),
-        s7: retrieval?.s7 || null,
-        warnings: [
-          "guide_chat_backend_unavailable",
-          ...(routed?.error === "guide_provider_invalid_completion"
-            ? ["guide_synthesis_provider_error"]
-            : []),
-          ...(pack.warnings || []),
-          ...(web?.warnings || []),
-        ],
-      },
-    };
-  }
-  return {
-    status: routed.status || 502,
-    body: {
-      ok: false,
-      service: "fractavolta-guide",
-      error: routed.body?.error?.type || routed.error || "guide_chat_failed",
-      message: publicErrorMessage(locale),
-    },
-  };
+  const context=Array.isArray(pack?.context)?pack.context:pack?.context?.excerpts;
+  const result=documentaryFallback({question,locale,profile:profile||"fractavolta",
+    sources:safeSources(pack?.sources),excerpts:Array.isArray(context)?context:[],
+    reason:routed?.error||"guide_synthesis_unavailable"});
+  result.body.mandate=profile?.mandate||guideMandate;
+  result.body.warnings.push(...(pack?.warnings||[]));
+  if(profile?.sourceScope&&!result.body.sources.length)result.body.warnings.push("profile_no_admissible_sources");
+  return result;
 }
 
 function retrievalPack(question, retrieval) {
@@ -3475,21 +3441,6 @@ function loadGuidePublicReadonlyAgents() {
   return "";
 }
 
-function extractiveAnswer(locale, pack, question = "", profile = null) {
-  const sources = safeSources(pack?.sources);
-  const context = Array.isArray(pack?.context) ? pack.context : pack?.context?.excerpts;
-  const excerpts = Array.isArray(context) ? context.filter(e => e?.text) : [];
-  if (profile?.sourceScope) {
-    // The browser already renders links from the structured source cards.
-    return synthesizeSmartExtractiveAnswer({question, excerpts, sources, locale, passagesOnly: true});
-  }
-  return synthesizeSmartExtractiveAnswer({
-    question,
-    excerpts,
-    sources,
-    locale,
-  });
-}
 
 async function guideOpenAiChatCompletions(payload = {}) {
   // Guard: OpenAI API credits must be preserved for lightweight embeddings only.

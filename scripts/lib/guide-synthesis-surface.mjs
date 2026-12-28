@@ -2,6 +2,7 @@
  * admitted published Git bytes. Never send indexed snippets or history.
  */
 import {readFileSync} from 'node:fs';
+import {documentaryFallback} from './guide-documentary-fallback.mjs';
 import {createPublicResourceReader,readPublicOriginAttestation} from './corpus-file-browser.js';
 const REPO='FractaVolta',ORIGIN='JeanHuguesRobert/FractaVolta';
 const normalize=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
@@ -93,11 +94,12 @@ export function createGuideSynthesisSurface({retrieve,client}={}){
   if(payload.cloudflare_disclosure_confirmed!==true)return error(400,'guide_disclosure_required',
     locale==='fr'?'Confirmez la transmission de cette question à Cloudflare.':'Confirm sending this question to Cloudflare.');
   let sources;
-  try{sources=await retrieve(question);}catch{return error(503,'guide_public_retrieval_unavailable','Sources publiques indisponibles.');}
-  if(!sources.length)return error(200,'guide_no_public_sources','Aucune source publique pertinente retrouvée.');
-  const result=await client({question,sources,disclosureConfirmed:true});
+  try{sources=await retrieve(question);}catch{return documentaryFallback({question,locale,reason:'guide_public_retrieval_unavailable'});}
+  if(!sources.length)return documentaryFallback({question,locale,reason:'guide_no_public_sources'});
+  let result;
+  try{result=await client({question,sources,disclosureConfirmed:true});}catch{result={ok:false,code:'guide_resident_outcome_unknown'};}
   const evidence=result.receipt_ref?{inference:{provider:result.provider,model:result.model,usage:result.usage,receipt_ref:result.receipt_ref}}:{};
-  if(!result.ok)return error(result.http_status||503,result.code,locale==='fr'?'La synthèse gratuite n’a pas produit de réponse exploitable.':'The free synthesis did not return a usable answer.',evidence);
+  if(!result.ok)return documentaryFallback({question,locale,sources,excerpts:sources,reason:result.code,...evidence});
   return {status:200,body:{ok:true,service:'fractavolta-guide',mode:'cloudflare_resident',locale,
     answer:result.answer,sources:result.sources.map(s=>({source_id:s.id,url:s.url,github_url:s.url,title:s.id,repo:REPO})),
     warnings:['citation_shape_pass_review_required'],epistemic_status:result.epistemic_status,...evidence}};

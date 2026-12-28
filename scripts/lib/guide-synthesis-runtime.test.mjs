@@ -41,5 +41,5 @@ test('retrieval uses scoped published blobs rather than search snippets, and no 
  assert.equal((await surface({question:'stockage mobile',payload:{}})).status,400);
  assert.equal(calls,0);
  const result=await surface({question:'stockage mobile',payload:{cloudflare_disclosure_confirmed:true,history:[{content:'private'}]}});
- assert.equal(result.body.ok,false);assert.equal(result.body.inference.usage.neurons,12);assert.equal(calls,1);
+ assert.equal(result.body.mode,"documentary_fallback");assert.equal(result.body.synthesis_available,false);assert.equal(result.body.inference.usage.neurons,12);assert.equal(calls,1);
 });

@@ -135,7 +135,7 @@ try {
   const elapsed = Date.now() - started;
 
   assert.equal(chat.ok, true);
-  assert.equal(chat.mode, "extractive_fallback");
+  assert.equal(chat.mode, "documentary_fallback");
   assert.ok(chat.warnings.includes("guide_chat_fail_fast") || chat.warnings.includes("guide_chat_llm_unavailable"));
   assert.equal(chat.chat?.available, false);
   assert.ok(chat.sources?.length >= 1);

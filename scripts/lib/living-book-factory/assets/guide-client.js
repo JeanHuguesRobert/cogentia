@@ -191,9 +191,12 @@
       notice("guide-status","Réponse annulée localement. Le traitement distant peut avoir déjà commencé.");
     });
     on("compose-agent","click",function(){
-      var problem=lastUserText()||(question&&question.value.trim());
+      var problem=(question&&question.value.trim())||lastUserText();
       if(!problem)return notice("agent-status","Formulez d'abord une question.");
       var prompt=["Analyse indépendante, sans action externe. Distinguez sources, faits, hypothèses, objections et corrections.",
+        "Livre Vivant : "+GUIDE_TITLE+" ("+GUIDE_PROFILE+")",
+        "Site du Livre : "+new URL("./",window.location.href).href,
+        "Navigation du Corpus public : https://corpus.fractavolta.com/llms.txt\nCatalogue des Livres : https://corpus.fractavolta.com/livres-vivants",
         "Problème du visiteur :\n"+problem];
       if(el("include-guide").checked&&last("assistant")) {
         var selectedGuide=last("assistant");
@@ -280,15 +283,25 @@
         mode:explore ? "explore" : "documentary",grounding:grounded,sourceCount:sourceCount,
         sources:sanitizeSources(body.sources)});
       saveTurns();render();notice("guide-stream","");
+      if(body.mode==="documentary_fallback" && body.fallback && typeof body.fallback.prompt==="string"){
+        el("agent-prompt").value=body.fallback.prompt;
+        notice("agent-status","Pistes et contexte prêts à copier dans votre agent personnel.");
+        notice("guide-status","Pistes documentaires disponibles ; poursuivez avec votre agent personnel.");
+        return;
+      }
       notice("guide-status",grounded === "no_profile_sources" ?
         "Réponse sans source admissible : hypothèses et inconnues à vérifier, non faits établis." :
         "Réponse reçue et sources identifiées. La conservation distante reste à vérifier.");
     }).catch(function () {
       if (stamp !== generation) return;
       notice("guide-stream","");
-      notice("guide-status",timedOut ?
-        "Délai de 90 secondes dépassé ; réponse interrompue, conservation distante inconnue." :
-        "Réponse interrompue ou incomplète. Réessayez ; la conservation distante reste inconnue.");
+      el("agent-prompt").value=["Étudiez ma question dans le contexte du Livre Vivant "+GUIDE_TITLE+".",
+        "Site du Livre : "+new URL("./",window.location.href).href,
+        "Corpus : https://corpus.fractavolta.com/llms.txt",
+        "Catalogue : https://corpus.fractavolta.com/livres-vivants",
+        "Question : "+clean,"Consultez les sources et citez les passages pertinents."].join("\n\n");
+      notice("agent-status","Contexte prêt à copier dans votre agent personnel.");
+      notice("guide-status","Synthèse indisponible : poursuivez avec votre agent personnel.");
     }).finally(function () {
       if (watchdog !== null && typeof clearTimeout === "function") clearTimeout(watchdog);
       if (stamp === generation) { busy = false; activeController = null; }

@@ -601,8 +601,10 @@ try {
     locale: "en",
   });
   assert.equal(incompleteFree.ok, true);
-  assert.equal(incompleteFree.mode, "extractive_fallback");
-  assert.match(incompleteFree.answer, /FractaVolta public context/);
+  assert.equal(incompleteFree.mode, "documentary_fallback");
+  assert.equal(incompleteFree.synthesis_available,false);
+  assert.match(incompleteFree.fallback.prompt,/corpus.fractavolta.com/);
+  assert.ok(incompleteFree.fallback.passages.length);
   assert.ok(incompleteFree.warnings.includes("guide_chat_backend_unavailable"));
   assert.ok(seenEntries.filter(Boolean).every(entry => entry === "public"));
 
@@ -802,7 +804,7 @@ try {
       assert.equal(health.context.chat.available,good);
       const req={question:"Lean Mode qualification FractaVolta sources zebra",locale:"en",force_refresh:true,web_search:true};
       const answer=await postJson(leanBase+"/guide/chat",req);
-      assert.equal(answer.mode,good?"openrouter_free_fallback":"extractive_fallback");
+      assert.equal(answer.mode,good?"openrouter_free_fallback":"documentary_fallback");
       const stream=await postSse(leanBase+"/guide/chat",{...req,stream:true});
       assert.equal(stream.find(x=>x.name==="guide_answer")?.data.mode,answer.mode);
       assert.equal(seenMagistralPayloads.length,old.mag);assert.equal(seenChatPayloads.length,old.chat);
@@ -881,7 +883,7 @@ try {
     assert.equal(nativeCalls,2);
     assert.deepEqual([seenMagistralPayloads.length,seenChatPayloads.length,seenPlannerPayloads.length,seenOpenRouterPayloads.length,seenBrave],old);
     const notEnabled=await fetch(mcpBase+"/guide/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...q,synthesis_policy:"cloudflare_resident",cloudflare_disclosure_confirmed:true})});
-    assert.equal(notEnabled.status,503);assert.equal((await notEnabled.json()).error,"guide_resident_not_enabled");
+    assert.equal(notEnabled.status,200);assert.equal((await notEnabled.json()).fallback.reason,"guide_resident_not_enabled");
   }finally{resident.kill();nativeServer.close();}
   console.log(JSON.stringify({
     ok: true,
