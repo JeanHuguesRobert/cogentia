@@ -14,7 +14,7 @@ test('local discovery, authority separation, revocation and no ordinary chunks o
   const repo=path.join(root,'repo'),dir=path.join(repo,'projects/demo'),data=path.join(root,'data');
   fs.mkdirSync(path.join(dir,'projections'),{recursive:true});
   const manifest={schema:'living-book/v1',book:{id:'demo',title:'Demo',canonical_host:'demo.example.org',language:'en'},institution:{publisher:'Fixture'},editorial:{book:true,magazine:false,site:true}};
-  fs.writeFileSync(path.join(dir,'manifest.yml'),JSON.stringify(manifest));
+  fs.writeFileSync(path.join(dir,'living-book.yml'),JSON.stringify(manifest));
   const rel='projects/demo/resource.md',full=path.join(repo,rel),selection=path.join(dir,'projections/resources-working.yml');
   const raw='---\ntitle: Zephyrlocal\nvisibility: public\n---\n# Zephyrlocal\n\nA unique local discovery fixture.\n';
   fs.writeFileSync(full,raw);

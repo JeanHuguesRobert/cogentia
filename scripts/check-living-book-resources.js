@@ -29,7 +29,7 @@ const build = (book, output) => renderResourceProjections(path.join(root, 'proje
   { selection: 'selection.yml', out: path.join(root, output) });
 try {
   for (const book of ['first', 'second']) {
-    write('projects/' + book + '/manifest.yml', yaml.dump({ book: { id: book, title: book } }));
+    write('projects/' + book + '/living-book.yml', yaml.dump({ book: { id: book, title: book } }));
     select(book, [a,b]);
   }
   write(a.source, publicDoc('Dossier', '# Hypothèse\n\n[preuve](evidence.md) [non sélectionné](secret.md) [externe](https://example.org) [invalide](javascript:alert%281%29)\n\n<script>alert(1)</script>\n\n![image](private.png)\n'));
@@ -113,12 +113,12 @@ try {
   // Batch orchestration: two books share a source; the third is independent.
   const other = {id:'other',route:'/ressources/other.html',source:'sources/other.md'};
   write(other.source,publicDoc('Other','Independent.'));
-  write('projects/third/manifest.yml',yaml.dump({book:{id:'third',title:'Third'}}));
+  write('projects/third/living-book.yml',yaml.dump({book:{id:'third',title:'Third'}}));
   for (const [book, resources] of [['first',[moved,b]],['second',[moved,b]],['third',[other]]]) {
     write('projects/'+book+'/projections/resources-working.yml',yaml.dump({resources}));
   }
   // An ordinary book with no declared resource selection is not rebuilt.
-  write('projects/legacy/manifest.yml',yaml.dump({book:{id:'legacy',title:'Legacy'}}));
+  write('projects/legacy/living-book.yml',yaml.dump({book:{id:'legacy',title:'Legacy'}}));
   const cache=fs.mkdtempSync(path.join(os.tmpdir(),'lbf-cache-'));
   try {
     const batch=(plan=false)=>buildResourceBatch(root,{out:cache,plan}).books;

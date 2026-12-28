@@ -17,7 +17,7 @@ test('resolve a real Git source, transform only the fixture, render, then re-anc
   const write=(name,body)=>fs.writeFileSync(path.join(book,name),body);
   const commit=()=>{git('add','.');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','fixture');return git('rev-parse','HEAD');};
   git('init','-q');git('remote','add','origin','https://github.com/fixture/corpus.git');
-  write('manifest.yml',JSON.stringify({book:{id:'fixture',title:'Fixture'},projection:{selection:'projections/resources-working.yml'}}));
+  write('living-book.yml',JSON.stringify({book:{id:'fixture',title:'Fixture'},projection:{selection:'projections/resources-working.yml'}}));
   fs.mkdirSync(path.join(book,'projections'));
   const name='projects/fixture/sample.md',route='/ressources/sample.html';
   write('projections/resources-working.yml',JSON.stringify({status:'working',resources:[{id:'sample',route,source:name,editorial_edit:true}]}));

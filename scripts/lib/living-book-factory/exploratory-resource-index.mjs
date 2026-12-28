@@ -22,7 +22,7 @@ export function resourceDiscoveryEvidence(root){
  }catch{return result;}
  for(const e of entries){
   if(!/^[a-z0-9][a-z0-9-]*$/.test(e.name))continue;
-  const dir=path.join(base,'projects',e.name),manifest=path.join(dir,'manifest.yml'),selection='projections/resources-working.yml',selectionPath=path.join(dir,selection);
+  const dir=path.join(base,'projects',e.name),manifest=path.join(dir,'living-book.yml'),selection='projections/resources-working.yml',selectionPath=path.join(dir,selection);
   try{
    if(fs.realpathSync(dir)!==dir||fs.realpathSync(manifest)!==manifest||fs.realpathSync(selectionPath)!==selectionPath)continue;
    if(fs.statSync(manifest).size>256000||fs.statSync(selectionPath).size>256000)continue;

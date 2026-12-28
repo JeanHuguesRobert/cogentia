@@ -42,7 +42,7 @@ test('isolated proof binds cover bytes to reference manifest and recipe; no free
   const project=path.join(root,'projects','fixture');
   const write=(f,v)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,Buffer.isBuffer(v)||typeof v==='string'?v:JSON.stringify(v));};
   const source=(n,v)=>write(path.join(project,n),v);
-  source('manifest.yml',manifest);
+  source('living-book.yml',manifest);
   source('chapter.md','---\ntitle: Chapitre\nvisibility: public\n---\nTexte.');
   source('projections/working.yml',{status:'working',chapters:['chapter.md'],edition_identity:'projections/identity.json'});
   source('projections/identity.json',identity);

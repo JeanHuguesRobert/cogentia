@@ -56,6 +56,8 @@ def load(config_path):
     if cfg["source_path"] != "projects/" + project.name:
         raise ValueError("Source path differs from project")
     name = source_path(cfg["source_manifest"])
+    if name != "living-book.yml":
+        raise ValueError("Expected canonical living-book.yml")
     manifest = yaml.load((project/name).read_text(encoding="utf-8"), Loader=UniqueLoader)
     if manifest.get("schema") != "living-book/v1" or manifest["book"]["id"] != project.name:
         raise ValueError("Manifest identity mismatch")

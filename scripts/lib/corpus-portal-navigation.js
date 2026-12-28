@@ -29,7 +29,7 @@ export function buildBookCatalogue(reader){
     const readme=available(reader,'barons-Mariani',project+'/README.md');
     const guidePath=['site/llms.txt','web/llms.txt'].map(p=>project+'/'+p).find(p=>available(reader,'barons-Mariani',p));
     const guide=guidePath&&getText(reader,'barons-Mariani',guidePath);
-    const manifest=getText(reader,'barons-Mariani',project+'/living-book.yml')||getText(reader,'barons-Mariani',project+'/manifest.yml');
+    const manifest=getText(reader,'barons-Mariani',project+'/living-book.yml');
     const meta=manifest?yaml.load(manifest)?.book:null;
     const title=meta?.title||guide?.match(/^# (.+)$/m)?.[1]||readme.metadata?.title||id;
     const description=meta?.description||readme.metadata?.description||guide?.match(/^> (.+)$/m)?.[1];

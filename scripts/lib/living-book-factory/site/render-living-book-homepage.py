@@ -307,7 +307,7 @@ def render(config_path):
     if cfg.get("audience") is not None:
         import yaml
         opt=cfg["audience"]
-        if not isinstance(opt,dict) or set(opt)!={"source_manifest"} or opt["source_manifest"] not in ("manifest.yml","living-book.yml") or cfg.get("navigation_only"):
+        if not isinstance(opt,dict) or set(opt)!={"source_manifest"} or opt["source_manifest"] != "living-book.yml" or cfg.get("navigation_only"):
             raise ValueError("Invalid audience declaration")
         m=yaml.safe_load((site.parent/opt["source_manifest"]).read_text(encoding="utf-8"))
         b=m["book"]

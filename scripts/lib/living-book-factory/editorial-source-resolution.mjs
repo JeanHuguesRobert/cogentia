@@ -45,8 +45,7 @@ function selected(root,head,book,pathname,target){
   if(matches.length!==1||target.anchor!=='resource-'+matches[0].id)throw Error('source_not_selected');
   return {selection,entry:matches[0],reader:'resource'};
  }
- const exists=text(root,'ls-tree',head,'--',prefix+'living-book.yml');
- const manifest=prefix+(exists?'living-book.yml':'manifest.yml'),m=yaml(root,head,manifest);
+ const manifest=prefix+'living-book.yml',m=yaml(root,head,manifest);
  if(m.book?.id!==book||!rel(m.projection?.selection))throw Error('working_manifest_required');
  const selection=prefix+m.projection.selection,data=yaml(root,head,selection);
  if(data.status!=='working'||data.frozen!==false)throw Error('working_selection_required');

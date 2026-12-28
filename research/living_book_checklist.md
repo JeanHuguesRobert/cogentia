@@ -159,7 +159,7 @@ A Living Book is fundamentally an editorial system coupled to an identifiable, e
 
 ```text
 project-root/
-├── manifest.yml                # Mandatory: living-book/v1 declaration
+├── living-book.yml                # Mandatory: living-book/v1 declaration
 ├── architecture.md             # Project architecture specification
 ├── editorial-architecture.md   # Editorial guidelines and governance
 ├── corpus.yml                  # Machine-readable corpus graph descriptor
@@ -205,9 +205,9 @@ Every fully realized Living Book **MUST** instantiate the five structural faces 
 
 ---
 
-### 6. Declarative Manifest (`manifest.yml`)
+### 6. Declarative Manifest (`living-book.yml`)
 
-- [ ] **REQ-TEC-11 (Canonical Schema)**: Every Living Book project root **MUST** contain a valid `manifest.yml` adhering to the `living-book/v1` schema.
+- [ ] **REQ-TEC-11 (Canonical Schema)**: Every Living Book project root **MUST** contain a valid `living-book.yml` adhering to the `living-book/v1` schema.
 - [ ] **REQ-TEC-12 (Required Manifest Properties)**: The manifest **MUST** declare:
   - `schema`: exactly `living-book/v1`.
   - `book.id`: unique kebab-case identifier.
@@ -310,7 +310,7 @@ TECHNICAL & STRUCTURAL COMPLIANCE:
 [ ] REQ-TEC-08  Face 4B: Agent != Corpus Epistemic Notice
 [ ] REQ-TEC-09  Face 5A: Structured Engagement Intake
 [ ] REQ-TEC-10  Face 5B: Intentional Act Requirement
-[ ] REQ-TEC-11  living-book/v1 manifest.yml Present
+[ ] REQ-TEC-11  living-book/v1 living-book.yml Present
 [ ] REQ-TEC-12  Required Manifest Fields Populated
 [ ] REQ-TEC-13  Triple Projection Output (HTML + PDF + EPUB)
 [ ] REQ-TEC-14  preview.yml Tracking Generation State

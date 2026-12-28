@@ -168,6 +168,16 @@ try {
     fs.writeFileSync(manifestPath, originalManifest, 'utf8');
   }
 
+  // A retired naming convention must not silently become an alternate live interface.
+  const retiredPath = path.join(bookDir, 'manifest.yml');
+  fs.renameSync(manifestPath, retiredPath);
+  try {
+    assert.throws(() => inspectLivingBook(bookDir), /manifest/i);
+    assert.throws(() => inspectLivingBook(retiredPath), /canonical living-book.yml/);
+    assert.throws(() => renderLivingBookProjections(bookDir), /living-book.yml not found/);
+    assert.throws(() => renderLivingBookProjections(retiredPath), /canonical living-book.yml/);
+  } finally { fs.renameSync(retiredPath, manifestPath); }
+
   // Check Janus separation in editorial-architecture.md
   const edArch = fs.readFileSync(path.join(bookDir, 'editorial-architecture.md'), 'utf8');
   assert.ok(edArch.includes('Janus'), 'Janus separation must be documented when enabled');

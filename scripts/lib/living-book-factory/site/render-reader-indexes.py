@@ -25,7 +25,7 @@ def project_reader_indexes(project, site=None):
     if set(cfg)!={"schema","indexes"}:
         raise ValueError("Invalid integrated reader index declaration")
     root=Path(subprocess.check_output(["git","-C",str(project),"rev-parse","--show-toplevel"],text=True).strip()).resolve()
-    manifest=next((project/n for n in ("living-book.yml","manifest.yml") if (project/n).is_file()))
+    manifest=project/"living-book.yml"
     rel=yaml.safe_load(manifest.read_text())["projection"]["selection"]
     selected=(project/rel).resolve()
     if not selected.is_relative_to(project):

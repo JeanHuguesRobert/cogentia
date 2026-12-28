@@ -273,8 +273,8 @@ async function main() {
       if (!positional[1] || positional.length !== 2 || typeof flags.out !== 'string' || Object.keys(flags).some(k => k !== 'out'))
         throw new Error('Usage: living-book render-tract <project_dir> --out <new_dir>');
       const project=fs.realpathSync(positional[1]);
-      const manifestFile=['living-book.yml','manifest.yml'].map(n=>path.join(project,n)).find(p=>fs.existsSync(p));
-      if (!manifestFile) throw new Error('Living Book manifest missing');
+      const manifestFile=path.join(project,'living-book.yml');
+      if (!fs.existsSync(manifestFile)) throw new Error('Living Book manifest missing: living-book.yml');
       const {manifest}=loadManifest(manifestFile);
       const identity=loadEditionIdentity(project,manifest,fs.existsSync(path.join(project,'projections/edition-identity.json')) ? 'projections/edition-identity.json' : undefined);
       const out=path.resolve(flags.out);

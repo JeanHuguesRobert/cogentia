@@ -17,7 +17,7 @@ consumers using the site layer without the Node rendering dependencies.
   references the manifest, optional institutional information, optional
   contribution categories/targets and additional reader-facing sections.
   Identity, publisher, editorial director and licence are read from
-  `living-book.yml` or `manifest.yml` as explicitly selected. The
+  `living-book.yml`. The
   contribution form prepares a local draft, with no automatic submission.
   The common cooperation section exposes discovery, contribution, encounters,
   cooperation and transmission. Optional `contact_email` is an explicitly
@@ -38,7 +38,7 @@ explicit immutable Factory revision, not a local copy of these modules.
 
 ## Audience (optional)
 
-A homepage may declare `"audience": {"source_manifest": "manifest.yml"}`
+A homepage may declare `"audience": {"source_manifest": "living-book.yml"}`
 (or `living-book.yml`). The manifest owns `book.id`, `book.canonical_host`
 and `book.target_audience` (string or list). The Factory projects a neutral
 readership description, an observation section and ordinary copy/native-share

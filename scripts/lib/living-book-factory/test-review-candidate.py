@@ -37,7 +37,7 @@ class ReviewTest(unittest.TestCase):
         project = cls.root / 'book'
         (project / 'projections').mkdir(parents=True)
         identity = {'schema':'living-book.edition-identity/v1','book_id':'fixture','edition':'n1','edition_id':'92561acb-114c-4afa-9b43-f62247d58e01','code':CODE,'state':'preparing','registry_revision':1,'canonical_url':'https://fixture.example'}
-        write_json(project/'manifest.yml', {'book':{'id':'fixture','title':'Fixture','canonical_host':'fixture.example'},'projection':{'selection':'projections/working.yml'}})
+        write_json(project/'living-book.yml', {'book':{'id':'fixture','title':'Fixture','canonical_host':'fixture.example'},'projection':{'selection':'projections/working.yml'}})
         write_json(project/'projections/identity.json',identity)
         write_json(project/'projections/working.yml',{'status':'working','frozen':False,'chapters':['chapter.md'],'edition_identity':'projections/identity.json'})
         (project/'chapter.md').write_text('---\ntitle: Fixture chapter\nvisibility: public\n---\n\n'+MARKER+'.\n')

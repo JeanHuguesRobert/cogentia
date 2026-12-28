@@ -144,7 +144,7 @@ test('final candidate is explicit, isolated, dated and does not freeze the regis
   try {
     const project=path.join(root,'book');fs.mkdirSync(path.join(project,'projections'),{recursive:true});
     const write=(name,body)=>fs.writeFileSync(path.join(project,name),typeof body==='string'?body:JSON.stringify(body));
-    write('manifest.yml',{book:{id:'fixture',title:'Fixture',canonical_host:'fixture.example'},projection:{selection:'projections/working.yml'}});
+    write('living-book.yml',{book:{id:'fixture',title:'Fixture',canonical_host:'fixture.example'},projection:{selection:'projections/working.yml'}});
     write('chapter.md','---\ntitle: Fixture\nvisibility: public\n---\n\nText.');
     const selection={status:'working',frozen:false,chapters:['chapter.md']};
     write('projections/working.yml',selection);

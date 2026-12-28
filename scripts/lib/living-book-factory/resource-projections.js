@@ -166,9 +166,8 @@ function page(title, book, body, interactiveTable=false, identity={}, topics=[])
 
 export function prepareResourceProjection(projectDir, { selection } = {}) {
   const root = fs.realpathSync(projectDir);
-  const manifestPath = ['living-book.yml', 'manifest.yml'].map(f => path.join(root, f))
-    .find(f => fs.existsSync(f));
-  if (!manifestPath) throw new Error('Book manifest not found');
+  const manifestPath = path.join(root, 'living-book.yml');
+  if (!fs.existsSync(manifestPath)) throw new Error('Book manifest not found: living-book.yml');
   const { manifest } = loadManifest(manifestPath);
   const book = manifest.book;
   if (!book?.id || !book?.title) throw new Error('Invalid book identity');

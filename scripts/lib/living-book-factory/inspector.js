@@ -14,17 +14,11 @@ export function inspectLivingBook(targetPath) {
   let manifestFile = null;
 
   if (fs.existsSync(projectDir) && fs.statSync(projectDir).isFile()) {
+    if (path.basename(projectDir) !== "living-book.yml") throw new Error("Expected canonical living-book.yml");
     manifestFile = projectDir;
     projectDir = path.dirname(projectDir);
   } else {
-    const candidates = ['manifest.yml', 'manifest.yaml', 'living-book.yml', 'living-book.yaml', 'living-book.json'];
-    for (const c of candidates) {
-      const p = path.join(projectDir, c);
-      if (fs.existsSync(p)) {
-        manifestFile = p;
-        break;
-      }
-    }
+    manifestFile = path.join(projectDir, 'living-book.yml');
   }
 
   if (!manifestFile || !fs.existsSync(manifestFile)) {

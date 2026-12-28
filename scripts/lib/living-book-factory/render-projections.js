@@ -225,15 +225,13 @@ function loadProofCover(projectDir, bookId, receiptPath) {
 export function renderLivingBookProjections(projectDirInput, options = {}) {
   let projectDir = path.resolve(projectDirInput);
   if (fs.existsSync(projectDir) && fs.statSync(projectDir).isFile()) {
+    if (path.basename(projectDir) !== "living-book.yml") throw new Error("Expected canonical living-book.yml");
     projectDir = path.dirname(projectDir);
   }
 
-  let manifestPath = path.join(projectDir, 'living-book.yml');
+  const manifestPath = path.join(projectDir, 'living-book.yml');
   if (!fs.existsSync(manifestPath)) {
-    manifestPath = path.join(projectDir, 'manifest.yml');
-  }
-  if (!fs.existsSync(manifestPath)) {
-    throw new Error(`Cannot render projections: living-book.yml or manifest.yml not found in ${projectDir}`);
+    throw new Error(`Cannot render projections: living-book.yml not found in ${projectDir}`);
   }
 
   const { manifest } = loadManifest(manifestPath);

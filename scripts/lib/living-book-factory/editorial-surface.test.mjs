@@ -15,7 +15,7 @@ test('explicit public resource renders pinned EDIT identity; dirty source reject
   const git=(...args)=>execFileSync('git',['-C',repo,...args],{stdio:['ignore','pipe','pipe']}).toString().trim();
   const write=(name,body)=>fs.writeFileSync(path.join(book,name),body);
   git('init','-q');git('remote','add','origin','https://github.com/fixture/corpus.git');
-  write('manifest.yml',JSON.stringify({book:{id:'fixture',title:'Fixture'},projection:{selection:'resources.yml'}}));
+  write('living-book.yml',JSON.stringify({book:{id:'fixture',title:'Fixture'},projection:{selection:'resources.yml'}}));
   write('resources.yml',JSON.stringify({resources:[{id:'sample',route:'/ressources/sample.html',source:'projects/fixture/sample.md',editorial_edit:true}]}));
   const body='---\ntitle: Fixture\nvisibility: public\n---\n\n| Key | Value |\n| --- | --- |\n| A | B |\n';
   write('sample.md',body);git('add','.');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','fixture');
