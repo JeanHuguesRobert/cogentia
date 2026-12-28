@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {execFileSync} from 'node:child_process';
+import {runDerivedProductReview} from './derived-product-review.mjs';
+import {runCorpusSleepCycle} from '../../run-corpus-sleep-cycle.js';
+
+const git=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{encoding:'utf8'}).trim();
+const guide='research/trails/carnets.md',graph='publications/ledger/substack-navigation.json',checker='cli/substack-navigation-audit.py';
+const fixtureChecker=`def check_guide(guide,navigation,reviewed):
+    old={x["id"]:x for x in reviewed["posts"]}
+    new={x["id"]:x for x in navigation["posts"]}
+    added=sorted(set(new)-set(old))
+    missing=[i for i in new if new[i]["url"] not in guide]
+    changed=[i for i in old if i in new and old[i]["body_sha256"]!=new[i]["body_sha256"]]
+    return dict(schema="ubikia.substack-guide-check/v1",scope="registered_observations_only",article_count=len(new),linked_count=len(new)-len(missing),missing_from_guide=missing,links_outside_registered_inventory=[],newly_registered=added,absent_from_current_inventory=[],changed_since_review=changed,new_observed_relations=[],previous_relations_not_currently_observed=[],not_observed_in_latest_scan=[],review_required=bool(added or missing or changed))
+`;
+test('pinned public trail review uses the existing queue, stable across unrelated commits; never edits sources',t=>{
+ const root=mkdtempSync(join(tmpdir(),'derived-sleep-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const repo=join(root,'ubikia'),queueRoot=join(root,'state');mkdirSync(repo);mkdirSync(queueRoot);
+ git(repo,'init','-b','main');git(repo,'config','user.name','Fixture');git(repo,'config','user.email','fixture@example.invalid');
+ const put=(p,s)=>{mkdirSync(join(repo,p,'..'),{recursive:true});writeFileSync(join(repo,p),s)};
+ const publish=()=>{git(repo,'add','.');git(repo,'commit','-m','published fixture');const rev=git(repo,'rev-parse','HEAD');git(repo,'update-ref','refs/remotes/origin/main',rev);return rev};
+ const a={id:'substack:1',url:'https://jeanhugues.substack.com/p/a',title:'A',published_at:'2026-06-01',body_sha256:'a'.repeat(64),coverage:'observed_in_latest_scan'};
+ const b={...a,id:'substack:2',url:'https://jeanhugues.substack.com/p/b',title:'B'};
+ const data=posts=>JSON.stringify({posts,relations:[]});
+ put(graph,data([a]));put(checker,fixtureChecker);const reviewed=publish();
+ put(guide,'---\nvisibility: public\ndocument_role: trail\nupdate_policy: UP-DERIVED-SOURCE-LOCKED\nreviewed_navigation_revision: "'+reviewed+'"\n---\n[A]('+a.url+')\n');publish();
+ const registryPath=join(root,'.cogentia.json');
+ const registry=visibility=>writeFileSync(registryPath,JSON.stringify({repos:[{name:'cogentia',path:'.',branch:'main',visibility:'public'},{name:'ubikia',path:'ubikia',branch:'main',visibility}]}));
+ registry('public');
+ const opts={root,registryPath,queueRoot,isIdle:()=>true};
+ const original=readFileSync(join(repo,guide),'utf8');
+ assert.equal(runDerivedProductReview(opts).code,'no_registered_drift');
+ assert.equal(existsSync(join(queueRoot,'.cogentia')),false);
+ put(graph,data([a,b]));publish();
+ const result=runDerivedProductReview(opts);assert.equal(result.status,'completed');assert.equal(result.new_review_queue_signals,1);assert.equal(result.changes.missing_from_guide,1);
+ const queue=join(queueRoot,'.cogentia/sleep_cycle_review_queue.jsonl'),before=readFileSync(queue,'utf8');
+ assert.equal(JSON.parse(before).maintenance.may_execute,false);
+ assert.equal(runDerivedProductReview(opts).new_review_queue_signals,0);
+ put('unrelated.md','Unrelated');publish();assert.equal(runDerivedProductReview(opts).new_review_queue_signals,0);
+ assert.equal(readFileSync(queue,'utf8'),before);assert.equal(readFileSync(join(repo,guide),'utf8'),original);
+ put(graph,data([{...a,body_sha256:'c'.repeat(64)},b]));publish();assert.equal(runDerivedProductReview({...opts,reportOnly:true}).new_review_queue_signals,0);
+ assert.equal(readFileSync(queue,'utf8'),before);
+ assert.equal(runDerivedProductReview(opts).new_review_queue_signals,1);
+ assert.equal(runDerivedProductReview({...opts,isIdle:()=>false}).status,'deferred');
+ assert.equal(runDerivedProductReview({...opts,maxWallTimeMs:0}).status,'deferred');
+ put(checker,'raise Exception("unpublished")');assert.equal(runDerivedProductReview(opts).code,'checker_source_not_converged');
+ registry('private');assert.equal(runDerivedProductReview(opts).code,'ubikia_not_admitted');
+});
+test('ordinary cycle consumes derived review after sync boundary; embedding-only excludes it',async()=>{
+ const keys=['COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY','COGENTIA_SLEEP_EMBEDDINGS_ENABLED','COGENTIA_MCP_STANDING_MISSION_ENABLED','COGENTIA_INTERACTION_CONFIG','COGENTIA_REGISTRY'];const prior=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ try{
+  for(const k of keys)delete process.env[k];
+  let calls=0;
+  const opts={json:true,force:true,noCopEvidence:true,skipRepoSync:true,skipConsolidation:true,
+    derivedReviewRunner:async()=>{calls++;return {status:'completed',candidate_count:0}},
+    candidateLearningHook:()=>{assert.equal(calls,1);return {}}};
+  const r=await runCorpusSleepCycle(opts);
+  assert.ok(r.phases.find(p=>p.name==='derived_product_review'));
+  assert.ok(r.phases.findIndex(p=>p.name==='derived_product_review')<r.phases.findIndex(p=>p.name==='candidate_learning'));
+  const d=await runCorpusSleepCycle({...opts,derivedReviewRunner:async()=>({status:'deferred',code:'foreground_or_system_demand'}),candidateLearningHook:()=>assert.fail('preempted')});assert.equal(d.status,'preempted');
+  process.env.COGENTIA_SLEEP_EMBEDDINGS_BACKFILL_ONLY='1';
+  const e=await runCorpusSleepCycle({...opts,remoteEmbeddingQualification:()=>({is_idle:true}),embeddingRunner:async()=>({status:'completed'})});
+  assert.equal(e.mode,'embedding_backfill_only');assert.equal(calls,1);
+ }finally{for(const k of keys){if(prior[k]===undefined)delete process.env[k];else process.env[k]=prior[k]}}
+});

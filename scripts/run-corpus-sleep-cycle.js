@@ -19,6 +19,7 @@ import { runConfiguredEmbeddings } from "./lib/corpus-sleep-cycle/configured-emb
 import {consumeEmbeddingWake,embeddingWakeEnvironment} from "./lib/corpus-sleep-cycle/embedding-wake.mjs";
 import { runConfiguredBudgetAudit } from "./lib/corpus-sleep-cycle/configured-budget-audit.mjs";
 import { runConfiguredContinuationReview } from "./lib/corpus-sleep-cycle/configured-continuation-review.mjs";
+import { runDerivedProductReview } from "./lib/corpus-sleep-cycle/derived-product-review.mjs";
 
 function nowMs() {
   return Date.now();
@@ -257,6 +258,24 @@ export async function runCorpusSleepCycle(options = {}) {
     }
   }
 
+  // #266: deterministic review of a living derivative before Monte Carlo.
+  // Read only already-published refs; a cached ref is not a new remote scan.
+  if (!options.interactionsOnly && (!options.skipRepoSync || options.derivedReviewRunner)) {
+    const run = options.derivedReviewRunner || runDerivedProductReview;
+    const remaining = budget.maxWallTimeMs === null ? 6000 : Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
+    const refreshFailed = [repoSync.status,repoSync.evidence?.last_status].some(s=>["failed","completed_with_errors","completed_with_blocks"].includes(s));
+    const blockedRepos = repoSync.evidence?.health?.blocked;
+    // Do not starve this independent review because another repository failed.
+    // Unknown failure coverage, or an explicit Ubikia failure, stays partial.
+    const relevantFailure = refreshFailed && (!Array.isArray(blockedRepos) || !blockedRepos.length || blockedRepos.some(r=>r.repo==="ubikia"));
+    const receipt = relevantFailure ? {phase:"derived_product_review",status:"PARTIAL",code:"published_refresh_failed"}
+      : await run({root,registryPath:options.registryPath,cacheRoot:options.cacheRoot,cacheOnly:options.cacheOnly,
+        scope:options.repoSyncScope||"all",view:options.view||"public",queueRoot:options.sleepStateRoot||process.env.COGENTIA_SLEEP_STATE_ROOT,
+        maxWallTimeMs:Math.min(6000,remaining),isIdle:()=>options.force||qualifySystemAvailability(options).is_idle});
+    phases.push({name:"derived_product_review",status:receipt.status,evidence:receipt});
+    if(receipt.status==="deferred")return {status:"preempted",reason:receipt.code,availability,budget:budgetStatus(budget),phases};
+  }
+
   // Phase 3: Candidate learning & Monte Carlo Consistency Audit
   if (!options.json) {
     console.log("\n[Phase 3] Candidate learning & Monte Carlo consistency audit...");
@@ -465,7 +484,8 @@ export async function runCorpusSleepCycle(options = {}) {
           interaction_evidence: phases.find((p) => p.name === "interaction_evidence")?.evidence || null,
           public_embedding_fill: phases.find((p) => p.name === "public_embedding_fill")?.evidence || null,
           cop_budget_integrity: phases.find((p) => p.name === "cop_budget_integrity")?.evidence || null,
-          continuation_condition_review: phases.find((p) => p.name === "continuation_condition_review")?.evidence || null
+          continuation_condition_review: phases.find((p) => p.name === "continuation_condition_review")?.evidence || null,
+          derived_product_review: phases.find((p) => p.name === "derived_product_review")?.evidence || null
         }
       });
       result.cop_evidence = copResult;
