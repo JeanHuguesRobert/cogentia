@@ -40,6 +40,7 @@ export class SimplePdfDocument {
       this.height = 841.89;
     }
     this.pages = [];
+    this.images = [];
   }
 
   addPage() {
@@ -71,6 +72,37 @@ export class SimplePdfDocument {
   addText(page, text, x, y, fontSize = 10, fontName = 'F1', gray = 0) {
     const escaped = escapePdfText(text);
     page.commands.push(`BT /${fontName} ${pt(fontSize)} Tf ${pt(gray)} g ${pt(x)} ${pt(y)} Td (${escaped}) Tj ET\n`);
+  }
+
+  // A verified, 8-bit RGB JPEG is embedded without resampling. Dimensions
+  // are read from its frame header, not trusted from a caller's declaration.
+  addJpeg(page, bytes, x, y, width, height) {
+    if (!Buffer.isBuffer(bytes) || bytes.length < 4 || bytes.readUInt16BE(0) !== 0xffd8)
+      throw new Error('Expected JPEG bytes');
+    let frame;
+    for (let i=2;i+4<bytes.length;) {
+      if (bytes[i++]!==255) break;
+      while (i<bytes.length && bytes[i]===255) i++;
+      const marker=bytes[i++];
+      if (marker===0xda || marker===0xd9 || i+2>bytes.length) break;
+      const length=bytes.readUInt16BE(i);
+      if (length<2 || i+length>bytes.length) break;
+      if ([0xc0,0xc1,0xc2].includes(marker) && length>=8) {
+        frame={precision:bytes[i+2],height:bytes.readUInt16BE(i+3),width:bytes.readUInt16BE(i+5),components:bytes[i+7]};
+        break;
+      }
+      i+=length;
+    }
+    if (!frame || frame.precision!==8 || frame.components!==3 || !frame.width || !frame.height)
+      throw new Error('Expected 8-bit, three-component JPEG');
+    if (![x,y,width,height].every(Number.isFinite) || width<=0 || height<=0 ||
+      x<0 || y<0 || x+width>this.width+0.01 || y+height>this.height+0.01)
+      throw new Error('JPEG rectangle outside page');
+    const name='Im'+(this.images.length+1);
+    this.images.push({name,bytes, ...frame});
+    (page.images??=[]).push(name);
+    page.commands.push(`q ${pt(width)} 0 0 ${pt(height)} ${pt(x)} ${pt(y)} cm /${name} Do Q\n`);
+    return frame;
   }
 
   // Build the binary PDF buffer with exact xref table
@@ -126,9 +158,10 @@ export class SimplePdfDocument {
       const streamBody = page.commands.join('');
       const streamLen = Buffer.byteLength(streamBody, 'latin1');
 
+      const imageResources = page.images?.length ? ' /XObject << '+page.images.map(name=>'/'+name+' '+(font3Id+Number(name.slice(2)))+' 0 R').join(' ')+' >>' : '';
       // Page Object
       offsets[pageId] = currentOffset;
-      addChunk(`${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pt(this.width)} ${pt(this.height)}] /Contents ${contentId} 0 R /Resources << /Font << /F1 ${font1Id} 0 R /F2 ${font2Id} 0 R /F3 ${font3Id} 0 R >> >> >>\nendobj\n`);
+      addChunk(`${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pt(this.width)} ${pt(this.height)}] /Contents ${contentId} 0 R /Resources << /Font << /F1 ${font1Id} 0 R /F2 ${font2Id} 0 R /F3 ${font3Id} 0 R >>${imageResources} >> >>\nendobj\n`);
 
       // Content Stream Object
       offsets[contentId] = currentOffset;
@@ -145,9 +178,17 @@ export class SimplePdfDocument {
     offsets[font3Id] = currentOffset;
     addChunk(`${font3Id} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n`);
 
+    for (let i=0;i<this.images.length;i++) {
+      const im=this.images[i], id=font3Id+i+1;
+      offsets[id]=currentOffset;
+      addChunk(`${id} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${im.width} /Height ${im.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>\nstream\n`);
+      addChunk(im.bytes);
+      addChunk('\nendstream\nendobj\n');
+    }
+
     // XRef Table
     const startXref = currentOffset;
-    const totalObjs = font3Id + 1;
+    const totalObjs = font3Id + 1 + this.images.length;
     addChunk(`xref\n0 ${totalObjs}\n`);
     addChunk('0000000000 65535 f \n');
     for (let i = 1; i < totalObjs; i++) {

@@ -187,6 +187,41 @@ function existingSiteNavigation(siteDir) {
   });
 }
 
+// Explicit proof-only input. Never run a project recipe or download an asset
+// implicitly during the ordinary publication build. The materialization
+// receipt binds the derived cover to the versioned descriptions and hashes.
+function loadProofCover(projectDir, bookId, receiptPath) {
+  const root=fs.realpathSync(path.join(projectDir,'press','cover'));
+  if (!root.startsWith(fs.realpathSync(projectDir)+path.sep)) throw Error('Cover sources outside project');
+  const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
+  const names=['iconography.json','cover.html','materialize.py'];
+  const files=names.map(n=>path.join(root,n));
+  for (const f of files) if (!fs.realpathSync(f).startsWith(root+path.sep)) throw Error('Cover source outside admitted directory');
+  const manifest=JSON.parse(fs.readFileSync(files[0],'utf8'));
+  const r=JSON.parse(fs.readFileSync(receiptPath,'utf8'));
+  if(manifest.schema!=='living-book.iconography/v1'||manifest.book_id!==bookId||
+      r.schema!=='living-book.cover-materialization/v1'||r.book_id!==bookId||
+      r.format!=='A5'||r.state!=='working-proof'||r.output?.file!=='cover-print.jpg')
+    throw Error('Invalid working cover materialization identity');
+  if (Object.keys(r.inputs||{}).sort().join(',')!==names.slice().sort().join(',')||
+      names.some((n,i)=>r.inputs[n]!==digest(fs.readFileSync(files[i]))))
+    throw Error('Cover recipe or manifest changed since materialization');
+  const assets=manifest.assets;
+  if (!Array.isArray(assets)||!assets.length||assets.length>8||
+      new Set(assets.map(x=>x.id)).size!==assets.length||
+      Object.keys(r.assets||{}).length!==assets.length||
+      assets.some(a=>a.commercial_reuse!=='permitted'||!a.credit||!a.rights||!a.source_page||!a.license_url||
+        !/^[0-9a-f]{64}$/.test(a.sha256)||r.assets[a.id]!==a.sha256))
+    throw Error('Cover source identity or reuse qualification missing');
+  const file=path.join(path.dirname(path.resolve(receiptPath)),r.output.file);
+  const bytes=fs.readFileSync(file);
+  if (bytes.length!==r.output.bytes||bytes.length>25*1024*1024||digest(bytes)!==r.output.sha256||
+      !Array.isArray(r.output.pixels)||r.output.pixels[0]<1700||r.output.pixels[1]<2400)
+    throw Error('Cover materialization content identity or resolution mismatch');
+  return {bytes,files,credits:assets.map(a=>a.credit+' — '+a.rights+' — '+a.source_page+' — '+a.license_url),
+    receipt:{schema:r.schema,inputs:r.inputs,assets:r.assets,output:r.output,environment:r.environment,equivalence:r.equivalence}};
+}
+
 export function renderLivingBookProjections(projectDirInput, options = {}) {
   let projectDir = path.resolve(projectDirInput);
   if (fs.existsSync(projectDir) && fs.statSync(projectDir).isFile()) {
@@ -206,6 +241,13 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
   const finalCandidate = options['final-candidate'] === true;
   if (options['final-candidate'] !== undefined && !finalCandidate) throw new Error('--final-candidate is a boolean flag');
   if (finalCandidate && !isolated) throw new Error('Final candidate requires isolated --out and --date');
+  const pdfFormat=options['pdf-format']??'A4';
+  const proof=options['pdf-format']!==undefined||options['cover-materialization']!==undefined;
+  if (!['A4','A5'].includes(pdfFormat)) throw Error('Unsupported PDF proof format');
+  if (proof && (!isolated||finalCandidate)) throw Error('Print proof requires isolated, non-final render');
+  if (options['cover-materialization']!==undefined &&
+      (pdfFormat!=='A5'||typeof options['cover-materialization']!=='string')) throw Error('Cover materialization requires A5 proof');
+
   let out;
   if (isolated) {
     if (typeof options.out !== 'string' || typeof options.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(options.date) || !Number.isFinite(Date.parse(options.date)) || new Date(options.date).toISOString().slice(0, 10) !== options.date) throw new Error('Isolated render requires --out <new_dir> and --date YYYY-MM-DD');
@@ -214,6 +256,10 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
     out = path.join(fs.realpathSync(path.dirname(out)), path.basename(out));
     const source = fs.realpathSync(projectDir);
     if (out === source || out.startsWith(source + path.sep)) throw new Error('Isolated render output must be outside source');
+    if(proof) {
+      const corpus=repositoryContext(source)?.root || source;
+      if(out===corpus||out.startsWith(corpus+path.sep))throw Error('Print proof output must be outside Git checkout');
+    }
   }
 
 
@@ -236,6 +282,8 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
   const editionLabel = finalCandidate ? 'Édition ' + bookMeta.editionIdentity.edition.replace(/^n/, 'n°') + ' · ' + bookMeta.date : 'Projection de travail · En préparation';
   const tractConfig = manifest.book?.canonical_host ? loadLivingTract(projectDir, manifest, bookMeta.editionIdentity) : null;
   if (tractConfig) bookMeta.tract = tractConfig.tract;
+  const cover=options['cover-materialization'] ? loadProofCover(projectDir,bookMeta.id,options['cover-materialization']) : null;
+  const printProof=proof ? {format:pdfFormat,state:'working-proof',...(cover?{cover:cover.receipt}:{})} : null;
   const linkWarnings = [];
   const repoContext = repositoryContext(projectDir);
   const siteRoot = path.join(projectDir, 'site');
@@ -328,7 +376,7 @@ export function renderLivingBookProjections(projectDirInput, options = {}) {
   }
 
   // 2. Generate PDF
-  const { pdfBuffer, sha256: pdfSha } = renderLivingBookPdf(bookMeta, chapters);
+  const { pdfBuffer, sha256: pdfSha } = renderLivingBookPdf(bookMeta, chapters,{format:pdfFormat,coverJpeg:cover?.bytes,coverCredits:cover?.credits,coverPixels:cover?.receipt.output.pixels});
   const pdfProjPath = path.join(projDir, 'preview.pdf');
   const pdfSitePath = path.join(siteDir, 'book.pdf');
   fs.writeFileSync(pdfProjPath, pdfBuffer);
@@ -524,6 +572,7 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
         size: epubBuffer.length
       }
     },
+    ...(printProof ? { print_proof: printProof } : {}),
     source_selection: selection ? { path: path.relative(projectDir, selection.selectionFile), sha256: selection.selectionSha256 } : null,
     sources: chapters.map(ch => ({ path: ch.file, part: ch.part, sha256: ch.sourceSha256 })),
     ...(selection?.editorialNotes.length ? { editorial_inputs: selection.editorialNotes.map(n => ({path:n.declaredPath,sha256:n.sha256})) } : {}),
@@ -545,6 +594,7 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
     const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
     const inputFiles = [manifestPath, selection.selectionFile, ...inputs.map(i => i.absolute), ...selection.editorialNotes.map(i=>i.absolute)];
     if (selection.editionIdentityFile) inputFiles.push(selection.editionIdentityFile);
+    if(cover) inputFiles.push(...cover.files);
     if (tractConfig?.profileFile) inputFiles.push(tractConfig.profileFile);
     const biographyFile=path.join(projectDir,'projections','biography-references.json');
     if (tractConfig && fs.existsSync(biographyFile)) inputFiles.push(biographyFile);
@@ -563,6 +613,7 @@ ${bookMeta.tract ? tractHtml(bookMeta.tract) : ''}
       schema: finalCandidate ? 'living-book.final-candidate/v1' : 'living-book.working-projection/v1', book_id: bookMeta.id,
       canonical_host: manifest.book.canonical_host, status: finalCandidate ? 'final-candidate-non-frozen' : 'working-non-frozen',
       projection_date: bookMeta.date, inputs: inputsByPath, files,
+      ...(printProof ? { print_proof: printProof } : {}),
       ...(finalCandidate ? { frozen: false, edition_date: bookMeta.date } : {}),
       ...(selection.editorialNotes.length ? { editorial_inputs: selection.editorialNotes.map(n=>({path:relative(n.absolute),sha256:n.sha256})) } : {}),
       ...(detached ? { tract_model: detached.manifest } : {}),

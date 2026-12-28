@@ -59,6 +59,8 @@ Options:
   --out <dir>                       Output directory for scaffolding or isolated working render.
   --date YYYY-MM-DD                 Required explicit projection date for isolated public render.
   --final-candidate                 Render dated edition for review; requires --out, --date and registered identity.
+  --pdf-format A5                   Isolated non-final print proof (A4 remains default).
+  --cover-materialization <json>    Verified A5 cover receipt from an explicit external materialization.
   --force                           Overwrite existing generated files during scaffolding.
   --json                            Emit output as JSON.
   --target <manifest_or_dir>        Target Living Book for syndication.

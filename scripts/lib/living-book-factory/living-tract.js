@@ -78,13 +78,19 @@ function wrap(text, max) {
   if(line) lines.push(line);
   return lines;
 }
-export function addTractPage(doc,tract) {
+export function addTractPage(doc,tract,measureWrap) {
   const page=doc.addPage(), W=doc.width,H=doc.height,m=tract.model;
   const margin=42;
-  let y=H-62;
+  const compact=doc.format==='A5';
+  if(compact && typeof measureWrap!=='function') throw Error('A5 tract requires measured text wrapping');
+  let y=H-(compact?38:62);
   const block=(text,size=11,bold=false,max=82)=>{
-    for(const line of wrap(text,max)){doc.addText(page,line,margin,y,size,bold?'F2':'F1');y-=size+5;}
-    y-=12;
+    const font=bold?'F2':'F1';
+    if(compact)size=Math.max(8,Math.min(14,size*0.8));
+    for(const line of compact?measureWrap(text,W-2*margin,size,font):wrap(text,max)){
+      doc.addText(page,line,margin,y,size,font);y-=size+(compact?3:5);
+    }
+    y-=compact?5:12;
   };
   block('TRACT VIVANT — CONTRIBUER A LA SUITE',12,true,68);
   block(m.title,20,true,45);
@@ -94,7 +100,7 @@ export function addTractPage(doc,tract) {
   block(tract.invitation,11,false,79);
   block(m.contribution_url,11,true,78);
   const x=margin,h=mm(45),w=mm(100),bottom=y-h;
-  if(bottom<160)throw new Error('Tract editorial text does not fit one A4 page');
+  if(bottom<(compact?100:160))throw new Error('Tract editorial text does not fit one '+doc.format+' page');
   doc.drawRect(page,x,bottom,w,h,true,false,0.3);
   const q=mm(30),n=tract.matrix.length+8,unit=q/n,qx=x+mm(3),qy=bottom+mm(10);
   // One vector rectangle per horizontal dark run, with a four-module quiet zone.
@@ -116,6 +122,7 @@ export function addTractPage(doc,tract) {
   }
   y=bottom-24;block(tract.status,10,false,86);
   if(m.edition_identity) block('3Code de l’édition (distinct du cartouche) : '+m.edition_identity.code,10,false,80);
+  if(compact && y<24)throw Error('A5 tract footer does not fit page');
   return page;
 }
 

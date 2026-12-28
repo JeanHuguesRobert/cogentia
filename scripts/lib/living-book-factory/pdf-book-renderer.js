@@ -50,8 +50,10 @@ export function wrapText(text, maxWidth, size, font = 'F1') {
   return lines;
 }
 
-export function renderLivingBookPdf(bookMeta, chapters) {
-  const doc = new SimplePdfDocument({ format: 'A4' });
+export function renderLivingBookPdf(bookMeta, chapters, {format='A4',coverJpeg=null,coverCredits=[],coverPixels=null}={}) {
+  if (!['A4','A5'].includes(format)) throw new Error('Unsupported book PDF format');
+  if (coverJpeg && format!=='A5') throw new Error('Illustrated cover proof requires A5');
+  const doc = new SimplePdfDocument({ format });
   const W = doc.width;
   const H = doc.height;
 
@@ -73,6 +75,45 @@ export function renderLivingBookPdf(bookMeta, chapters) {
 
   // Page 1: Cover Page
   const p1 = doc.addPage();
+  if (format==='A5') {
+    // The full-resolution illustrated proof is a derived image, not a source
+    // asset. A separate searchable colophon retains its documentary credits.
+    if (coverJpeg) {
+      const frame=doc.addJpeg(p1,coverJpeg,0,0,W,H);
+      if (frame.width<1700||frame.height<2400||Math.abs(frame.width/frame.height-W/H)>0.01||
+          (coverPixels&&(frame.width!==coverPixels[0]||frame.height!==coverPixels[1])))
+        throw Error('A5 cover JPEG frame does not match proof resolution');
+    }
+    else {
+      let y=H-62;
+      for (const [label,size,font] of [
+        ['LIVRE VIVANT — PROJECTION DE TRAVAIL',10,'F2'],
+        [title,24,'F2'],[subtitle,14,'F1'],
+        ['Edition en preparation — non gelee',10,'F1']
+      ]) {
+        for(const line of wrapText(label,bodyWidth,size,font)) {
+          doc.addText(p1,line,50,y,size,font);y-=size+5;
+        }
+        y-=15;
+      }
+    }
+    const colophon=doc.addPage();
+    let y=H-60;
+    const block=(value,size=10,font='F1')=>{
+      for(const line of wrapText(value,bodyWidth,size,font)){
+        if(y<55)throw Error('A5 colophon exceeds one page');
+        doc.addText(colophon,line,50,y,size,font);y-=size+4;
+      }
+      y-=8;
+    };
+    block(title,18,'F2');block(subtitle,12);
+    block('EPREUVE A5 — EDITION EN PREPARATION, NON GELEE',10,'F2');
+    block('Direction editoriale : '+author);block('Editeur : '+publisher);
+    block('Date de projection : '+date+' | Langue : '+language);
+    block('Licence de composition : CC BY-SA 4.0');
+    if(bookMeta.editionIdentity)block('3Code de cette edition : '+bookMeta.editionIdentity.code,10,'F2');
+    for(const credit of coverCredits) block(credit,8);
+  } else {
   doc.drawRect(p1, 30, 30, W - 60, H - 60, true, false, 0.2, 1);
   doc.drawRect(p1, 35, 35, W - 70, H - 70, true, false, 0.8, 1);
 
@@ -108,8 +149,10 @@ export function renderLivingBookPdf(bookMeta, chapters) {
   // Footer on cover
   doc.addText(p1, bookMeta.finalCandidate ? 'Living Book Factory' : 'Living Book Factory • Projection de travail', W / 2 - 80, 50, 8, 'F1', 0.5);
 
+  }
+
   // Page 2: Table of Contents (Sommaire)
-  let tocPage, tocY, tocNumber = 1;
+  let tocPage, tocY, tocNumber = format==='A5' ? 2 : 1;
   function newTocPage() {
     tocPage = doc.addPage();
     tocNumber++;
@@ -224,7 +267,7 @@ export function renderLivingBookPdf(bookMeta, chapters) {
     pageNum++;
   }
 
-  if (bookMeta.tract) addTractPage(doc,bookMeta.tract);
+  if (bookMeta.tract) addTractPage(doc,bookMeta.tract,format==='A5' ? wrapText : undefined);
   const pdfBuffer = doc.build();
   const sha256 = crypto.createHash('sha256').update(pdfBuffer).digest('hex');
 
