@@ -4,7 +4,7 @@ subtitle: "Une journée dans un atelier de connaissances"
 author: "Cogentia — rédaction assistée par ChatGPT"
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-28'
-version: '0.1'
+version: '0.2'
 status: working-paper
 license: CC BY-SA 4.0
 language: fr
@@ -22,6 +22,7 @@ provenance:
     - https://github.com/JeanHuguesRobert/cogentia/commit/4a4c3bcb857a83795f1c69d33a12d10523cf1e72
     - https://github.com/JeanHuguesRobert/cogentia/commit/d342801bf76fddff5f92c22696330d0fb040cadc
     - projects/cogentia/annexes/01-revue-interne-2026-12-28.md
+    - https://github.com/JeanHuguesRobert/cogentia/issues/356#issuecomment-8162598627
 review:
   status: unreviewed
   reviewed_by: []
@@ -60,3 +61,9 @@ Le livre n'est pas terminé ; il ne le sera jamais au sens où ses recherches ce
 Les lecteurs peuvent découvrir cette histoire, examiner les sources et apporter leurs objections. Le [paquet de travail #356](https://github.com/JeanHuguesRobert/cogentia/issues/356) conserve les incréments et leurs points de reprise. Le [manuscrit](https://github.com/JeanHuguesRobert/cogentia/tree/main/projects/cogentia/manuscript) permet de consulter les textes en cours d'évolution. La [revue interne](https://github.com/JeanHuguesRobert/cogentia/blob/main/projects/cogentia/annexes/01-revue-interne-2026-12-28.md) montre comment nous avons commencé à les soumettre à la critique.
 
 La meilleure manière de raconter Cogentia est peut-être de montrer Cogentia en train de se construire, et d'inviter d'autres personnes à prendre part à cette construction.
+
+## Post-scriptum — publication effective
+
+À 21 heures, heure française, la composition de travail est effectivement accessible au public. Le Principal a effectué l'enrôlement propriétaire initial de l'origine Web ; l'assistant a ensuite publié la release au moyen du broker commun. Les 24 fichiers servis en HTTPS ont été vérifiés octet pour octet et le reçu de publication a été conservé. Aucune édition n'a été gelée.
+
+Le [reçu du chantier](https://github.com/JeanHuguesRobert/cogentia/issues/356#issuecomment-8162598627) distingue les deux contributions et leurs effets. L'étape suivante est la réconciliation automatique : permettre à la modification des sources du livre de se propager à ses manifestations publiques sans demander au Principal ni à l'assistant de déclencher chaque publication. Ce post-scriptum constitue un premier changement éditorial destiné à éprouver cette capacité.
