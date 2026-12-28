@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {prepareRenderedFacebookComposition,prepareFacebookMarkdownComposition,classifyFacebookCompositionReceipt} from './browser-rendered-composition.js';
+import {prepareRenderedFacebookComposition,prepareFacebookMarkdownComposition,classifyFacebookCompositionReceipt,classifyFacebookCompositionLifecycle} from './browser-rendered-composition.js';
 import {DOCUMENT_TEXT_UNITS,validFormText} from './browser-text-edit-contract.js';
 import {compileNonSecretFormFill} from './browser-form-script.js';
 import {executeJohnCanonicalForm} from './john-cop-form-execution.js';
@@ -115,4 +115,12 @@ test('delayed Lexical receipt is confirmed only by exact same-target readback; n
  count=0;
  const wrong=await replaceCdpRichText({...args,send:async()=>({result:{value:++count===1?pending:{ok:false,reason:'lexical_readback_pending'}}})});
  assert.equal(wrong.ok,false);assert.equal(wrong.reason,'lexical_readback_unconfirmed');assert.equal(count,4);
+});
+
+test('lifecycle never upgrades editor preparation to publication without independent observation',()=>{
+ const prepared={status:'confirmed',ok:true,submitted:false,inserted_length:12};
+ assert.deepEqual(classifyFacebookCompositionLifecycle({write_receipt:prepared}),{state:'prepared',proof:'editor_write_receipt'});
+ assert.deepEqual(classifyFacebookCompositionLifecycle({write_receipt:prepared,publication_observation:{confirmed:false}}),{state:'prepared',proof:'editor_write_receipt'});
+ assert.deepEqual(classifyFacebookCompositionLifecycle({write_receipt:prepared,publication_observation:{confirmed:true,permalink:'https://www.facebook.com/example/posts/pfbidABC'}}),{state:'published',permalink:'https://www.facebook.com/example/posts/pfbidABC',proof:'independent_publication_observation'});
+ assert.deepEqual(classifyFacebookCompositionLifecycle({write_receipt:{status:'unconfirmed'}}),{state:'unknown',proof:'insufficient_observation'});
 });

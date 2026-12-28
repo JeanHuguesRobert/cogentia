@@ -53,3 +53,17 @@ export function classifyFacebookCompositionReceipt(plan,result){
   return {status:'confirmed',request_id:request.request_id,text_sha256:plan.text_sha256,inserted_length:receipt.inserted_length,submitted:false};
  return {status:'unconfirmed',request_id:request?.request_id??null,reason:result?.failure?.code??'receipt_mismatch',next:'observe_before_retry'};
 }
+
+
+/** Classify the lifecycle of a prepared Facebook composition without inferring
+ * publication from a local editor write. `prepared` is local editor evidence;
+ * `published` requires an independent observation of the external post;
+ * `unknown` is the only result when the post outcome is not observed. */
+export function classifyFacebookCompositionLifecycle({write_receipt,publication_observation}={}){
+ const prepared=write_receipt?.status==='confirmed' ||
+  (write_receipt?.ok===true&&write_receipt?.submitted===false&&Number.isInteger(write_receipt?.inserted_length));
+ if(publication_observation?.confirmed===true&&typeof publication_observation?.permalink==='string'&&publication_observation.permalink.startsWith('https://www.facebook.com/'))
+  return {state:'published',permalink:publication_observation.permalink,proof:'independent_publication_observation'};
+ if(prepared) return {state:'prepared',proof:'editor_write_receipt'};
+ return {state:'unknown',proof:'insufficient_observation'};
+}
