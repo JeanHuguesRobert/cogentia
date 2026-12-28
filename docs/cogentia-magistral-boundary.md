@@ -485,3 +485,73 @@ parent headroom, exact request and attempt identity before dispatch.
 These per-attempt lifecycle primitives are qualified; no automatic daily
 aggregation, service funding, production broker or native dispatch was
 enabled by this increment.
+
+### Service admission, cumulative budget and restitution — 2026-12-28
+
+The next slice connects a trusted Guide client to the existing resident
+Magistral native port. The components are:
+
+- `guide-synthesis-admission.mjs`: fixed source-grounded request builder,
+  scoped request authentication using a dedicated service transport key.
+  The short-lived ticket binds the exact request, service identity,
+  audience, attempt UUID and expiry, including the UTC budget day.
+  Its authenticated assertion is **not** Principal ratification. The
+  trusted Guide handler must establish actual visitor disclosure consent
+  and public source selection before signing; this is not a public signer.
+  The receiver reconstructs the bounded FractaVolta-only request and
+  separately verifies the signed synthesis mandate.
+- `guide-synthesis-resident.mjs`: resolver for the existing
+  Magistral `boot({resolveNativeOperation})` port. It resolves the
+  canonical daily pool through the existing root funding verifier, checks
+  the service mandate again before reservation and external dispatch,
+  restricts the Vault lease to the two Cloudflare credential references,
+  and binds the exact native transport body. The provider operation runs
+  in the selected resident router, not an embedded alternative router.
+- `guide-synthesis-client.mjs`: one loopback HTTP request, no fallback
+  or automatic retry; validate the receipt and declared source identifiers,
+  return the answer as a candidate, and preserve measured cost even if
+  the candidate is invalid. No model tool call is executed.
+
+A separate daily quota database is unnecessary. The existing parent
+ledger's tagged delegated reservations and settlements project the
+service exposure (settled usage plus unresolved reservation amounts).
+The check uses the exact parent version and the same CAS as reservation:
+daily service ceiling, parent headroom, unique attempt. A bounded child
+allocation is reserved for each attempt, then sealed and settled once
+against the parent. The returned receipt identifies the parent
+settlement, with the child summary and native settlement recoverable in
+COP; no synthetic Step or Trace is invented. An uncertain unmeasured
+effect retains its reservation. An interrupted or uncertain attempt is
+not replayed blindly. The conservative fixed per-attempt reservation
+can refuse admission even if a smaller actual inference would fit.
+Reconciliation of stranded allocations still requires a separate
+recovery procedure.
+
+Inseme `ef0bc3c` distinguishes admission-local failures from provider
+exhaustion at the trusted native adapter: a local service quota 429 does
+not exhaust the shared node. Exact admission diagnostics survive the
+port. Governed native response text previews are not retained in the
+router traffic log.
+
+Qualification on Fracta2: real Deno HTTP pilots, independently SSH-signed
+fixture root and synthesis mandates, durable SQLite COP, simulated
+Vault/provider only. The client itself obtains a cited candidate and
+measured receipt. With a 500-Neuron daily ceiling, five 95-Neuron
+simulated effects settle to 475; two independent pilot processes
+compete for the last admissible reservation, exactly one wins. Replay
+after restart causes no additional POST. Direct observation resumes
+after settlement, while uncertain usage retains capacity. Parent
+headroom, revocation, altered/expired ticket, absent mandate, invalid
+citation and missing receipt are exercised. 42 Magistral tests and 23
+Cogentia tests passed in the final suite.
+
+This remains isolated qualification, not a live Guide restoration.
+Production still requires provisioning the dedicated transport key
+through its existing secret custody, composing the trusted resolver
+in the resident launcher with a narrowly bounded canonical store/Vault
+access (including verification-only ssh-keygen permissions), wiring the
+Guide handler to the client with actual consent and public retrieval,
+ratification of the exact synthesis proposal, and deployment/readback.
+No production service key, budget grant, mandate, map, configuration
+or external inference was created by this slice. No real visitor
+request was sent. The existing semantic grant remains unchanged.
