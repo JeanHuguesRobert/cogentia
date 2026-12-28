@@ -25,7 +25,7 @@ import {createJohnDailyNativePoolIssuer,johnNativeResourcePlan,nativeResourceAme
 import {openExistingJohnCopStore} from '../lib/john-cop-existing-store.js';
 import {johnChatgptTurnMandatePlan,johnChatgptOwnedCloseMandatePlan} from '../lib/jhn-chatgpt-turn-mandate-plan.js';
 import {requestContinuationConsent} from './jhn-continuation-consent-cli.js';
-import {createWorkCommissionCatalog,openConfiguredExistingWork} from '../lib/john-commission-existing-work.js';
+import {createWorkCommissionCatalog,openConfiguredExistingWork,stepBudgetAmendmentWorkClear} from '../lib/john-commission-existing-work.js';
 import {createConfiguredStandingIssuerVerifier} from '../lib/cogentia-mcp-standing-mission-runtime.js';
 import {createGuideServiceConsent} from '../lib/guide-service-consent.mjs';
 import {createSupabaseClient} from '../../../inseme/apps/platform/scripts/lib/config.js';
@@ -136,7 +136,7 @@ async function main(){
        if(path!=='/var/lib/cogentia/cop/work-fracta2-v1.sqlite')return {ok:false,error:'canonical_work_preflight_unavailable'};
        const opened=openExistingJohnCopStore(path);
        if(!opened.ok)return {ok:false,error:'canonical_work_preflight_unavailable'};
-       try{return nativeResourceAmendmentWorkClear(opened.store,plan.previous_version)?plan:
+       try{return stepBudgetAmendmentWorkClear({rootStore:source,workStore:opened.store,version:plan.previous_version})?plan:
          {ok:false,error:'pinned_work_requires_reconciliation'};}
        finally{opened.close();}
      }catch{return {ok:false,error:'step_budget_plan_unavailable'}}

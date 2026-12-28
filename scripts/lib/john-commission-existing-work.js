@@ -785,6 +785,70 @@ function planFromCreation(c){
    allocation:w.funding?.allocation}};
  return hashPayload(plan)===e.plan_hash?plan:null;
 }
+/** Read-only replacement of the blanket pinned-work preflight, solely
+ * for the trusted Step-ceiling plan. Do not waive it for a scope amendment.
+ * Existing owner commissions on qualified normal routes may retain their
+ * exact plan and local allocation. Unknown work types and active claims
+ * remain subject to the old reconciliation condition.
+ */
+export function stepBudgetAmendmentWorkClear({rootStore,workStore,version}={}){
+ try{
+   const root=resolveMandate(rootStore,STANDING_MANDATE_REF);
+   if(!version||root?.version!==version||
+      commissionedEffectiveVersion(rootStore,STANDING_MANDATE_REF,version)!==version||
+      typeof workStore?.replay!=='function'||typeof workStore?.listTopic!=='function')return false;
+   const parentTopic='execution-budget:'+STANDING_BUDGET_ID;
+   if(rootStore.auditTopicCommitment?.(parentTopic)?.ok!==true)return false;
+   const parentRows=rootStore.listTopic(parentTopic);
+   for(const e of workStore.replay()){
+     const c=e.payload,w=c?.access_context,authority=w?.authority;
+     if(c?.phase!=='created')continue;
+     // A dependent subwork has a different authority reference. Its
+     // parent-version compatibility is not established by this runner.
+     const child=w?.commissioning_evidence;
+     const childDependent=child?.parent_mandate_ref===STANDING_MANDATE_REF&&
+       (child.parent_mandate_version===version||
+        commissionedEffectiveVersion(rootStore,STANDING_MANDATE_REF,child.parent_mandate_version)===version);
+     const rootDependent=authority?.mandate_ref===STANDING_MANDATE_REF&&
+       (authority.version===version||
+        commissionedEffectiveVersion(rootStore,STANDING_MANDATE_REF,authority.version)===version);
+     if(!rootDependent&&!childDependent)continue;
+     const topic=e.topic.id,rows=workStore.listTopic(topic);
+     if(workStore.auditTopicCommitment?.(topic)?.ok!==true)return false;
+     if(rows.some(row=>['completed','failed','cancelled'].includes(row.payload?.phase)))continue;
+     if(childDependent||w.parent_work_ref!=null)return false;
+     const plan=planFromCreation(c),r=plan?.request,i=plan?.intent;
+     if(!plan||!validReviewedRequest(r)||!validRoutes(r,i)||
+        !authorityMatches(authority,i)||i.request_hash!==hashPayload(r)||
+        i.principal_ref!=='principal:jhn'||i.responsible_agent_ref!=='agent:jhn'||
+        i.parent_budget_ref!==STANDING_BUDGET_ID||
+        !routesOf(r).every(route=>routeInSignedScope(root.scope,route)))return false;
+     const packet=packetRefForMcpTask(stableMcpWorkTaskId(
+       'jhn:'+i.responsible_agent_ref,LEGACY_TOOL,i.submission_key));
+     if(topic!=='packet:'+packet||!['assigned','input_required'].includes(rows.at(-1)?.payload?.phase))return false;
+     const assignment=projectPacketWorkAssignment(workStore,{packet_ref:topic});
+     if(!assignment.ok||assignment.status!=='assigned'||
+        assignment.responsible_agent_ref!==i.responsible_agent_ref||
+        assignment.commissioned_by_principal_ref!==i.principal_ref)return false;
+     const budget='budget:'+packet,budgetTopic='execution-budget:'+budget;
+     if(workStore.auditTopicCommitment?.(budgetTopic)?.ok!==true)return false;
+     const local=createEventSourcedExecutionBudgetLedger({store:workStore,budget_id:budget,
+       require_authority_grant:true}).snapshot();
+     const reservation=parentRows.find(row=>row.event_type==='ExecutionBudgetReservation'&&
+       row.payload?.reservation?.idempotency_key==='delegate:'+budget+':'+packet)?.payload?.reservation;
+     if(!local.has_grant||local.mandate_ref!==STANDING_MANDATE_REF||
+        !exactKeys(i.allocation,['max_steps'])||!Number.isSafeInteger(i.allocation.max_steps)||i.allocation.max_steps<1||
+        hashPayload(local.limits)!==hashPayload(i.allocation)||
+        local.reserved.max_steps!==0||
+        !reservation||hashPayload(reservation.demand)!==hashPayload(i.allocation)||
+        parentRows.some(row=>['ExecutionBudgetSettlement','ExecutionBudgetRelease'].includes(row.event_type)&&
+          row.payload?.reservation_id===reservation.reservation_id)||
+        workStore.listTopic(budgetTopic).some(row=>row.event_type==='ExecutionBudgetSeal'))return false;
+   }
+   return true;
+ }catch{return false}
+}
+
 // A superseded proposal is evidence, never executable authority. Keep it in
 // the existing catalog, and resolve an actual commission from the COP journal.
 export function createWorkCommissionCatalog({plans,getPlans,...options}={}){

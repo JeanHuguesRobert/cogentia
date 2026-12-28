@@ -131,7 +131,11 @@ export function createJhnCanonicalConsentWorkflow({store,adminClient,authClient,
           const proposal=validatedMandate(tx,mandate);
           if(!proposal)throw Error('mandate_proposal_invalid_or_inactive');
           if(beforeApply!==undefined){
-            try{if(typeof beforeApply!=='function'||beforeApply(proposal,tx)!==true)
+            // Reuse the same synchronous store-bound audit and lookup
+            // projection as the service consent transaction below.
+            const locked={...tx,auditTopicCommitment:store.auditTopicCommitment,
+              listMandateEvents:store.listMandateEvents,eventById:store.eventById};
+            try{if(typeof beforeApply!=='function'||beforeApply(proposal,locked)!==true)
               throw Error('issuer_precommit_preflight_refused');}
             catch{throw Error('issuer_precommit_preflight_refused');}
           }

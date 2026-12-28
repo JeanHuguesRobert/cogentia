@@ -28,7 +28,7 @@ import {runCpsMemberWorkLoop,MCP_CGROUP_OBSERVATION_ACT,MCP_CGROUP_OBSERVATION_P
 import {WebSocket} from 'ws';
 import {createNavigationGateway} from '../ops/navigation-assistant-gateway.js';
 import {request as httpRequest} from 'node:http';
-import {createExistingHostWorkCommissioner,createCommissionedHostWorkRunner,createExistingHostWorkCatalog,createCommissionedHostWorkDispatcher} from './john-commission-existing-work.js';
+import {createExistingHostWorkCommissioner,createCommissionedHostWorkRunner,createExistingHostWorkCatalog,createCommissionedHostWorkDispatcher,stepBudgetAmendmentWorkClear} from './john-commission-existing-work.js';
 const REF='mandate:jhn:john-root',BUDGET='budget:'+REF;
 const now=new Date('2026-11-27T12:00:00Z');
 const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -1651,7 +1651,10 @@ test('commissioned Unix work continues across authenticated Step ceiling increas
    for(const maxSteps of [10,20]){
     const p=johnStepBudgetPlan({store:f.rootStore,verifyIssuer:f.verifyIssuer,maxSteps,atTime:now});
     assert.equal(p.ok,true,JSON.stringify(p));
+    const check=source=>stepBudgetAmendmentWorkClear({rootStore:source,workStore:f.packetStore,version:p.previous_version});
+    assert.equal(check(f.rootStore),true);
     const applied=await f.workflow.applyAuthenticated({session:f.input.session,mandate:p.mandate,
+      beforeApply:(_proposal,tx)=>check(tx),
       afterApply:(tx,proposal,result)=>fundConsentedStepExtension(tx,proposal,result,p)});
     assert.equal(applied.ok,true,JSON.stringify(applied));
    }
@@ -1702,4 +1705,29 @@ test('commissioned work does not continue through a changed scope or a revoked c
    assert.equal(f.ledger().snapshot().reserved.max_steps,3);
   })}finally{f.close()}
  }
+});
+
+
+test('Step ceiling work preflight accepts only qualified funded owner commissions at a work boundary',async()=>{
+ const f=fixture();try{
+   const a=await f.commissioner.commission(f.input);assert.equal(a.ok,true,JSON.stringify(a));
+   const topic='packet:'+a.packet_ref,rows=f.packetStore.listTopic(topic),events=f.packetStore.replay();
+   const check=(workStore=f.packetStore)=>stepBudgetAmendmentWorkClear({rootStore:f.rootStore,workStore,version:'v1'});
+   assert.equal(check(),true);
+   const view=(transform=(e)=>e,history=rows,audit=true)=>({
+     replay:()=>events.map(transform),
+     listTopic:id=>id===topic?history:f.packetStore.listTopic(id),
+     auditTopicCommitment:id=>audit?f.packetStore.auditTopicCommitment(id):{ok:false},
+   });
+   assert.equal(check(view(e=>e,rows,false)),false);
+   assert.equal(check(view(e=>e,[...rows,{payload:{phase:'claimed'}}])),false);
+   assert.equal(check(view(e=>e.event_id===rows[0].event_id?
+     {...e,payload:{...e.payload,toolName:'unqualified'}}:e)),false);
+   assert.equal(check(view(e=>e.event_id===rows[0].event_id?
+     {...e,payload:{...e.payload,access_context:{...e.payload.access_context,parent_work_ref:'packet:parent'}}}:e)),false);
+   assert.equal(check(view(e=>e.event_id===rows[0].event_id?
+     {...e,payload:{...e.payload,access_context:{...e.payload.access_context,commissioning_evidence:{
+      ...e.payload.access_context.commissioning_evidence,parent_mandate_ref:REF,parent_mandate_version:'v1'}}}}:e)),false);
+   assert.deepEqual(f.packetStore.replay(),events);
+ }finally{f.close()}
 });

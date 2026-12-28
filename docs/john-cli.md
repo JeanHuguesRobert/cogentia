@@ -148,8 +148,20 @@ revocation, local allocation and before-dispatch checks still apply.
 Each claimed act pins the current effective version; a change during
 the claim invalidates that preflight. Existing receipts and allocation
 accounting are not rewritten. Other scope changes remain outside this
-initial compatibility case. The separate Consent preflight remains
-unchanged pending deployment qualification.
+initial compatibility case.
+
+The protected Step-ceiling consent now checks actual compatibility rather
+than rejecting every unfinished current-version work. A verified owner
+commission on an unchanged normal route, with its original funded
+allocation, verified assignment and no outstanding local reservation,
+can remain open at an assigned or input-required boundary. Older work
+already incompatible with the current root is not repaired by this
+extension. Unqualified dependent subwork and in-flight claims still
+require reconciliation. The protected pre-commit transaction reuses the
+existing topic audit and lookup methods on the same locked store, and
+the Principal's authenticated exact-plan decision and atomic funding
+remain required. The native-resource amendment preflight is unchanged.
+This is not a general mandate migration or a new grant.
 
 ### Mission evidence for commissioned work (#324)
 
