@@ -97,3 +97,22 @@ test('CDP checks the same Lexical engine before native gesture editing; no retry
  }});
  assert.equal(result.reason,'fixture-stop');assert.equal(count,2);
 });
+
+test('delayed Lexical receipt is confirmed only by exact same-target readback; never write twice',async()=>{
+ const args={elementTarget:target,expectedUrl:expected_url,semanticRole:'facebook.post-composer',text:'one\n\ntwo'};
+ const pending={ok:false,reason:'lexical_readback_pending',insertedLength:0,submitted:false,uid:target.uid,document_epoch:epoch};
+ let count=0;
+ const result=await replaceCdpRichText({...args,send:async(method,params)=>{
+  assert.equal(method,'Runtime.evaluate');count++;
+  if(count===1){assert.match(params.expression,/replaceLexicalText/);return {result:{value:pending}}}
+  assert.doesNotMatch(params.expression,/setEditorState\(|execCommand\(|\.focus\(|\.click\(/);
+  return {result:{value:{ok:count===3,reason:'lexical_readback_pending'}}};
+ }});
+ assert.equal(count,3);assert.equal(result.ok,true);assert.equal(result.insertedLength,args.text.length);
+ count=0;
+ const changed=await replaceCdpRichText({...args,send:async()=>({result:{value:++count===1?pending:{ok:false,reason:'document_epoch_changed'}}})});
+ assert.equal(changed.ok,false);assert.equal(changed.reason,'document_epoch_changed');assert.equal(count,2);
+ count=0;
+ const wrong=await replaceCdpRichText({...args,send:async()=>({result:{value:++count===1?pending:{ok:false,reason:'lexical_readback_pending'}}})});
+ assert.equal(wrong.ok,false);assert.equal(wrong.reason,'lexical_readback_unconfirmed');assert.equal(count,4);
+});

@@ -27,7 +27,7 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
   throw Error('form_script_origin_scope_invalid');
  if(uidMode&&scoped)throw Error('form_script_uid_frame_unsupported');
  const site=semanticRole===undefined?null:siteEditorProjection(expectedUrl);
- if(semanticRole!==undefined&&(!site||!projectSiteEditorRole(expectedUrl,semanticRole).semantic_role))
+ if(semanticRole!==undefined&&(!uidMode||!site||!projectSiteEditorRole(expectedUrl,semanticRole).semantic_role))
   throw Error('form_script_semantic_role_invalid');
  const roleCheck=site?`if(siteEditorRole(el)!==${JSON.stringify(semanticRole)})
  return {ok:false,reason:'element_role_changed'};`:'';
@@ -95,7 +95,7 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  ${onlyIfEmpty?`if(!emptyDraft())return {ok:false,reason:'existing_draft_preserved',submitted:false};
  if(el.disabled||el.readOnly||el.getAttribute?.('aria-disabled')==='true'||el.getAttribute?.('aria-readonly')==='true')
   return {ok:false,reason:'field_unavailable',submitted:false};`:''}
- let inserted;
+ let inserted,lexicalDispatched=false;
  ${lexicalPolicy?`
  if(useLexical){
   const guard=()=>${documentLocation}===${urlLiteral}&&el.isConnected&&targetDocument.activeElement===el&&
@@ -103,6 +103,7 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
    registry.resolveElementUid(${JSON.stringify(elementTarget.uid)})===el&&`:''}siteEditorRole(el)===${JSON.stringify(semanticRole)};
   const stateResult=(${replaceLexicalText.toString()})(value,el,guard,${JSON.stringify(lexicalPolicy)});
   inserted=stateResult.ok===true;
+  lexicalDispatched=stateResult.dispatched===true;
  }else
  `:''}{
  ${siteParagraphs?`
@@ -140,6 +141,7 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
    : el.value;
  const matches=useLexical?(actual===value || actual===value+'\\n'):${siteParagraphs&&site.id==='facebook'?"actual.replace(/\\r\\n/g,'\\n').replace(/\\n{2,}/g,'\\n\\n').replace(/\\n+$/,'')===value.replace(/\\r\\n/g,'\\n').replace(/\\n{2,}/g,'\\n\\n').replace(/\\n+$/,'')":"actual===value || (kind==='contenteditable'&&actual===value+'\\n')"};
  return {ok:inserted===true&&matches,
+   ...(useLexical&&lexicalDispatched&&!(inserted===true&&matches)?{reason:'lexical_readback_pending'}:{}),
    insertedLength:inserted===true&&matches?value.length:0,
    ${scoped?`iframeIndex:${iframeIndex},`:''}
    ${uidMode?`document_epoch:registry.epoch,uid:${JSON.stringify(elementTarget.uid)},`:''}submitted:false};

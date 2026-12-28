@@ -35,6 +35,10 @@ export function replaceLexicalText(text,el,guard=()=>true,{maxUnits,hashtags=fal
   const next=ed.parseEditorState(JSON.stringify({root}));
   if(flatten(next)!==value||!guard()||ed.getRootElement()!==el)return {ok:false,reason:'lexical_state_unconfirmed'};
   ed.setEditorState(next);
-  return {ok:guard()&&ed.getRootElement()===el&&flatten(ed.getEditorState())===value};
+  // A commit can reach the renderer asynchronously. The dispatch is not
+  // a receipt: keep the original exact state check and mark a pending read
+  // only when the same bound editor still exists.
+  if(!guard()||ed.getRootElement()!==el)return {ok:false,reason:'lexical_target_changed_after_edit'};
+  return {ok:flatten(ed.getEditorState())===value,dispatched:true};
  }catch{return {ok:false,reason:'lexical_state_rejected'};}
 }

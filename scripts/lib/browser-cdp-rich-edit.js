@@ -24,6 +24,38 @@ export async function replaceCdpRichText({send,elementTarget,expectedUrl,semanti
    fieldKind:'contenteditable',lexicalOnly:true});
   const reply=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
   const result=reply?.exceptionDetails?fail('lexical_probe_unconfirmed'):reply?.result?.value;
+  if(result?.reason==='lexical_readback_pending'&&result.submitted===false&&
+     result.document_epoch===epoch&&result.uid===uid){
+   // The mutation was dispatched once. Observe the same UID and engine,
+   // without focusing or writing again. Never manufacture a successful
+   // receipt from a provider's failed/unknown outcome.
+   for(let i=0;i<3;i++){
+    const check=await send('Runtime.evaluate',{expression:`(() => {
+     if(location.href!==${JSON.stringify(expectedUrl)})return {ok:false,reason:'document_url_changed'};
+     const registry=window.__cogentiaNavigationAssistant?.elementIdentity;
+     if(registry?.epoch!==${JSON.stringify(epoch)})return {ok:false,reason:'document_epoch_changed'};
+     const el=registry.resolveElementUid(${JSON.stringify(uid)});
+     if(!el?.isConnected||!el.isContentEditable||el.getAttribute('contenteditable')!=='true'||
+        el.getAttribute('aria-disabled')==='true'||el.getAttribute('aria-readonly')==='true'||
+        ${site.matcher}(el)!==${JSON.stringify(semanticRole)})return {ok:false,reason:'element_role_changed'};
+     const ed=el.__lexicalEditor;
+     if(ed?.getRootElement?.()!==el)return {ok:false,reason:'lexical_target_changed_after_edit'};
+     const root=ed.getEditorState?.()?.toJSON?.()?.root;
+     const nodes=root?.children?.length===1&&root.children[0]?.type==='paragraph'?root.children[0].children:null;
+     if(root?.type!=='root'||!Array.isArray(nodes)||nodes.some(n=>!['text','hashtag','linebreak'].includes(n.type)||
+       (n.type!=='linebreak'&&typeof n.text!=='string')))return {ok:false,reason:'lexical_readback_pending'};
+     const expected=${JSON.stringify(value)},actual=String(el.innerText||el.textContent||'').replace(/\\r\\n/g,'\\n');
+     const state=nodes.map(n=>n.type==='linebreak'?'\\n':n.text).join('');
+     return {ok:state===expected&&(actual===expected||actual===expected+'\\n'),reason:'lexical_readback_pending'};
+    })()`,returnByValue:true,awaitPromise:true});
+    const v=check?.result?.value;
+    if(check?.exceptionDetails||!v)return fail('lexical_readback_unconfirmed');
+    if(v.ok===true)return {ok:true,insertedLength:text.length,document_epoch:epoch,uid,submitted:false};
+    if(v.reason!=='lexical_readback_pending')return fail(v.reason||'lexical_readback_unconfirmed');
+    if(i<2)await new Promise(resolve=>setTimeout(resolve,80));
+   }
+   return fail('lexical_readback_unconfirmed');
+  }
   if(result?.reason!=='lexical_engine_absent')return result??fail('lexical_probe_unconfirmed');
  }
 

@@ -63,6 +63,13 @@ export async function executeJohnCanonicalForm({store,authorizedKeysPath,auth,re
  const recorded=ledger.settle({reservation_id:reserved.reservation.reservation_id,expected_version:ledger.snapshot().version,usage:{max_steps:steps}});
  if(!recorded.ok)return {ok:false,executed:true,error:'form_settlement_unknown',reservation_id:reserved.reservation.reservation_id};
  if(error||!settlement||!events.some(x=>x.type==='john.run.completed')||
-   !events.some(x=>x.type==='john.tool.receipt'))return {ok:false,executed:true,error:'form_result_not_confirmed',settled_steps:steps};
+   !events.some(x=>x.type==='john.tool.receipt')){
+  const code=Array.isArray(events)?events.find(e=>e.type==='john.run.failed')?.data?.data?.handler_error?.code:null;
+  // Do not leak handler messages, form contents or credentials. The
+  // distinction is diagnostic only; admission and settlement are unchanged.
+  const diagnostic=typeof code==='string'&&/^BROWSER_[A-Z0-9_]{1,100}$/.test(code)?code:null;
+  return {ok:false,executed:true,error:'form_result_not_confirmed',settled_steps:steps,
+   ...(diagnostic?{diagnostic}:{})};
+ }
  return {ok:true,executed:true,events,settled_steps:steps,canonical_mandate_ref:FORM_ASSIST_MANDATE};
 }

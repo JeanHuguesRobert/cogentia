@@ -299,3 +299,11 @@ test('own-comment read adapter is selected only from the registered HTTPS site',
  assert.equal(typeof siteOwnCommentReader('https://www.facebook.com/example/posts/123'),'function');
  for(const u of ['https://facebook.com.example.org','http://facebook.com','https://user@facebook.com','https://www.instagram.com','https://example.org'])assert.equal(siteOwnCommentReader(u),null);
 });
+
+test('a dispatched Lexical state with delayed DOM preserves pending status, not success',()=>{
+ const el=node('Comment as fixture'),env=environment([el]);
+ lexicalFixture(el);const ed=el.__lexicalEditor,apply=ed.setEditorState;
+ ed.setEditorState=next=>{apply(next);el.innerText='old draft'};
+ const result=runInNewContext(compileNonSecretFormFill({elementTarget:target,expectedUrl:url,text:'one\n\ntwo',fieldKind:'contenteditable',semanticRole:role,lexicalOnly:true}),env);
+ assert.equal(result.ok,false);assert.equal(result.reason,'lexical_readback_pending');assert.equal(result.insertedLength,0);assert.equal(result.uid,target.uid);
+});

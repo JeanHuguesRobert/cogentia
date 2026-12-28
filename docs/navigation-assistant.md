@@ -2081,3 +2081,11 @@ contribution still need qualification. Do not treat the historical
 transcript-access refusal in #167 as a new refusal of this precise
 operation, or use the library to evade an applicable access control.
 The existing Navigator UI remains unchanged.
+
+### 28 décembre 2026 — récupération indépendante d'un partage Facebook
+
+Après fermeture des onglets de publication, le profil du Principal permet de retrouver la carte par son incipit. Si le contrôle temporel n'expose pas le permalien, ouvrir le menu de cette carte précise, puis « Intégrer à un site ». `inspectFacebookEmbedPermalink` lit exclusivement l'unique champ iframe du dialogue, sous bail de l'onglet et URL exacte du profil ; `facebookPermalinkFromEmbed` valide l'origine du plugin, un unique paramètre href et l'auteur attendu. Ne pas traiter le dialogue comme preuve suffisante : ouvrir le permalien et observer le message, son auteur et son audience. Aucun usage du presse-papiers, aucune publication. Sur le partage du Double paradoxe (Ubikia #45), cette recette a retrouvé le même permalien après redémarrage de la session.
+
+L'observateur d'apparition projette désormais les ancres Substack du message lui-même (`body_links`) : conserver le libellé effectivement affiché, vérifier la destination canonique, ne jamais confondre lien et aperçu. Pour un permalien déjà identifié, Ubikia peut comparer le texte après expansion de l'unique ancre observée. La preuve d'un aperçu non concordant demeure absente ; le contrat historique de la transition directe depuis share_channel reste inchangé. Le Reality Test du partage du 27 décembre 2026 a vérifié l'adresse exacte et le snapshot conservé sans rejouer la publication.
+
+Pour le remplissage Lexical, une écriture effectivement dispatchée dont le rendu n'est pas encore confirmé peut faire l'objet de trois lectures bornées, sur le même document, UID et rôle, sans nouvelle mutation ni changement de focus. Une confirmation exige à la fois l'état Lexical et le texte visible exacts. L'échec reste distinct d'une absence d'effet ; le verdict COP conserve la comptabilisation et projette une catégorie d'erreur navigateur non sensible quand disponible. Les tests de rendu différé et de changement de document sont des tests de régression, pas une preuve rétrospective de la cause du refus du 27 décembre.

@@ -27,6 +27,17 @@ export function compileFacebookObservation({url,authorUrl,preparedText}){
  const message=candidates[0];
  const text=message.innerText.trim();
  if(truncated(message))return wait('facebook_message_truncated');
+ // The visible label may be abbreviated by Facebook. Preserve both the
+ // exact displayed text and the independently observed anchor destination.
+ const body_links=[...message.querySelectorAll('a[href]')].map(a=>{
+  try{let u=new URL(a.href,location.href);
+   if(u.hostname==='l.facebook.com'&&u.pathname==='/l.php')u=new URL(u.searchParams.get('u'));
+   if(u.protocol!=='https:'||u.username||u.password||!u.hostname.endsWith('.substack.com')||
+      !/^\\/p\\/[a-zA-Z0-9_-]+\\/?$/.test(u.pathname))return null;
+   const label=a.innerText.trim();
+   return label?{label,url:u.origin+u.pathname.replace(/\\/$/,'')}:null;
+  }catch{return null}
+ }).filter(Boolean);
  // Select the smallest ancestor with one message, explicit author link,
  // public audience marker, and structured preview metadata.
  for(let n=message.parentElement,i=0;n&&i<12;n=n.parentElement,i++){
@@ -36,12 +47,13 @@ export function compileFacebookObservation({url,authorUrl,preparedText}){
   const domain=[...n.querySelectorAll('[data-ad-rendering-role="meta"]')].map(e=>e.innerText.trim().toLowerCase()).filter(Boolean);
   const titles=[...n.querySelectorAll('[data-ad-rendering-role="title"]')].map(e=>e.innerText.trim()).filter(Boolean);
   const publicAudience=[...n.querySelectorAll('[aria-label],[title]')].some(e=>/^(Modifier l.audience\\. Cette publication est actuellement partagée avec Public\\.|Edit audience\\. This post is currently shared with Public\\.)$/i.test(e.getAttribute('aria-label')||e.title||''));
-  if(!author||domain.length!==1||titles.length!==1||!publicAudience)continue;
+  if(!author||!publicAudience||((domain.length!==1||titles.length!==1)&&!body_links.length))continue;
   const preview=[...n.querySelectorAll('a[href]')].filter(a=>a.querySelector('[data-ad-rendering-role="meta"]')&&a.querySelector('[data-ad-rendering-role="title"]'));
   const destinations=preview.map(a=>{try{let u=new URL(a.href);if(u.hostname==='l.facebook.com'&&u.pathname==='/l.php')u=new URL(u.searchParams.get('u'));return u.protocol==='https:'&&u.hostname===domain[0]&&!u.username&&!u.password?u.origin+u.pathname:null}catch{return null}}).filter(Boolean);
   const date=n.innerText.split('\\n').find(s=>/^(?:Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche) \\d{1,2} .+ \\d{4} à \\d{1,2}:\\d{2}$/.test(s.trim()));
   return {status:'observed',url:input.url,author_url:input.authorUrl,public_audience:true,text,
-   preview_domain:domain[0],preview_title:titles[0],preview_url:destinations.length===1?destinations[0]:null,date_display:date||null};
+   preview_domain:domain.length===1?domain[0]:null,preview_title:titles.length===1?titles[0]:null,
+   preview_url:destinations.length===1?destinations[0]:null,body_links,date_display:date||null};
  }
  return wait('facebook_post_context_unconfirmed');
  })()`;

@@ -6,9 +6,36 @@ export function canonicalFacebookPostUrl(value){
  if(typeof value!=='string') return null;
  try{
   const u=new URL(value);
-  if(u.protocol!=='https:'||u.hostname!=='www.facebook.com'||!/^\/[^/]+\/posts\/pfbid[A-Za-z0-9]+$/.test(u.pathname))return null;
+  if(u.origin!=='https://www.facebook.com'||u.username||u.password||!/^\/[A-Za-z0-9.]+\/posts\/pfbid[A-Za-z0-9]+$/.test(u.pathname))return null;
   return u.origin+u.pathname;
  }catch{return null;}
+}
+
+// Extract a canonical permalink only from the actual embed-dialog field.
+// No clipboard access, navigation or publication.
+export function facebookPermalinkFromEmbed(code,authorUrl){
+ if(typeof code!=='string'||code.length>16000||
+    !/^https:\/\/www\.facebook\.com\/[A-Za-z0-9.]+$/.test(authorUrl||''))return null;
+ const matches=[...code.matchAll(/<iframe\s+src="([^"]+)"/g)];
+ if(matches.length!==1)return null;
+ try{
+  const u=new URL(matches[0][1].replace(/&amp;/g,'&'));
+  if(u.origin!=='https://www.facebook.com'||u.pathname!=='/plugins/post.php'||u.username||u.password||
+     u.searchParams.getAll('href').length!==1)return null;
+  const href=u.searchParams.get('href'),candidate=canonicalFacebookPostUrl(href);
+  return candidate?.startsWith(authorUrl+'/posts/')?candidate:null;
+ }catch{return null}
+}
+
+export async function inspectFacebookEmbedPermalink(session,{browserId,tabId,authorUrl}={}){
+ if(typeof browserId!=='string'||!browserId||!Number.isSafeInteger(tabId)||tabId<1||
+    !/^https:\/\/www\.facebook\.com\/[A-Za-z0-9.]+$/.test(authorUrl||''))throw Error('facebook_embed_target_invalid');
+ return session.withTabLease(browserId,tabId,async peer=>{
+  const reply=await peer.call('page.evaluate',{browser_instance_id:browserId,tabId,expectedUrl:authorUrl,
+   code:`(()=>{const dialogs=[...document.querySelectorAll('[role="dialog"]')].filter(e=>e.getClientRects().length&&/^(Intégrer la publication|Embed post)/i.test(e.innerText.trim()));if(dialogs.length!==1)return null;const fields=[...dialogs[0].querySelectorAll('input,textarea')].filter(e=>typeof e.value==='string'&&e.value.startsWith('<iframe '));return fields.length===1?fields[0].value:null})()`});
+  if(reply?.tab?.id!==tabId||reply.tab.url!==authorUrl)return null;
+  return facebookPermalinkFromEmbed(reply.value,authorUrl);
+ });
 }
 
 export function buildFacebookPublicationShare({publicationUrl,title,subtitle='',commentary='',hashtags=[]}={}){

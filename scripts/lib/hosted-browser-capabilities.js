@@ -499,6 +499,8 @@ export function createHostedBrowserCapabilities(options = {}) {
           }
           if(receipt?.ok===false&&['element_uid_stale','document_epoch_changed','element_role_changed'].includes(receipt.reason))
             throw capabilityError('BROWSER_ELEMENT_TARGET_STALE');
+          if(receipt?.ok===false&&receipt.reason==='lexical_readback_unconfirmed')
+            throw capabilityError('BROWSER_FORM_LEXICAL_READBACK_UNCONFIRMED');
           if(receipt?.ok!==true||receipt.submitted!==false||receipt.insertedLength!==value.length||
             receipt.document_epoch!==target.document_epoch||receipt.uid!==target.uid)
             throw capabilityError('BROWSER_FORM_INSERTION_UNCONFIRMED');
