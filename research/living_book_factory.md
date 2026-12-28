@@ -245,8 +245,10 @@ projection:
 
 ~~~yaml
 # projections/n1-working.yml (example)
-status: in_preparation
+schema: living-book.selection/v0
+status: working
 frozen: false
+updated: '2026-12-28'
 source_scope: corpus-public
 chapters:
   - manuscript/01-introduction.md
@@ -258,6 +260,7 @@ annexes:
 
 The [selection loader](../scripts/lib/living-book-factory/projection-selection.js) defines the executable semantics:
 
+- For recurring delivery, declare `schema: living-book.selection/v0`, `status: working`, `frozen: false` and an ISO calendar date `updated` in the selection. The existing operational verifier resolves the date and source digests from committed Git, not the clock; the example date is the editorial revision date, not a freeze date. A working selection remains editable. The local renderer accepts less complete legacy selections, but this is not the common delivery contract.
 - Reader parts, in order: `chapters`, `magazine`, `cases`, `annexes`; each list preserves its declared order. At least one chapter is required for an integrated working reader. `editorial_notes` records fabrication inputs without making them reader copy.
 - Paths are resolved to existing Markdown files, with duplicate resolved sources rejected. Book-local paths are the ordinary form. With `source_scope: corpus-public`, normalized paths may also address public documents in the repository's `research/` directory, not arbitrary sibling projects; explicit frontmatter `visibility: public` is required. The scope restricts admissible sources; it does not select all admissible documents.
 - `resources` may select individually addressable pages with explicit `id`, `source` (repository-relative Markdown path) and `route` (under `/ressources/`). The resource contract independently requires public visibility and a title. These pages are not automatically inserted in the integrated reader. Resource-only projections need not select a chapter.

@@ -1,5 +1,7 @@
-status: in_preparation
+schema: living-book.selection/v0
+status: working
 frozen: false
+updated: '2026-12-28'
 source_scope: corpus-public
 chapters:
   - manuscript/01-introducing-cogentia.md
