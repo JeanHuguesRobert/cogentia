@@ -70,7 +70,7 @@ Cette règle **prolonge**, sans créer de nouvelle doctrine concurrente, la [Rec
 
 ## 28 décembre 2026 — Réconciliation de l'avis B avec le mandat
 
-Audit #329 et #285 : la recherche des consommateurs dans les 22 dépôts Git
+Audit #329 et #285 : la recherche des consommateurs dans les 21 dépôts Git
 présents sur Fracta2 a retrouvé la projection dans Cogentia seulement.
 L'outil MCP est consultatif ; le helper historique `assessPresumedEffect`
 n'a pas de consommateur d'exécution identifié dans ces sources, hors tests.
