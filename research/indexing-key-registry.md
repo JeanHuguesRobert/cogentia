@@ -211,6 +211,30 @@ courante vérifiée et dans l'environnement du service mandaté :
 `--index-key-judgment-only --json`. Aucune invocation dans les modes
 spécialisés d'embedding, d'interaction ou de vérification d'index.
 
+### Judgment opportuniste du Principal — décision du 29 décembre 2026
+
+Ne pas faire de l'automatisation intégrale de l'assimilation un préalable
+à la maturation du registre. La fréquence des interactions du Principal
+avec ses agents constitue une ressource cognitive disponible. Le Compute
+reste automatique ; les décisions éditoriales ordinaires et suffisamment
+étayées peuvent être assimilées par John sous son mandat existant.
+Lorsque le Judgment du Principal est utile, John lui soumet à l'occasion
+d'une interaction ordinaire une question précise, avec les sources,
+les interprétations concurrentes et l'effet concret de la décision.
+Le Principal peut transmettre cette question à son assistant
+conversationnel pour approfondissement et lui retourner le résultat.
+L'agent conserve les décisions dans les sources souveraines et vérifie
+la régénération, sans imposer de ratification par acte.
+
+Utiliser les travaux, points de reprise CPS et briefings existants comme
+occasions de présenter un petit lot pertinent ; ne pas créer un canal
+obligatoire, une nouvelle file de décisions, une cadence d'interruption
+ou une demande systématique de confirmation. Un report n'empêche pas
+les autres travaux. Distinguer une proposition du modèle non encore
+assimilée, un véritable arbitrage humain et une décision déjà acquise.
+Consulter le journal COP existant et la génération courante avant de
+solliciter à nouveau un Judgment.
+
 ### Premier retour supervisé et assimilation
 
 Qualification du 29 décembre : le premier appel journalier a échoué
