@@ -3,7 +3,7 @@ title: "External effects and verified handoffs"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-11-27'
+last_modified_at: '2026-12-29'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -206,9 +206,9 @@ do not create unnecessary human interruptions. Escalate when the human action
 is likely to be materially simpler, more reliable, or uniquely capable of
 crossing the access boundary.
 
-### External Side-Effect Gate — mandatory two-phase authorization
+### External Side-Effect Gate — mandate-first admission
 
-The Next Logical Action Principle alone **never authorizes a consequential external effect**. A distinct mandate-derived, auditable grant can cover bounded recoverable internal writes and the public-Corpus editorial operations explicitly delegated below. It never by itself authorizes third-party communications, confidential disclosure, or new external commitments.
+The Next Logical Action Principle alone **never authorizes a consequential external effect**. Apply the [Sufficient Mandate rule](AGENTS.policy-authority.md#capability-mandate-and-effect-authority-are-separate-cop-invariant): an effective mandate is sufficient delegated authority for an act it covers when its conditions are met. Technical admission and accounting establish that coverage; they do not confer another normative grant. Reserved third-party communications, confidential disclosure and new external commitments retain their applicable constraints.
 
 An external side effect is any operation that changes state outside the current
 ephemeral working context, including, non-exhaustively:
@@ -226,19 +226,13 @@ deploy / restart / reconfigure
 modify third-party or account state
 ```
 
-The mandatory execution model is:
+For ordinary acts covered by an effective mandate:
 
 ```text
-PREPARE → EXPOSE → AUTHORIZE → EXECUTE → VERIFY
+PREPARE → ADMIT UNDER MANDATE AND BUDGET → EXECUTE → VERIFY
 ```
 
-Never:
-
-```text
-PREPARE → EXECUTE
-```
-
-Preparation and execution are distinct phases of an act; an existing applicable standing mandate can authorize execution without another human approval. For routine in-scope Super Agile deployments, apply the [canonical main-to-Reality loop](AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests) using the existing authorized deployment route. Preparation alone does not grant execution authority. Producing text, a local file,
+For acts requiring a specific decision under the applicable mandate or independent controls, expose the material act and obtain that decision before execution. Preparation and execution remain distinct; no universal separate EXPOSE or AUTHORIZE ceremony applies to ordinary in-scope acts. For routine in-scope Super Agile deployments, apply the [canonical main-to-Reality loop](AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests) using the existing authorized deployment route. Preparation alone does not grant execution authority. Producing text, a local file,
 a proposed patch, or a preview does not authorize sending, publishing,
 committing, submitting, or otherwise applying it.
 
@@ -260,9 +254,7 @@ requires a **specific, explicit directive** to execute the exact reviewed act.
 Email sending is exceptional: draft and notify by default, manual send by the
 Principal; an agent may send only after an exceptionally justified, specific
 authorization and all provider controls. A generic `send it`, earlier assent,
-or routine mandate is insufficient. For bounded internal recoverable effects,
-an auditable, verified mandate-derived grant may replace repetitive human
-confirmation once supported by the applicable trusted adapter.
+or routine mandate is insufficient. For ordinary in-scope effects, use the existing trusted admission and accounting route without repetitive human confirmation.
 
 **Ambiguous effect outcome — verify before retry (FBF 2026-11-06):**
 A tool refusal, timeout, safety-filter message or missing receipt after an
@@ -273,8 +265,7 @@ target and intended payload or provider idempotency key. Record
 `EFFECT_VERIFIED` only when independently confirmed, otherwise
 `OUTCOME_UNKNOWN`; never mislabel an unknown as failed or blindly repeat it.
 If reads are partial/eventually consistent, preserve uncertainty and recheck
-within budget. Any subsequent retry needs valid independent authority and an
-idempotency strategy. This grants no new right to send or commit to third parties.
+within budget. Any subsequent retry needs a still-applicable mandate, satisfaction of applicable controls, and an idempotency strategy. This grants no new right to send or commit to third parties.
 
 **Packet-owned execution report:** When a resumable GitHub Issue is the owning Packet and its acceptance or return contract requires a factual execution report, that mandate authorizes one comment on the same Issue, limited to its required result fields. The handler MUST write and verify that report without requesting a second approval or separate UI grant; the returned comment ID and body are the durable receipt. This does not authorize posting a derived product, contacting third parties, widening the Issue's existing disclosure audience, changing the target, or adding commitments. Continue to apply all account and platform controls.
 
@@ -292,13 +283,12 @@ The following NEVER create execution authority by themselves:
 
 For an act-specific authorization, a material change of target, payload, amount, attachments, recipients or scope invalidates that authorization. For a standing mandate, verify that the new operation remains within its defined scope; ordinary changes of target file or payload within that scope do not consume or invalidate the mandate.
 
-Authorization is consumed by the authorized execution unless the Principal
-explicitly grants a bounded recurring or batch mandate.
+A single-use admission reference or act-specific decision is consumed according to its terms. A standing mandate is not consumed by an in-scope act.
 
 Canonical rule:
 
 ```text
-no verified effect authority
+no applicable authority or unmet applicable conditions
 → no effect
 third-party engagement
 → specific explicit Principal consent
@@ -316,7 +306,7 @@ A valid doctrinal decision permits its faithful editorial propagation within the
 
 The standing mandate is limited to ordinary, bounded and corrigible public-Corpus editorial effects. It does not authorize disclosure of protected or unpublished private material, alteration of frozen historical records, a new political/legal position or engagement, outbound communications, financial or legal acts, deployment or access changes, or modification of mandates and authority boundaries. These retain their applicable specific approval and execution controls. Public visibility alone neither grants authority nor requires repeated approval for an otherwise covered editorial action.
 
-For this standing mandate, PREPARE → EXPOSE → AUTHORIZE is satisfied at the mandate level by the Principal's explicit delegation of the class of effects; before execution check that the exact operation falls within it, record its scope and apply the available trusted authorization/audit mechanism. Do not solicit a repetitive human confirmation solely because a new file or commit implements the same authorized class of effect. If an independent execution gate requires approval, respect it. Verify actual effects and report the changed locations and immutable receipts where available.
+For this standing mandate, before execution check that the operation falls within the delegated class and apply the available trusted admission/accounting mechanism. Do not solicit a repetitive human confirmation solely because a new file or commit implements the same authorized class of effect. If an independent execution gate requires approval, respect it. Verify actual effects and report the changed locations and immutable receipts where available.
 
 A locally obvious continuation is not automatically the globally highest-priority
 continuation. Before advancing it, preserve any explicit Principal ordering,
