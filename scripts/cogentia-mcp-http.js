@@ -1499,7 +1499,10 @@ async function handleGuideChat(req, res) {
     return sendJson(res, 400, { ok: false, service: "fractavolta-guide", error: profileResolution.error });
   }
 
-  observeGuideResponse(res,{profile:profileResolution.profile?.id||"fractavolta",transport:guideWantsStream(req,payload)?"sse":"json"});
+  const disabledPilot=!guideResidentOnly&&payload.synthesis_policy==="cloudflare_resident";
+  const observationPolicy=disabledPilot?"cloudflare-resident-disabled":guideResidentOnly?"cloudflare-resident":guideFreeOnly?"openrouter-free":"legacy-guide";
+  observeGuideResponse(res,{profile:profileResolution.profile?.id||"fractavolta",transport:guideWantsStream(req,payload)?"sse":"json",
+    policy:observationPolicy,expectation:disabledPilot?"not_expected":"nominal"});
   const defaultLocale = normalizeLocale(payload.locale);
   if (!guideResidentOnly && payload.synthesis_policy === "cloudflare_resident") {
     const result=await guideFallback(question,defaultLocale,{error:"guide_resident_not_enabled"},null,null,profileResolution.profile);

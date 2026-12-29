@@ -409,3 +409,57 @@ provenance des tests. La projection /node/fbf, La Nasa et la reprise
 Sleep Cycle exploiteront ensuite ces mêmes épisodes. Pas de nouvelle
 autorité, de correction autonome ni de consommation d'inférence
 dans cet incrément.
+
+## Quatrième incrément — flux local des preuves vers ONA
+
+Le Guide inscrit maintenant, sur les nouvelles observations, la
+politique du chemin réellement sélectionné par le serveur et son
+attente de service. Le pilote explicitement demandé mais désactivé
+est not_expected ; les voies de synthèse configurées ont une attente
+nominale. Les anciens faits sans politique restent non qualifiés sur
+ce point, hors attribution historique exacte déjà attestée. Le code
+`qualifyGuideCapabilityFact` réutilise cette attribution canonique ;
+il ignore toute prétention de provenance fournie par le visiteur.
+Un résultat documentaire dû à l'absence de sources ou à
+l'indisponibilité du retrieval, une interruption de livraison ou
+un refus ne sont pas assimilés à une preuve d'échec d'inférence.
+L'attribution généralisée des futurs Reality Tests par reçu mandaté
+reste à faire ; leur origine est sinon non qualifiée.
+
+Operium `lib/node-agent/guide-evidence-reader.js` lit directement
+le journal système de mcp-cogentia.service sur le même nœud.
+Il utilise une page bornée de 256 lignes, une ligne supplémentaire
+pour signaler la suite, et un curseur journald inclusif dont
+l'identité doit correspondre exactement à l'ancre précédente.
+Il ne s'appuie ni sur la statistique 24 h, ni sur l'heure du poll.
+L'amorçage depuis le journal retenu et les pages suivantes restent
+de couverture partielle : la complétude depuis l'origine du service
+n'est pas démontrée. Un curseur disparu ou une lecture invalide
+ne fait pas avancer le point de reprise ; le traitement d'une
+discontinuité réelle reste un prochain incrément.
+
+Le curseur validé est mémorisé dans le même journal COP d'ONA,
+kind `fbf.guide.evidence.cursor.v1`, après la transaction des
+preuves et réconciliations. Une interruption entre les deux
+transactions provoque seulement un rejeu idempotent ; le curseur
+ne peut pas régresser silencieusement (comparaison avec l'ancre
+précédente). Un début de traitement sans résultat terminal n'est
+pas converti en preuve d'échec. Pas d'appel d'inférence.
+
+Le worker résident réutilise sa cadence existante et le Guide
+local configuré sur 127.0.0.1:8791. Mode preview par défaut,
+record sur configuration `ONA_GUIDE_EVIDENCE_MODE=record`, off
+pour désactiver. La prévisualisation n'écrit ni preuve ni curseur ;
+le résultat agrégé figure dans la trace de cycle existante. Les
+défauts de lecture sont distingués des dégradations de synthèse.
+Aucun nouveau service, scheduler, endpoint d'admission ou clé.
+
+Qualification : 21 tests Operium (5 lecteur/worker, 6 mémoire,
+10 projecteur), suite ONA status et 5 tests qualification Guide,
+suite HTTP JSON/SSE. Le journal réel retenu contenait deux lignes
+du Reality Test historique ; sur une SQLite de qualification en
+mémoire, preview ne crée rien, record crée une preuve, une
+réconciliation et un curseur ; le poll suivant reprend exactement
+à l'ancre et ne crée rien. Un test conforme, zéro épisode, zéro
+revue, aucune preuve de synthèse nominale. L'intégration en
+production doit être vérifiée séparément du test isolé.

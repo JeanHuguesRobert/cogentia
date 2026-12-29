@@ -66,3 +66,17 @@ test('server issues the observation id and does not inherit claimed request or r
  const p=projectGuideObservations(rows.map(x=>'GUIDE_OBSERVATION '+JSON.stringify(x)).join('\n'));
  assert.equal(p.assessment,'degraded_observed');assert.equal(p.qualification.unqualified,1);
 });
+
+test('trusted server policy qualifies capability facts, not visitor origin or intent',async()=>{
+ const {qualifyGuideCapabilityFact}=await import('./guide-service-observation.mjs');
+ const rows=[],res=new EventEmitter();
+ observeGuideResponse(res,{profile:'fractavolta',policy:'cloudflare-resident',expectation:'nominal',write:e=>rows.push(e)});
+ captureGuideResponse(res,{ok:true,mode:'documentary_fallback',fallback:{reason:'guide_daily_ceiling'},origin:'reality_test',expectation:'expected_degradation'});
+ res.emit('finish');
+ const f=qualifyGuideCapabilityFact(rows[1],'resource://fracta2');
+ assert.equal(f.result,'negative');assert.equal(f.expectation,'nominal');assert.equal(f.origin,'unqualified');
+ assert.equal(qualifyGuideCapabilityFact({...rows[1],reason:'guide_no_public_sources'},'resource://fracta2').result,'unknown');
+ assert.equal(qualifyGuideCapabilityFact({...rows[1],transport_finished:false},'resource://fracta2').result,'unknown');
+ assert.equal(qualifyGuideCapabilityFact({...rows[1],policy:undefined},'resource://fracta2').expectation,'unknown');
+ assert.equal(qualifyGuideCapabilityFact({...rows[1],policy:'cloudflare-resident-disabled'},'resource://fracta2').expectation,'not_expected');
+});

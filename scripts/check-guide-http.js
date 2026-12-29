@@ -893,7 +893,7 @@ try {
     const observationId=notEnabled.headers.get("X-Guide-Observation-Id");
     assert.match(observationId,/^[a-f0-9-]{36}$/);
     const terminal=observationLog.split("\n").filter(l=>l.startsWith("GUIDE_OBSERVATION ")).map(l=>JSON.parse(l.slice("GUIDE_OBSERVATION ".length))).find(e=>e.id===observationId&&e.phase==="completed");
-    assert.ok(terminal);assert.equal(terminal.origin,undefined);assert.equal(terminal.expectation,undefined);
+    assert.ok(terminal);assert.equal(terminal.origin,undefined);assert.equal(terminal.expectation,"not_expected");assert.equal(terminal.policy,"cloudflare-resident-disabled");
     assert.doesNotMatch(observationLog.split("\n").filter(l=>l.startsWith("GUIDE_OBSERVATION ")).join("\n"),/PRIVATE_HISTORY_SENTINEL|Qu’est-ce que FractaVolta/);
   }finally{resident.kill();nativeServer.close();}
   console.log(JSON.stringify({

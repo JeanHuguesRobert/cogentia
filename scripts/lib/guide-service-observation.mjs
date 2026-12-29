@@ -27,9 +27,14 @@ function qualifyObservation(e){
  // Public request fields, including claimed test flags, never attest origin.
  return {origin:'unqualified',expectation:null,conformance:'unknown',evidence_ref:null};
 }
-export function observeGuideResponse(res,{profile,transport,write=e=>console.log(prefix+JSON.stringify(e)),now=()=>new Date(),clock=()=>performance.now()}={}){
+export function observeGuideResponse(res,{profile,transport,policy,expectation,write=e=>console.log(prefix+JSON.stringify(e)),now=()=>new Date(),clock=()=>performance.now()}={}){
  if(observers.has(res))return;
  const base={schema,id:randomUUID(),profile:code(profile)||'unknown',transport:transport==='sse'?'sse':'json'};
+ // Derived from the selected server route, never from a visitor's claim.
+ if(['cloudflare-resident','openrouter-free','legacy-guide','cloudflare-resident-disabled'].includes(policy)){
+  base.policy=policy;
+  base.expectation=expectation==='nominal'&&policy!=='cloudflare-resident-disabled'?'nominal':policy==='cloudflare-resident-disabled'?'not_expected':'unknown';
+ }
  // Server-generated correlation handle for subsequent trusted attribution.
  if(typeof res.setHeader==='function')res.setHeader('X-Guide-Observation-Id',base.id);
  const started=clock();
@@ -62,6 +67,33 @@ export function observeGuideResponse(res,{profile,transport,write=e=>console.log
  res.once('finish',()=>finish(true));res.once('close',()=>finish(res.writableFinished===true));
 }
 export function captureGuideResponse(res,body){observers.get(res)?.capture(body);}
+
+// Local journal adapter: qualification is based on server observations, not
+// on request provenance. Historical test attribution has its exact CPS proof.
+export function qualifyGuideCapabilityFact(e,node){
+ if(e?.schema!==schema||e.phase!=='completed'||!/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(e.id||'')||
+    !Number.isFinite(Date.parse(e.at))||!code(e.profile)||!outcomesKnown.includes(e.outcome))
+  throw Error('invalid_guide_terminal_evidence');
+ const qualified=qualifyObservation(e);
+ const historical=qualified.conformance==='matched';
+ const known=['cloudflare-resident','openrouter-free','legacy-guide','cloudflare-resident-disabled'].includes(e.policy);
+ const policy=historical?'cloudflare-resident-disabled':known?e.policy:'unknown';
+ const expectation=historical?'expected_degradation':policy==='cloudflare-resident-disabled'?'not_expected':
+  known&&e.expectation==='nominal'?'nominal':'unknown';
+ const reason=code(e.reason);
+ // No relevant public document, deliberate refusals and interrupted delivery
+ // do not establish an inference failure or recovery.
+ const documentary=['documentary_leads','documentary_orientation'].includes(e.outcome);
+ const noSource=['guide_no_public_sources','guide_public_retrieval_unavailable'].includes(reason);
+ const result=e.transport_finished!==true?'unknown':
+  e.outcome==='synthesis_candidate'?'positive':e.outcome==='cached_answer'?'cached':
+  documentary&&!noSource?'negative':e.outcome==='refused_or_failed'?'refused':'unknown';
+ return {schema:'operium.capability-evidence/v1',id:e.id,at:e.at,
+  scope:{node,service:'guide',profile:e.profile,capability:'synthesis',policy},
+  result,expectation,origin:historical?'reality_test':'unqualified',
+  evidence_ref:historical?qualified.evidence_ref:'guide-observation:'+e.id,reason,
+  expected_reason:historical?historicalTest.reason:null};
+}
 
 export function projectGuideObservations(lines,{now=new Date(),limit=2000}={}){
  const since=+now-86400000,starts=new Map(),ends=new Map();
