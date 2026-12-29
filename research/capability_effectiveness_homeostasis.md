@@ -348,3 +348,64 @@ persister dans les cop_events d'ONA avec réconciliation des ancrages
 lors d'arrivées tardives, puis à projeter les épisodes dans /node/fbf,
 La Nasa et le Sleep Cycle. Le projecteur pur n'est pas encore
 appelé par le worker résident.
+
+## Troisième incrément — mémoire des épisodes, 29 décembre 2026
+
+Le module Operium `lib/node-agent/capability-episode-memory.js`
+réutilise la table `cop_events` existante. Il y inscrit deux catégories
+de faits : `fbf.capability.evidence.v1` (preuve qualifiée immuable) et
+`fbf.capability.reconciliation.v1` (conséquences de l'admission d'un
+lot sur la projection). Aucun nouveau registre ni migration SQL.
+Le projecteur pur reste l'unique définition des épisodes.
+
+`previewCapabilityEvidence` calcule le même plan en lecture seule.
+`recordCapabilityEvidence` admet le lot et sa réconciliation dans
+une seule transaction SQLite BEGIN IMMEDIATE. L'identité de la preuve
+est dérivée de son ID stable, le contenu canonique est comparé en cas
+de rejeu. Un conflit d'identité ou une erreur d'écriture annule tout
+le lot. Le rejeu exact et le lot vide n'ajoutent rien, indépendamment
+de l'heure du poll. `projectStoredCapabilityEpisodes` reconstruit les
+épisodes à partir des preuves retenues, y compris les anciens faits
+des épisodes ouverts. L'expiration des journaux chauds d'ONA ne
+supprime pas ces faits.
+
+La réconciliation s'appuie sur les identifiants de preuves négatives
+communes aux projections précédente et nouvelle, plutôt que sur
+le premier échec chronologique seul. Trois cas ont été vérifiés :
+réancrage par un échec antérieur, scission par une preuve positive
+tardive, fusion par une preuve négative simultanée contredisant un
+rétablissement précédemment déduit. Les anciennes références
+demeurent lisibles dans les événements de réconciliation.
+`readCapabilityEpisodeRelations` retourne les relations historiques
+d'une référence. Une scission n'est pas assimilée à une redirection
+unique : le consommateur FBF doit réconcilier explicitement son travail
+avec les preuves qui le justifient. Une fusion conserve les références
+aux épisodes précédents. Aucun travail FBF n'est encore créé ou déplacé.
+
+La lecture bornée (20 000 preuves retenues maximum, lots de 256)
+refuse explicitement un dépassement plutôt que de tronquer l'histoire
+et de fabriquer une clôture. Ce sont des bornes du pilote, pas une
+politique de rétention définitive ; un futur maintien devra préserver
+les preuves uniques et les liens durables. La couverture est une
+propriété explicite de la lecture fournie par l'adaptateur, inconnue
+par défaut ; elle n'est pas déduite du nombre de faits mémorisés.
+
+Qualification : six tests de persistance et réconciliation, dix
+tests du projecteur et trois tests de non-régression CI (19/19).
+Redémarrage SQLite, balayage TTL, rejeu, lot conflictuel et panne
+d'écriture injectée ont été vérifiés. La preuve réelle du Reality
+Test historique du 28 décembre a été relue depuis journald, qualifiée
+par le projecteur Guide existant et importée dans une base ONA
+temporaire. Après réouverture : une preuve, un test conforme, zéro
+épisode, zéro fait à examiner, synthèse non attestée ; deux
+événements COP (preuve et réconciliation), zéro ajout au rejeu.
+Couverture partielle du seul événement ciblé. La base temporaire a
+été retirée après qualification. Le journal de production n'a pas
+été modifié.
+
+Reste à raccorder le flux de preuves qualifiées au worker résident,
+avec continuité et couverture explicites, et à généraliser la
+provenance des tests. La projection /node/fbf, La Nasa et la reprise
+Sleep Cycle exploiteront ensuite ces mêmes épisodes. Pas de nouvelle
+autorité, de correction autonome ni de consommation d'inférence
+dans cet incrément.
