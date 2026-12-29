@@ -61,3 +61,17 @@ test('shared editorial keys are inherited and independent of registry order',asy
  assert.equal(p.locations.keys.find(k=>k.id==='shared:stockage-local').hits.length,2);
  assert.throws(()=>globalIndexKeys(registries,{...sharedPolicy,visibility:'private'}));
 });
+
+test('Principal typography proposes concepts, sigla, CamelCase and explicit acronym pairs without asserting synonymy',async()=>{
+ const {indexKeyProducts}=await import('./analytical-index.mjs');
+ const a=analyticalIndex({...input,documents:[{...input.documents[0],
+ body:'La Machine à Explorer et Cognitive Packet Switching (CPS).\nLe CamelCase est distinct. CPS (Cognitive Packet Switching).\nLe mot ordinaire.\nUne Autonomie de Capacité est possible.'}]});
+ const find=label=>a.entries.find(e=>e.label===label);
+ assert.ok(find('Cognitive Packet Switching').signals.includes('capitalized-phrase'));
+ assert.ok(find('CPS').signals.includes('acronym'));
+ assert.ok(find('CamelCase').signals.includes('camelcase'));
+ assert.ok(find('Cognitive Packet Switching').alias_proposals.some(x=>x.alias==='CPS'));
+ assert.ok(!find('Cognitive Packet Switching').forms.includes('CPS'));
+ assert.ok(indexKeyProducts(a).proposals.associations.some(x=>x.alias==='CPS'));
+ assert.ok(!a.entries.find(e=>e.label==='mot'));
+});

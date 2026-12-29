@@ -110,12 +110,53 @@ export function localIndexKeys(book,global,policy=null){
  // not a semantic thesaurus. Recurrent lexical proposals require review.
 const stop=new Set("après avant moment question questions manière autre existe notamment également souvent ainsi alors aussi autre autres avec avoir bien cette ces comme comment dans depuis doit donc dont elle elles encore entre est etre être fait faire faut fois il ils leur leurs mais même moins ne nos notre nous ont par pas peut peuvent plus pour quand que quel quelle qui sans selon sera ses sont sous sur tout toute tous très une vers votre vous voici cela celui celles ceux chaque être était été seront serait permet permettrait permet de des du la le les un une en au aux et ou à d l s se ce cet c n y".split(' '));
 const validTerm=s=>s.length>=4&&s.length<=60&&s.split(/\s+/).length<=6&&/\p{L}/u.test(s)&&!/[.:;!?()\[\]{}]/u.test(s)&&!/^[-\d]/.test(s);
+// Author's typographic conventions are discovery evidence, not definitions.
+// Detect consecutive capitalized words, internal capitals and uppercase sigla.
+const capitalWord=/^\p{Lu}[\p{L}\p{M}'’\-]*$/u;
+const acronymWord=/^\p{Lu}[\p{Lu}\p{N}]{1,11}$/u;
+const camelWord=/^\p{L}[\p{L}\p{N}]*\p{Ll}\p{Lu}[\p{L}\p{N}]*$/u;
+const joinWord=/^(?:de|du|des|d|la|le|les|à|of|the|for|in)$/iu;
+function typography(text){
+ const found=[];
+ // Punctuation terminates a sequence, except apostrophes inside words.
+ const re=/[\p{L}][\p{L}\p{M}\p{N}'’\-]*/gu;
+ const tokens=[...text.matchAll(re)];
+ const initials=s=>s.split(/\s+/).filter(w=>capitalWord.test(w)&&!joinWord.test(w)).map(w=>[...w][0]).join('');
+ for(let i=0;i<tokens.length;i++){
+  const t=tokens[i],w=t[0];
+  if(acronymWord.test(w))found.push({label:w,signal:'acronym'});
+  else if(camelWord.test(w))found.push({label:w,signal:'camelcase'});
+ }
+ for(let i=0;i<tokens.length;i++){
+  const t=tokens[i],w=t[0];
+  if(!capitalWord.test(w)||joinWord.test(w)||stop.has(norm(w)))continue;
+  let end=i,caps=1;
+  for(let j=i+1;j<tokens.length&&j-i<10;j++){
+   const prev=tokens[j-1],next=tokens[j];
+   if(!/^\s+$/u.test(text.slice(prev.index+prev[0].length,next.index)))break;
+   if(capitalWord.test(next[0])&&!stop.has(norm(next[0]))){caps++;end=j;}
+   else if(!joinWord.test(next[0]))break;
+  }
+  if(caps>=2){
+   const last=tokens[end],label=text.slice(t.index,last.index+last[0].length);
+   found.push({label,signal:'capitalized-phrase'});
+   const after=text.slice(last.index+last[0].length).match(/^\s*\(([\p{Lu}\p{N}]{2,12})\)/u);
+   if(after&&initials(label)===after[1])found.push({label,signal:'explicit-acronym-pair',alias:after[1]});
+   i=end;
+  }
+ }
+ // Also recognize "CPS (Cognitive Packet Switching)".
+ for(const m of text.matchAll(/\b([A-Z][A-Z0-9]{1,11})\s*\(([^()\n]{3,100})\)/g)){
+  if(initials(m[2])===m[1])found.push({label:m[2],signal:'explicit-acronym-pair',alias:m[1]});
+ }
+ return found;
+}
 export function analyticalIndex({book,selectionSha256,documents,registries,localPolicy=null,sharedPolicy=null,sharedPolicySource=null}){
  const global=globalIndexKeys(registries,sharedPolicy);
  if(sharedPolicySource)global.policy_source=sharedPolicySource;
  const local=localIndexKeys(book,global,localPolicy),terms=new Map(),headings=[],docs=[];
  const excluded=new Set(global.keys.filter(k=>local.excluded.includes(k.id)).map(k=>norm(k.label)));
- function add(c,kind){const key=norm(c.label);if(!terms.has(key)&&!excluded.has(key))terms.set(key,{id:c.id??'candidate:'+book+':'+sha(key).slice(0,24),label:c.label,kind,forms:[...c.forms],registries:[...c.registries],hits:[]});}
+ function add(c,kind){const key=norm(c.label);if(!terms.has(key)&&!excluded.has(key))terms.set(key,{id:c.id??'candidate:'+book+':'+sha(key).slice(0,24),label:c.label,kind,forms:[...c.forms],registries:[...c.registries],...(c.signals?{signals:[...c.signals].sort(cmp)}:{}),...(c.aliasProposals?{alias_proposals:[...c.aliasProposals]}:{}),hits:[]});}
  for(const c of global.keys.filter(k=>local.inherited.includes(k.id)))add(c,c.kind);
  for(const c of local.additions)add(c,'local');
  for(const d of documents){
@@ -136,6 +177,28 @@ export function analyticalIndex({book,selectionSha256,documents,registries,local
   x.places.add(d.path+'\0'+l.section);observed.set(key,x);
  }
  for(const x of [...observed.values()].filter(x=>x.places.size>=2).sort((a,b)=>b.places.size-a.places.size||cmp(a.label,b.label)).slice(0,30))add({label:x.label,forms:[x.label],registries:[]},'candidate');
+ // A single typographic occurrence can be significant. Preserve why it
+ // was proposed. Do not silently add an inferred synonym to an authored key.
+ const typographic=new Map();
+ for(const d of docs)for(const l of d.lines)for(const t of typography(l.text)){
+  const key=norm(t.label);
+  if(!t.label.trim()||t.label.length>120||excluded.has(key))continue;
+  const x=typographic.get(key)||{label:t.label,forms:[t.label],registries:[],signals:new Set(),aliasProposals:new Map(),places:new Set()};
+  x.signals.add(t.signal);x.places.add(d.path+'\0'+l.line);
+  if(t.alias){
+   const evidence={alias:t.alias,path:d.path,line:l.line,signal:t.signal};
+   x.aliasProposals.set(t.alias+'\0'+d.path+'\0'+l.line,evidence);
+  }
+  typographic.set(key,x);
+ }
+ const typographicRank=(a,b)=>Number(b.signals.has('explicit-acronym-pair'))-Number(a.signals.has('explicit-acronym-pair'))||b.places.size-a.places.size||cmp(a.label,b.label);
+ for(const x of [...typographic.values()].sort(typographicRank).slice(0,100)){
+  const existing=terms.get(norm(x.label));
+  if(existing){
+   existing.signals=[...new Set([...(existing.signals||[]),...x.signals])].sort(cmp);
+   if(x.aliasProposals.size)existing.alias_proposals=[...x.aliasProposals.values()];
+  }else add({...x,aliasProposals:x.aliasProposals.values()},'candidate');
+ }
  // Recurrent visible words and two/three-token expressions. Count distinct
  // sections, not repeated boilerplate within a single paragraph. Bound the
  // candidate list; registered terms always remain exhaustive.
@@ -171,11 +234,11 @@ export function analyticalIndex({book,selectionSha256,documents,registries,local
  const all=[...terms.values()].filter(t=>t.hits.length);
  const proposed=all.filter(t=>t.kind==='candidate');
  const locs=t=>t.hits.map(h=>h.path+'\0'+h.line).join('\n');
- const retained=all.filter(t=>t.kind!=='candidate'||!proposed.some(other=>other!==t&&norm(other.label).length>norm(t.label).length&&(' '+norm(other.label)+' ').includes(' '+norm(t.label)+' ')&&locs(other)===locs(t)));
+ const retained=all.filter(t=>t.kind!=='candidate'||t.signals?.length||!proposed.some(other=>other!==t&&norm(other.label).length>norm(t.label).length&&(' '+norm(other.label)+' ').includes(' '+norm(t.label)+' ')&&locs(other)===locs(t)));
  return {schema:'living-book.analytical-index/v0',book,selection_sha256:selectionSha256,global_keys:global,local_keys:local,
-  inputs:{documents:documents.map(d=>({path:d.path,part:d.part,sha256:sha(d.raw),...(d.source?{source:d.source}:{})})),registries:registries.map(r=>({ref:r.ref,sha256:sha(r.raw),...(r.source?{source:r.source}:{})}))},
+  inputs:{documents:documents.map(d=>({path:d.path,part:d.part,sha256:sha(d.raw),...(d.source?{source:d.source}:{})})),registries:global.registries},
   entries:retained.sort((a,b)=>cmp(a.label,b.label)),
-  headings,policy:'Exact lexical occurrences; registered labels and explicit variants; repeated emphasized terms and bounded recurrent expressions are candidates; headings are structural locators. No synonym inference, no page claims.'};
+  headings,policy:'Exact lexical occurrences; registered labels and explicit variants; typography, repeated emphasized terms and bounded recurrent expressions are discovery signals; headings are structural locators. No synonym inference, no page claims.'};
 }
 export function buildBookIndex(project,registryFiles,globalPolicyFile=null){
  const projectDir=fs.realpathSync(project),root=path.resolve(projectDir,'../..');
@@ -229,9 +292,10 @@ export function indexMarkdown(index){
 export function indexKeyProducts(index){
  const {global_keys:global,local_keys:local}=index;
  const proposals=index.entries.filter(e=>e.kind==='candidate').map(({hits,...k})=>k);
+ const associations=index.entries.flatMap(e=>(e.alias_proposals||[]).map(a=>({key_id:e.id,...a})));
  const locations={schema:'living-book.index-locations/v0',book:index.book,selection_sha256:index.selection_sha256,
   global_sha256:sha(JSON.stringify(global)),local_sha256:sha(JSON.stringify(local)),
   documents:index.inputs.documents,
   keys:index.entries.map(({id,hits})=>({id,hits})),headings:index.headings};
- return {global,local,proposals:{schema:'living-book.index-key-proposals/v0',book:index.book,keys:proposals},locations};
+ return {global,local,proposals:{schema:'living-book.index-key-proposals/v0',book:index.book,keys:proposals,associations},locations};
 }
