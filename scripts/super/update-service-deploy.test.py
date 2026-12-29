@@ -232,6 +232,32 @@ class UpgradeTests(unittest.TestCase):
                     upgrade.enable_daemon_restart({})
             self.assertFalse(drop.exists());self.assertFalse((root/upgrade.DAEMON_POLICY).exists())
 
+    def test_civic_uses_same_restart_enrollment_and_exact_unit(self):
+        state = self.daemon_fixture(True)
+        prefix = '{ path=/usr/local/bin/node ; argv[]=' + upgrade.CIVIC_COMMAND
+        state.update(WorkingDirectory=upgrade.CIVIC_CWD, ExecStart=prefix+' ; ignore_errors=no ; }',
+                     ExecStartEx=prefix+' ; flags= ; }', FragmentPath='/etc/systemd/system/'+upgrade.CIVIC,
+                     DropInPaths=str(upgrade.CIVIC_DROP))
+        upgrade.validate_daemon_state(state, hardened=True, service=upgrade.CIVIC)
+        self.assertRaises(RuntimeError, upgrade.validate_daemon_state, state, hardened=True)
+        self.assertRaises(RuntimeError, upgrade.validate_daemon_state, {**state,'User':'root'}, hardened=True, service=upgrade.CIVIC)
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp); drop=root/'civic.d'/'civic.conf'; policy=root/upgrade.CIVIC_POLICY
+            value={'schema':'cogentia.service-deploy.owner-policy/v1','enabled':True,'restart_enabled':True,
+                   'service':upgrade.CIVIC,'target':'node:fracta2','authority':'node-owner-local-role','socket_gid':123}
+            events=[]; state['DropInPaths']=str(drop)
+            def install(p,data,mode):
+                events.append(('install',p.name));p.write_bytes(data);p.chmod(mode)
+            with patch.multiple(upgrade,STATE=root,CIVIC_DROP=drop,policies=lambda:{},
+                    daemon_enrollment_preflight=lambda service:(state,value),
+                    probe_daemon_denied=lambda service:events.append(('deny',service)),idle=lambda:None,
+                    install_file=install,protected=lambda *a,**k:None,run=lambda *args:events.append(('reload',)),
+                    daemon_state=lambda service:state):
+                r=upgrade.enable_daemon_restart({},upgrade.CIVIC)
+                self.assertTrue(r['changed']);self.assertEqual(json.loads(policy.read_bytes()),value)
+                self.assertEqual(events,[('deny',upgrade.CIVIC),('install','civic.conf'),('reload',),('install',upgrade.CIVIC_POLICY)])
+                self.assertFalse(upgrade.enable_daemon_restart({},upgrade.CIVIC)['changed'])
+
 
 if __name__ == '__main__':
     unittest.main()
