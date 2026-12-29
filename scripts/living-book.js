@@ -24,7 +24,7 @@ import { renderResourceProjections } from './lib/living-book-factory/resource-pr
 import { renderLivingBookProjections } from './lib/living-book-factory/render-projections.js';
 import { loadLivingTract, detachedTract } from './lib/living-book-factory/living-tract.js';
 import { loadEditionIdentity } from './lib/living-book-factory/projection-selection.js';
-import { buildBookIndex, indexMarkdown, indexKeyProducts } from './lib/living-book-factory/analytical-index.mjs';
+import { buildBookIndex, indexMarkdown, indexKeyProducts, collectIndexKeyInbox } from './lib/living-book-factory/analytical-index.mjs';
 
 function printUsage() {
   console.log(`
@@ -44,6 +44,8 @@ Commands:
                                      Build selected public resource pages and receipt.
   index <project_dir> --out <new_dir> --registries <comma-separated paths> [--global-policy <yaml>]
                                      Generate provisional analytical index (JSON/Markdown).
+  index-inbox <output_dir>... --out <new_json>
+                                     Compose candidate review queue from compatible index outputs.
   render <manifest_or_dir>          Generate working projections in preparation (HTML, PDF, EPUB).
   review <candidate_or_archive>     Independent mechanical review (optional Python review environment).
                                      --expect-code CODE --expect-text TEXT (repeatable)
@@ -307,6 +309,12 @@ async function main() {
       const products=indexKeyProducts(index);
       for(const [name,value] of Object.entries(products))fs.writeFileSync(path.join(out,'index-'+name+'.json'),JSON.stringify(value,null,2)+'\n',{flag:'wx'});
       console.log(JSON.stringify({ok:true,book:index.book,entries:index.entries.length,documents:index.inputs.documents.length,out}));
+    } else if (command === 'index-inbox') {
+      if(positional.length<2||typeof flags.out!=='string'||Object.keys(flags).some(k=>k!=='out'))throw Error('Usage: living-book index-inbox <output_dir>... --out <new_json>');
+      const products=positional.slice(1).map(dir=>Object.fromEntries(['global','local','locations','proposals'].map(name=>[name,JSON.parse(fs.readFileSync(path.join(dir,'index-'+name+'.json'),'utf8'))])));
+      const inbox=collectIndexKeyInbox(products);
+      fs.writeFileSync(flags.out,JSON.stringify(inbox,null,2)+'\n',{flag:'wx'});
+      console.log(JSON.stringify({ok:true,books:inbox.books.length,candidates:inbox.candidates.length,out:flags.out}));
     } else if (command === 'render') {
       const target = positional[1] || '.';
       if (!flags.json) console.log(`Rendering ${flags['final-candidate'] ? 'final candidate' : 'projections in preparation'} (HTML, PDF, EPUB) for ${target}...`);

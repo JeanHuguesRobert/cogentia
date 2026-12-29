@@ -71,22 +71,33 @@ export function globalIndexKeys(registries,sharedPolicy=null){
   }
  }
  const shared=sharedPolicy===null?[]:sharedIndexAdditions(sharedPolicy,concepts);
+ const dismissed=readDismissals(sharedPolicy?.dismiss);
  return {schema:'living-book.global-index-keys/v0',registries:registries.map(r=>({ref:r.ref,sha256:sha(r.raw),...(r.source?{source:r.source}:{})})),
-  keys:[...[...concepts.values()].map(c=>({...c,kind:'registered',forms:[...c.forms].sort(cmp),registries:[...c.registries].sort(cmp),declarations:c.declarations.sort((a,b)=>cmp(a.registry,b.registry)||a.line-b.line)})),...shared].sort((a,b)=>cmp(a.label,b.label)),
+  dismissed,keys:[...[...concepts.values()].map(c=>({...c,kind:'registered',forms:[...c.forms].sort(cmp),registries:[...c.registries].sort(cmp),declarations:c.declarations.sort((a,b)=>cmp(a.registry,b.registry)||a.line-b.line)})),...shared].sort((a,b)=>cmp(a.label,b.label)),
   policy:'Lexical lookup keys derived from explicit concept declarations and optional editorial additions; multiple declarations do not establish semantic identity.'};
 }
 function sharedIndexAdditions(policy,concepts){
  if(policy.schema!=='living-book.global-index-key-policy/v0'||policy.visibility!=='public'||
-   Object.keys(policy).some(k=>!['schema','visibility','add'].includes(k)))throw Error('invalid_global_index_key_policy');
+   Object.keys(policy).some(k=>!['schema','visibility','add','dismiss'].includes(k)))throw Error('invalid_global_index_key_policy');
  // Reuse the local declaration grammar; global keys use a distinct namespace.
  const local=localIndexKeys('shared',{keys:[...concepts.values()]},{
   schema:'living-book.index-key-policy/v0',book:'shared',visibility:'public',add:policy.add});
  return local.additions.map(k=>({...k,id:k.id.replace(/^local:shared:/,'shared:'),kind:'shared'}));
 }
+// Durable rejection of a proposal is distinct from excluding an inherited key.
+function readDismissals(rows=[]){
+ if(!Array.isArray(rows)||rows.length>1000)throw Error('invalid_index_dismissals');
+ const seen=new Set();
+ return rows.map(row=>{
+  if(!row||Object.keys(row).sort().join(',')!=='label,reason'||typeof row.label!=='string'||!row.label.trim()||row.label.length>120||
+     typeof row.reason!=='string'||!row.reason.trim()||row.reason.length>400||seen.has(norm(row.label)))throw Error('invalid_index_dismissal');
+  seen.add(norm(row.label));return {label:row.label,reason:row.reason};
+ }).sort((a,b)=>cmp(a.label,b.label));
+}
 // Local declarations are editorial inputs, not generated candidates.
 export function localIndexKeys(book,global,policy=null){
  if(policy&&(policy.schema!=='living-book.index-key-policy/v0'||policy.book!==book||policy.visibility!=='public'||
-   Object.keys(policy).some(k=>!['schema','book','visibility','add','exclude'].includes(k))))throw Error('invalid_index_key_policy');
+   Object.keys(policy).some(k=>!['schema','book','visibility','add','exclude','dismiss'].includes(k))))throw Error('invalid_index_key_policy');
  const adds=policy?.add??[],excludes=policy?.exclude??[];
  if(!Array.isArray(adds)||!Array.isArray(excludes)||adds.length>200||excludes.length>200)throw Error('invalid_index_key_policy');
  const byLabel=new Map(global.keys.map(k=>[norm(k.label),k]));
@@ -103,7 +114,7 @@ export function localIndexKeys(book,global,policy=null){
   ids.add(a.id);labels.add(norm(a.label));
   local.push({id:'local:'+book+':'+a.id,label:a.label,forms:[...new Set([a.label,...a.forms])].sort(cmp),registries:[],declarations:[]});
  }
- return {schema:'living-book.local-index-keys/v0',book,global_sha256:sha(JSON.stringify(global)),
+ return {schema:'living-book.local-index-keys/v0',book,global_sha256:sha(JSON.stringify(global)),dismissed:readDismissals(policy?.dismiss),
    inherited:global.keys.filter(k=>!excluded.has(norm(k.label))).map(k=>k.id),excluded:global.keys.filter(k=>excluded.has(norm(k.label))).map(k=>k.id),additions:local.sort((a,b)=>cmp(a.label,b.label))};
 }
 // A small closed function-word list is only an extraction policy; it is
@@ -156,7 +167,9 @@ export function analyticalIndex({book,selectionSha256,documents,registries,local
  if(sharedPolicySource)global.policy_source=sharedPolicySource;
  const local=localIndexKeys(book,global,localPolicy),terms=new Map(),headings=[],docs=[];
  const excluded=new Set(global.keys.filter(k=>local.excluded.includes(k.id)).map(k=>norm(k.label)));
- function add(c,kind){const key=norm(c.label);if(!terms.has(key)&&!excluded.has(key))terms.set(key,{id:c.id??'candidate:'+book+':'+sha(key).slice(0,24),label:c.label,kind,forms:[...c.forms],registries:[...c.registries],...(c.signals?{signals:[...c.signals].sort(cmp)}:{}),...(c.aliasProposals?{alias_proposals:[...c.aliasProposals]}:{}),hits:[]});}
+ const dismissed=new Set([...global.dismissed,...local.dismissed].map(d=>norm(d.label)));
+ const knownForms=new Set([...global.keys,...local.additions].flatMap(k=>k.forms.map(norm)));
+ function add(c,kind){const key=norm(c.label);if(!terms.has(key)&&!excluded.has(key)&&!(kind==='candidate'&&(dismissed.has(key)||knownForms.has(key))))terms.set(key,{id:c.id??'candidate:'+book+':'+sha(key).slice(0,24),label:c.label,kind,forms:[...c.forms],registries:[...c.registries],...(c.signals?{signals:[...c.signals].sort(cmp)}:{}),...(c.aliasProposals?{alias_proposals:[...c.aliasProposals]}:{}),hits:[]});}
  for(const c of global.keys.filter(k=>local.inherited.includes(k.id)))add(c,c.kind);
  for(const c of local.additions)add(c,'local');
  for(const d of documents){
@@ -298,4 +311,41 @@ export function indexKeyProducts(index){
   documents:index.inputs.documents,
   keys:index.entries.map(({id,hits})=>({id,hits})),headings:index.headings};
  return {global,local,proposals:{schema:'living-book.index-key-proposals/v0',book:index.book,keys:proposals,associations},locations};
+}
+
+// Compose one bounded review inbox from verified, compatible generated products.
+// This is a projection, not a second store of decisions. Grouping by spelling
+// is a request for review, never a statement of conceptual identity.
+export function collectIndexKeyInbox(products){
+ if(!Array.isArray(products)||!products.length||products.length>100)throw Error('invalid_index_inbox_inputs');
+ const global=products[0].global,hash=sha(JSON.stringify(global)),books=new Set(),pending=new Map(),decisions=[];
+ if(global.schema!=='living-book.global-index-keys/v0')throw Error('invalid_global_keys');
+ for(const p of [...products].sort((a,b)=>cmp(a.local.book,b.local.book))){
+  const {local,locations,proposals}=p,book=local.book;
+  if(books.has(book)||sha(JSON.stringify(p.global))!==hash||local.global_sha256!==hash||
+    locations.global_sha256!==hash||locations.local_sha256!==sha(JSON.stringify(local))||
+    locations.book!==book||proposals.book!==book)throw Error('incompatible_index_products');
+  books.add(book);
+  const hits=new Map(locations.keys.map(k=>[k.id,k.hits]));
+  const sources=new Map(locations.documents.map(d=>[d.path,d.source?.url]));
+  decisions.push({book,accepted:local.additions,excluded:local.excluded,dismissed:local.dismissed});
+  for(const k of proposals.keys){
+   const evidence=hits.get(k.id);
+   if(!evidence?.length)throw Error('missing_candidate_evidence');
+   const label=norm(k.label),id='proposal:'+sha(label).slice(0,24);
+   const item=pending.get(id)||{id,label:k.label,signals:new Set(),observations:[]};
+   for(const signal of k.signals||['lexical'])item.signals.add(signal);
+   const example=evidence[0];
+   item.observations.push({book,key_id:k.id,lines:evidence.length,
+    example:{...example,...(sources.get(example.path)?{url:sources.get(example.path)+'#L'+example.line}:{})},
+    associations:(proposals.associations||[]).filter(a=>a.key_id===k.id)});
+   pending.set(id,item);
+  }
+ }
+ return {schema:'living-book.index-key-inbox/v0',global_sha256:hash,books:[...books],
+   global_dismissed:global.dismissed,local_decisions:decisions,
+   candidates:[...pending.values()].map(k=>({...k,signals:[...k.signals].sort(cmp),
+    suggested_scope:k.observations.length>1?'shared-review':'local-review'}))
+     .sort((a,b)=>b.observations.length-a.observations.length||cmp(a.label,b.label)),
+   policy:'Review queue; same spelling across books is only lexical convergence. Promote by editing indexing-keys.yml or concepts.md, dismiss with a reason; no automatic semantic promotion.'};
 }

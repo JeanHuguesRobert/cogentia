@@ -75,3 +75,23 @@ test('Principal typography proposes concepts, sigla, CamelCase and explicit acro
  assert.ok(indexKeyProducts(a).proposals.associations.some(x=>x.alias==='CPS'));
  assert.ok(!a.entries.find(e=>e.label==='mot'));
 });
+
+test('living candidate queue aggregates evidence, rejects incompatible snapshots, and retains editorial decisions',async()=>{
+ const {indexKeyProducts,collectIndexKeyInbox}=await import('./analytical-index.mjs');
+ const a=analyticalIndex({...input,documents:[{...input.documents[0],body:'Machine de Recherche. CamelCase. CPS.'}]});
+ const b=analyticalIndex({...input,book:'other',documents:[{...input.documents[0],body:'CamelCase. CPS.'}]});
+ const p=indexKeyProducts(a),q=indexKeyProducts(b);
+ const inbox=collectIndexKeyInbox([q,p]);
+ assert.deepEqual(inbox,collectIndexKeyInbox([p,q]));
+ assert.equal(inbox.candidates.find(k=>k.label==='CamelCase').observations.length,2);
+ assert.equal(inbox.candidates.find(k=>k.label==='CamelCase').suggested_scope,'shared-review');
+ assert.throws(()=>collectIndexKeyInbox([p,p]));
+ assert.throws(()=>collectIndexKeyInbox([p,{...q,locations:{...q.locations,global_sha256:'stale'}}]));
+ const next=analyticalIndex({...input,documents:[{...input.documents[0],body:'Machine de Recherche. CamelCase. CPS.'}],
+  localPolicy:{schema:'living-book.index-key-policy/v0',book:'fixture',visibility:'public',add:[{id:'camelcase',label:'CamelCase',forms:['CamelCase']}],dismiss:[{label:'CPS',reason:'fixture ambiguous'}]}});
+ assert.equal(next.entries.find(k=>k.label==='CamelCase').kind,'local');
+ assert.ok(!next.entries.find(k=>k.label==='CPS'));
+ const after=collectIndexKeyInbox([indexKeyProducts(next),q]);
+ assert.equal(after.local_decisions.find(k=>k.book==='fixture').dismissed[0].label,'CPS');
+ assert.equal(after.candidates.find(k=>k.label==='CamelCase').observations.length,1);
+});
