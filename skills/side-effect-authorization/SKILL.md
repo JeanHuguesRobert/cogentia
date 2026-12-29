@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.side-effect-authorization
-version: 9
+version: 10
 status: "working-paper — experimental"
 name: side-effect-authorization
 description: >
@@ -81,7 +81,7 @@ Use the native GitHub connector. The experimental dry-run GitHub prepare/write r
 
 ## WhatsApp
 
-Agent JHN still does not call Baileys `sendMessage` directly. `requestOutboundSend` is the enqueue frontier. In-mandate self-chat replies: JHN mints and consumes the COP grant itself (no Principal judgment). Out-of-mandate never reaches send (policy / usage-grant / `SEND_ENABLED`). Principal mint is for effects outside that mandate (e.g. Grok + Gmail), not for every JHN ping.
+Agent JHN still does not call Baileys `sendMessage` directly. `requestOutboundSend` is the enqueue frontier. In-mandate self-chat replies use the existing channel usage grant and policy directly, without minting another effect grant (2026-12-29). The existing Outbox, action identity, traces, revocation and drain checks remain. Other audience paths and explicit legacy effect-grant handling are unchanged. The channel usage grant is not a claim of canonical COP budget settlement.
 
 ## Git commit / push
 

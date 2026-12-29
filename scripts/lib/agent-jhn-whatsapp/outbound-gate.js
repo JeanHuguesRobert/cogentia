@@ -73,7 +73,11 @@ export function isActionAlreadyHandled(stateDir, actionRequestId, config) {
 /**
  * EXPOSE a whatsapp.send intent. Does not enqueue.
  */
-export function prepareWhatsappSend({
+export function prepareWhatsappSend(args = {}) {
+  return attachExposePacket(prepareOutboundSend(args));
+}
+
+function prepareOutboundSend({
   config,
   normalized,
   draftText,
@@ -190,7 +194,7 @@ export function prepareWhatsappSend({
     text: stamped.text,
     action_request_id,
   };
-  return attachExposePacket({
+  return {
     ok: true,
     kind: "cogentia.whatsapp_prepare/v1",
     action_class: "whatsapp.send",
@@ -203,8 +207,8 @@ export function prepareWhatsappSend({
     target: { to_jid: toJid },
     payload,
     exposed_message: { to_jid: toJid, text: stamped.text },
-    note: "This is not a WhatsApp send. A side_effect_authorization bound to this payload is required to enqueue.",
-  });
+    note: "Preparation only. Self-chat admission uses the applicable usage grant and policy; explicit legacy effect grants remain supported.",
+   };
 }
 
 export function mintWhatsappSendAuthorization(prepared, { principal } = {}) {
@@ -216,51 +220,41 @@ export function mintWhatsappSendAuthorization(prepared, { principal } = {}) {
   });
 }
 
-/**
- * Enqueue a send request after policy allows draft→send path.
- * Always re-evaluates policy. Never sends itself.
- * Material enqueue requires a payload-bound #171 grant.
- */
-export function requestOutboundSend({
-  config,
-  normalized,
-  draftText,
-  actionRequestId,
-  now,
-  side_effect_authorization,
-  emergency,
-  emergencyFollowUp,
-  explicitlyAddressed,
-} = {}) {
-  const prepared = prepareWhatsappSend({
-    config,
-    normalized,
-    draftText,
-    actionRequestId,
-    now,
-    emergency,
-    emergencyFollowUp,
-    explicitlyAddressed,
-  });
+/** Legacy explicit-effect admission; still validates its supplied grant. */
+export function requestOutboundSend(args = {}) {
+  return enqueueOutbound(args, false);
+}
+
+/** Automatic handler admission under the existing channel usage grant. */
+export function requestOutboundSendAuthorized(args = {}) {
+  return enqueueOutbound(args, true);
+}
+
+function enqueueOutbound({ config, normalized, side_effect_authorization, ...intent } = {}, automatic) {
+  const prepared = prepareOutboundSend({ config, normalized, ...intent });
   if (!prepared.ok || prepared.idempotent_skip) return prepared;
 
-  try {
-    validateSideEffectAuthorization(side_effect_authorization, {
-      action_class: "whatsapp.send",
-      target: prepared.target,
-      payload: prepared.payload,
-    });
-  } catch (err) {
-    return {
-      ok: false,
-      enqueued: false,
-      blocked_before_outbox: true,
-      error: err.error_class || "authorization_missing",
-      reason: err.message,
-      rule_id: "gate.side_effect_authorization",
-      action_request_id: prepared.action_request_id,
-      prepared,
-    };
+  // Self-chat authority was already checked by prepareOutboundSend. Do not
+  // manufacture a second decision packet or consume an additional grant.
+  const directSelf = automatic && prepared.audience === AUDIENCE.SELF;
+  const authorization = directSelf ? null : automatic
+    ? mintWhatsappSendAuthorization(prepared, {
+        principal: config?.agent_id || config?.mandate_id || "agent:jhn",
+      })
+    : side_effect_authorization;
+  if (!directSelf) {
+    try {
+      validateSideEffectAuthorization(authorization, {
+        action_class: "whatsapp.send", target: prepared.target, payload: prepared.payload,
+      });
+    } catch (err) {
+      return {
+        ok: false, enqueued: false, blocked_before_outbox: true,
+        error: err.error_class || "authorization_missing", reason: err.message,
+        rule_id: "gate.side_effect_authorization", action_request_id: prepared.action_request_id,
+        prepared: attachExposePacket(prepared),
+      };
+    }
   }
 
   const { action_request_id, isGroup, audience, policy, stamped } = prepared;
@@ -280,7 +274,8 @@ export function requestOutboundSend({
       visible_agent_id: config.visible_agent_id,
       mandate_id: config.mandate_id,
       grant_id: config.usage_grant?.grant_id,
-      side_effect_authorization_id: side_effect_authorization?.authorization_id || null,
+      side_effect_authorization_id: authorization?.authorization_id || null,
+      authority_origin: directSelf ? "channel_usage_grant" : "effect_grant",
       account_custodian_id: config.account_custodian_id,
       beneficiary_instance_id: config.usage_grant?.beneficiary_instance_id,
       audience,
@@ -316,7 +311,7 @@ export function requestOutboundSend({
   });
   validateWhatsappArtifact(art);
   appendTrace(config, art);
-  consumeSideEffectAuthorization(side_effect_authorization);
+  if (authorization) consumeSideEffectAuthorization(authorization);
 
   return {
     ok: true,
@@ -324,21 +319,8 @@ export function requestOutboundSend({
     action_request_id,
     record,
     policy,
-    authorization_id: side_effect_authorization?.authorization_id || null,
+    authorization_id: authorization?.authorization_id || null,
   };
-}
-
-/**
- * In-mandate enqueue: JHN mints the COP decision packet as itself, then enqueues.
- * No Principal judgment. Out-of-mandate traffic never gets allow_send.
- */
-export function requestOutboundSendAuthorized(args = {}) {
-  const prepared = prepareWhatsappSend(args);
-  if (!prepared.ok || prepared.idempotent_skip) return prepared;
-  const authorization = mintWhatsappSendAuthorization(prepared, {
-    principal: args.config?.agent_id || args.config?.mandate_id || "agent:jhn",
-  });
-  return requestOutboundSend({ ...args, side_effect_authorization: authorization });
 }
 
 /**

@@ -44,7 +44,7 @@ import {
   buildActionRequestId,
   isActionAlreadyHandled,
 } from "./lib/agent-jhn-whatsapp/outbound-gate.js";
-import { resetAuthorizationStore } from "./lib/side-effect-authorization.js";
+import { resetAuthorizationStore, getAuthorizationStore } from "./lib/side-effect-authorization.js";
 import { createMockTransport } from "./lib/agent-jhn-whatsapp/baileys-transport.js";
 import { handleInbound } from "./lib/agent-jhn-whatsapp/pipeline.js";
 import {
@@ -999,7 +999,8 @@ test("75c_explicit_invocation_in_self_chat_is_identified", async () => {
   assert.equal(res.policy.decision, DECISIONS.SEND);
   assert.equal(res.policy.allow_send, true);
   assert.equal(res.outbound?.enqueued, true);
-  assert.ok(res.outbound?.authorization_id);
+  assert.equal(res.outbound?.authorization_id, null);
+  assert.equal(res.outbound?.record?.payload?.grant_id, config.usage_grant.grant_id);
   assert.ok(res.draft_text_for_local.includes("— agent-jhn-experimental"));
 });
 
@@ -1062,7 +1063,7 @@ test("75e_unmarked_draft_is_stamped_or_rejected_before_transport", async () => {
   assert.ok(hasVisibleAgentSignature(transport.getSent()[0].text));
 });
 
-test("171_whatsapp_send_requires_payload_grant", () => {
+test("171_explicit_effect_route_requires_grant_but_self_chat_does_not_mint_one", () => {
   resetAuthorizationStore();
   const dir = fs.mkdtempSync(path.join(tmpRoot, "t171-"));
   const config = loadConfig(baseEnv({
@@ -1081,14 +1082,22 @@ test("171_whatsapp_send_requires_payload_grant", () => {
   assert.equal(denied.enqueued, false);
   assert.equal(denied.error, "authorization_missing");
   assert.equal(listPendingOutbox(dir).length, 0);
-  const allowed = requestOutboundSendAuthorized({
-    config,
-    normalized: n,
-    draftText: draft.text,
-    actionRequestId: buildActionRequestId("msg-t171"),
-  });
-  assert.equal(allowed.enqueued, true);
-  assert.equal(listPendingOutbox(dir).length, 1);
+  const store = getAuthorizationStore();
+  const putGrant = store.putGrant;
+  let minted = 0;
+  store.putGrant = (...args) => { minted += 1; return putGrant.apply(store, args); };
+  try {
+    const allowed = requestOutboundSendAuthorized({
+      config, normalized: n, draftText: draft.text,
+      actionRequestId: buildActionRequestId("msg-t171"),
+    });
+    assert.equal(allowed.enqueued, true);
+    assert.equal(allowed.authorization_id, null);
+    assert.equal(allowed.record.payload.authority_origin, "channel_usage_grant");
+    assert.equal(allowed.record.payload.grant_id, config.usage_grant.grant_id);
+    assert.equal(minted, 0);
+    assert.equal(listPendingOutbox(dir).length, 1);
+  } finally { store.putGrant = putGrant; }
 });
 
 test("75f_poisoned_last_self_peer_is_not_a_send_target", async () => {

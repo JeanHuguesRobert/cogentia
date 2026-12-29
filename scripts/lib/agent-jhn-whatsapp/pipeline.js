@@ -269,7 +269,7 @@ export async function handleInbound(rawEvent, config, options = {}) {
         side_effect_authorization: options.side_effect_authorization,
       });
     } else {
-      // In-mandate: JHN is the handler. Mint+consume the COP grant itself.
+      // In-mandate self-chat uses the existing channel usage grant directly.
       // Out-of-mandate never reaches here (policy / usage-grant / SEND_ENABLED).
       outbound = requestOutboundSendAuthorized(sendArgs);
     }
