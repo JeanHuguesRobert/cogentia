@@ -313,3 +313,23 @@ test('Prepared public experiment preserves original question and evidence, separ
    assert.equal(b.project({choice}).candidate,null);
  }
 });
+
+test('Attributed V3 preserves prepared evidence and return contract; documentary control uses exact source paragraphs only',async()=>{
+ const {resolvePublicJudgmentRecipe}=await import('./public-judgment-recipes.mjs');
+ const {documentaryControl}=await import('./guide-v3-documentary-control.mjs');
+ for(const scenario of ['seconde-vie','sceptique']){
+  const a=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-'+scenario+'-prepared',6));
+  const b=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-'+scenario+'-attributed',7));
+  const x=a.request(),y=b.request();
+  assert.notEqual(x.messages[0].content,y.messages[0].content);
+  y.messages[0].content=x.messages[0].content;assert.deepEqual(x,y);
+  const c={choice:{finish_reason:'stop',message:{content:'Le document propose une étude.'}}};
+  assert.deepEqual(a.project(c),b.project(c));
+  const f=JSON.parse(x.messages[1].content),d=documentaryControl(f);
+  assert.equal(d.inferences,0);
+  assert.equal(d.source.url,f.sources[1].url);
+  for(const p of d.answer.split('\n\n').slice(1))assert.ok(f.sources[1].text.includes(p));
+  assert.match(d.answer,/Il ne constitue pas une offre commerciale stabilisée/);
+  assert.throws(()=>documentaryControl({...f,sources:[f.sources[0]]}));
+ }
+});
