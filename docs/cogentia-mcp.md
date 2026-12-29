@@ -581,6 +581,8 @@ account was created by these tests.
 
 ### 5 November 2026 — #299 canonical authority admission preflight (not activated)
 
+**Historical prototype retired on 2026-12-29:** the unused `cop-super-admission.js` and its dedicated tests were removed; canonical mandate evaluation and funded admission are exercised by the existing standing-mission and protected issuer integration tests. The historical implementation remains recoverable from Git. No live broker control was removed.
+
 `scripts/lib/cop-super-admission.js` provides a **non-executing**, fail-closed
 preflight for an integration with Inseme's `evaluateMandate()` and its
 canonical event-sourced execution-budget ledger. It accepts only mandate

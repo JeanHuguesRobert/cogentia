@@ -1,9 +1,7 @@
 /**
- * Two-phase authorization for external side effects (Cogentia #171).
- *
- * PREPARE → EXPOSE → AUTHORIZE → EXECUTE → VERIFY
- * Never: PREPARE → EXECUTE
- *
+ * Effect admission references for existing #171 adapters.
+ * The applicable mandate supplies authority; a stored effect reference binds
+ * the exact dispatch and its receipt. Reserved acts retain their approval path.
  * Shared validator for host routing, Cogentia action routes, and adapters.
  * Tool availability is never treated as authority. Utterances never mint a grant.
  */
@@ -548,32 +546,7 @@ export async function recordSideEffectExecution({
   receipt,
 } = {}) {
   validateSideEffectAuthorization(authorization, { action_class, target, payload });
-  const executedAt = new Date().toISOString();
-  const safeReceipt = redactEffectReceipt(receipt);
-  const effectVerified = isSuccessfulEffectReceipt(safeReceipt);
-  const cop_spend = await maybeRecordCopEffectSpend({
-    action_class,
-    authorization_id: authorization.authorization_id,
-    authority_origin: authorization.authority_origin,
-    principal: authorization.principal,
-    recovery_ref: authorization.recovery_ref,
-    payload_hash: authorization.payload_hash || canonicalPayloadHash(payload),
-    mandate_id: authorization.mandate_ref,
-    budget_reservation_id: authorization.budget_reservation_id,
-    account_id: authorization.account_id,
-    treatment_id: authorization.treatment_id,
-    instance_id: authorization.actor,
-    grant_packet_id: authorization.packet?.envelope?.id || null,
-    expose_packet_id: authorization.expose_packet_id || authorization.packet?.payload?.expose_packet_id || null,
-    receipt: safeReceipt,
-    surface: "effect",
-  });
-  consumeSideEffectAuthorization(authorization, {
-    receipt: safeReceipt,
-    executed_at: executedAt,
-    accounting: { ...cop_spend, durable: cop_spend.ok === true },
-  });
-  const stored = getAuthorizationStore().getGrant(authorization.authorization_id);
+  const { effectVerified, cop_spend, stored } = await finalizeEffectReceipt({ authorization, action_class, payload, receipt });
   return {
     ok: effectVerified,
     authorization_id: authorization.authorization_id,
@@ -618,8 +591,27 @@ export async function executeAuthorizedEffect({
     });
     throw error;
   }
+  const { effectVerified, cop_spend, stored } = await finalizeEffectReceipt({ authorization, action_class, payload, receipt: result });
+  return {
+    ok: effectVerified,
+    authorization_id: authorization.authorization_id,
+    effect_executed: true,
+    effect_verified: effectVerified,
+    accounting_complete: cop_spend.ok === true,
+    verification: {
+      ok: effectVerified,
+      executed_at: new Date().toISOString(),
+      packet: stored?.packet || authorization.packet || null,
+      cop_spend,
+    },
+    result,
+  };
+}
+
+// One accounting and consumption path for both native and adapter receipts.
+async function finalizeEffectReceipt({ authorization, action_class, payload, receipt }) {
   const executedAt = new Date().toISOString();
-  const safeReceipt = redactEffectReceipt(result);
+  const safeReceipt = redactEffectReceipt(receipt);
   const effectVerified = isSuccessfulEffectReceipt(safeReceipt);
   const cop_spend = await maybeRecordCopEffectSpend({
     action_class,
@@ -644,20 +636,7 @@ export async function executeAuthorizedEffect({
     accounting: { ...cop_spend, durable: cop_spend.ok === true },
   });
   const stored = getAuthorizationStore().getGrant(authorization.authorization_id);
-  return {
-    ok: effectVerified,
-    authorization_id: authorization.authorization_id,
-    effect_executed: true,
-    effect_verified: effectVerified,
-    accounting_complete: cop_spend.ok === true,
-    verification: {
-      ok: effectVerified,
-      executed_at: new Date().toISOString(),
-      packet: stored?.packet || authorization.packet || null,
-      cop_spend,
-    },
-    result,
-  };
+  return { effectVerified, cop_spend, stored };
 }
 
 function redactEffectReceipt(receipt) {
