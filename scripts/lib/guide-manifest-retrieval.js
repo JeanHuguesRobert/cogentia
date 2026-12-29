@@ -2,6 +2,38 @@
  * The public Librarian remains the source/visibility authority. No provider
  * call, global search, filesystem shortcut, or widening on an empty result.
  */
+import {readFileSync} from 'node:fs';
+import {createPublicResourceReader,readPublicOriginAttestation} from './corpus-file-browser.js';
+
+// Read the already admitted, published Git revision instead of the research
+// index. The exact manifest remains the scope; no private or worktree fallback.
+export function createPublishedManifestLineReader(profile,{root,env=process.env,reader}={}){
+ const scope=profile?.sourceScope;
+ if(!scope?.publishedOrigin||!scope.repository||!scope.exactOnly)throw Error('published_manifest_scope_required');
+ const repo=scope.repository;
+ if(!reader){
+  const file=env.CORPUS_PUBLIC_ORIGINS_FILE||'/var/lib/cogentia/state/public-corpus/origins.json';
+  reader=createPublicResourceReader({root,registryPath:env.CORPUS_REGISTRY||env.COGENTIA_REGISTRY,
+   admittedOrigins:()=>{const a=readPublicOriginAttestation(JSON.parse(readFileSync(file,'utf8')));return Object.hasOwn(a,repo)?{[repo]:a[repo]}:{}}});
+ }
+ // One pinned revision for the entire turn, even if origin/main advances.
+ const inv=reader.referenceInventory(repo);
+ return async ({ref,start,end})=>{
+  const prefix=repo+':';
+  const path=typeof ref==='string'&&ref.startsWith(prefix)?ref.slice(prefix.length):'';
+  if(!inv||inv.origin!==scope.publishedOrigin||!scope.exactPaths.has(path)||
+   !Number.isInteger(start)||!Number.isInteger(end)||start<1||end<start||end-start>=200||
+   !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(inv.revision)||!inv.files.has(path)||inv.files.get(path).size>256000)return null;
+  const source=reader.read(repo,path,inv.revision);
+  if(!source?.bytes||source.revision!==inv.revision||source.origin!==scope.publishedOrigin)return null;
+  const lines=new TextDecoder('utf-8',{fatal:true}).decode(source.bytes).split(/\r?\n/);
+  if(start>lines.length)return null;
+  const last=Math.min(end,lines.length),range='#L'+start+'-L'+last;
+  return {ok:true,view:'public',ref,revision:inv.revision,source_id:ref+'@'+inv.revision+range,
+   start_line:start,end_line:last,line_count:lines.length,text:lines.slice(start-1,last).join('\n'),
+   github_url:'https://github.com/'+scope.publishedOrigin+'/blob/'+inv.revision+'/'+path.split('/').map(encodeURIComponent).join('/')+range};
+ };
+}
 const stop=new Set('avec dans pour sont cette comme quel quelle quels quelles quand pourquoi comment commence est il elle ils elles les des une du de le la et en au aux par sur que qui son ses the what which when why how does from with this that'.split(' '));
 const tokens=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
 const terms=s=>[...new Set(tokens(s).filter(t=>t.length>=2&&!stop.has(t)))].slice(0,32);
@@ -13,7 +45,7 @@ export async function retrieveManifestGuide(question,profile,{readLines,allowed,
  const paths=[...(profile?.sourceScope?.exactPaths||[])].sort();
  const warnings=[];const rows=[];
  const result=(sources=[],context=[],read=0)=>({
-  strategy:'guide-manifest-local-v1',retrieval_backend:'local-public-librarian',
+  strategy:'guide-manifest-local-v1',retrieval_backend:profile?.sourceScope?.publishedOrigin?'published-public-git':'local-public-librarian',
   queries:[question],sources,context,warnings:[...new Set(warnings)],attempts:[{query:question,ok:read>0,count:sources.length,mode:'keyword',retrieval:{mode:'keyword',semantic_attempted:false}}],
   manifest:{selected:paths.length,read},timings_ms:{total:Math.round(performance.now()-started)},
   s7:{ok:false,mode:'manifest_local'},orientation:{ok:false,skipped:'manifest_local'},
@@ -26,7 +58,7 @@ export async function retrieveManifestGuide(question,profile,{readLines,allowed,
  for(const path of paths){
   const remaining=6000-(performance.now()-started);
   if(remaining<=0){warnings.push('manifest_read_budget_exhausted');break}
-  const repo='barons-Mariani',ref=repo+':'+path;
+  const repo=profile.sourceScope.repository||'barons-Mariani',ref=repo+':'+path;
   if(!/^[a-zA-Z0-9_./-]+\.md$/.test(path)||path.split('/').some(x=>!x||x==='..'||x==='.')||!allowed({repo,path},profile)){
    warnings.push('manifest_source_rejected');continue;
   }
@@ -35,9 +67,11 @@ export async function retrieveManifestGuide(question,profile,{readLines,allowed,
   try{x=await Promise.race([readLines({ref,start:1,end:200}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('manifest_read_timeout')),Math.min(remaining,3000))})])}
   catch{warnings.push('manifest_source_unavailable');continue}
   finally{clearTimeout(timer)}
-  if(x?.ok!==true||x.view!=='public'||x.ref!==ref||x.start_line!==1||
+  const pinned=Boolean(profile.sourceScope.publishedOrigin);
+  const sourceRef=pinned&&/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(x?.revision||'')?ref+'@'+x.revision:ref;
+  if((pinned&&sourceRef===ref)||x?.ok!==true||x.view!=='public'||x.ref!==ref||x.start_line!==1||
     !Number.isInteger(x.end_line)||x.end_line<1||x.end_line>200||typeof x.text!=='string'||
-    x.text.length>48000||x.source_id!==ref+'#L1-L'+x.end_line){
+    x.text.length>48000||x.source_id!==sourceRef+'#L1-L'+x.end_line){
    warnings.push('manifest_source_unavailable');continue;
   }
   const lines=x.text.split(/\r?\n/);
@@ -52,7 +86,7 @@ export async function retrieveManifestGuide(question,profile,{readLines,allowed,
    const end=Math.min(lines.length,i+24);
    const text=lines.slice(i,end).join('\n');
    if(!text.trim()||text.length>12000)continue;
-   rows.push({repo,path,ref,title,start:i+1,end,text,words:new Set(tokens(text)),titleWords:new Set(tokens(title)),url:x.github_url});
+   rows.push({repo,path,ref:sourceRef,title,start:i+1,end,text,words:new Set(tokens(text)),titleWords:new Set(tokens(title)),url:x.github_url});
   }
  }
  const q=terms(question);
