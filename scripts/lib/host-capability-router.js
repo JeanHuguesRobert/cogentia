@@ -388,6 +388,12 @@ export function createHostCapabilityRouter(options = {}) {
         err.error_class = "authorization_missing";
         throw err;
       }
+      if (!fsRoot && capability.startsWith("host.fs.")) {
+        const err = new Error("COGENTIA_HOST_FS_ROOT is required; refusing blanket filesystem export");
+        err.error_class = "fs_root_required";
+        throw err;
+      }
+      const args = argsIn.path ? boundedPath(argsIn, fsRoot) : argsIn;
       const effectful = isEffectfulCapability(capability);
       if (effectful) {
         // Cogentia #192 Finding A: Exact payload binding including content digest, mode, and target
@@ -402,6 +408,7 @@ export function createHostCapabilityRouter(options = {}) {
             actor, principal, mandate, capability, target, provider: providerName,
             execution_mode: argsIn.execution_mode ?? "normal",
             payload_hash: canonicalPayloadHash(payload),
+            effect_target: Object.freeze({ ...effectTarget }),
             ...(submissionKey!==undefined?{submission_key:submissionKey,
               argument_hash:argumentHash(capability,argsIn)}:{}),
             // Never derive the authenticated Principal from tool args.
@@ -428,12 +435,6 @@ export function createHostCapabilityRouter(options = {}) {
         }
       }
 
-      if (!fsRoot && capability.startsWith("host.fs.")) {
-        const err = new Error("COGENTIA_HOST_FS_ROOT is required; refusing blanket filesystem export");
-        err.error_class = "fs_root_required";
-        throw err;
-      }
-      const args = argsIn.path ? boundedPath(argsIn, fsRoot) : argsIn;
       if (providerName === "windows-ssh") args.target = target;
       if (args.command && effectful && !ctx.allowProcess) {
         // Process execution is never implicit merely because DC exposes it.

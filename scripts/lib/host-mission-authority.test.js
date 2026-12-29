@@ -76,3 +76,36 @@ test('trusted budget refusal remains a refusal and reaches the router without pr
   assert.equal(calls,0);
  }finally{await router.stop();}
 });
+
+
+test('filesystem admission receives the bound resource, not the file content', async () => {
+  const { createHostCapabilityRouter } = await import('./host-capability-router.js');
+  const { buildHostFsWritePayload, canonicalPayloadHash } = await import('./side-effect-authorization.js');
+  const { mkdtempSync, rmSync, existsSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join, resolve } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'cop-resource-fixture-'));
+  const file = join(dir, 'fixture.txt');
+  const content = 'synthetic fixture only';
+  const observed = [];
+  let calls = 0;
+  const router = createHostCapabilityRouter({
+    fsRoot: dir, cacheKey: 'resource-admission-fixture', providerName: 'desktop-commander',
+    missionAuthorityResolver: async r => { observed.push(r); return null; },
+    providerFactory: async () => { calls++; assert.fail('denied effect must not dispatch'); },
+  });
+  const ctx = { actor:request.actor, principal:'principal:jhn', mandate:request.mandate,
+    auth:{lockers:{private:{write:true}}}, target:request.target, provider:'desktop-commander' };
+  try {
+    await assert.rejects(router.invoke('host.fs.write', {path:file,content},ctx), e=>e.error_class==='authorization_missing');
+    assert.equal(observed.length,1);
+    assert.deepEqual(observed[0].effect_target,{node:request.target,path:resolve(file).replace(/\\/g,'/')});
+    assert.equal(Object.isFrozen(observed[0].effect_target),true);
+    assert.equal(observed[0].payload_hash,canonicalPayloadHash(buildHostFsWritePayload({path:file,content,target:request.target})));
+    assert.equal(JSON.stringify(observed[0]).includes(content),false);
+    await assert.rejects(router.invoke('host.fs.write',{path:join(dir,'..','outside.txt'),content},ctx),e=>e.error_class==='path_outside_root');
+    assert.equal(observed.length,1,'outside-root target must not consume admission work');
+    assert.equal(calls,0);
+    assert.equal(existsSync(file),false);
+  } finally { await router.stop(); rmSync(dir,{recursive:true,force:true}); }
+});
