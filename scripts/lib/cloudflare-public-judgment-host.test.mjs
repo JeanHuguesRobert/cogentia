@@ -292,3 +292,24 @@ test('Task-level status probe changes only the question, not evidence or inferen
  v.question=u.question;y.messages[1].content=JSON.stringify(v);
  assert.deepEqual(x,y);assert.notEqual(a.attempt_ref,b.attempt_ref);
 });
+
+test('Prepared public experiment preserves original question and evidence, separates exact quotation from unverified synthesis',async()=>{
+ const {resolvePublicJudgmentRecipe}=await import('./public-judgment-recipes.mjs');
+ for(const scenario of ['seconde-vie','sceptique']){
+  const a=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-'+scenario+'-fidelity',5));
+  const b=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-'+scenario+'-prepared',6));
+  const x=JSON.parse(a.request().messages[1].content),y=JSON.parse(b.request().messages[1].content);
+  const frame=y.cadre_documentaire;delete y.cadre_documentaire;
+  assert.deepEqual(x,y);assert.ok(x.sources[1].text.startsWith(frame.text));
+  assert.equal(frame.url,x.sources[1].url);
+  const good=b.project({receipt_ref:'fixture',choice:{finish_reason:'stop',message:{content:'Une proposition à étudier.'}}});
+  assert.equal(good.validation_status,'documentary_candidate_review_required');
+  assert.equal(good.candidate.answer,'Une proposition à étudier.');
+  assert.deepEqual(good.candidate.documentary_frame,frame);
+  assert.equal(good.candidate.consulted_sources.length,2);
+  assert.equal(good.candidate.sources,undefined);
+  assert.equal(a.project({choice:{finish_reason:'stop',message:{content:'Une proposition à étudier.'}}}).candidate,null);
+  for(const choice of [{finish_reason:'length',message:{content:'partial'}},{finish_reason:'stop',message:{content:'Texte [S9]'}},{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'execute',arguments:'{}'}}]}}])
+   assert.equal(b.project({choice}).candidate,null);
+ }
+});
