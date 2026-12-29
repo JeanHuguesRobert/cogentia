@@ -286,3 +286,65 @@ fournie par le client (ignorée), suite ONA et projection La Nasa
 qualifiés. Il s'agit de relecture avec le nouveau code local, pas d'une
 preuve de déploiement. Les transitions persistantes et les épisodes
 FBF restent le prochain incrément.
+
+## Deuxième incrément — projecteur pur d'épisodes, 29 décembre 2026
+
+Operium `lib/node-agent/capability-episodes.js` réalise maintenant la
+projection déterministe `operium.capability-episodes/v1`. Son entrée
+est un ensemble de faits déjà qualifiés
+(`operium.capability-evidence/v1`), fourni par un adaptateur de confiance :
+identité du fait, date de l'effet, nœud/service/profil/capacité/politique,
+origine, attente, résultat, motif et référence de preuve. Le projecteur
+ne constitue pas un authentificateur de ces preuves. Aucun champ
+visiteur n'est utilisé pour les qualifier.
+
+Le résultat expose les épisodes, leurs occurrences distinctes, la
+première et dernière preuve négative, la preuve positive de
+rétablissement, les liens de récidive et les faits à examiner.
+L'identité du fait est stable et distincte de celle de l'épisode ;
+les répétitions sont dédupliquées, les conflits de même identifiant
+refusés explicitement. Les faits sont triés par date effective,
+non par ordre d'arrivée. Si une preuve tardive change le premier
+échec de l'épisode, son identifiant dérivé change : le futur
+raccordement persistant devra réconcilier cet ancrage et les liens
+de reprise, et non ouvrir silencieusement un deuxième dossier.
+
+Un échec sous attente nominale ouvre ou enrichit un épisode. Un
+test négatif ne correspond à son attente que si le motif attendu
+correspond également. Un test non conforme ou une attente inconnue
+est à examiner ; ni l'un ni l'autre ne fabrique à lui seul un
+incident de service. Un refus classé comme tel par l'adaptateur
+n'atteste pas une dégradation de la capacité ; l'adaptateur devra
+distinguer refus conforme et défaut effectif de capacité. Une
+preuve positive qualifiée et strictement ultérieure dans le même
+périmètre rétablit l'épisode, sans démontrer la résolution de sa
+cause. Des preuves contradictoires simultanées sont à examiner
+et ne permettent pas d'inventer leur ordre. Cache, silence,
+absence de données et changement de profil/politique ne clôturent
+pas l'épisode.
+
+La couverture (complete/partial/unknown) accompagne la projection.
+Pour cette première tranche, l'appelant doit fournir l'ensemble
+des faits retenus, y compris les faits des épisodes ouverts :
+une fenêtre glissante de 24 h seule ne constitue pas un historique
+suffisant. Un ensemble vide ne prouve aucune capacité nominale.
+Aucune IO, horloge implicite, inférence, persistance ou correction
+n'est effectuée par ce projecteur.
+
+Qualification : 10 tests dédiés, ajoutés à la suite Operium
+habituelle, et 6 tests de non-régression CI/homéostasie. Une
+première exécution combinée a été interrompue au test homéostasie ;
+relancé isolément, ce groupe passe 3/3, et les 13 autres tests
+passent ensemble. Relecture report-only de l'événement historique
+838736b4-3074-48f1-b242-ff7eb474c09c issu du journal réel, par
+l'adaptateur explicite de qualification déjà établi : un test
+négatif conforme, zéro épisode ouvert, zéro fait à examiner,
+capacité non attestée, couverture partielle (un événement ciblé).
+Ce n'est pas une affirmation d'absence d'incidents dans toute
+la production. Aucun nouvel appel Guide ni IA.
+
+Reste à généraliser l'attribution et l'admission des faits, à les
+persister dans les cop_events d'ONA avec réconciliation des ancrages
+lors d'arrivées tardives, puis à projeter les épisodes dans /node/fbf,
+La Nasa et le Sleep Cycle. Le projecteur pur n'est pas encore
+appelé par le worker résident.
