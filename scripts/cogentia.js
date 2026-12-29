@@ -35,6 +35,7 @@ import { fileURLToPath } from "node:url";
 import {validSearchVector} from "./lib/exact-semantic-retrieval.js";
 import {rebuildQualifiedVec,qualifiedVecStatus,searchSemanticSnapshot} from "./lib/qualified-semantic-vec.js";
 import {chunkMarkdown,MARKDOWN_CHUNK_POLICY} from "./lib/markdown-chunker.js";
+import {parseConceptNames,normalizeConceptName,matchingConceptName} from "./lib/concept-names.mjs";
 import {createDeltaIndexWriter} from "./lib/index-delta-projection.js";
 import {observeLocalIndexSources} from "./lib/index-local-source-witness.js";
 import { createGunzip, createGzip } from "node:zlib";
@@ -11090,8 +11091,11 @@ function parseConcepts(raw, repo) {
     const name = lines.shift().trim().replace(/\s+#.*$/, "");
     if (!name || isNonConceptHeading(name)) continue;
     const body = lines.join("\n");
+    const lexical = parseConceptNames(name, body);
     concepts.push({
       name,
+      names: lexical.names,
+      name_warnings: lexical.warnings,
       slug: slug(name),
       repo: repo.name,
       type: field(body, "Type"),
@@ -11168,21 +11172,30 @@ function renderConceptGraph(loaded, ctx) {
 
 function checkConcepts(selected, allLoaded) {
   const defined = new Map();
+  const byName = new Map();
   for (const c of allLoaded.flatMap(r => r.concepts)) {
     const key = c.name.toLowerCase();
     if (!defined.has(key)) defined.set(key, []);
     defined.get(key).push(c);
+    for(const n of new Set(c.names.map(normalizeConceptName))){
+      if(!byName.has(n))byName.set(n,[]);
+      byName.get(n).push(c);
+    }
   }
   return selected.map(r => {
     const warnings = [];
     const concepts = r.concepts.map(c => {
-      const cw = [];
+      const cw = [...c.name_warnings];
+      for(const n of new Set(c.names.map(normalizeConceptName))){
+        const others=(byName.get(n)||[]).filter(other=>other!==c);
+        if(others.length)cw.push(`ambiguous concept name: ${n} — ${others.map(o=>o.repo+":"+o.name).join(", ")}`);
+      }
       if (!c.type) cw.push("missing Type");
       if (!c.scope) cw.push("missing Scope");
       if (!c.status) cw.push("missing Status");
       if (!c.short_definition) cw.push("missing Short definition");
       for (const ref of [...c.parents, ...c.children, ...c.related]) {
-        if (!defined.has(ref.toLowerCase())) cw.push(`undefined concept reference: ${ref}`);
+        if (!byName.has(normalizeConceptName(ref))) cw.push(`undefined concept reference: ${ref}`);
       }
       const dups = defined.get(c.name.toLowerCase()) || [];
       if (dups.length > 1) cw.push(`duplicate concept name across repos: ${dups.map(x => x.repo).join(", ")}`);
@@ -11204,6 +11217,7 @@ function mergeConceptStatus(selected, checkResults) {
       merged.push({
         repo: r.repo,
         name: c.name,
+        names: c.names,
         slug: c.slug,
         type: c.type || null,
         scope: c.scope || null,
@@ -11216,14 +11230,14 @@ function mergeConceptStatus(selected, checkResults) {
 }
 
 function resolveConceptRef(name, scoped) {
-  const key = String(name).toLowerCase();
   const wantSlug = slug(name);
   const matches = [];
   for (const r of scoped) {
     if (!r.ok) continue;
     for (const c of r.concepts) {
-      if (c.name.toLowerCase() === key || c.slug === wantSlug) {
-        matches.push({ repo: r.repo, path: r.path, name: c.name, slug: c.slug });
+      const matched = matchingConceptName(name,c.names);
+      if (matched || c.slug === wantSlug) {
+        matches.push({ repo: r.repo, path: r.path, name: c.name, slug: c.slug, matched_name: matched || c.name });
       }
     }
   }
@@ -11235,6 +11249,7 @@ function resolveConceptRef(name, scoped) {
     repo: first.repo,
     path: first.path,
     slug: first.slug,
+    matched_name: first.matched_name,
     ambiguous: rest.length > 0,
     matches,
   };
@@ -11320,8 +11335,8 @@ function scanIssuesForConcepts(ctx, repo, { state = "open", label = "", limit = 
 
   const issues = listCall.result.map(normalizeGitHubIssue);
   const existingForRepo = loadConcepts(ctx).find(r => r.repo === repo.name);
-  const existingNames = new Set((existingForRepo?.concepts || []).map(c => c.name.toLowerCase()));
-  const candidates = issues.filter(issue => !existingNames.has(String(issue.title).toLowerCase()));
+  const existingNames = new Set((existingForRepo?.concepts || []).flatMap(c => c.names.map(normalizeConceptName)));
+  const candidates = issues.filter(issue => !existingNames.has(normalizeConceptName(issue.title)));
   const alreadyCovered = issues.length - candidates.length;
 
   // First line of defense: the same dry-run/--apply convention used
@@ -11392,7 +11407,7 @@ function scanIssuesForConcepts(ctx, repo, { state = "open", label = "", limit = 
     const cont = emitContinuation(ctx, {
       kind: "concept-from-issue",
       title: `Concept candidate: #${issue.number} ${issue.title}`,
-      question: `Review issue #${issue.number} ("${issue.title}") and its comments. Propose a research/concepts.md entry for ${repo.name} (name, type, scope, status, short_definition, parents/children/related, reference_documents) or explicitly decline with a reason.`,
+      question: `Review issue #${issue.number} ("${issue.title}") and its comments. Propose a research/concepts.md entry for ${repo.name} (name, names: explicitly attested alternative names including acronyms and translations, type, scope, status, short_definition, parents/children/related, reference_documents) or explicitly decline with a reason.`,
       dedupe_key: `concept-from-issue:${repo.name}:${issue.number}`,
       subject: { repo: repo.name, path: "research/concepts.md" },
       context: {
@@ -11477,6 +11492,8 @@ function buildConceptsFileSkeleton(repo, now) {
     "This file maps concepts used across the corpus.",
     "",
     "`cogentia.js` maintains structure, links, scopes, status and graphs. It does not infer semantic truth.",
+    "",
+    "Use the level-two heading as the primary name and an optional **Names:** bullet list for explicitly attested names, acronyms and translations. Do not list merely associated concepts or broad search keywords as names.",
     "",
     "## Status scale",
     "",
@@ -16452,7 +16469,7 @@ function formatConceptList(results) {
   const lines = ["\nConcepts\n"];
   for (const r of results) {
     lines.push(`${r.repo}: ${r.concepts.length}`);
-    for (const c of r.concepts) lines.push(`- ${c.name} (${c.scope || "-"} / ${c.status || "-"})`);
+    for (const c of r.concepts) lines.push(`- ${c.name} (${c.scope || "-"} / ${c.status || "-"})${c.names.length>1 ? " — "+c.names.filter(n=>n!==c.name).join(", ") : ""}`);
   }
   return lines.join("\n");
 }

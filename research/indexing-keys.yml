@@ -14,9 +14,4 @@ add:
       - jumeaux numériques
       - digital twin
       - digital twins
-  # Exact name and acronym also present in scripts/lib/navigation.js.
-  - id: cognitive-packet-switching
-    label: Cognitive Packet Switching
-    forms:
-      - Cognitive Packet Switching
-      - CPS
+  # CPS now derives from the declaration in research/concepts.md.

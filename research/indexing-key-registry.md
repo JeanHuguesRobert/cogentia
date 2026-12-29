@@ -44,8 +44,9 @@ Les `indexing-keys.yml` complètent les concepts.md, ne les remplacent pas.
 ## Trois niveaux, une seule mémoire des décisions
 
 - `research/indexing-keys.yml` dans Cogentia : clés communes supplémentaires
-  et rejets motivés communs. Les 3 entrées initiales sont Intelligence
-  artificielle, Jumeau numérique et Cognitive Packet Switching (CPS).
+  et rejets motivés communs. Les entrées communes restantes sont Intelligence
+  artificielle et Jumeau numérique. CPS est désormais dérivé de la déclaration
+  Cognitive Packet Switching dans concepts.md, champ Names.
 - `projects/<livre>/indexing-keys.yml` dans le dépôt souverain du Livre :
   ajouts, exclusions de clés héritées et rejets motivés de candidats.
   Les clés globales sont héritées par référence ; pas de copie des définitions.

@@ -41,6 +41,18 @@ To maintain semantic coherence without relying on external databases, `cogentia.
 Every repository contains a [`research/concepts.md`](../research/concepts.md) file. This is the local glossary.
 When you write a new theoretical memo, you should formally register its key concepts in this file.
 
+A level-two heading is the primary name and remains the document anchor.
+An optional `**Names:**` bullet list declares additional attested names
+of that concept, including acronyms, translations and historical names.
+The heading is always included implicitly. Existing inline Aliases and
+explicit acronym pairs in headings are supported for compatibility.
+
+Names are neither a thesaurus of related terms nor an automatic
+synonym judgment. `concepts ref` resolves declared names, retaining all
+matching declarations; `concepts check` reports ambiguous names.
+The Living Book analytical index derives lexical keys from the same
+name parser. Keep indexing-only keys in `indexing-keys.yml`.
+
 The `concepts check` command parses all these local registries, ignoring generated auto-blocks, and reports missing fields, duplicate names and undefined references:
 
 ```bash

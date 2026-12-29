@@ -7,8 +7,9 @@ import {execFileSync} from 'node:child_process';
 import * as yaml from 'js-yaml';
 import {loadManifest,validateManifest} from './manifest.js';
 import {loadWorkingSelection} from './projection-selection.js';
+import {parseConceptNames,normalizeConceptName} from '../concept-names.mjs';
 const sha=s=>createHash('sha256').update(s).digest('hex');
-const norm=s=>s.normalize('NFC').replace(/[’‘]/g,"'").replace(/[‐‑–]/g,'-').replace(/\s+/g,' ').trim().toLocaleLowerCase('fr');
+const norm=normalizeConceptName;
 const cmp=(a,b)=>a.localeCompare(b,'fr',{sensitivity:'base'})||(a<b?-1:a>b?1:0);
 const reEscape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 function readPublic(file){
@@ -57,17 +58,13 @@ export function globalIndexKeys(registries,sharedPolicy=null){
   for(let i=0;i<blocks.length;i++){
    const m=blocks[i],label=m[1].trim(),block=r.body.slice(m.index,blocks[i+1]?.index??r.body.length);
    if(!/^\*\*(?:Type|Status):\*\*/m.test(block)||label.length>160)continue;
-   const forms=[label];
-   const p=label.match(/^(.+?)\s*\(([^()]+)\)$/);
-   if(p&&(/^[A-Z][A-Z0-9-]{2,}$/.test(p[1])||/^[A-Z][A-Z0-9-]{2,}$/.test(p[2])))forms.push(p[1],p[2]);
-   const aliases=block.match(/^\*\*Aliases?:\*\*\s*([^\n]+)$/im);
-   if(aliases)forms.push(...aliases[1].split(/[,;]+/).map(x=>x.trim()));
+   const {names:forms}=parseConceptNames(label,block);
    const id=keyId(label);
    if(!concepts.has(id))concepts.set(id,{id,label,forms:new Set(),registries:new Set(),declarations:[]});
    const c=concepts.get(id);c.registries.add(r.ref);
    const line=(r.offset??0)+r.body.slice(0,m.index).split('\n').length;
    c.declarations.push({registry:r.ref,line,...(r.source?{url:r.source.url+'#L'+line}:{})});
-   for(const form of forms)if(norm(form).length>=3)c.forms.add(form);
+   for(const form of forms)if(norm(form).length>=3||/^[A-Z]{2}$/.test(form))c.forms.add(form);
   }
  }
  const shared=sharedPolicy===null?[]:sharedIndexAdditions(sharedPolicy,concepts);
@@ -236,7 +233,7 @@ export function analyticalIndex({book,selectionSha256,documents,registries,local
   add({label:x.label,forms:x.forms,registries:[]},'candidate');
  for(const t of terms.values()){
   const patterns=t.forms.map(f=>{
-   const n=norm(f),isAcronym=/^[A-Z][A-Z0-9-]{2,}$/.test(f);
+   const n=norm(f),isAcronym=/^[A-Z][A-Z0-9-]{1,}$/.test(f);
    return {form:f,isAcronym,re:new RegExp('(?<![\\p{L}\\p{N}])'+reEscape(isAcronym?f:n)+'(?![\\p{L}\\p{N}])','gu')};
   });
   for(const d of docs)for(const l of d.lines){

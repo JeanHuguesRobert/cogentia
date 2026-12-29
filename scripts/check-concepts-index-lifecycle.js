@@ -80,6 +80,26 @@ check("concepts init is a no-op on the second run", () => {
   assert.equal(before.concepts, after.concepts, "concepts.md must be unchanged on second init");
 });
 
+check("concepts list and ref recognize Names and preserve ambiguity", () => {
+  const file=path.join(repoDir,"research","concepts.md");
+  fs.appendFileSync(file, "\n## First Concept\n\n**Names:**\n- Shared Name\n- FC\n\n**Type:** concept\n**Scope:** Global\n**Status:** Defined\n**Short definition:** First.\n\n## Second Concept\n\n**Names:**\n- Shared Name\n\n**Type:** concept\n**Scope:** Global\n**Status:** Defined\n**Short definition:** Second.\n");
+  const list=run(["concepts","list","fixture-repo","--json"],{env:scratchEnv});
+  assert.equal(list.status,0,list.stderr);
+  const items=JSON.parse(list.stdout);
+  const concepts=Array.isArray(items)?items.flatMap(x=>x.concepts||[]):items.concepts||items.repos?.flatMap(x=>x.concepts||[])||items.results?.flatMap(x=>x.concepts||[])||[];
+  assert.ok(concepts.find(c=>c.name==="First Concept").names.includes("FC"));
+  const ref=run(["concepts","ref","fc","fixture-repo","--json"],{env:scratchEnv});
+  assert.equal(ref.status,0,ref.stderr);
+  assert.equal(JSON.parse(ref.stdout).name,"First Concept");
+  const ambiguous=run(["concepts","ref","Shared Name","fixture-repo","--json"],{env:scratchEnv});
+  assert.equal(ambiguous.status,0,ambiguous.stderr);
+  assert.equal(JSON.parse(ambiguous.stdout).ambiguous,true);
+  assert.equal(JSON.parse(ambiguous.stdout).matches.length,2);
+  const checkResult=run(["concepts","check","fixture-repo","--json"],{env:scratchEnv});
+  assert.equal(checkResult.status,0,checkResult.stderr);
+  assert.match(checkResult.stdout,/ambiguous concept name: shared name/);
+});
+
 fs.rmSync(scratchRoot, { recursive: true, force: true });
 
 // ---- Part B: CLI parity against the real workspace registry ----------------

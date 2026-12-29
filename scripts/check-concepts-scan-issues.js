@@ -21,6 +21,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createContinuationSqliteRepository } from "./lib/continuation-sqlite-repository.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cli = path.join(root, "scripts", "cogentia.js");
@@ -54,12 +55,10 @@ function check(name, fn) {
 }
 
 function continuationsOfKind(registryPath, kind) {
-  const dir = path.join(path.dirname(registryPath), ".cogentia", "continuations");
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir)
-    .filter(f => f.endsWith(".json"))
-    .map(f => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")))
-    .filter(c => c.kind === kind);
+  const registryRoot=path.dirname(registryPath),dbPath=path.join(registryRoot,"continuations.sqlite");
+  if(!fs.existsSync(dbPath))return [];
+  const repo=createContinuationSqliteRepository({registryRoot,dbPath});
+  try{return repo.list().filter(c=>c.kind===kind);}finally{repo.close();}
 }
 
 function freshRegistry() {
@@ -71,7 +70,7 @@ function freshRegistry() {
     repos: [{ name: "fixture-repo", path: "./fixture-repo", branch: "main" }],
     policies: { "fixture-repo": { github: "fake/repo" } },
   }, null, 2));
-  return { scratchRoot, registryPath, env: { COGENTIA_REGISTRY: registryPath } };
+  return { scratchRoot, registryPath, env: { COGENTIA_REGISTRY: registryPath, COGENTIA_CONTINUATIONS_DB: path.join(scratchRoot,"continuations.sqlite") } };
 }
 
 // ---- dry-run default: free preview, no continuations ----------------------
@@ -85,6 +84,20 @@ function freshRegistry() {
     assert.equal(continuationsOfKind(registryPath, "concept-from-issue").length, 0);
   });
   fs.rmSync(scratchRoot, { recursive: true, force: true });
+}
+
+// A known alternative name must not create another concept candidate.
+{
+  const {scratchRoot,registryPath,env}=freshRegistry();
+  check("scan-issues recognizes an existing declared alternative name",()=>{
+    fs.writeFileSync(path.join(scratchRoot,"fixture-repo","research","concepts.md"),
+      "## Existing concept\n\n**Names:**\n- Fake issue 1\n\n**Type:** concept\n");
+    const r=run(["concepts","scan-issues","fixture-repo","--limit","2","--json"],{env});
+    assert.equal(r.status,0,r.stderr);
+    assert.equal(r.json.already_covered,1);
+    assert.deepEqual(r.json.would_propose.map(x=>x.title),["Fake issue 2"]);
+  });
+  fs.rmSync(scratchRoot,{recursive:true,force:true});
 }
 
 // ---- --apply creates continuations, dedup on repeat ------------------------

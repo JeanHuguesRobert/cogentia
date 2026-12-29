@@ -45,6 +45,8 @@ This file maps concepts used across the corpus.
 
 `cogentia.js` maintains structure, links, scopes, status and graphs. It does not infer semantic truth.
 
+The heading gives the primary name. An optional **Names:** bullet list declares attested alternative names, acronyms and translations of the same concept.
+
 ## Status scale
 
 - **Seed** — intuition not yet stabilized.
@@ -353,6 +355,29 @@ Principal's explicit approval is recorded.
 **Reference documents:**
 - `inseme/packages/cop-core/Architecture.md` (§3.5, updated Phase 2)
 - `inseme/packages/cop-core/Invariants.md` (§9.1, updated Phase 2)
+
+---
+
+## Cognitive Packet Switching
+
+**Names:**
+- Cognitive Packet Switching
+- CPS
+- Commutation de paquets cognitifs
+
+**Type:** protocol architecture
+**Scope:** Global
+**Status:** Defined
+
+**Short definition:**
+A protocol approach in which cognitive work is carried by portable packets with an identity, routing and resumption information, independently of the conversation or handler currently carrying out the work. Cognitive Packet Switching applies packet-switching logic to cognitive work performed by humans, programs or AI agents.
+
+**Related concepts:**
+- Cognitive Packet
+- Continuation Protocol
+
+**Reference documents:**
+- [Cognitive Packet Switching](cognitive_packet_switching.md)
 
 ---
 
