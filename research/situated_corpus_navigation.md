@@ -353,3 +353,18 @@ sert pas encore à cette vue : son cache est périmé, le Sleep Cycle
 diffère pour charge. Les index des clés, les renvois dans les éditions
 et leur intégration à la vue, ainsi que l'orientation BYOAI vers ces
 routes, demeurent les prochaines tranches.
+
+## Raccordement des index — 29 décembre 2026
+
+Le point d'entrée /livres-vivants/{id}/index restitue les seules clés
+retenues de l'index analytique existant, avec les liens vers leurs
+localisations dans les sources publiées. HTML et Markdown regroupent
+les localisations par document ; JSON conserve toutes les lignes.
+Le portail et le Judgment éditorial partagent le lecteur vérifié du
+cache existant. Les empreintes des sources sont obtenues pendant la
+lecture de l'inventaire public déjà nécessaire, sans nouvelle analyse
+ni nouveau stockage. Une génération périmée ou corrompue est
+indisponible plutôt que présentée comme courante. La recherche située
+reste disponible indépendamment du cache. Les candidats ne sont pas
+exposés comme entrées éditoriales retenues. Pas de nouvelle base,
+nouveau service, nouveau scheduler ou protocole de publication.

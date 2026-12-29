@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
+import {createHash} from 'node:crypto';
+import {publishIndexRefresh} from './living-book-factory/index-refresh.mjs';
 import { createPublicResourceReader, readPublicOriginAttestation, observeCorpusStartupSource } from './corpus-file-browser.js';
 import { createCorpusFileBrowser } from './corpus-file-browser-http.js';
 import {createDiscoveryObserver,readDiscoveryReport} from './corpus-discovery-observer.js';
@@ -277,7 +279,24 @@ test('situated books use admitted declared selection and associations before lim
   const registry=path.join(base,'.cogentia.json');
   fs.writeFileSync(registry,JSON.stringify({repos:[{name:'cogentia',path:repo,branch:'main',visibility:'public'},{name:'other',path:other,branch:'main',visibility:'public'}]}));
   const reader=createPublicResourceReader({root:base,registryPath:registry,admittedOrigins:{cogentia:'fixture/cogentia',other:'fixture/other'}});
-  const server=createCorpusFileBrowser(reader,{publicBaseUrl:'https://corpus.example.org'});
+  const cache=fs.mkdtempSync(path.join(os.tmpdir(),'corpus-index-test-'));
+  t.after(()=>fs.rmSync(cache,{recursive:true,force:true}));
+  const digest=b=>createHash('sha256').update(b).digest('hex');
+  const json=x=>JSON.stringify(x,null,2)+'\n';
+  const input=file=>{const r=reader.read('cogentia',file);return {repo:r.origin,path:file,sha256:r.sha256,revision:r.revision}};
+  const chapter='projects/sample/manuscript/chapter.md';
+  const ix={schema:'living-book.analytical-index/v0',book:'sample',inputs:{
+    documents:[{path:chapter,part:'Livre',sha256:input(chapter).sha256,source:input(chapter)}],
+    registries:[],manifest:input('projects/sample/living-book.yml'),selection:input('projects/sample/selection.yml')},
+    global_keys:{},entries:[
+      {id:'retained',label:'Needle',kind:'shared',forms:['needle'],hits:[{path:chapter,line:5,section:'Chapter',part:'Livre'}]},
+      {id:'candidate',label:'Unaccepted term',kind:'candidate',forms:['needle'],hits:[{path:chapter,line:5,section:'Chapter',part:'Livre'}]}
+    ]};
+  const files=new Map([['sample/analytical-index.json',json(ix)]]);
+  const manifest={schema:'living-book.index-refresh/v0',scope_sha256:input('research/indexing-scope.yml').sha256,books:[{book:'sample'}],files:[...files].map(([name,bytes])=>({name,sha256:digest(bytes)}))};
+  const generation=digest(json(manifest));files.set('manifest.json',json({...manifest,generation}));
+  publishIndexRefresh({root:base,checkouts:[repo,other],files,generation,manifest},{cache});
+  const server=createCorpusFileBrowser(reader,{publicBaseUrl:'https://corpus.example.org',indexCache:cache});
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const url='http://127.0.0.1:'+server.address().port+'/livres-vivants/sample';
@@ -289,4 +308,17 @@ test('situated books use admitted declared selection and associations before lim
   assert.ok(!(await (await fetch(url+'/llms.txt')).text()).includes('secret.md'));
   assert.match(await (await fetch(url+'/llms.txt')).text(),/https:\/\/corpus\.example\.org\/other\/research\/linked\.md/);
   assert.equal((await fetch(url+'/unknown')).status,404);
+  const ir=await fetch(url+'/index?format=json');assert.equal(ir.status,200);
+  const resultIndex=await ir.json();
+  assert.deepEqual(resultIndex.entries.map(e=>e.label),['Needle']);
+  assert.match(resultIndex.entries[0].locations[0].url,/#L5$/);
+  assert.match(await (await fetch(url+'/llms.txt')).text(),/sample\/index/);
+  const cached=path.join(cache,generation,'sample/analytical-index.json');
+  fs.appendFileSync(cached,'tamper');
+  assert.equal((await fetch(url+'/index')).status,503);
+  fs.writeFileSync(cached,json(ix));
+  fs.writeFileSync(path.join(repo,chapter),pub('changed needle'));
+  git(repo,'add',chapter);git(repo,'commit','-m','changed source');git(repo,'update-ref','refs/remotes/origin/main','HEAD');
+  assert.equal((await fetch(url+'/index')).status,503);
+  assert.equal((await fetch(url)).status,200);
 });

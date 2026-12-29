@@ -1,5 +1,6 @@
 // Public discovery over the existing Context Search and published navigation sources.
 import * as yaml from 'js-yaml';
+import {readIndexGeneration} from './living-book-factory/index-refresh.mjs';
 import {encodeCorpusPath} from './corpus-portal.js';
 import {createCorpusReferenceResolver} from './corpus-reference-resolver.js';
 
@@ -115,6 +116,47 @@ export function searchSituatedBook(reader,book,query){
   return {query,mode:'literal',complete:status.complete,total_matches:status.total_matches??results.length,limit:30,results:results.slice(0,30)};
 }
 
+// Read the existing index, never calculate it in a visitor request.
+export function buildSituatedIndex(reader,book,cache){
+ const {generation,manifest,read}=readIndexGeneration(cache);
+ if(!manifest.books.some(b=>b.book===book.id))return null;
+ const index=read(book.id+'/analytical-index.json');
+ if(index.schema!=='living-book.analytical-index/v0'||index.book!==book.id)return null;
+ const repos=new Map(reader.listRepos().map(r=>[r.origin.toLowerCase(),r]));
+ const inventories=new Map();
+ function inventory(repo){
+  if(!inventories.has(repo.name))inventories.set(repo.name,reader.referenceInventory(repo.name));
+  return inventories.get(repo.name);
+ }
+ const scope=reader.read('cogentia','research/indexing-scope.yml');
+ if(scope?.sha256!==manifest.scope_sha256)return null;
+ const docs=new Map(book.documents.map(d=>[d.repo+'\0'+d.path,d]));
+ const inputs=[...index.inputs.documents,...index.inputs.registries,index.inputs.manifest,index.inputs.selection,index.inputs.local_policy,index.global_keys.policy_source].filter(Boolean);
+ const locations=new Map();
+ for(const input of inputs){
+  const source=input.source??input,repo=repos.get(source.repo?.toLowerCase());
+  if(!repo)return null;
+  const inv=inventory(repo),entry=inv?.files.get(source.path);
+  if(!entry||entry.sha256!==input.sha256||entry.size>inv.maxResource)return null;
+  if(input.part){
+   const doc=docs.get(repo.name+'\0'+source.path);
+   if(!doc||doc.revision!==inv.revision||doc.role!==input.part)return null;
+   locations.set(input.path,{doc,canonical:'https://github.com/'+inv.origin+'/blob/'+inv.revision+'/'+source.path.split('/').map(encodeURIComponent).join('/')});
+  }
+ }
+ const project=index.inputs.manifest.path.replace(/\/living-book\.yml$/,'');
+ const owner=repos.get(index.inputs.manifest.repo.toLowerCase());
+ if(!index.inputs.local_policy&&inventory(owner)?.files.has(project+'/indexing-keys.yml'))return null;
+ const entries=index.entries.filter(e=>['registered','shared','local'].includes(e.kind)).map(e=>({
+  id:e.id,label:e.label,kind:e.kind,forms:e.forms,locations:e.hits.map(h=>{
+   const loc=locations.get(h.path);
+   if(!loc)throw Error('index_location_outside_scope');
+   return {title:loc.doc.title,section:h.section,line:h.line,part:h.part,url:loc.canonical+'#L'+h.line,document:loc.doc.url};
+  })
+ }));
+ for(const [repo,inv] of inventories)if(reader.referenceInventory(repo)?.revision!==inv.revision)return null;
+ return {generation,entries,description:'Clés retenues et localisations lexicales dans la sélection de travail. Les candidats ne sont pas publiés dans cet index.'};
+}
 export function buildConceptCatalogue(reader){
   const resolver=createCorpusReferenceResolver(reader);
   const indexes=[];

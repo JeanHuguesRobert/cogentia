@@ -97,7 +97,7 @@ function inspectBatch(repo, batch, withText=false) {
     offset += entry.size + 1;
     if (bytes.length !== entry.size || out[offset - 1] !== 10) throw Error('metadata_blob_truncated');
     const inspected=inspectMetadata(entry.file,bytes);
-    if(inspected.public)accepted.push({...entry,metadata:inspected.metadata,...(withText?{text:decoder.decode(bytes)}:{})});
+    if(inspected.public)accepted.push({...entry,sha256:createHash('sha256').update(bytes).digest('hex'),metadata:inspected.metadata,...(withText?{text:decoder.decode(bytes)}:{})});
   }
   return accepted;
 }

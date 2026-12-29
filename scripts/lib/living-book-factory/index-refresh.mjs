@@ -61,6 +61,29 @@ export function buildIndexRefresh({reposRoot,scopeFile,sourceFor,guard=()=>{}}){
  files.set('manifest.json',json({...manifest,generation}));
  return {root,checkouts,files,generation,manifest};
 }
+// Single verified reader for the current derivative, used by editorial
+// review and public navigation. Never expose the cache directory as a server.
+export function readIndexGeneration(cache,expectedGeneration){
+ const root=fs.realpathSync(cache);
+ const bounded=(file,max)=>{
+  const stat=fs.lstatSync(file);
+  if(!stat.isFile()||stat.size>max||fs.realpathSync(file)!==file)throw Error('index_cache_input_invalid');
+  return fs.readFileSync(file);
+ };
+ const pointer=JSON.parse(bounded(path.join(root,'current.json'),4096)),generation=pointer.generation;
+ if(!/^[a-f0-9]{64}$/.test(generation)||pointer.manifest!==generation+'/manifest.json'||expectedGeneration&&generation!==expectedGeneration)throw Error('index_cache_generation_mismatch');
+ const dir=path.join(root,generation);
+ const manifest=JSON.parse(bounded(path.join(dir,'manifest.json'),65536));
+ const {generation:g,...body}=manifest;
+ if(g!==generation||sha(json(body))!==generation)throw Error('index_cache_generation_mismatch');
+ function read(name){
+  if(!/^(?:[a-z0-9-]+\/)?[a-z0-9-]+\.json$/.test(name))throw Error('index_cache_input_invalid');
+  const bytes=bounded(path.join(dir,name),8*1024*1024),entry=manifest.files.find(f=>f.name===name);
+  if(!entry||sha(bytes)!==entry.sha256)throw Error('index_cache_input_digest_mismatch');
+  return JSON.parse(bytes);
+ }
+ return {generation,manifest,read};
+}
 function verifyGeneration(dir,files){
  if(!fs.existsSync(dir)||fs.realpathSync(dir)!==dir||!fs.statSync(dir).isDirectory())return false;
  for(const [name,bytes] of files){

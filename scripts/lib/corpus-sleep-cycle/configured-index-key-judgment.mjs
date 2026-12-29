@@ -1,6 +1,5 @@
 // One bounded public editorial Judgment, using the existing supervised-member
 // COP execution and its journal. No second queue, model router or authority.
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -10,6 +9,7 @@ import {openExistingJohnCopStore} from '../john-cop-existing-store.js';
 import {openJohnCompositeRuntime,JHN_COMPOSITE_DEFAULTS} from '../agent-composite-runtime.js';
 import {createAiRouterClient} from '../ai-router-client.js';
 import {loadEnvFiles} from '../../../../operium/lib/node-agent/job-env.js';
+import {readIndexGeneration} from '../living-book-factory/index-refresh.mjs';
 
 const phase='index_key_judgment';
 export const INDEX_REVIEW_PACKET='packet:cogentia:issue:389:index-key-review';
@@ -17,7 +17,6 @@ const agent='agent:jhn.subagent:worker';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const actions=new Set(['global','local','name','concept','dismiss','defer']);
 const defaultCache=()=>path.join(os.homedir(),'.local/state/cogentia/book-indexes');
-const readBounded=(file,max)=>{const s=fs.lstatSync(file);if(!s.isFile()||s.size>max)throw Error('index_review_input_invalid');return fs.readFileSync(file);};
 
 // All model outputs are advisory. A syntactically valid suggestion is not
 // a verified synonym, definition or authority to write to the source files.
@@ -63,20 +62,7 @@ export function selectIndexReviewCandidates(inbox,reviewed,limit=3){
  return [...inbox.candidates].filter(c=>!reviewed.has(fingerprint(c))).sort((a,b)=>rank(b)-rank(a)||a.id.localeCompare(b.id,'en')).slice(0,limit);
 }
 function loadInbox(cache,expectedGeneration){
- const root=fs.realpathSync(cache);
- const pointer=JSON.parse(readBounded(path.join(root,'current.json'),4096));
- const g=pointer.generation;
- if(!/^[a-f0-9]{64}$/.test(g)||pointer.manifest!==g+'/manifest.json'||expectedGeneration&&g!==expectedGeneration)throw Error('index_review_generation_mismatch');
- const dir=path.join(root,g);
- if(fs.realpathSync(dir)!==dir)throw Error('index_review_input_invalid');
- const manifest=JSON.parse(readBounded(path.join(dir,'manifest.json'),65536));
- const {generation,...body}=manifest;
- if(generation!==g||sha(JSON.stringify(body,null,2)+'\n')!==g)throw Error('index_review_generation_mismatch');
- const read=name=>{
-  const bytes=readBounded(path.join(dir,name),8*1024*1024),entry=manifest.files.find(f=>f.name===name);
-  if(!entry||sha(bytes)!==entry.sha256)throw Error('index_review_input_digest_mismatch');
-  return JSON.parse(bytes);
- };
+ const {generation:g,read}=readIndexGeneration(cache,expectedGeneration);
  const inbox=read('index-inbox.json'),global=read('index-global.json');
  if(inbox.schema!=='living-book.index-key-inbox/v0'||inbox.global_sha256!==sha(JSON.stringify(global)))throw Error('index_review_input_invalid');
  return {g,inbox,global};
