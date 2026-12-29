@@ -1,0 +1,2975 @@
+{
+  "schema": "living-book.analytical-index-pilot/v0",
+  "date": "2026-12-29",
+  "books": [
+    {
+      "book": "fractavolta",
+      "documents": 1,
+      "registered": 1,
+      "candidates": 14,
+      "headings": 6,
+      "locations": 45,
+      "json_sha256": "4d64fd5bf175ebaa4e6825c447b5dbcd757fe842a44b92d9b7212995162e263e",
+      "markdown_sha256": "9f75fc217c5deb318c0f4c789ea67f95e1fa1dad4018543acd97edff478dcf8b",
+      "inputs": {
+        "documents": [
+          {
+            "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+            "part": "Livre",
+            "sha256": "c1f0c6700243924aaeada42d2fd9e41c0b40c77fdc30e382f303c2058950b388",
+            "source": {
+              "repo": "JeanHuguesRobert/FractaVolta",
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "revision": "534a4ff8366cec0bfaa551a276c21eb8de08c81c",
+              "url": "https://github.com/JeanHuguesRobert/FractaVolta/blob/534a4ff8366cec0bfaa551a276c21eb8de08c81c/projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md"
+            }
+          }
+        ],
+        "registries": [
+          {
+            "ref": "cogentia/research/concepts.md",
+            "sha256": "126ac058f6a34f4e072ec6043f96100e601deaf1967dd3e3f548b7964410b73e",
+            "source": {
+              "repo": "JeanHuguesRobert/cogentia",
+              "path": "research/concepts.md",
+              "revision": "d43435c9d67e11f4cd0211627d248da2f2ad8024",
+              "url": "https://github.com/JeanHuguesRobert/cogentia/blob/d43435c9d67e11f4cd0211627d248da2f2ad8024/research/concepts.md"
+            }
+          },
+          {
+            "ref": "barons-Mariani/research/concepts.md",
+            "sha256": "44160cc4d0ce9e7287017fee6eb821af5f3ef1a1209177048c8fb300543ec635",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "research/concepts.md",
+              "revision": "54892590cef620242fdba2fb5e3e25814eafa660",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/54892590cef620242fdba2fb5e3e25814eafa660/research/concepts.md"
+            }
+          },
+          {
+            "ref": "FractaVolta/research/concepts.md",
+            "sha256": "4748b98d4b65e53d2ea7c4ff53ec1a343a6e7cb9811f2f8abeb1a69d9fd11bbd",
+            "source": {
+              "repo": "JeanHuguesRobert/FractaVolta",
+              "path": "research/concepts.md",
+              "revision": "45767bb0477180b36b18d3559b64101042210ac0",
+              "url": "https://github.com/JeanHuguesRobert/FractaVolta/blob/45767bb0477180b36b18d3559b64101042210ac0/research/concepts.md"
+            }
+          }
+        ],
+        "manifest": {
+          "repo": "JeanHuguesRobert/FractaVolta",
+          "path": "projects/fractavolta/living-book.yml",
+          "revision": "534a4ff8366cec0bfaa551a276c21eb8de08c81c",
+          "url": "https://github.com/JeanHuguesRobert/FractaVolta/blob/534a4ff8366cec0bfaa551a276c21eb8de08c81c/projects/fractavolta/living-book.yml"
+        },
+        "selection": {
+          "repo": "JeanHuguesRobert/FractaVolta",
+          "path": "projects/fractavolta/projections/n1-working.yml",
+          "revision": "534a4ff8366cec0bfaa551a276c21eb8de08c81c",
+          "url": "https://github.com/JeanHuguesRobert/FractaVolta/blob/534a4ff8366cec0bfaa551a276c21eb8de08c81c/projects/fractavolta/projections/n1-working.yml"
+        }
+      },
+      "entries": [
+        {
+          "label": "architecture",
+          "kind": "candidate",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 52,
+              "section": "Du soleil au calcul",
+              "forms": [
+                "architecture"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "capacité",
+          "kind": "candidate",
+          "locations": 4,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 30,
+              "section": "De l’énergie à la capacité",
+              "forms": [
+                "capacité"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "capacité locale",
+          "kind": "candidate",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 36,
+              "section": "Une autre manière de regarder le solaire",
+              "forms": [
+                "capacité locale"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Cogentia",
+          "kind": "registered",
+          "locations": 1,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 52,
+              "section": "Du soleil au calcul",
+              "forms": [
+                "Cogentia"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "courant continu",
+          "kind": "candidate",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 46,
+              "section": "Les paquets d’énergie",
+              "forms": [
+                "courant continu"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "électricité",
+          "kind": "candidate",
+          "locations": 4,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 36,
+              "section": "Une autre manière de regarder le solaire",
+              "forms": [
+                "électricité",
+                "Électricité"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "énergétiques",
+          "kind": "candidate",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 50,
+              "section": "Du soleil au calcul",
+              "forms": [
+                "énergétiques"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "énergie",
+          "kind": "candidate",
+          "locations": 7,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 30,
+              "section": "De l’énergie à la capacité",
+              "forms": [
+                "l’énergie",
+                "énergie",
+                "L’énergie"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "FractaVolta",
+          "kind": "candidate",
+          "locations": 5,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 32,
+              "section": "De l’énergie à la capacité",
+              "forms": [
+                "FractaVolta"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "organisation",
+          "kind": "candidate",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 36,
+              "section": "Une autre manière de regarder le solaire",
+              "forms": [
+                "l’organisation",
+                "organisation"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "présentation",
+          "kind": "candidate",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 32,
+              "section": "De l’énergie à la capacité",
+              "forms": [
+                "présentation",
+                "Présentation"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "production",
+          "kind": "candidate",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 36,
+              "section": "Une autre manière de regarder le solaire",
+              "forms": [
+                "production"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "réseau",
+          "kind": "candidate",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 36,
+              "section": "Une autre manière de regarder le solaire",
+              "forms": [
+                "réseau"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Seconde Vie",
+          "kind": "candidate",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 56,
+              "section": "Commencer par ce qui existe",
+              "forms": [
+                "Seconde Vie"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "usages",
+          "kind": "candidate",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/fractavolta/manuscript/01-de-lenergie-a-la-capacite.md",
+              "part": "Livre",
+              "line": 36,
+              "section": "Une autre manière de regarder le solaire",
+              "forms": [
+                "usages"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "book": "privai",
+      "documents": 22,
+      "registered": 9,
+      "candidates": 29,
+      "headings": 121,
+      "locations": 742,
+      "json_sha256": "072382303da9c1486c06f634a33182e7636deea4d3c9f29a6758fc327fcad791",
+      "markdown_sha256": "bef8ea299516fa263281354fe407f6c66e5207203735ce472704be25ea19e2c5",
+      "inputs": {
+        "documents": [
+          {
+            "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+            "part": "Livre",
+            "sha256": "507e9c0b06754169db35a44cb8b55c5268de888a42c197f2f568ee4f276fac8c",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "revision": "d402e81ddf433c71066cd7063bde8f46787a7aad",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/d402e81ddf433c71066cd7063bde8f46787a7aad/projects/privai/manuscript/n1/00-qui-restera-souverain.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/01-mauvais-scenario-science-fiction.md",
+            "part": "Livre",
+            "sha256": "dae800208dfb782ba1476a5ad9a9fcabd6a676c8a902a0982aea107e43075e83",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/01-mauvais-scenario-science-fiction.md",
+              "revision": "e0b6e04682a73d4a36f990e8f56fc27b7fff2d2f",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/e0b6e04682a73d4a36f990e8f56fc27b7fff2d2f/projects/privai/manuscript/n1/01-mauvais-scenario-science-fiction.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/02-asymetrie-est-deja-la.md",
+            "part": "Livre",
+            "sha256": "6dfc585ccdad0aa151b935ed6246658115a88fbacf543faeb3a660404d42a321",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/02-asymetrie-est-deja-la.md",
+              "revision": "de2a5773de4bff488cc9a9430b073fb1ab736842",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/de2a5773de4bff488cc9a9430b073fb1ab736842/projects/privai/manuscript/n1/02-asymetrie-est-deja-la.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/03-personne-morale-augmentee.md",
+            "part": "Livre",
+            "sha256": "4e81a096b1085c6a8063201a8e2e07e55833b1cf1034d630f07ace8ad9c521ab",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/03-personne-morale-augmentee.md",
+              "revision": "4e23f96781ea4ae19e655c9ed9e991371e4384ac",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/4e23f96781ea4ae19e655c9ed9e991371e4384ac/projects/privai/manuscript/n1/03-personne-morale-augmentee.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/04-liberte-formelle-capacite-reelle.md",
+            "part": "Livre",
+            "sha256": "7b34b1780e0607918ecba3d070c2bd11de1b6acbb2ba97c5c0ed715fcf221ea3",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/04-liberte-formelle-capacite-reelle.md",
+              "revision": "0e081544c2f25c3b5ab102baac2796178240858e",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/0e081544c2f25c3b5ab102baac2796178240858e/projects/privai/manuscript/n1/04-liberte-formelle-capacite-reelle.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/05-pathologie-du-secret.md",
+            "part": "Livre",
+            "sha256": "4c0d7dc7cae8ba69466b810068c3e46786eecb680ea65470986d481ee17369ec",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/05-pathologie-du-secret.md",
+              "revision": "ddd43bd03f5689592638e327e88585528335e4a1",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/ddd43bd03f5689592638e327e88585528335e4a1/projects/privai/manuscript/n1/05-pathologie-du-secret.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n2/05b-theorie-informationnelle-liberte-pouvoir.md",
+            "part": "Livre",
+            "sha256": "1f9d9fe761f770cfe805d5f795d3dab5b721af04e1f49f2d1abf332a2d9c65f6",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n2/05b-theorie-informationnelle-liberte-pouvoir.md",
+              "revision": "38ffa0c616310f372137f7a24cfd1e50379011e7",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/38ffa0c616310f372137f7a24cfd1e50379011e7/projects/privai/manuscript/n2/05b-theorie-informationnelle-liberte-pouvoir.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/06-prouver-face-a-une-machine-institutionnelle.md",
+            "part": "Livre",
+            "sha256": "7a0000b846b13b8e4c265fe746affec4ccfcfc2ac9ccf7b6dc61e91529326ba9",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/06-prouver-face-a-une-machine-institutionnelle.md",
+              "revision": "271b3a50440e5caa194169cb6e7d9d18a3cb2fde",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/271b3a50440e5caa194169cb6e7d9d18a3cb2fde/projects/privai/manuscript/n1/06-prouver-face-a-une-machine-institutionnelle.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/07-jumeau-numerique-souverain.md",
+            "part": "Livre",
+            "sha256": "a8d58298d36d6a2633f2e1084bd5736b86c84a114bbb70702d11ba6493cb863b",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/07-jumeau-numerique-souverain.md",
+              "revision": "ea3ce746e8c846ba7549f4b564d25742d8e13aad",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/ea3ce746e8c846ba7549f4b564d25742d8e13aad/projects/privai/manuscript/n1/07-jumeau-numerique-souverain.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/07b-patrimoine-cognitif-personnel.md",
+            "part": "Livre",
+            "sha256": "17472a7856c43244c9ef5711d901cb629e8fae457aaf88a4fb482380f7ff0c21",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/07b-patrimoine-cognitif-personnel.md",
+              "revision": "836f82b5f775c76a95b278dcef30eede1aa09f02",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/836f82b5f775c76a95b278dcef30eede1aa09f02/projects/privai/manuscript/n1/07b-patrimoine-cognitif-personnel.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/08-kys-qui-a-le-droit-de-me-representer.md",
+            "part": "Livre",
+            "sha256": "56bd4cde4fe0911f90734a29f48abcaef215b35a2e0d3f6c8ab70b167e4d98a0",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/08-kys-qui-a-le-droit-de-me-representer.md",
+              "revision": "ff722254b19c844618b3a710ff5ae72c46bc962e",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/ff722254b19c844618b3a710ff5ae72c46bc962e/projects/privai/manuscript/n1/08-kys-qui-a-le-droit-de-me-representer.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/09-democratic-humans-in-the-loop.md",
+            "part": "Livre",
+            "sha256": "0d8c0df35c0fe18b7af0e8bfd37f1ba8f08788a39c0813e278b8085d0efb518b",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/09-democratic-humans-in-the-loop.md",
+              "revision": "87cab1cdc142397304f66748cc99112584fbb54b",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/87cab1cdc142397304f66748cc99112584fbb54b/projects/privai/manuscript/n1/09-democratic-humans-in-the-loop.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/10-infrastructure-est-ai-safety.md",
+            "part": "Livre",
+            "sha256": "af8018435ee798f9feb99cacaa50aa9010af10aa9f7f5228c6249a912f4f077b",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/10-infrastructure-est-ai-safety.md",
+              "revision": "593c7545900fd495e5aa7ccdaf66183482ec6b65",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/593c7545900fd495e5aa7ccdaf66183482ec6b65/projects/privai/manuscript/n1/10-infrastructure-est-ai-safety.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/11-individus-capables-ensemble.md",
+            "part": "Livre",
+            "sha256": "5c2debd7e776e7e09b6299e33316764c5c955025cee3545ee3211d8b23530c2e",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/11-individus-capables-ensemble.md",
+              "revision": "af3c3643029c358a1429781cfc54eb74e75ca9cb",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/af3c3643029c358a1429781cfc54eb74e75ca9cb/projects/privai/manuscript/n1/11-individus-capables-ensemble.md"
+            }
+          },
+          {
+            "path": "projects/privai/manuscript/n1/12-privai-comme-reality-test.md",
+            "part": "Livre",
+            "sha256": "dad1204b10cb3001e77e402b9b187cf858114aa7ec3c23aa62ac3367232a3340",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/manuscript/n1/12-privai-comme-reality-test.md",
+              "revision": "843df508d8e4124892cf156f6cd72b9adeaa2fd1",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/843df508d8e4124892cf156f6cd72b9adeaa2fd1/projects/privai/manuscript/n1/12-privai-comme-reality-test.md"
+            }
+          },
+          {
+            "path": "projects/privai/magazine/2026-12-16-consolider-le-livre.md",
+            "part": "Magazine",
+            "sha256": "7f3afce08999bc21ab89b7aa74601824a4e1f45f070aebb8c3e9e24f0b6477ea",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/magazine/2026-12-16-consolider-le-livre.md",
+              "revision": "ff722254b19c844618b3a710ff5ae72c46bc962e",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/ff722254b19c844618b3a710ff5ae72c46bc962e/projects/privai/magazine/2026-12-16-consolider-le-livre.md"
+            }
+          },
+          {
+            "path": "projects/privai/magazine/2026-12-16-du-droit-aux-certifications.md",
+            "part": "Magazine",
+            "sha256": "efc59bc438d82199a0ff395a3d6fcc9764f203629dff22f789713d8c45d7059c",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/magazine/2026-12-16-du-droit-aux-certifications.md",
+              "revision": "4e23f96781ea4ae19e655c9ed9e991371e4384ac",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/4e23f96781ea4ae19e655c9ed9e991371e4384ac/projects/privai/magazine/2026-12-16-du-droit-aux-certifications.md"
+            }
+          },
+          {
+            "path": "projects/privai/magazine/2026-12-16-exil-et-confiance-capacitaire.md",
+            "part": "Magazine",
+            "sha256": "0f97636e6883eb1d415514d28e42875e805f7c7de452fb134e6319a944ce2e60",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/magazine/2026-12-16-exil-et-confiance-capacitaire.md",
+              "revision": "ff722254b19c844618b3a710ff5ae72c46bc962e",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/ff722254b19c844618b3a710ff5ae72c46bc962e/projects/privai/magazine/2026-12-16-exil-et-confiance-capacitaire.md"
+            }
+          },
+          {
+            "path": "projects/privai/magazine/2026-12-16-observatoire-liberte-cognitive.md",
+            "part": "Magazine",
+            "sha256": "2eb0bd5086c4c874a64b38e6837b2dd81e2eeba731d27d249df5a28231966a4a",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/magazine/2026-12-16-observatoire-liberte-cognitive.md",
+              "revision": "f829633794bbae16bfe004dcba482a92650c9e7f",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/f829633794bbae16bfe004dcba482a92650c9e7f/projects/privai/magazine/2026-12-16-observatoire-liberte-cognitive.md"
+            }
+          },
+          {
+            "path": "projects/privai/magazine/2026-12-25-transparence-procedurale.md",
+            "part": "Magazine",
+            "sha256": "b9cd08089c4782d3399f2e83034f54f2e90a0da0a917015c8ea687f72a08a383",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/magazine/2026-12-25-transparence-procedurale.md",
+              "revision": "38ffa0c616310f372137f7a24cfd1e50379011e7",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/38ffa0c616310f372137f7a24cfd1e50379011e7/projects/privai/magazine/2026-12-25-transparence-procedurale.md"
+            }
+          },
+          {
+            "path": "projects/privai/magazine/2026-12-28-perspectives.md",
+            "part": "Magazine",
+            "sha256": "d7365fd48701fc6aa051bf4b194c43d4b77ec6d45785ce4c4ac77be5676ff67c",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/magazine/2026-12-28-perspectives.md",
+              "revision": "a9a041123ae92484a22e8d25da2f7392e2e7d9d3",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/a9a041123ae92484a22e8d25da2f7392e2e7d9d3/projects/privai/magazine/2026-12-28-perspectives.md"
+            }
+          },
+          {
+            "path": "projects/privai/sources/README.md",
+            "part": "Annexes",
+            "sha256": "84b1e24496c1b046614f559d1f881e016da9bb07641b7a63a3c4d9fcd33f150e",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/privai/sources/README.md",
+              "revision": "4e23f96781ea4ae19e655c9ed9e991371e4384ac",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/4e23f96781ea4ae19e655c9ed9e991371e4384ac/projects/privai/sources/README.md"
+            }
+          }
+        ],
+        "registries": [
+          {
+            "ref": "cogentia/research/concepts.md",
+            "sha256": "126ac058f6a34f4e072ec6043f96100e601deaf1967dd3e3f548b7964410b73e",
+            "source": {
+              "repo": "JeanHuguesRobert/cogentia",
+              "path": "research/concepts.md",
+              "revision": "d43435c9d67e11f4cd0211627d248da2f2ad8024",
+              "url": "https://github.com/JeanHuguesRobert/cogentia/blob/d43435c9d67e11f4cd0211627d248da2f2ad8024/research/concepts.md"
+            }
+          },
+          {
+            "ref": "barons-Mariani/research/concepts.md",
+            "sha256": "44160cc4d0ce9e7287017fee6eb821af5f3ef1a1209177048c8fb300543ec635",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "research/concepts.md",
+              "revision": "54892590cef620242fdba2fb5e3e25814eafa660",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/54892590cef620242fdba2fb5e3e25814eafa660/research/concepts.md"
+            }
+          }
+        ],
+        "manifest": {
+          "repo": "JeanHuguesRobert/barons-Mariani",
+          "path": "projects/privai/living-book.yml",
+          "revision": "cb5097cc64ddbd2940b973d608ffb0853422a688",
+          "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/cb5097cc64ddbd2940b973d608ffb0853422a688/projects/privai/living-book.yml"
+        },
+        "selection": {
+          "repo": "JeanHuguesRobert/barons-Mariani",
+          "path": "projects/privai/projections/reader-working.yml",
+          "revision": "a9a041123ae92484a22e8d25da2f7392e2e7d9d3",
+          "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/a9a041123ae92484a22e8d25da2f7392e2e7d9d3/projects/privai/projections/reader-working.yml"
+        }
+      },
+      "entries": [
+        {
+          "label": "#Suvranu",
+          "kind": "registered",
+          "locations": 1,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/08-kys-qui-a-le-droit-de-me-representer.md",
+              "part": "Livre",
+              "line": 114,
+              "section": "6. Le droit au non-usage et la dignité civique (#Suvranu)",
+              "forms": [
+                "#Suvranu"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "a le droit",
+          "kind": "candidate",
+          "locations": 7,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/05-pathologie-du-secret.md",
+              "part": "Livre",
+              "line": 64,
+              "section": "3. La leçon démocratique du précédent DataJust",
+              "forms": [
+                "a le droit"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "AI Safety",
+          "kind": "candidate",
+          "locations": 15,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 38,
+              "section": "Qui restera souverain ?",
+              "forms": [
+                "AI Safety"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Autonomie de capacité",
+          "kind": "registered",
+          "locations": 9,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 56,
+              "section": "Quatre dimensions de la sécurité",
+              "forms": [
+                "Autonomie de capacité"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "calcul",
+          "kind": "candidate",
+          "locations": 32,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 40,
+              "section": "Qui restera souverain ?",
+              "forms": [
+                "calcul",
+                "Calcul"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Capable",
+          "kind": "registered",
+          "locations": 10,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/01-mauvais-scenario-science-fiction.md",
+              "part": "Livre",
+              "line": 67,
+              "section": "3. Le précédent séculaire : la corporation comme automate juridique",
+              "forms": [
+                "Capable"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "capacité",
+          "kind": "candidate",
+          "locations": 51,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 54,
+              "section": "Quatre dimensions de la sécurité",
+              "forms": [
+                "capacité",
+                "Capacité"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "capacités",
+          "kind": "candidate",
+          "locations": 29,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 40,
+              "section": "Qui restera souverain ?",
+              "forms": [
+                "capacités",
+                "Capacités"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Cogentia Commons",
+          "kind": "registered",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/11-individus-capables-ensemble.md",
+              "part": "Livre",
+              "line": 61,
+              "section": "3. L'alliance féconde : PrivAI et Cogentia Commons",
+              "forms": [
+                "Cogentia Commons"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "cognitive",
+          "kind": "candidate",
+          "locations": 39,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 64,
+              "section": "Du diagnostic à la liberté effective",
+              "forms": [
+                "cognitive",
+                "Cognitive"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Democratic AI Safety",
+          "kind": "candidate",
+          "locations": 7,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 52,
+              "section": "Quatre dimensions de la sécurité",
+              "forms": [
+                "Democratic AI Safety"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "données",
+          "kind": "candidate",
+          "locations": 35,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/01-mauvais-scenario-science-fiction.md",
+              "part": "Livre",
+              "line": 56,
+              "section": "2. Quatre niveaux à ne jamais confondre",
+              "forms": [
+                "données"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "dossier juridique",
+          "kind": "candidate",
+          "locations": 7,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/04-liberte-formelle-capacite-reelle.md",
+              "part": "Livre",
+              "line": 49,
+              "section": "1. La tragédie des droits sans capacité",
+              "forms": [
+                "dossier juridique",
+                "Dossier juridique"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Fraternité effective",
+          "kind": "registered",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/11-individus-capables-ensemble.md",
+              "part": "Livre",
+              "line": 88,
+              "section": "4. La fraternité effective comme non-abandon capacitaire sans capture",
+              "forms": [
+                "Fraternité effective"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "humain",
+          "kind": "candidate",
+          "locations": 39,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 38,
+              "section": "Qui restera souverain ?",
+              "forms": [
+                "humain"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "intelligence artificielle",
+          "kind": "candidate",
+          "locations": 13,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 40,
+              "section": "Qui restera souverain ?",
+              "forms": [
+                "L'intelligence artificielle",
+                "intelligence artificielle",
+                "l'intelligence artificielle"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "jumeau numérique",
+          "kind": "candidate",
+          "locations": 12,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 62,
+              "section": "Du diagnostic à la liberté effective",
+              "forms": [
+                "jumeau numérique",
+                "Jumeau numérique",
+                "Jumeau Numérique"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "jumeau numérique souverain",
+          "kind": "candidate",
+          "locations": 7,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 62,
+              "section": "Du diagnostic à la liberté effective",
+              "forms": [
+                "jumeau numérique souverain",
+                "Jumeau numérique souverain",
+                "Jumeau Numérique Souverain"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "juridique",
+          "kind": "candidate",
+          "locations": 42,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 74,
+              "section": "À propos de cette première édition",
+              "forms": [
+                "juridique"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "liberté",
+          "kind": "candidate",
+          "locations": 40,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 58,
+              "section": "Du diagnostic à la liberté effective",
+              "forms": [
+                "liberté",
+                "Liberté"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "liberté cognitive",
+          "kind": "candidate",
+          "locations": 9,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 64,
+              "section": "Du diagnostic à la liberté effective",
+              "forms": [
+                "liberté cognitive",
+                "Liberté Cognitive"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Liberté effective",
+          "kind": "registered",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 58,
+              "section": "Du diagnostic à la liberté effective",
+              "forms": [
+                "Liberté effective"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Livre Vivant",
+          "kind": "candidate",
+          "locations": 6,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/11-individus-capables-ensemble.md",
+              "part": "Livre",
+              "line": 57,
+              "section": "2. Le principe confédéral : « Référencer, ne pas cloner »",
+              "forms": [
+                "Livre Vivant"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "modèle",
+          "kind": "candidate",
+          "locations": 35,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/01-mauvais-scenario-science-fiction.md",
+              "part": "Livre",
+              "line": 54,
+              "section": "2. Quatre niveaux à ne jamais confondre",
+              "forms": [
+                "modèle",
+                "Modèle"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Pathologie du secret",
+          "kind": "registered",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/05-pathologie-du-secret.md",
+              "part": "Livre",
+              "line": 25,
+              "section": "Chapitre 5 : La pathologie du secret",
+              "forms": [
+                "Pathologie du secret"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "personne",
+          "kind": "candidate",
+          "locations": 69,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 40,
+              "section": "Qui restera souverain ?",
+              "forms": [
+                "personne",
+                "Personne"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "personne morale",
+          "kind": "candidate",
+          "locations": 26,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/01-mauvais-scenario-science-fiction.md",
+              "part": "Livre",
+              "line": 65,
+              "section": "3. Le précédent séculaire : la corporation comme automate juridique",
+              "forms": [
+                "personne morale",
+                "Personne morale"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "personne physique",
+          "kind": "candidate",
+          "locations": 13,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/01-mauvais-scenario-science-fiction.md",
+              "part": "Livre",
+              "line": 56,
+              "section": "2. Quatre niveaux à ne jamais confondre",
+              "forms": [
+                "personne physique",
+                "Personne physique"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "personnes morales",
+          "kind": "candidate",
+          "locations": 17,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 38,
+              "section": "Qui restera souverain ?",
+              "forms": [
+                "personnes morales"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "personnes morales augmentées",
+          "kind": "candidate",
+          "locations": 7,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 38,
+              "section": "Qui restera souverain ?",
+              "forms": [
+                "personnes morales augmentées"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "pouvoir",
+          "kind": "candidate",
+          "locations": 45,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 38,
+              "section": "Qui restera souverain ?",
+              "forms": [
+                "pouvoir",
+                "Pouvoir"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Principe d’effectivité",
+          "kind": "registered",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/12-privai-comme-reality-test.md",
+              "part": "Livre",
+              "line": 52,
+              "section": "2. Le Capable Test appliqué à l'IA : de l'illusion formelle à l'exerçabilité réelle",
+              "forms": [
+                "Principe d’effectivité"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "PrivAI",
+          "kind": "candidate",
+          "locations": 79,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/00-qui-restera-souverain.md",
+              "part": "Livre",
+              "line": 52,
+              "section": "Quatre dimensions de la sécurité",
+              "forms": [
+                "PrivAI",
+                "privai"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "son propre",
+          "kind": "candidate",
+          "locations": 6,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/02-asymetrie-est-deja-la.md",
+              "part": "Livre",
+              "line": 85,
+              "section": "4. De Robodebt à la CAF : l'inversion unilatérale de la charge de la preuve",
+              "forms": [
+                "son propre"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Sovereign Digital Twin",
+          "kind": "registered",
+          "locations": 1,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/07-jumeau-numerique-souverain.md",
+              "part": "Livre",
+              "line": 39,
+              "section": "1. L'avatar captif contre l'agent souverain",
+              "forms": [
+                "Sovereign Digital Twin"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Traçabilité des actes",
+          "kind": "candidate",
+          "locations": 7,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/02-asymetrie-est-deja-la.md",
+              "part": "Livre",
+              "line": 66,
+              "section": "3. L'arsenal invisible de l'augmentation institutionnelle",
+              "forms": [
+                "Traçabilité des actes",
+                "traçabilité des actes",
+                "Traçabilité des Actes"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Transparence Procédurale",
+          "kind": "candidate",
+          "locations": 5,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n2/05b-theorie-informationnelle-liberte-pouvoir.md",
+              "part": "Livre",
+              "line": 85,
+              "section": "3. Proposition II — L'obscurité interdit certaines formes de contrôle",
+              "forms": [
+                "Transparence Procédurale",
+                "transparence procédurale"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "vie privée",
+          "kind": "candidate",
+          "locations": 8,
+          "sample": [
+            {
+              "path": "projects/privai/manuscript/n1/02-asymetrie-est-deja-la.md",
+              "part": "Livre",
+              "line": 83,
+              "section": "4. De Robodebt à la CAF : l'inversion unilatérale de la charge de la preuve",
+              "forms": [
+                "vie privée"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "book": "capable",
+      "documents": 56,
+      "registered": 12,
+      "candidates": 52,
+      "headings": 421,
+      "locations": 1988,
+      "json_sha256": "60bffdda725e54c27217a0725644423e852038375358413c96909b5d6fcf3275",
+      "markdown_sha256": "876d991c6fa26ecc1c21fc5e506bf41f3b7ce012ea907ebc903ae98f05f6e7bc",
+      "inputs": {
+        "documents": [
+          {
+            "path": "projects/capable/manuscript/00-ouverture.md",
+            "part": "Livre",
+            "sha256": "16578d345714232a9868a41342db5dd895d33b3461e4a882bd940154e0c6e6bd",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "revision": "067d56248892cf573343849e0fc236f575b32075",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/067d56248892cf573343849e0fc236f575b32075/projects/capable/manuscript/00-ouverture.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/01-capable-est-un-adjectif.md",
+            "part": "Livre",
+            "sha256": "81f106df066c8af0e549dfb29422106e679a163511b6a01061917846c3ec5264",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/01-capable-est-un-adjectif.md",
+              "revision": "cd19eec745091f9b09dabf7d2e6489f75d74522d",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/cd19eec745091f9b09dabf7d2e6489f75d74522d/projects/capable/manuscript/01-capable-est-un-adjectif.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/13-liberte-capacite-effective.md",
+            "part": "Livre",
+            "sha256": "260c0326f229fb2d1360f9092d14f92c33846960d4e624de5074c46ab27a57e9",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/13-liberte-capacite-effective.md",
+              "revision": "9683f99116019e4bf13037f41deeccba61a7c268",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/9683f99116019e4bf13037f41deeccba61a7c268/projects/capable/manuscript/13-liberte-capacite-effective.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/14-education-heure-ia.md",
+            "part": "Livre",
+            "sha256": "4d2c35df6d7472ba33bb08941e2ae3e45107e6eddcf664ad08f1b4cc691a2388",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/14-education-heure-ia.md",
+              "revision": "7ee2478eceb42aa02e33445f40dc3a72de446982",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7ee2478eceb42aa02e33445f40dc3a72de446982/projects/capable/manuscript/14-education-heure-ia.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/02-subsidiarite-rendue-effective.md",
+            "part": "Livre",
+            "sha256": "cefa5529049454dfbc33398cd9e2a7154aedf51500507212133e269fcfb3149d",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/02-subsidiarite-rendue-effective.md",
+              "revision": "d6b47140b92da9b4b857512e9e0d0dcc2f0c9285",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/d6b47140b92da9b4b857512e9e0d0dcc2f0c9285/projects/capable/manuscript/02-subsidiarite-rendue-effective.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/03-effectivite.md",
+            "part": "Livre",
+            "sha256": "80c533b58b2ee9bf0cbb843cb30b53449141c7dda0711c6fe47f849b35c16f11",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/03-effectivite.md",
+              "revision": "d71244073714237561d90812e2349d82ab82735a",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/d71244073714237561d90812e2349d82ab82735a/projects/capable/manuscript/03-effectivite.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/04-liberte-egalite-fraternite-effectives.md",
+            "part": "Livre",
+            "sha256": "6f7ccb79c481049eebb166e6cb26476bcb25c229fc3eaf9d61eb56bf5d79df6b",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/04-liberte-egalite-fraternite-effectives.md",
+              "revision": "7c72faa0c428766084a28201d5f9476c0c3ca001",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7c72faa0c428766084a28201d5f9476c0c3ca001/projects/capable/manuscript/04-liberte-egalite-fraternite-effectives.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/05-machines-et-correction.md",
+            "part": "Livre",
+            "sha256": "8e662f3f1c0ddcb08b90eb416fe8b27992d4d265d106289a34a8efa2f44d10db",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/05-machines-et-correction.md",
+              "revision": "7c72faa0c428766084a28201d5f9476c0c3ca001",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7c72faa0c428766084a28201d5f9476c0c3ca001/projects/capable/manuscript/05-machines-et-correction.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/06-fractalite-et-echelles.md",
+            "part": "Livre",
+            "sha256": "1772dd0179fc966d6b36d55df5968ee957b08abbb75def8df156b972dc5b2825",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/06-fractalite-et-echelles.md",
+              "revision": "8d5ee2b9b18d9f9db7ab3090d12a6c58f8571b21",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/8d5ee2b9b18d9f9db7ab3090d12a6c58f8571b21/projects/capable/manuscript/06-fractalite-et-echelles.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/07-campagnes-comme-reality-tests.md",
+            "part": "Livre",
+            "sha256": "11ada640ea5e6d4ed8cd43b95a7ea9a356e378a6d924a6014781f7e7116d08e7",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/07-campagnes-comme-reality-tests.md",
+              "revision": "252b5f3adf7f9bd7efbf465c32c6fa77adbeff95",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/252b5f3adf7f9bd7efbf465c32c6fa77adbeff95/projects/capable/manuscript/07-campagnes-comme-reality-tests.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/08-presidentielle-2027.md",
+            "part": "Livre",
+            "sha256": "1cb704474a00964318c436b93f853f74d1685c6c81f7cb22178abae126ff36a4",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/08-presidentielle-2027.md",
+              "revision": "15083ec6a33aaa1d9be3cb1f9f944f835358d159",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/15083ec6a33aaa1d9be3cb1f9f944f835358d159/projects/capable/manuscript/08-presidentielle-2027.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/12-representativite-offre-electorale.md",
+            "part": "Livre",
+            "sha256": "347cb81f3b839bef8909d12f8adbc874c1d641db0629de622ad9fd5ef5e4ace1",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/12-representativite-offre-electorale.md",
+              "revision": "15083ec6a33aaa1d9be3cb1f9f944f835358d159",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/15083ec6a33aaa1d9be3cb1f9f944f835358d159/projects/capable/manuscript/12-representativite-offre-electorale.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/09-communs-et-moyens.md",
+            "part": "Livre",
+            "sha256": "2eba3158bc0cef99a2779aa7b1c78c389a75e4ee2e441b3959475edfa6cbfedf",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/09-communs-et-moyens.md",
+              "revision": "dca2c6e2027469054b864ef784c034de5c5b642b",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/dca2c6e2027469054b864ef784c034de5c5b642b/projects/capable/manuscript/09-communs-et-moyens.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/10-capable-test.md",
+            "part": "Livre",
+            "sha256": "30e0f47d67626d3e3a4f7741be976a44cadb5daf43d844ac42988d5f2e4842d2",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/10-capable-test.md",
+              "revision": "7ce7977ba5d7826b3819828c2782e90acaadb26e",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7ce7977ba5d7826b3819828c2782e90acaadb26e/projects/capable/manuscript/10-capable-test.md"
+            }
+          },
+          {
+            "path": "projects/capable/manuscript/11-nouveau-contrat-social.md",
+            "part": "Livre",
+            "sha256": "a51ed824e68627017ef413fddeb63f56c2fbbd39e6aa43d78d715e30f7e74fb6",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/manuscript/11-nouveau-contrat-social.md",
+              "revision": "756be237eb4a685c67dfb0e376288ffbf4a7fc6f",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/756be237eb4a685c67dfb0e376288ffbf4a7fc6f/projects/capable/manuscript/11-nouveau-contrat-social.md"
+            }
+          },
+          {
+            "path": "projects/capable/doctrine/presomption-opacite-fautive.md",
+            "part": "Magazine",
+            "sha256": "7843ebd0ecc57261af3ff9620202d6c7610b7f8a2a5301c50772413ec83914f6",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/doctrine/presomption-opacite-fautive.md",
+              "revision": "29e38d240c34a7bdec474b5d426d2c26991f0346",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/29e38d240c34a7bdec474b5d426d2c26991f0346/projects/capable/doctrine/presomption-opacite-fautive.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-12-18-education-heure-ia.md",
+            "part": "Magazine",
+            "sha256": "af9cd31e57c4477a7566dbdb55997a5be8f04bf7dac70e8a13fd0232b1a279fc",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-12-18-education-heure-ia.md",
+              "revision": "0e9f97293cb96116cedbc863ceac343573f6f166",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/0e9f97293cb96116cedbc863ceac343573f6f166/projects/capable/magazine/2026-12-18-education-heure-ia.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-12-14-offre-electorale-et-pluralisme.md",
+            "part": "Magazine",
+            "sha256": "48ce213327cd1ab33816929f51739934e06682c717dceb4dee2ff5c05fecc2e0",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-12-14-offre-electorale-et-pluralisme.md",
+              "revision": "563841804673741b750bac44c8ac43da04d7ff00",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/563841804673741b750bac44c8ac43da04d7ff00/projects/capable/magazine/2026-12-14-offre-electorale-et-pluralisme.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-12-12-candidature-et-democratie-assistee.md",
+            "part": "Magazine",
+            "sha256": "b6615a7821f99417b311074b64c3fecab7ce81abcab7767e93d94cd8b6ef5e5e",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-12-12-candidature-et-democratie-assistee.md",
+              "revision": "7c72faa0c428766084a28201d5f9476c0c3ca001",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7c72faa0c428766084a28201d5f9476c0c3ca001/projects/capable/magazine/2026-12-12-candidature-et-democratie-assistee.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-10-28-autonomie-corse.md",
+            "part": "Magazine",
+            "sha256": "338292c75fa3b8131e1ec3b8809ad4b496637c6879ccdc921a1c1aa161b94327",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-10-28-autonomie-corse.md",
+              "revision": "d01a6a7a3d055eeae59e342a420eda31f711555a",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/d01a6a7a3d055eeae59e342a420eda31f711555a/projects/capable/magazine/2026-10-28-autonomie-corse.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-10-28-campagne-du-reel-et-presentations.md",
+            "part": "Magazine",
+            "sha256": "bd970e37cce5284f5885b21ce4e9d17338d73ce0859fd148619563cd8aa40934",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-10-28-campagne-du-reel-et-presentations.md",
+              "revision": "10c085a0c1dd3cad5cf93724594273e2b606be12",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/10c085a0c1dd3cad5cf93724594273e2b606be12/projects/capable/magazine/2026-10-28-campagne-du-reel-et-presentations.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-10-28-energie-et-capacites-territoriales.md",
+            "part": "Magazine",
+            "sha256": "793b615666abd40de8ac5f7ac13c47a4bf62fbe706268ed18062ee62e9f2e7c1",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-10-28-energie-et-capacites-territoriales.md",
+              "revision": "b1cd88dfc8b101364c4ee8f3dbcfaea3c4c66c89",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/b1cd88dfc8b101364c4ee8f3dbcfaea3c4c66c89/projects/capable/magazine/2026-10-28-energie-et-capacites-territoriales.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-10-28-genese-capable.md",
+            "part": "Magazine",
+            "sha256": "dc39ed2e395c6327a32059be80cbc0dc43c651d73af34faa37b61bd8622a896e",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-10-28-genese-capable.md",
+              "revision": "464b15e02605913859ee94fc843a41ce4c3f3e13",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/464b15e02605913859ee94fc843a41ce4c3f3e13/projects/capable/magazine/2026-10-28-genese-capable.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-10-28-procedures-et-effectivite.md",
+            "part": "Magazine",
+            "sha256": "a0ac3d85d3fd312d1135a77c814468234e942efcb63e8deae1cf9ff9325f75a8",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-10-28-procedures-et-effectivite.md",
+              "revision": "7d46ae150e6b0cc7ec1cf005feb4a9480347cc0f",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7d46ae150e6b0cc7ec1cf005feb4a9480347cc0f/projects/capable/magazine/2026-10-28-procedures-et-effectivite.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-10-28-retrospective-notes-de-campagne.md",
+            "part": "Magazine",
+            "sha256": "25a40f2bf958a79cd4dc2179c63f7171181f680566f7ebdc9a11e9d5db9cea9a",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-10-28-retrospective-notes-de-campagne.md",
+              "revision": "a34db8eafdc8f973967d4a259e6159152623048b",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/a34db8eafdc8f973967d4a259e6159152623048b/projects/capable/magazine/2026-10-28-retrospective-notes-de-campagne.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-11-13-qui-choisit-agenda-politique.md",
+            "part": "Magazine",
+            "sha256": "5cad88c856312b1ff34978e56d63fdecc1424a53bbda25669aaed0bb8e25a914",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-11-13-qui-choisit-agenda-politique.md",
+              "revision": "dca2c6e2027469054b864ef784c034de5c5b642b",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/dca2c6e2027469054b864ef784c034de5c5b642b/projects/capable/magazine/2026-11-13-qui-choisit-agenda-politique.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-11-13-ia-contradiction-et-autonomie.md",
+            "part": "Magazine",
+            "sha256": "6c5c893342c868b4a8730d9db2ee690e8f2dfe11b7c8b004a163398f620b34b2",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-11-13-ia-contradiction-et-autonomie.md",
+              "revision": "af6fa433009f00d3ddc00552448d7afe8bba5aed",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/af6fa433009f00d3ddc00552448d7afe8bba5aed/projects/capable/magazine/2026-11-13-ia-contradiction-et-autonomie.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-11-13-bleu-de-chine-appartenances.md",
+            "part": "Magazine",
+            "sha256": "61015b4b16cc75b01b0f9fb13d3af5651fcc0d89144a1631609fc7696d06405a",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-11-13-bleu-de-chine-appartenances.md",
+              "revision": "dca2c6e2027469054b864ef784c034de5c5b642b",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/dca2c6e2027469054b864ef784c034de5c5b642b/projects/capable/magazine/2026-11-13-bleu-de-chine-appartenances.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-11-20-pacte-republicain-effectivite.md",
+            "part": "Magazine",
+            "sha256": "8d34265047bc14bcb24d9a6bee355a979ddb61c4d16ebd84277ab9c265166a68",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-11-20-pacte-republicain-effectivite.md",
+              "revision": "847efe955a6876c230954e9a3e8a100341d6d391",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/847efe955a6876c230954e9a3e8a100341d6d391/projects/capable/magazine/2026-11-20-pacte-republicain-effectivite.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/2026-10-05-epreuve-de-l-effectivite.md",
+            "part": "Magazine",
+            "sha256": "ce22039d8fe0bcafc1dad1907a4b8c977f3f9fd551dfb00807e5222ba79b9f4c",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/2026-10-05-epreuve-de-l-effectivite.md",
+              "revision": "70f71c926ffcfb24d41737bfbfbcdffe72cdce43",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/70f71c926ffcfb24d41737bfbfbcdffe72cdce43/projects/capable/magazine/2026-10-05-epreuve-de-l-effectivite.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/historique/2026-10-02-n1-lancement-campagne-presidentielle.md",
+            "part": "Magazine",
+            "sha256": "048c4c861e99bd211519a6c17a1fedc552dd5fb7082f5f0df52d5d9490956431",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/historique/2026-10-02-n1-lancement-campagne-presidentielle.md",
+              "revision": "7d1fd2ff345ac12f31ee246f36f0fa9c35c1e490",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7d1fd2ff345ac12f31ee246f36f0fa9c35c1e490/projects/capable/magazine/historique/2026-10-02-n1-lancement-campagne-presidentielle.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/historique/2026-10-05-jalon-p1-p18-matrice-eim.md",
+            "part": "Magazine",
+            "sha256": "1a3b5d40431665cea647cea8e133fc5bb17d39391e263a7f3120e9bf3ff63172",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/historique/2026-10-05-jalon-p1-p18-matrice-eim.md",
+              "revision": "7d1fd2ff345ac12f31ee246f36f0fa9c35c1e490",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7d1fd2ff345ac12f31ee246f36f0fa9c35c1e490/projects/capable/magazine/historique/2026-10-05-jalon-p1-p18-matrice-eim.md"
+            }
+          },
+          {
+            "path": "projects/capable/magazine/historique/2026-10-05-lancement-du-mouvement-capable.md",
+            "part": "Magazine",
+            "sha256": "643c1c6469dfff89eadd051bf2ed382560750074d6cab9d8c066f1a9d593c3a6",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/magazine/historique/2026-10-05-lancement-du-mouvement-capable.md",
+              "revision": "7d1fd2ff345ac12f31ee246f36f0fa9c35c1e490",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7d1fd2ff345ac12f31ee246f36f0fa9c35c1e490/projects/capable/magazine/historique/2026-10-05-lancement-du-mouvement-capable.md"
+            }
+          },
+          {
+            "path": "projects/capable/cases/README.md",
+            "part": "Cas du Réel",
+            "sha256": "11d7c4de12b76caf3fc89dfd25553f8402bc6b742a3bc83fd5ccd724e2e0f2b3",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/cases/README.md",
+              "revision": "43fd060ca45174d33945d8e0102fb49d732ddeed",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/43fd060ca45174d33945d8e0102fb49d732ddeed/projects/capable/cases/README.md"
+            }
+          },
+          {
+            "path": "projects/capable/cases/case-01-kouchner-acces-dossier-medical.md",
+            "part": "Cas du Réel",
+            "sha256": "112e555f69c2c6f126ec9a110a1379114f915ee937ca95d9db76d662d80b8a0e",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/cases/case-01-kouchner-acces-dossier-medical.md",
+              "revision": "70f71c926ffcfb24d41737bfbfbcdffe72cdce43",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/70f71c926ffcfb24d41737bfbfbcdffe72cdce43/projects/capable/cases/case-01-kouchner-acces-dossier-medical.md"
+            }
+          },
+          {
+            "path": "projects/capable/cases/case-02-parrainages-presidentiels-verrou-rural.md",
+            "part": "Cas du Réel",
+            "sha256": "a2ff13999ce6f21e3532b9a82499603457f9c2e15ee7fbba599cb6dc7c818737",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/cases/case-02-parrainages-presidentiels-verrou-rural.md",
+              "revision": "70f71c926ffcfb24d41737bfbfbcdffe72cdce43",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/70f71c926ffcfb24d41737bfbfbcdffe72cdce43/projects/capable/cases/case-02-parrainages-presidentiels-verrou-rural.md"
+            }
+          },
+          {
+            "path": "projects/capable/cases/case-03-dalo-droit-au-logement-sans-toit.md",
+            "part": "Cas du Réel",
+            "sha256": "b31216abc9bcf78625b73951557d6dc8badafb083816bab8bd77c6517b8a4d71",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/cases/case-03-dalo-droit-au-logement-sans-toit.md",
+              "revision": "73ea67446a2a6fe7e428bb3fac92e795e1095f6f",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/73ea67446a2a6fe7e428bb3fac92e795e1095f6f/projects/capable/cases/case-03-dalo-droit-au-logement-sans-toit.md"
+            }
+          },
+          {
+            "path": "projects/capable/cases/case-04-consignation-radars-automatiques.md",
+            "part": "Cas du Réel",
+            "sha256": "1f96b45b7a8c5f2054e4d87f721c617044cb621a12479454c27026650530b3ad",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/cases/case-04-consignation-radars-automatiques.md",
+              "revision": "70f71c926ffcfb24d41737bfbfbcdffe72cdce43",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/70f71c926ffcfb24d41737bfbfbcdffe72cdce43/projects/capable/cases/case-04-consignation-radars-automatiques.md"
+            }
+          },
+          {
+            "path": "projects/capable/cases/case-05-dematerialisation-service-public-rural.md",
+            "part": "Cas du Réel",
+            "sha256": "3fd7f15abc9326b956b6528262a2fa275eeec43265b712593b028479bbbc3aec",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/cases/case-05-dematerialisation-service-public-rural.md",
+              "revision": "70f71c926ffcfb24d41737bfbfbcdffe72cdce43",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/70f71c926ffcfb24d41737bfbfbcdffe72cdce43/projects/capable/cases/case-05-dematerialisation-service-public-rural.md"
+            }
+          },
+          {
+            "path": "projects/capable/annexes/2026-10-28-dossiers-a1-a4.md",
+            "part": "Annexes",
+            "sha256": "2861ebab51c57b7d757989a93bd513281dae4e2ba185763d73a5c242149d5ffe",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/annexes/2026-10-28-dossiers-a1-a4.md",
+              "revision": "7f66e788890bd81cedbf31f52db5500b9b155285",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7f66e788890bd81cedbf31f52db5500b9b155285/projects/capable/annexes/2026-10-28-dossiers-a1-a4.md"
+            }
+          },
+          {
+            "path": "projects/capable/annexes/2026-10-28-dossiers-a5-a8.md",
+            "part": "Annexes",
+            "sha256": "115104742c8a0f219ea0eb4f5322ddf86d7b43fb6ebc537c5717b926eeb3856c",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/annexes/2026-10-28-dossiers-a5-a8.md",
+              "revision": "d6fced5cbea425495f5f8500445ddc3b5eb28949",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/d6fced5cbea425495f5f8500445ddc3b5eb28949/projects/capable/annexes/2026-10-28-dossiers-a5-a8.md"
+            }
+          },
+          {
+            "path": "projects/capable/doctrine/revision_constitutionnelle_article_72.md",
+            "part": "Annexes",
+            "sha256": "377fc022e8b6aaed0e08965569aa650e07ab06d2b5ccc1f594d6a293daff475a",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/doctrine/revision_constitutionnelle_article_72.md",
+              "revision": "d6b47140b92da9b4b857512e9e0d0dcc2f0c9285",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/d6b47140b92da9b4b857512e9e0d0dcc2f0c9285/projects/capable/doctrine/revision_constitutionnelle_article_72.md"
+            }
+          },
+          {
+            "path": "projects/capable/doctrine/pacte-republicain-effectivite.md",
+            "part": "Annexes",
+            "sha256": "ac8cf58aa22a7444cf5a7ef3025eb7b48d5a044892f92e9a6a1d1d789b35cfa6",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/doctrine/pacte-republicain-effectivite.md",
+              "revision": "e0e773215bdcf417df9b15ffc7239d2a5df8e3b0",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/e0e773215bdcf417df9b15ffc7239d2a5df8e3b0/projects/capable/doctrine/pacte-republicain-effectivite.md"
+            }
+          },
+          {
+            "path": "research/devise_republicaine/etat_chantier_2026-11-20.md",
+            "part": "Annexes",
+            "sha256": "b493ef4ae9854946f73e84ffa3360a99bdfd2f4ac7de55506badfe1b9c314675",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "research/devise_republicaine/etat_chantier_2026-11-20.md",
+              "revision": "847efe955a6876c230954e9a3e8a100341d6d391",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/847efe955a6876c230954e9a3e8a100341d6d391/research/devise_republicaine/etat_chantier_2026-11-20.md"
+            }
+          },
+          {
+            "path": "projects/capable/campaign/marche-du-soleil.md",
+            "part": "Annexes",
+            "sha256": "6125f9eafc0fae3120d103277b988c3e0e430ac7fddf61947c6c90f60cd5b1f0",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/campaign/marche-du-soleil.md",
+              "revision": "563841804673741b750bac44c8ac43da04d7ff00",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/563841804673741b750bac44c8ac43da04d7ff00/projects/capable/campaign/marche-du-soleil.md"
+            }
+          },
+          {
+            "path": "projects/capable/campaign/observatoire-presentations-2027.md",
+            "part": "Annexes",
+            "sha256": "3b815f3b8ffed7cdfe011717b17839fc5474179268a88d3098488291d9781d24",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/campaign/observatoire-presentations-2027.md",
+              "revision": "563841804673741b750bac44c8ac43da04d7ff00",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/563841804673741b750bac44c8ac43da04d7ff00/projects/capable/campaign/observatoire-presentations-2027.md"
+            }
+          },
+          {
+            "path": "projects/capable/doctrine/metaprogramme-politique-generatif.md",
+            "part": "Annexes",
+            "sha256": "260303d6944a7288212031dde0c49a773ca9f2e104f6fde69f028df6fa0fb49f",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/doctrine/metaprogramme-politique-generatif.md",
+              "revision": "d6b47140b92da9b4b857512e9e0d0dcc2f0c9285",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/d6b47140b92da9b4b857512e9e0d0dcc2f0c9285/projects/capable/doctrine/metaprogramme-politique-generatif.md"
+            }
+          },
+          {
+            "path": "research/autonomia/grammaire_autonomie_de_capacite.md",
+            "part": "Annexes",
+            "sha256": "a56a002384c89a14a085b9d9006cde139c5366d5fb6ddbe31bb268b84ac3db50",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "research/autonomia/grammaire_autonomie_de_capacite.md",
+              "revision": "2d7f3e27bcce514ea4a43133daf3067dc3fb4b1c",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/2d7f3e27bcce514ea4a43133daf3067dc3fb4b1c/research/autonomia/grammaire_autonomie_de_capacite.md"
+            }
+          },
+          {
+            "path": "projects/capable/annexes/2026-11-13-recherches-decisions-et-objections.md",
+            "part": "Annexes",
+            "sha256": "8e5d63447615780748ecd086393796e494bf8d4d536e3cc68793781cff030d1c",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/annexes/2026-11-13-recherches-decisions-et-objections.md",
+              "revision": "7ce7977ba5d7826b3819828c2782e90acaadb26e",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7ce7977ba5d7826b3819828c2782e90acaadb26e/projects/capable/annexes/2026-11-13-recherches-decisions-et-objections.md"
+            }
+          },
+          {
+            "path": "projects/capable/doctrine/nouveau-contrat-social.md",
+            "part": "Annexes",
+            "sha256": "69e750ab509b4862fe168108956ba335015751f7db5ce59e6e6f4ea87a7cd231",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/doctrine/nouveau-contrat-social.md",
+              "revision": "836f82b5f775c76a95b278dcef30eede1aa09f02",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/836f82b5f775c76a95b278dcef30eede1aa09f02/projects/capable/doctrine/nouveau-contrat-social.md"
+            }
+          },
+          {
+            "path": "projects/capable/annexes/2026-11-27-college-interlocuteurs-nouveau-contrat-social.md",
+            "part": "Annexes",
+            "sha256": "52eb204abb94192467f09a41732cf093fdb20e065a6aade8f1f59748d0316552",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/annexes/2026-11-27-college-interlocuteurs-nouveau-contrat-social.md",
+              "revision": "756be237eb4a685c67dfb0e376288ffbf4a7fc6f",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/756be237eb4a685c67dfb0e376288ffbf4a7fc6f/projects/capable/annexes/2026-11-27-college-interlocuteurs-nouveau-contrat-social.md"
+            }
+          },
+          {
+            "path": "projects/capable/annexes/2026-11-27-minitelia-hypotheses-et-epreuves.md",
+            "part": "Annexes",
+            "sha256": "711ba18ccfa9009a68eef6f9b44a71bfae918933c34897439383f77e94a201ce",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/annexes/2026-11-27-minitelia-hypotheses-et-epreuves.md",
+              "revision": "a6d5f544d4b28ff3f2d38cbf18ca69085a0492e5",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/a6d5f544d4b28ff3f2d38cbf18ca69085a0492e5/projects/capable/annexes/2026-11-27-minitelia-hypotheses-et-epreuves.md"
+            }
+          },
+          {
+            "path": "projects/capable/annexes/2026-12-12-senatoriales-qpc-sources.md",
+            "part": "Annexes",
+            "sha256": "b1a4ede76bc56835f1048a2f805449222620f36c25d02e60fa512ce1acf16a5d",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/annexes/2026-12-12-senatoriales-qpc-sources.md",
+              "revision": "7c72faa0c428766084a28201d5f9476c0c3ca001",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7c72faa0c428766084a28201d5f9476c0c3ca001/projects/capable/annexes/2026-12-12-senatoriales-qpc-sources.md"
+            }
+          },
+          {
+            "path": "projects/capable/annexes/2026-12-17-liberte-capacites-et-ia.md",
+            "part": "Annexes",
+            "sha256": "df74bb95b4b5fd1850e2d4d4f194410081f5e1c84884067e5d83311fae328dd5",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/annexes/2026-12-17-liberte-capacites-et-ia.md",
+              "revision": "9683f99116019e4bf13037f41deeccba61a7c268",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/9683f99116019e4bf13037f41deeccba61a7c268/projects/capable/annexes/2026-12-17-liberte-capacites-et-ia.md"
+            }
+          },
+          {
+            "path": "projects/capable/annexes/education-heure-ia.md",
+            "part": "Annexes",
+            "sha256": "589731581e35a9366b2c2c2816c2eb8347610d171dd978c1d297d2a89087fd82",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "projects/capable/annexes/education-heure-ia.md",
+              "revision": "7ee2478eceb42aa02e33445f40dc3a72de446982",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/7ee2478eceb42aa02e33445f40dc3a72de446982/projects/capable/annexes/education-heure-ia.md"
+            }
+          },
+          {
+            "path": "research/presomption_opacite_fautive.md",
+            "part": "Annexes",
+            "sha256": "c122f18ec194ee0e34cd2f43987d6f68310b7f30f934acc6046763f5f5e1c058",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "research/presomption_opacite_fautive.md",
+              "revision": "29e38d240c34a7bdec474b5d426d2c26991f0346",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/29e38d240c34a7bdec474b5d426d2c26991f0346/research/presomption_opacite_fautive.md"
+            }
+          }
+        ],
+        "registries": [
+          {
+            "ref": "cogentia/research/concepts.md",
+            "sha256": "126ac058f6a34f4e072ec6043f96100e601deaf1967dd3e3f548b7964410b73e",
+            "source": {
+              "repo": "JeanHuguesRobert/cogentia",
+              "path": "research/concepts.md",
+              "revision": "d43435c9d67e11f4cd0211627d248da2f2ad8024",
+              "url": "https://github.com/JeanHuguesRobert/cogentia/blob/d43435c9d67e11f4cd0211627d248da2f2ad8024/research/concepts.md"
+            }
+          },
+          {
+            "ref": "barons-Mariani/research/concepts.md",
+            "sha256": "44160cc4d0ce9e7287017fee6eb821af5f3ef1a1209177048c8fb300543ec635",
+            "source": {
+              "repo": "JeanHuguesRobert/barons-Mariani",
+              "path": "research/concepts.md",
+              "revision": "54892590cef620242fdba2fb5e3e25814eafa660",
+              "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/54892590cef620242fdba2fb5e3e25814eafa660/research/concepts.md"
+            }
+          }
+        ],
+        "manifest": {
+          "repo": "JeanHuguesRobert/barons-Mariani",
+          "path": "projects/capable/living-book.yml",
+          "revision": "cb5097cc64ddbd2940b973d608ffb0853422a688",
+          "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/cb5097cc64ddbd2940b973d608ffb0853422a688/projects/capable/living-book.yml"
+        },
+        "selection": {
+          "repo": "JeanHuguesRobert/barons-Mariani",
+          "path": "projects/capable/projections/reader-working.yml",
+          "revision": "29e38d240c34a7bdec474b5d426d2c26991f0346",
+          "url": "https://github.com/JeanHuguesRobert/barons-Mariani/blob/29e38d240c34a7bdec474b5d426d2c26991f0346/projects/capable/projections/reader-working.yml"
+        }
+      },
+      "entries": [
+        {
+          "label": "Article unique",
+          "kind": "candidate",
+          "locations": 11,
+          "sample": [
+            {
+              "path": "projects/capable/doctrine/revision_constitutionnelle_article_72.md",
+              "part": "Annexes",
+              "line": 45,
+              "section": "Article unique",
+              "forms": [
+                "Article unique",
+                "article unique"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Autonomie",
+          "kind": "candidate",
+          "locations": 90,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 49,
+              "section": "Le Pacte Républicain d'Effectivité",
+              "forms": [
+                "d'Autonomie",
+                "Autonomie",
+                "autonomie",
+                "d'autonomie",
+                "d’autonomie"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Autonomie de capacité",
+          "kind": "registered",
+          "locations": 36,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 49,
+              "section": "Le Pacte Républicain d'Effectivité",
+              "forms": [
+                "Autonomie de capacité"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "avant, pendant et après",
+          "kind": "candidate",
+          "locations": 6,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 49,
+              "section": "Le Pacte Républicain d'Effectivité",
+              "forms": [
+                "avant, pendant et après"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Campagne du Réel",
+          "kind": "candidate",
+          "locations": 14,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/05-machines-et-correction.md",
+              "part": "Livre",
+              "line": 81,
+              "section": "Terrains féconds : interroger aussi la forme du problème",
+              "forms": [
+                "Campagne du Réel"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Capable",
+          "kind": "registered",
+          "locations": 228,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 77,
+              "section": "Trois rôles à ne pas confondre",
+              "forms": [
+                "Capable"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Capable Test",
+          "kind": "candidate",
+          "locations": 26,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/13-liberte-capacite-effective.md",
+              "part": "Livre",
+              "line": 114,
+              "section": "Mettre l'augmentation à l'épreuve",
+              "forms": [
+                "Capable Test"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Capacité",
+          "kind": "candidate",
+          "locations": 150,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 49,
+              "section": "Le Pacte Républicain d'Effectivité",
+              "forms": [
+                "Capacité",
+                "capacité"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "capacités",
+          "kind": "candidate",
+          "locations": 92,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 77,
+              "section": "Trois rôles à ne pas confondre",
+              "forms": [
+                "capacités",
+                "Capacités"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Cognitive Packet",
+          "kind": "registered",
+          "locations": 1,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/06-fractalite-et-echelles.md",
+              "part": "Livre",
+              "line": 43,
+              "section": "Fractalité opératoire",
+              "forms": [
+                "Cognitive Packet"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Conseil constitutionnel",
+          "kind": "candidate",
+          "locations": 18,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/07-campagnes-comme-reality-tests.md",
+              "part": "Livre",
+              "line": 75,
+              "section": "2017 · Cent quatre",
+              "forms": [
+                "Conseil constitutionnel"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "contrat social",
+          "kind": "candidate",
+          "locations": 14,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/02-subsidiarite-rendue-effective.md",
+              "part": "Livre",
+              "line": 107,
+              "section": "De Rousseau au débat corse : une application, pas une preuve historique",
+              "forms": [
+                "contrat social",
+                "Contrat Social"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "contrôle",
+          "kind": "candidate",
+          "locations": 74,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 55,
+              "section": "La République à l'épreuve de ses propres promesses",
+              "forms": [
+                "contrôle",
+                "Contrôle"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Corse Capable",
+          "kind": "candidate",
+          "locations": 12,
+          "sample": [
+            {
+              "path": "projects/capable/magazine/2026-10-28-energie-et-capacites-territoriales.md",
+              "part": "Magazine",
+              "line": 23,
+              "section": "Du soleil disponible au service rendu : une hypothèse à éprouver",
+              "forms": [
+                "Corse Capable",
+                "Corse capable"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "domaine",
+          "kind": "candidate",
+          "locations": 8,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/06-fractalite-et-echelles.md",
+              "part": "Livre",
+              "line": 39,
+              "section": "Des terrains différents, des preuves différentes",
+              "forms": [
+                "domaine"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "droit commun",
+          "kind": "candidate",
+          "locations": 10,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/02-subsidiarite-rendue-effective.md",
+              "part": "Livre",
+              "line": 83,
+              "section": "Un droit commun à l'adaptation, sans législateurs concurrents",
+              "forms": [
+                "droit commun"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "effectivité",
+          "kind": "candidate",
+          "locations": 109,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 43,
+              "section": "De quoi voulons-nous être capables ?",
+              "forms": [
+                "effectivité"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "effets",
+          "kind": "candidate",
+          "locations": 81,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 49,
+              "section": "Le Pacte Républicain d'Effectivité",
+              "forms": [
+                "effets"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Égalité effective",
+          "kind": "registered",
+          "locations": 6,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/04-liberte-egalite-fraternite-effectives.md",
+              "part": "Livre",
+              "line": 50,
+              "section": "Égalité effective",
+              "forms": [
+                "Égalité effective"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "en préparation",
+          "kind": "candidate",
+          "locations": 17,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/03-effectivite.md",
+              "part": "Livre",
+              "line": 103,
+              "section": "Une illustration datée, non confondue avec le principe",
+              "forms": [
+                "en préparation"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Fraternité effective",
+          "kind": "registered",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/04-liberte-egalite-fraternite-effectives.md",
+              "part": "Livre",
+              "line": 56,
+              "section": "Fraternité effective",
+              "forms": [
+                "Fraternité effective"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "intelligence artificielle",
+          "kind": "candidate",
+          "locations": 11,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/13-liberte-capacite-effective.md",
+              "part": "Livre",
+              "line": 77,
+              "section": "Des outils qui rendent capable",
+              "forms": [
+                "L'intelligence artificielle",
+                "intelligence artificielle",
+                "L’intelligence artificielle",
+                "l’intelligence artificielle",
+                "l'intelligence artificielle",
+                "Intelligence artificielle"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Kudocracy",
+          "kind": "registered",
+          "locations": 1,
+          "sample": [
+            {
+              "path": "projects/capable/doctrine/nouveau-contrat-social.md",
+              "part": "Annexes",
+              "line": 96,
+              "section": "8. Articulation synthétique",
+              "forms": [
+                "Kudocracy"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Kudos",
+          "kind": "registered",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/09-communs-et-moyens.md",
+              "part": "Livre",
+              "line": 62,
+              "section": "La richesse ne doit pas acheter les règles du jeu",
+              "forms": [
+                "Kudos"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "La Machine à Empêcher",
+          "kind": "candidate",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/05-machines-et-correction.md",
+              "part": "Livre",
+              "line": 43,
+              "section": "Un exemple : la montagne ne se réduit pas au quota",
+              "forms": [
+                "La Machine à Empêcher"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "La Machine à Explorer",
+          "kind": "candidate",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/05-machines-et-correction.md",
+              "part": "Livre",
+              "line": 77,
+              "section": "Terrains féconds : interroger aussi la forme du problème",
+              "forms": [
+                "La Machine à Explorer"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "La Machine à Rendre Capable",
+          "kind": "candidate",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/11-nouveau-contrat-social.md",
+              "part": "Livre",
+              "line": 30,
+              "section": "Le Nouveau Contrat Social — rendre capable à l'heure de l'IA",
+              "forms": [
+                "La Machine à Rendre Capable"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "le candidat de son choix",
+          "kind": "candidate",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/08-presidentielle-2027.md",
+              "part": "Livre",
+              "line": 104,
+              "section": "La Marche ouverte et les convergences entre candidatures",
+              "forms": [
+                "le candidat de son choix"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Liberté",
+          "kind": "candidate",
+          "locations": 80,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 37,
+              "section": "De quoi voulons-nous être capables ?",
+              "forms": [
+                "Liberté",
+                "liberté"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Liberté effective",
+          "kind": "registered",
+          "locations": 5,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/04-liberte-egalite-fraternite-effectives.md",
+              "part": "Livre",
+              "line": 44,
+              "section": "Liberté effective",
+              "forms": [
+                "Liberté effective"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Livre Vivant",
+          "kind": "candidate",
+          "locations": 26,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/05-machines-et-correction.md",
+              "part": "Livre",
+              "line": 51,
+              "section": "Révélateur et Stabilisateur",
+              "forms": [
+                "Livre Vivant"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Machine à empêcher",
+          "kind": "registered",
+          "locations": 9,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/05-machines-et-correction.md",
+              "part": "Livre",
+              "line": 35,
+              "section": "Trois Machines, une boucle de correction",
+              "forms": [
+                "Machine à empêcher"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Machine à explorer",
+          "kind": "registered",
+          "locations": 5,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/05-machines-et-correction.md",
+              "part": "Livre",
+              "line": 37,
+              "section": "Trois Machines, une boucle de correction",
+              "forms": [
+                "Machine à explorer"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Machine à Rendre Capable",
+          "kind": "registered",
+          "locations": 9,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/05-machines-et-correction.md",
+              "part": "Livre",
+              "line": 39,
+              "section": "Trois Machines, une boucle de correction",
+              "forms": [
+                "Machine à Rendre Capable"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Marche du Soleil",
+          "kind": "candidate",
+          "locations": 30,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/08-presidentielle-2027.md",
+              "part": "Livre",
+              "line": 40,
+              "section": "Présidentielle 2027 : faisons aussi campagne pour le droit de faire campagne",
+              "forms": [
+                "Marche du Soleil"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "moyens",
+          "kind": "candidate",
+          "locations": 72,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 43,
+              "section": "De quoi voulons-nous être capables ?",
+              "forms": [
+                "moyens",
+                "Moyens"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Note de Campagne",
+          "kind": "candidate",
+          "locations": 11,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/02-subsidiarite-rendue-effective.md",
+              "part": "Livre",
+              "line": 79,
+              "section": "La compétence attribuée ne suffit pas à rendre capable",
+              "forms": [
+                "Note de Campagne",
+                "note de campagne"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "notions Capable associées",
+          "kind": "candidate",
+          "locations": 4,
+          "sample": [
+            {
+              "path": "projects/capable/cases/case-01-kouchner-acces-dossier-medical.md",
+              "part": "Cas du Réel",
+              "line": 39,
+              "section": "Fiche synthétique",
+              "forms": [
+                "notions Capable associées"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Nouveau Contrat Social",
+          "kind": "candidate",
+          "locations": 12,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/11-nouveau-contrat-social.md",
+              "part": "Livre",
+              "line": 22,
+              "section": "Le Nouveau Contrat Social — rendre capable à l'heure de l'IA",
+              "forms": [
+                "Nouveau Contrat Social"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Observatoire des Présentations",
+          "kind": "candidate",
+          "locations": 14,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/08-presidentielle-2027.md",
+              "part": "Livre",
+              "line": 106,
+              "section": "La Marche ouverte et les convergences entre candidatures",
+              "forms": [
+                "l'Observatoire des Présentations",
+                "Observatoire des Présentations",
+                "L'Observatoire des Présentations",
+                "l'Observatoire des présentations",
+                "Observatoire des présentations",
+                "L'Observatoire des présentations"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Pacte Républicain",
+          "kind": "candidate",
+          "locations": 20,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 45,
+              "section": "Le Pacte Républicain d'Effectivité",
+              "forms": [
+                "Pacte Républicain",
+                "Pacte républicain"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Pacte Républicain d'Effectivité",
+          "kind": "candidate",
+          "locations": 19,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 45,
+              "section": "Le Pacte Républicain d'Effectivité",
+              "forms": [
+                "Pacte Républicain d'Effectivité"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Parrainage de Pluralisme",
+          "kind": "candidate",
+          "locations": 4,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/12-representativite-offre-electorale.md",
+              "part": "Livre",
+              "line": 33,
+              "section": "La liberté de choisir commence avant le vote",
+              "forms": [
+                "Parrainage de Pluralisme"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "pendant",
+          "kind": "candidate",
+          "locations": 17,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 49,
+              "section": "Le Pacte Républicain d'Effectivité",
+              "forms": [
+                "pendant"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "politique",
+          "kind": "candidate",
+          "locations": 113,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 67,
+              "section": "Redonner l'espoir, c'est rendre l'action possible",
+              "forms": [
+                "politique"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "politique du premier ordre",
+          "kind": "candidate",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/capable/doctrine/metaprogramme-politique-generatif.md",
+              "part": "Annexes",
+              "line": 191,
+              "section": "6 ter. Constitution, métaprogramme et politiques concrètes — 12 novembre 2026",
+              "forms": [
+                "politique du premier ordre"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "politique du second ordre",
+          "kind": "candidate",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/capable/doctrine/metaprogramme-politique-generatif.md",
+              "part": "Annexes",
+              "line": 191,
+              "section": "6 ter. Constitution, métaprogramme et politiques concrètes — 12 novembre 2026",
+              "forms": [
+                "politique du second ordre"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "pouvoir",
+          "kind": "candidate",
+          "locations": 106,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 43,
+              "section": "De quoi voulons-nous être capables ?",
+              "forms": [
+                "pouvoir",
+                "Pouvoir"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "pouvoir législatif",
+          "kind": "candidate",
+          "locations": 12,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/02-subsidiarite-rendue-effective.md",
+              "part": "Livre",
+              "line": 93,
+              "section": "Le compromis constitutionnel qui change le terrain du débat",
+              "forms": [
+                "pouvoir législatif",
+                "Pouvoir législatif"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Primaire Pluraliste",
+          "kind": "candidate",
+          "locations": 3,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/12-representativite-offre-electorale.md",
+              "part": "Livre",
+              "line": 65,
+              "section": "Une primaire qui ne désigne pas un vainqueur",
+              "forms": [
+                "Primaire Pluraliste"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Principe d’effectivité",
+          "kind": "registered",
+          "locations": 6,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/03-effectivite.md",
+              "part": "Livre",
+              "line": 39,
+              "section": "Une loi ne vaut que par ses effets",
+              "forms": [
+                "Principe d’effectivité"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "proposition",
+          "kind": "candidate",
+          "locations": 83,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 51,
+              "section": "Le Pacte Républicain d'Effectivité",
+              "forms": [
+                "proposition",
+                "Proposition"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "rendre",
+          "kind": "candidate",
+          "locations": 92,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 59,
+              "section": "Redonner l'espoir, c'est rendre l'action possible",
+              "forms": [
+                "rendre",
+                "Rendre"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Rendre Capable",
+          "kind": "candidate",
+          "locations": 20,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/01-capable-est-un-adjectif.md",
+              "part": "Livre",
+              "line": 61,
+              "section": "Une généalogie, pas une invention instantanée",
+              "forms": [
+                "Rendre Capable",
+                "rendre capable",
+                "Rendre capable"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Responsabilité d’effectivité",
+          "kind": "candidate",
+          "locations": 10,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/03-effectivite.md",
+              "part": "Livre",
+              "line": 47,
+              "section": "Responsabilité d’effectivité",
+              "forms": [
+                "Responsabilité d’effectivité",
+                "Responsabilité d'effectivité",
+                "responsabilité d'effectivité",
+                "Responsabilité d'Effectivité"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "résultats",
+          "kind": "candidate",
+          "locations": 65,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/02-subsidiarite-rendue-effective.md",
+              "part": "Livre",
+              "line": 72,
+              "section": "La subsidiarité monte ; le pouvoir de corriger doit circuler",
+              "forms": [
+                "résultats",
+                "Résultats"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Révélateur",
+          "kind": "candidate",
+          "locations": 17,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 49,
+              "section": "Le Pacte Républicain d'Effectivité",
+              "forms": [
+                "Révélateur"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "révision de l'article",
+          "kind": "candidate",
+          "locations": 14,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/03-effectivite.md",
+              "part": "Livre",
+              "line": 89,
+              "section": "Un test constitutionnel : de la demande locale à la correction",
+              "forms": [
+                "révision de l'article"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "son propre agent conversationnel",
+          "kind": "candidate",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/04-liberte-egalite-fraternite-effectives.md",
+              "part": "Livre",
+              "line": 78,
+              "section": "Une démocratie capable commence avant les urnes",
+              "forms": [
+                "son propre agent conversationnel"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "source",
+          "kind": "candidate",
+          "locations": 38,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/13-liberte-capacite-effective.md",
+              "part": "Livre",
+              "line": 85,
+              "section": "Une prothèse cognitive plutôt qu'un nouveau maître",
+              "forms": [
+                "source"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Stabilisateur procédural",
+          "kind": "candidate",
+          "locations": 17,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/00-ouverture.md",
+              "part": "Livre",
+              "line": 49,
+              "section": "Le Pacte Républicain d'Effectivité",
+              "forms": [
+                "Stabilisateur procédural"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "statut de résident",
+          "kind": "candidate",
+          "locations": 12,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/02-subsidiarite-rendue-effective.md",
+              "part": "Livre",
+              "line": 79,
+              "section": "La compétence attribuée ne suffit pas à rendre capable",
+              "forms": [
+                "statut de résident"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Tract vivant",
+          "kind": "candidate",
+          "locations": 2,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/08-presidentielle-2027.md",
+              "part": "Livre",
+              "line": 40,
+              "section": "Présidentielle 2027 : faisons aussi campagne pour le droit de faire campagne",
+              "forms": [
+                "Tract vivant"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "UNKNOWN",
+          "kind": "candidate",
+          "locations": 4,
+          "sample": [
+            {
+              "path": "projects/capable/manuscript/10-capable-test.md",
+              "part": "Livre",
+              "line": 80,
+              "section": "De la grille aux preuves : la matrice de suivi des demandes (EIM)",
+              "forms": [
+                "UNKNOWN"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "repeated_fractavolta_byte_identical": true,
+  "generative_inferences": 0,
+  "tests": {
+    "passed": 10,
+    "failed": 0
+  },
+  "limits": "Lexical pilot, not semantic index or published edition."
+}

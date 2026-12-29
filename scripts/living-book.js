@@ -24,6 +24,7 @@ import { renderResourceProjections } from './lib/living-book-factory/resource-pr
 import { renderLivingBookProjections } from './lib/living-book-factory/render-projections.js';
 import { loadLivingTract, detachedTract } from './lib/living-book-factory/living-tract.js';
 import { loadEditionIdentity } from './lib/living-book-factory/projection-selection.js';
+import { buildBookIndex, indexMarkdown } from './lib/living-book-factory/analytical-index.mjs';
 
 function printUsage() {
   console.log(`
@@ -41,6 +42,8 @@ Commands:
                                      Build only changed declared resource projections.
   render-resources <dir> --out <new_dir> [--selection <local_yaml>]
                                      Build selected public resource pages and receipt.
+  index <project_dir> --out <new_dir> --registries <comma-separated paths>
+                                     Generate provisional analytical index (JSON/Markdown).
   render <manifest_or_dir>          Generate working projections in preparation (HTML, PDF, EPUB).
   review <candidate_or_archive>     Independent mechanical review (optional Python review environment).
                                      --expect-code CODE --expect-text TEXT (repeatable)
@@ -292,6 +295,16 @@ async function main() {
       }
       const siteRenderer = fileURLToPath(new URL('./lib/living-book-factory/site/render-site.py', import.meta.url));
       execFileSync('python3', [siteRenderer, path.resolve(project), ...(flags.check ? ['--check'] : [])], { stdio: 'inherit' });
+    } else if (command === 'index') {
+      if(positional.length!==2||typeof flags.out!=='string'||typeof flags.registries!=='string'||Object.keys(flags).some(k=>!['out','registries','json'].includes(k)))
+        throw Error('Usage: living-book index <project_dir> --out <new_dir> --registries <comma-separated paths>');
+      const out=path.resolve(flags.out);
+      if(fs.existsSync(out))throw Error('Index output must be a new directory');
+      const index=buildBookIndex(positional[1],flags.registries.split(',').filter(Boolean));
+      fs.mkdirSync(out);
+      fs.writeFileSync(path.join(out,'analytical-index.json'),JSON.stringify(index,null,2)+'\n',{flag:'wx'});
+      fs.writeFileSync(path.join(out,'analytical-index.md'),indexMarkdown(index),{flag:'wx'});
+      console.log(JSON.stringify({ok:true,book:index.book,entries:index.entries.length,documents:index.inputs.documents.length,out}));
     } else if (command === 'render') {
       const target = positional[1] || '.';
       if (!flags.json) console.log(`Rendering ${flags['final-candidate'] ? 'final candidate' : 'projections in preparation'} (HTML, PDF, EPUB) for ${target}...`);
