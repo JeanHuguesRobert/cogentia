@@ -135,6 +135,16 @@ See [situated Corpus navigation](situated_corpus_navigation.md), #274,
 #348 and #389. The Guide's permanent BYOAI continuation complements its
 best available answer (#337, #330).
 
+First adopted-site realization: the FractaVolta working reader is now
+available at https://fractavolta.com/book.html (GitHub Pages build
+5838f742, actual content verified on 2026-12-29). The local adapter
+`tools/render-living-book-site.mjs` consumes the existing Factory's
+working selection, preserves the existing Jekyll site and writes a
+single generated page with source hashes. The local `llms.txt` and
+the existing Guide link the public Corpus. This is a verified first
+case, not yet a generic automatic publication adapter or a recurring
+reconciliation job.
+
 ## 2. Four-way classification
 
 Every candidate Factory feature MUST first be classified as one of four kinds.

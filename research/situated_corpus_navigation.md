@@ -166,6 +166,25 @@ Livres sont des sites statiques générés par la Factory. Le Guide
 FractaVolta et son BYOAI existants sont à réutiliser ; le rattachement
 du Livre, son profil documentaire et la vue située restent à qualifier.
 
+### Réalisation initiale vérifiée le 29 décembre
+
+Le Livre FractaVolta est maintenant servi sur https://fractavolta.com/book.html
+par son site Jekyll existant (GitHub Pages, commit 5838f742, fabrication built
+et contenu vérifié). Un adaptateur de projection réutilise la sélection
+publique de la Factory et ne génère que la page de lecture. Le Guide prépare
+un prompt modifiable avant tout appel et après chaque réponse ; le
+`llms.txt` local expose les entrées documentaires réellement accessibles.
+Six vérifications Chromium réussies avec fournisseurs simulés, sans
+inférence. La régénération récurrente du manuscrit reste à intégrer.
+
+Les manifestes FractaVolta sont accessibles par le lecteur public existant.
+Le catalogue actuel et la recherche située restent à étendre : ne pas
+inscrire ce site dans les profils de remplacement de racine. Une inscription
+d'origine et de manifestations observées doit permettre de résoudre les
+manifestes souverains (FractaVolta, puis les autres dépôts) ; le périmètre
+documentaire et la recherche doivent ensuite être dérivés de ces sources.
+Le chemin thématique proposé n'est pas encore servi.
+
 ## Actualisation et progression agile
 
 La vue et le guide de navigation sont des projections déterministes
