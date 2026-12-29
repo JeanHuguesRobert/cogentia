@@ -211,6 +211,38 @@ courante vérifiée et dans l'environnement du service mandaté :
 `--index-key-judgment-only --json`. Aucune invocation dans les modes
 spécialisés d'embedding, d'interaction ou de vérification d'index.
 
+### Premier retour supervisé et assimilation
+
+Qualification du 29 décembre : le premier appel journalier a échoué
+HTTP 401 (absence de configuration du routeur dans le service Sleep).
+Trace COP 0e4bacd2-9522-434c-8726-97a8962490a6, comptabilisation
+conservatrice d'un Step. Le correctif ed93aade réutilise la configuration
+Magistral locale existante et vérifie l'authentification sans inférence
+avant tout nouvel appel. Aucun secret copié dans le Corpus, aucun
+changement de mandat ou de quota.
+
+Un essai explicite unique, distinct du lot journalier, a réussi avec
+le même dossier de preuves. Packet
+`packet:cogentia:issue:389:index-key-review`, mission
+`index-review:qualification:2026-12-29`, Act
+153195c0-e7c5-4947-92c3-c28065268014, Trace
+267bca03-05a0-4878-99fd-fb5097a9023b. Audit du topic réussi.
+Décisions éditoriales d'assimilation de l'assistant :
+
+- Capacité : report conforme au Judgment, emplois hétérogènes ; ne
+  pas l'assimiler à Autonomie de Capacité. Pas de rejet durable.
+- JSON : clé commune, occurrences pertinentes vérifiées dans les
+  deux Livres (format des registres, effectivité de la portabilité).
+- FractaVolta : correction de la proposition de rattachement à une
+  clé supposée existante. L'inventaire vérifié n'en contenait pas.
+  Création d'une clé commune de nom propre, pas d'une définition.
+
+L'essai a consommé un Step supplémentaire dans le budget existant.
+Le lot journalier n'est pas réémis après échec ; son reçu reste
+consultable. Les décisions d'assimilation sont publiées dans
+indexing-keys.yml, pas dans le journal seul. L'assimilation des futurs
+retours n'est pas encore automatisée.
+
 ## Réalisation
 
 Commits Cogentia 34fa456e, c31276f5, 7ea1494c ;

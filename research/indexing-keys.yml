@@ -16,4 +16,11 @@ add:
       - jumeaux numériques
       - digital twin
       - digital twins
+  # First supervised editorial Judgment, verified against the cited passages.
+  - id: json
+    label: JSON
+    forms: [JSON]
+  - id: fractavolta
+    label: FractaVolta
+    forms: [FractaVolta]
   # CPS now derives from the declaration in research/concepts.md.
