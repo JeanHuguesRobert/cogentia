@@ -1,17 +1,17 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.side-effect-authorization
-version: 5
+version: 6
 status: "working-paper — experimental"
 name: side-effect-authorization
 description: >
-  Two-phase authorization for sends and other external side effects (cogentia#171).
-  Use before gmail.send, GitHub write, host.fs.write, or any effectful adapter.
+  Mandate-first admission, execution and verification of side effects (cogentia#171, #285).
+  A separate decision is needed only where the applicable mandate or independent controls require it.
 title: "Side-effect authorization"
 author: unknown
 affiliation: unknown
 date: null
-last_modified_at: "2026-12-28"
+last_modified_at: "2026-12-29"
 license: CC BY-SA 4.0
 language: en
 update_policy: UP-DEFAULT-REVIEWED
@@ -40,20 +40,19 @@ lifecycle_state: active
 # Side-effect authorization
 
 ```text
-PREPARE → EXPOSE → AUTHORIZE → EXECUTE → VERIFY
+PREPARE → ADMIT UNDER MANDATE AND BUDGET → EXECUTE → VERIFY
 ```
 
-The gate is **tracing, mandate, and budget** — not amputating tools.
-Tool availability is not authority. Native Gmail/GitHub/git capacities stay.
+Apply the [Sufficient Mandate rule](../../instructions/AGENTS.policy-authority.md#capability-mandate-and-effect-authority-are-separate-cop-invariant) and [effect policy](../../instructions/AGENTS.policy-effects.md#external-side-effect-gate--mandate-first-admission). A technical admission reference is evidence that the act is covered, not a second source of authority. Tools retain their capabilities; possession of a tool is not authority.
 
 Never mint a grant from chat. `authorizationFromUtterance` is always false.
 
 Before a write-class execute, **classify the effect against the standing mandate**, then follow the shortest lawful path (do not demand an interactive grant automatically for every comment, commit, DNS record or deploy):
 
-1. EXPOSE the exact payload (Cogentia `*_prepare` tools, or an equivalent preview).
-2. Locate the **existing standing authorization** and determine whether this is an ordinary recoverable operation within it. Reuse that durable mandate and its already verified authority at dispatch; no new per-act human mandate. Where a high-impact action truly needs independent Principal approval, use the mint UI and verified issuer when available, never forge a grant from chat or workflow narration. A valid, explicit Packet mandate can itself authorize an in-scope operation. In particular, when the owning Issue's acceptance/return contract requires a result report there, its mandate authorizes one factual comment on that same Issue, bounded to the declared fields; do not request a second approval or a separate UI grant for that report. Do not widen this exception to other GitHub writes, publication, disclosure, or third-party contact. Provider and account controls still apply.
-3. EXECUTE with the native tool **or** the Cogentia adapter.
-4. VERIFY: if you used a Cogentia `*_write`/`_send` adapter, consume already happened. For other native effects, call `cogentia_side_effect_record` with the applicable authorization, target, payload and a redacted receipt when that recorder is available. For the owning-Packet report exception, verify the exact comment and retain its returned comment ID as the Packet's execution receipt; do not block the mandated result on a separate Principal-facing grant.
+1. Resolve the effective mandate (standing or Packet), its scope and conditions, and the applicable budget. For ordinary in-scope acts use the existing automatic admission and accounting path. No separate human approval or exposure ceremony is required merely because there is an effect. Respect applicable technical, provider and account controls.
+2. Where a specific decision is actually required, expose the material act and obtain that decision through the existing trusted interface. Never forge a grant from chat or workflow narration.
+3. EXECUTE via the authorized native tool or Cogentia adapter.
+4. VERIFY and account for the observed effect. Reuse adapter receipts; for native effects use `cogentia_side_effect_record` with the applicable admission reference, target, payload and redacted receipt when available. Retain the verified comment ID for a mandated owning-Packet result report.
 
 Reads stay ungated. Drafts are PREPARE, not EXECUTE.
 
@@ -73,12 +72,12 @@ At intermediate milestones, continue useful allowed work automatically instead o
 
 `gmail__create_draft` / `list_drafts` / `get_message` are fine without a grant.
 `gmail__send_message` / `send_draft` / `forward` / `reply_all` are disabled in the current implementation; prepare a draft and notify the Principal. `direct_send_exception` fields supplied by a caller are not accepted as proof of approval.
-Prefer `cogentia_communication_prepare` then execute (native send or `cogentia_communication_send`).
+Use `cogentia_communication_prepare` where available to prepare the draft; the Principal sends it.
 
 ## GitHub writes
 
 `github__issue_read` / `list_issues` are ungated. Ordinary `github__add_issue_comment` / `issue_write` actions within the standing coding/maintenance mandate require a verified scope and receipt, **not a second human mandate each time**; higher-impact public commitments are separate. Exception: the active owning Issue's explicit acceptance/return contract can authorize one factual result comment on that same Issue, limited to its stated fields. Verify the native tool receipt and do not ask again for this required Packet trace.
-Prefer `cogentia_github_prepare` then execute when available.
+Use `cogentia_github_prepare` when required by the applicable adapter or useful for the act.
 
 ## WhatsApp
 
@@ -87,5 +86,5 @@ Agent JHN still does not call Baileys `sendMessage` directly. `requestOutboundSe
 ## Git commit / push
 
 `git status` / `diff` / `log` are ungated.
-`git commit` / `git push` **within the standing coding/maintenance mandate** require bounded scope, optimistic conflict checks and trace, but **no repeated Principal confirmation**. A valid reusable standing COP authorization may admit the exact effect automatically. Effects outside mandate or with material exposure still require their appropriate independent authorization.
-Prefer `cogentia_git_prepare` then execute (native git or `cogentia_git_write`).
+`git commit` / `git push` **within the standing coding/maintenance mandate** require bounded scope, optimistic conflict checks and trace, but **no repeated Principal confirmation**. A valid reusable standing COP authorization may admit the exact effect automatically. Effects outside the mandate require actual authority; apply proportionate controls for material exposure.
+Use `cogentia_git_prepare` when required by the applicable adapter or useful for the act.
