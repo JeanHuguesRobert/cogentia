@@ -240,6 +240,7 @@ export function resolvePublicGuideProfile(raw, options = {}) {
   if (id === "suicide-corse") return { ok: true, profile: suicideCorseProfile(options) };
   if (id === "privai") return { ok: true, profile: privaiProfile(options) };
   if (id === "2038") return { ok: true, profile: corsica2038Profile(options) };
+  if (id === "musee") return { ok: true, profile: museumProfile(options) };
   if (id === "memoires") return { ok: true, profile: memoiresProfile(options) };
   if (id === "capable") return { ok: true, profile: capableProfile(options) };
   return { ok: false, error: "unknown_profile" };
@@ -412,6 +413,30 @@ function corsica2038Profile(options) {
       return ["Habiter travailler transmettre", "trajet aller simple trois nuits sur place"];
     },
     retrievalFallbackQueries: ["Corsica2038", "Habiter travailler transmettre résidence de travail"],
+  };
+}
+
+function museumProfile(options = {}) {
+  const prefix = "projects/musee/";
+  const relative = prefix + "guide-profile.yml";
+  const sibling = path.resolve(moduleDir, "../../../barons-Mariani", relative);
+  const manifestPath = options.museumManifestPath ||
+    (fs.existsSync(sibling) ? sibling : path.join("/srv/cogentia/repos/barons-Mariani", relative));
+  const sourceScope = loadBookScope(manifestPath, options.museumManifestText, prefix, "musee");
+  sourceScope.exactOnly = true;
+  const surfaceId = "musee-public-guide";
+  const draft = (id, label) => act(id, "institutmariani@gmail.com",
+    {fr: "Musée Mariani des Possibles — " + label, en: "Museum — " + label},
+    {fr: "Ce brouillon reste à relire et à envoyer par vos soins.", en: "Review and send this draft yourself."});
+  return {
+    id: "musee", surfaceId, bindsSurface: true, usesCanonicalCache: false, webSearch: "explicit",
+    retrievalStrategy: "manifest-local",
+    mandate: Object.freeze({...CAPABLE_MANDATE, profile: "musee", instance_id: surfaceId}),
+    act_templates: [draft("submit-contribution", "Contribution"), draft("report-correction", "Correction")],
+    sourceScope,
+    sourceScopeSummary: {mode: sourceScope.mode, repos: ["barons-Mariani"],
+      manifest_path_count: sourceScope.exactPaths.size, issue_numbers: []},
+    prompt: "You are the public documentary Guide to the Musée Mariani des Possibles. Answer in the visitor’s language using in-scope public excerpts and cite them. Distinguish observed experiments, documented heritage, proposed activities and hypotheses. Do not invent opening hours, visits, orders, facts or commitments. Help readers explore the museum and ways of contributing; never claim to send a contribution or speak for the owner.",
   };
 }
 

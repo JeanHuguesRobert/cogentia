@@ -36,6 +36,15 @@ assert.equal(resolvePublicGuideProfile("2038",{corsica2038ManifestPath:"/nonexis
 assert.equal(preparePublicGuideAct({profile:"2038",act:"report-correction",text:"Test"}).body.prepared_act.to,"institutmariani@gmail.com");
 assert.ok(corse.retrievalQueries("Combien de kilomètres si je dors trois nuits en ville ?").includes("Habiter travailler transmettre"));
 assert.deepEqual(corse.retrievalQueries("Comment décider des priorités énergétiques ?"), []);
+const museum = resolvePublicGuideProfile("musee", {museumManifestText: 'sources:\n  - "projects/musee/manuscript/n1/00-introduction.md"\n  - "musee-mariani/ateliers/ble_minesteggio_2019_2027.md"'}).profile;
+assert.equal(museum.surfaceId, "musee-public-guide");
+assert.equal(museum.retrievalStrategy, "manifest-local");
+assert.equal(museum.sourceScope.exactOnly, true);
+assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:"musee-mariani/ateliers/ble_minesteggio_2019_2027.md"},museum),true);
+assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:"projects/musee/unselected.md"},museum),false);
+assert.equal(sourceAllowedByProfile({repo:"registre-mariani",path:"projects/musee/manuscript/n1/00-introduction.md"},museum),false);
+assert.equal(resolvePublicGuideProfile("musee",{museumManifestPath:"/nonexistent/musee.yml"}).profile.sourceScope.mode,"fail_closed");
+assert.equal(preparePublicGuideAct({profile:"musee",act:"report-correction",text:"Test"}).body.prepared_act.executed,false);
 const memoiresPrefix = "projects/une-vie-parmi-les-possibles/";
 const memoires = resolvePublicGuideProfile("memoires", {memoiresManifestText: "sources:\n" +
   ["manuscript/n1/00-ouverture.md", "annexes/chronologie.md", "journals/private.md", "manuscript/n1/../../private.md"].map(p => '  - "' + memoiresPrefix + p + '"').join("\n") +
@@ -362,7 +371,7 @@ assert.equal(fs.existsSync(path.join(siteRoot, "editions", "2026-09-17", "index.
 
 console.log(JSON.stringify({
   ok: true,
-  profiles: ["fractavolta", "suicide-corse", "privai", "capable", "2038", "memoires"],
+  profiles: ["fractavolta", "suicide-corse", "privai", "capable", "2038", "memoires", "musee"],
   capable_scope: capable.profile.sourceScopeSummary.mode,
   prepare_act: true,
   suicide_corse_scope: live.profile.sourceScopeSummary.mode,

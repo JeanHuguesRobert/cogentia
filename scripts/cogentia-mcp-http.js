@@ -4068,7 +4068,7 @@ function applyCors(req, res) {
   if (origin) res.setHeader("Vary", "Origin");
   // Documentary Living Books use the two public, credential-free Guide operations.
   // Keep the server-wide MCP origin list and its authorization headers separate.
-  if (["https://2038.baronsmariani.org", "https://memoires.baronsmariani.org"].includes(origin) &&
+  if (["https://2038.baronsmariani.org", "https://memoires.baronsmariani.org", "https://museum.baronsmariani.org"].includes(origin) &&
       ["/guide/chat", "/guide/prepare-act"].includes(req.url) &&
       ["POST", "OPTIONS"].includes(req.method)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
