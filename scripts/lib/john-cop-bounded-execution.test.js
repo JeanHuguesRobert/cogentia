@@ -39,11 +39,22 @@ test('generic bounded COP admission reserves before dispatch and settles exactly
    assert.equal(ledger.snapshot().available.max_steps,8);
    return {tab:{id:42,url}};
   }};
-  const run=admission=>runJohnRequest(req,{capabilities:[cap],...admission,requiredEvents:false});
+  let original;
+  const run=async admission=>(original=await runJohnRequest(req,{capabilities:[cap],...admission,requiredEvents:false}));
   const result=await execute(store,req,{run});
   assert.equal(result.ok,true,JSON.stringify(result));
   assert.equal(calls,1);
   assert.equal(result.settled_steps,2);
+  const durable=store.listTopic('execution-budget:budget:'+ref).find(e=>e.event_type==='ExecutionBudgetSettlement');
+  assert.equal(result.receipt_ref,'cop:event:'+durable.event_id);
+  const proof=result.events.find(e=>e.type==='john.tool.receipt').data;
+  assert.equal(proof.accounting_complete,true);
+  assert.equal(proof.authorization_id,durable.payload.reservation_id);
+  assert.equal(proof.cop_spend.receipt_ref,result.receipt_ref);
+  assert.equal(proof.cop_spend.settled_steps,2);
+  assert.equal(proof.cop_spend.mandate_version,'v1');
+  assert.equal(original.find(e=>e.type==='john.tool.receipt').data.accounting_complete,null);
+  assert.equal(original.find(e=>e.type==='john.tool.receipt').data.cop_spend,null);
   assert.equal((await execute(store,req,{run})).error,'canonical_bounded_request_duplicate');
   assert.equal(calls,1);
  }finally{store.close()}

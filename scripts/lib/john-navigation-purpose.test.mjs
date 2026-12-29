@@ -87,6 +87,12 @@ test('real consent and bounded executor use the semantic reference, not the gene
    assert.equal(f.calls(),1);assert.equal(done.settled_steps,2);
    const evidence=f.store.listTopic('execution-budget:budget:'+REF).findLast(e=>e.event_type==='ExecutionBudgetSettlement').payload.evidence;
    assert.equal(evidence.semantic_authority_ref,SEM);assert.equal(evidence.technical_capability,TECH);
+   const proof=done.events.find(e=>e.type==='john.tool.receipt').data.cop_spend;
+   assert.equal(proof.semantic_authority_ref,SEM);
+   assert.equal(proof.technical_capability,TECH);
+   assert.equal(proof.mandate_version,'v2');
+   assert.equal(proof.receipt_ref,done.receipt_ref);
+   assert.equal(proof.accounting_complete,true);
    assert.equal((await f.execute()).error,'canonical_bounded_request_duplicate');assert.equal(f.calls(),1);
    recordMandateControl(f.store,{principal_ref:'principal:jhn',mandate_ref:REF,action:'revoke'});
    assert.equal((await f.execute({...req,request_id:'after-revoke'})).executed,false);

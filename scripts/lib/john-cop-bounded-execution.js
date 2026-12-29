@@ -58,5 +58,28 @@ export async function executeJohnCanonicalBounded({
   return {ok:false,executed:true,error:err('result','canonical_bounded_result_not_confirmed'),settled_steps:steps,
    ...(diagnostic?{diagnostic}:{})};
  }
- return {ok:true,executed:true,events,settled_steps:steps,canonical_mandate_ref:mandate_ref,...(authorityCapability!==capability?{canonical_authority_ref:authorityCapability}:{})};
+ // Project the existing durable settlement into the returned trace.
+ // Do not amend the original motor events or claim packet completion.
+ const budget_id='budget:'+mandate_ref,reservation_id=reserved.reservation.reservation_id;
+ const key='execution-budget:settle:'+budget_id+':settle:'+reservation_id;
+ const durable=store.eventByIdempotency?.(key)??store.listTopic('execution-budget:'+budget_id)
+   .find(e=>e.idempotency_key===key);
+ if(durable?.event_type!=='ExecutionBudgetSettlement'||!durable.event_id||
+    durable.payload?.budget_id!==budget_id||durable.payload?.reservation_id!==reservation_id||
+    durable.payload?.usage?.max_steps!==steps||
+    (authorityCapability!==capability&&
+      (durable.payload.evidence?.semantic_authority_ref!==authorityCapability||
+       durable.payload.evidence?.mandate_version!==version_pin||
+       durable.payload.evidence?.technical_capability!==capability||
+       durable.payload.evidence?.arguments_hash!==hashPayload(request.input.arguments))))
+   return {ok:false,executed:true,error:err('settlement','canonical_bounded_settlement_unknown'),reservation_id};
+ const receipt_ref='cop:event:'+durable.event_id;
+ const cop_spend={ok:true,canonical_cop:true,budget_action:'settle',reservation_id,
+   mandate_ref,mandate_version:version_pin,budget_id,receipt_ref,
+   settled_steps:steps,accounting_complete:true,
+   ...(authorityCapability!==capability?{semantic_authority_ref:authorityCapability,technical_capability:capability}:{})};
+ const projected=events.map(e=>e===receipts[0]?{...e,data:{...e.data,
+   authorization_id:reservation_id,accounting_complete:true,cop_spend}}:e);
+ return {ok:true,executed:true,events:projected,settled_steps:steps,canonical_mandate_ref:mandate_ref,
+   receipt_ref,...(authorityCapability!==capability?{canonical_authority_ref:authorityCapability}:{})};
 }

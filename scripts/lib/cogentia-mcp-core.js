@@ -3011,7 +3011,7 @@ export function createMcpCore(env = process.env, extras = {}) {
               yield:completed?.data?.result?.yield||null,
               accounting:settled?.data||null,
               canonical_accounting:{mandate_ref:result.canonical_mandate_ref,
-                settled_steps:result.settled_steps,
+                settled_steps:result.settled_steps,receipt_ref:result.receipt_ref,
                 ...(result.canonical_authority_ref?{authority_ref:result.canonical_authority_ref}:{})},
               events_count:e.length,events:e};
           }finally{canonicalStore.close()}
