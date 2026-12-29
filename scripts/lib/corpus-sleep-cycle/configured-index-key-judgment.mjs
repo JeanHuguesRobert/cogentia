@@ -9,6 +9,7 @@ import {publishedRepos,readPublishedFileAtRevision} from './published-corpus.js'
 import {openExistingJohnCopStore} from '../john-cop-existing-store.js';
 import {openJohnCompositeRuntime,JHN_COMPOSITE_DEFAULTS} from '../agent-composite-runtime.js';
 import {createAiRouterClient} from '../ai-router-client.js';
+import {loadEnvFiles} from '../../../../operium/lib/node-agent/job-env.js';
 
 const phase='index_key_judgment';
 export const INDEX_REVIEW_PACKET='packet:cogentia:issue:389:index-key-review';
@@ -36,19 +37,24 @@ export function parseIndexKeyJudgment(text,count){
 }
 const fingerprint=c=>sha(JSON.stringify([c.id,c.observations.map(o=>[o.book,o.lines,o.example.url])]));
 export function reviewHistory(events){
- const reviewed=new Set(),results=[],attempts=new Set();
+ const reviewed=new Set(),results=[],attempts=new Set(),attemptDetails=[];
  for(const inv of events.filter(e=>e.payload?.kind==='CapabilityInvocation')){
   const input=inv.payload.input,binding=input?.work_binding;
   if(binding?.purpose!==phase||!Array.isArray(binding.candidates)||!input.mission_id)continue;
   attempts.add(input.mission_id);
   const trace=events.find(e=>e.payload?.kind==='Trace'&&e.payload.act_id===inv.payload.act_id&&e.payload.outcome==='ok');
+  const terminal=events.find(e=>e.payload?.kind==='Trace'&&e.payload.act_id===inv.payload.act_id);
   const decisions=parseIndexKeyJudgment(trace?.payload.effect?.text,binding.candidates.length);
+  const rawError=terminal?.payload?.effect?.error;
+  attemptDetails.push({mission_id:input.mission_id,act_id:inv.payload.act_id,trace_ref:terminal?.event_id||null,
+   outcome:decisions?'judgment_returned':terminal?'no_usable_judgment':'unsettled',
+   ...(typeof rawError==='string'&&/^[a-z0-9_]{1,120}$/.test(rawError)?{error:rawError}:{})});
   if(!decisions)continue;
   const rows=decisions.map(d=>({...binding.candidates[d.n-1],action:d.action,reason:d.reason}));
   for(const c of rows)reviewed.add(c.fingerprint);
   results.push({mission_id:input.mission_id,trace_ref:trace.event_id,act_id:inv.payload.act_id,decisions:rows});
  }
- return {reviewed,results,attempts};
+ return {reviewed,results,attempts,attemptDetails};
 }
 export function selectIndexReviewCandidates(inbox,reviewed,limit=3){
  // Cross-book relevance then explicit typographic signals. Bounded queue;
@@ -75,6 +81,19 @@ function loadInbox(cache,expectedGeneration){
  if(inbox.schema!=='living-book.index-key-inbox/v0'||inbox.global_sha256!==sha(JSON.stringify(global)))throw Error('index_review_input_invalid');
  return {g,inbox,global};
 }
+// Use the already enrolled owner-local Magistral configuration when the
+// Sleep Cycle lacks the router variable supplied to the MCP service.
+// Never forward a local credential to a caller-selected remote endpoint.
+export function indexJudgmentRouterOptions(env=process.env,timeoutMs=5000){
+ const baseUrl=env.COGENTIA_AI_ROUTER_URL||'http://127.0.0.1:8880';
+ let apiKey=env.COGENTIA_AI_ROUTER_API_KEY||env.MAGISTRAL_API_KEY||'';
+ if(!apiKey&&baseUrl.replace(/\/$/,'')==='http://127.0.0.1:8880'){
+  const local=loadEnvFiles(['/etc/cogentia/magistral.env'],{});
+  apiKey=local.COGENTIA_AI_ROUTER_API_KEY||local.MAGISTRAL_API_KEY||'';
+ }
+ return {baseUrl,apiKey,timeoutMs};
+}
+
 export async function runConfiguredIndexKeyJudgment({root,registryPath,indexCache=defaultCache(),expectedGeneration,
  maxWallTimeMs=60000,isIdle=()=>false,reportOnly=false,env=process.env,now=new Date(),
  openStore=openExistingJohnCopStore,openRuntime=openJohnCompositeRuntime}={}){
@@ -92,8 +111,8 @@ export async function runConfiguredIndexKeyJudgment({root,registryPath,indexCach
   const events=attached.store.listTopic(INDEX_REVIEW_PACKET);
   if(events.length&&!attached.store.auditTopicCommitment(INDEX_REVIEW_PACKET).ok)return receipt('PARTIAL','index_judgment_history_unverified');
   const history=reviewHistory(events),mission_id='index-review:'+now.toISOString().slice(0,10);
-  if(reportOnly)return receipt('completed','judgment_history',{packet_ref:INDEX_REVIEW_PACKET,results:history.results.slice(-10)});
-  if(history.attempts.has(mission_id))return receipt('completed','daily_batch_already_attempted',{packet_ref:INDEX_REVIEW_PACKET,mission_id,latest:history.results.at(-1)||null});
+  if(reportOnly)return receipt('completed','judgment_history',{packet_ref:INDEX_REVIEW_PACKET,results:history.results.slice(-10),attempts:history.attemptDetails.slice(-10)});
+  if(history.attempts.has(mission_id))return receipt('skipped','daily_batch_already_attempted',{packet_ref:INDEX_REVIEW_PACKET,mission_id,attempt:history.attemptDetails.find(x=>x.mission_id===mission_id),latest:history.results.find(x=>x.mission_id===mission_id)||null});
   // Refuse to spend a Step when there is too little time left for a
   // supervised call. The ordinary runtime enforces the real budget.
   if(deadline-Date.now()<20000)return receipt('deferred','index_judgment_wall_budget_exhausted');
@@ -128,8 +147,14 @@ export async function runConfiguredIndexKeyJudgment({root,registryPath,indexCach
   guard();
   const remaining=deadline-Date.now()-1000;
   if(remaining<15000)return receipt('deferred','index_judgment_wall_budget_exhausted');
+  // Check route authentication without spending a governed inference Step.
+  const preflight=await createAiRouterClient(indexJudgmentRouterOptions(env,Math.min(5000,remaining))).models();
+  if(!preflight.ok)return receipt('deferred','index_judgment_router_unavailable',{http_status:preflight.status||null});
+  guard();
+  const providerBudget=deadline-Date.now()-1000;
+  if(providerBudget<15000)return receipt('deferred','index_judgment_wall_budget_exhausted');
   attached.close();attached=null;
-  runtime=openRuntime({env,router:createAiRouterClient({apiKey:env.COGENTIA_AI_ROUTER_API_KEY||env.MAGISTRAL_API_KEY||'',timeoutMs:remaining})});
+  runtime=openRuntime({env,router:createAiRouterClient(indexJudgmentRouterOptions(env,providerBudget))});
   const result=await runtime.runtime.run({agent_ref:agent,packet_ref:INDEX_REVIEW_PACKET,mission_id,prompt,disclosure_class:'public'},{replaySafe:true,workBinding:binding});
   const decisions=parseIndexKeyJudgment(result.text,candidates.length);
   if(!result.ok||!decisions)return receipt('PARTIAL',result.ok?'index_judgment_unusable_response':'index_judgment_not_completed',{packet_ref:INDEX_REVIEW_PACKET,mission_id,act_id:result.act_id||null,provider_status:result.status||null});
