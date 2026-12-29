@@ -200,7 +200,7 @@ This correction does not invalidate the Factory tests. It narrows the claimed ef
 2. **Scaffolding:** `node scripts/living-book.js scaffold projects/school/manifest.yml` authoritatively generated 13 directories and 22 projection files.
 3. **Project-Specific Content Authored:**
    - `manuscript/01-doctrine-autonomie-de-capacite.md`: The break with purely formal legal autonomy (*statut juridique ≠ capacité effective*), the central generative question, the 3 Machines (Empêcher, Explorer, Rendre Capable), and Capable Test v0.4.
-   - `manuscript/02-formation-coachs-autonomie-augmentee-ia.md`: Training "Coachs d'autonomie augmentée par IA" — facilitator posture, KYS (Know Your System) domestic flow audit, AI as cognitive amplifier (contract audit, solar sizing, regulatory navigation), Anti-Demos guardrails (decision sovereignty retained by humans).
+   - `manuscript/02-formation-coachs-autonomie-augmentee-ia.md`: Training "Coachs d'autonomie augmentée par IA" — facilitator posture, KYS (Know Your Self) domestic flow audit, AI as cognitive amplifier (contract audit, solar sizing, regulatory navigation), Anti-Demos guardrails (decision sovereignty retained by humans).
    - `manuscript/03-curriculum-et-terrains-pilotes.md`: 3-block modular curriculum (Homeostasis & 48V DC, Cognitive Autonomy & KYS, Capable Democracy & Commons) and 3 field trial grounds (Minesteggio, Corte, La Gaude).
    - `chronology/chronologie-ecole-autonomie.md`: Historical trajectory from May 2026 grammar to October 2026 curriculum launch.
    - `cases/`: Three concrete field coaching cases (Corte urban stone house thermal rehabilitation, Minesteggio hydro-electric and water resilience, rural energy poverty alleviation).

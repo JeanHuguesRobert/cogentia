@@ -174,8 +174,9 @@ l'assistant à partir de la file réelle et des documents de référence :
   artificielle. Le générateur accepte désormais les acronymes de deux
   lettres, sans rechercher leur forme minuscule comme mot ordinaire.
 - KYS et Know Your Self : noms explicites de la déclaration existante
-  dans Cogentia. L'emploi Know Your Sources dans PrivAI reste une piste
-  à examiner, pas une synonymie ajoutée automatiquement.
+  dans Cogentia. Le Principal a tranché le 29 décembre 2026 : KYS signifie
+  exclusivement Know Your Self. Les autres développements rencontrés
+  dans le Corpus sont erronés et doivent être corrigés.
 - A Conceptual Framework : rejet local dans Capable, motif conservé
   dans son indexing-keys.yml.
 

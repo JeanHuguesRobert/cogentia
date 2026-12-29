@@ -526,6 +526,8 @@ A mechanism for distilling the core actionable kernel from broader deliberations
 - KYS
 - Know Your Self
 
+**Naming rule:** KYS stands exclusively for Know Your Self, as clarified by the Principal on 2026-12-29. Other expansions are errors, not aliases.
+
 **Type:** protocol
 **Scope:** project-specific
 **Status:** Working

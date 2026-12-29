@@ -35,7 +35,7 @@ tags:
 
 ## 1. Contexte et Finalité
 
-Dans le cadre du dispositif **KYS-AMI** (*Know Your Systems — Agent-Acquired Context Mirror*), l'utilisateur accumule des instantanés de contexte appris au fil du temps et auprès de différents modèles conversationnels (ex. ChatGPT, Claude, Gemini, Mistral).
+Dans le cadre du dispositif **KYS-AMI** (*Know Your Self — Agent-Acquired Context Mirror*), l'utilisateur accumule des instantanés de contexte appris au fil du temps et auprès de différents modèles conversationnels (ex. ChatGPT, Claude, Gemini, Mistral).
 
 Dès lors que plusieurs instantanés existent, les agents deviennent des **observateurs longitudinaux hétérogènes**. La valeur du produit est double :
 1. **Personnelle :** *« Comment mes différentes IA me représentent-elles ? Que croient-elles que je suis ou fais ? Quelles sont leurs contradictions ? »*
