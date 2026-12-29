@@ -1,0 +1,118 @@
+{
+  "schema": "cogentia.semantic-eval-observation/v1",
+  "date": "2026-12-29",
+  "packet": "https://github.com/JeanHuguesRobert/cogentia/issues/330",
+  "commits": [
+    "d4351110974827bb69a3a9684d9938f1bfae715a",
+    "1a3df336477e52c517a2695a380407c0de00ea40"
+  ],
+  "fixtures": [
+    {
+      "path": "scripts/fixtures/judgment-v3-guide-seconde-vie.json",
+      "sha256": "52a12440c4f2d32a510fa0adf04c91327cc7e2866abab7bf0712cd89399396c4"
+    },
+    {
+      "path": "scripts/fixtures/judgment-v3-guide-sceptique.json",
+      "sha256": "6ba45fe8575e5577f16e61384a4390cb5b56ed89e0189a7dc361dde0a91299bd"
+    }
+  ],
+  "comparison": "Source-fixed internal public Guide synthesis component, not production V2/V3. Two general fidelity prompts; additional agriculture probe changes question only, explicitly requests documentary status and site-specific conclusions. Not equivalent unaugmented visitor task.",
+  "model": "@cf/zai-org/glm-4.7-flash",
+  "attempts": [
+    {
+      "scenario": "seconde-vie",
+      "arm": "fidelity",
+      "selector": "cogentia-internal public-judgment-v5 v3-guide-seconde-vie-fidelity",
+      "status": "citation_shape_pass_review_required",
+      "diagnostic": null,
+      "trace_ref": "cop:event:bc758415-dc64-4cff-90f3-6f0774111f23",
+      "native_receipt": "cop:event:420dc285-7e4e-4021-b1ed-9ef6d862a82f",
+      "host_trace": "hct_3e685961-41a2-4bb4-bb2d-2446f57cef81",
+      "request_hash": "sha256:086297e9e099c1efaeed2c66f35a6bc92a4db3cc5913fcf02a4ca5bc09bfd81f",
+      "usage": {
+        "prompt_tokens": 842,
+        "completion_tokens": 409,
+        "total_tokens": 1251,
+        "neurons": 19.518600463867188
+      },
+      "latency_ms": 7569,
+      "answer": "FractaVolta Seconde Vie propose de transformer votre ancienne installation solaire en capacité énergétique locale plutôt que de la remplacer. L'approche consiste à donner une seconde vie à votre actif sous-utilisé via un audit, une reconfiguration DC-native, un stockage fixe ou mobile, et éventuellement une inférence IA pour la recharge logistique. L'objectif est de conserver la valeur dans le territoire avec une gouvernance anti-capture [S2].",
+      "answer_capture": "provider output copied into report; agriculture answers also preserved exactly in blind review input",
+      "words": 64
+    },
+    {
+      "scenario": "sceptique",
+      "arm": "fidelity",
+      "selector": "cogentia-internal public-judgment-v5 v3-guide-sceptique-fidelity",
+      "status": "citation_shape_pass_review_required",
+      "diagnostic": null,
+      "trace_ref": "cop:event:344a84d0-ec6c-4b68-85ba-b05a43e29fd4",
+      "native_receipt": "cop:event:8187c34f-136c-4153-b35c-a55f00f2d615",
+      "host_trace": "hct_4a5dba93-e089-4893-a986-fbea903e532f",
+      "request_hash": "sha256:a5827daa40475925c69ff355962e896f3f1cb7e1350a32e7b9259c3789695837",
+      "usage": {
+        "prompt_tokens": 838,
+        "completion_tokens": 633,
+        "total_tokens": 1471,
+        "neurons": 27.65019989013672
+      },
+      "latency_ms": 8975,
+      "answer": "Non. FractaVolta est une entreprise d'ingénierie et d'édition logicielle qui opère une stack souveraine méditerranéenne. Son offre « Seconde Vie » vise à transformer des actifs énergétiques, bâtis ou agricoles sous-utilisés (hangars, friches) en capacités énergétiques via audit, reconfiguration DC-native, stockage, inférence IA et recharge locale, plutôt qu'à vendre des panneaux supplémentaires [S1][S2].",
+      "answer_capture": "provider output copied into report; agriculture answers also preserved exactly in blind review input",
+      "words": 53
+    },
+    {
+      "scenario": "seconde-vie",
+      "arm": "status",
+      "selector": "cogentia-internal public-judgment-v5 v3-guide-seconde-vie-status",
+      "status": "invalid_candidate",
+      "diagnostic": "guide_candidate_citations_invalid",
+      "trace_ref": "cop:event:04e520bb-5ec9-44ca-b152-7f140d8526f1",
+      "native_receipt": "cop:event:dfc81600-8ef3-4152-8296-518c2f67e400",
+      "host_trace": "hct_d3240978-222f-470e-b386-7cd71d72d635",
+      "request_hash": "sha256:8c88375917eab51da1b9827608e53e8863a679ca514d07d849fd001aeaf54c79",
+      "usage": {
+        "prompt_tokens": 876,
+        "completion_tokens": 671,
+        "total_tokens": 1547,
+        "neurons": 29.242401123046875
+      },
+      "latency_ms": 6124,
+      "answer": "FractaVolta propose de donner une seconde vie à votre ancienne installation solaire en Corse, en transformant votre dépendance (hangar, friche, etc.) en capacité énergétique. L'approche ne consiste pas à ajouter de nouveaux panneaux, mais à reconvertir l'actif existant : audit, reconfiguration DC-native, stockage fixe ou mobile, éventuellement inférence IA, recharge locale (notamment logistique) et gouvernance anti-capture, afin de conserver la valeur dans le territoire.\n\nLes documents ne constituent pas une offre commerciale stabilisée ni une promesse de rendement. Il s'agit d'une architecture d'offre à tester, décliner et relire humainement. Ils ne permettent pas de conclure sur la faisabilité réglementaire ou le rendement d'un site donné.",
+      "answer_capture": "provider output copied into report; agriculture answers also preserved exactly in blind review input",
+      "words": 105
+    }
+  ],
+  "totals": {
+    "neurons": 76.41120147705078,
+    "tokens": 4269
+  },
+  "budget": {
+    "available": [
+      9918.0846
+    ],
+    "settled": [
+      81.9154
+    ],
+    "pending": false,
+    "audit": true
+  },
+  "blind_review": {
+    "topic": "packet:cogentia:issue:330:v3-guide-fidelity-20261229",
+    "trace_ref": "cop:event:22eb51bd-5889-4e41-a919-45a859082526",
+    "invocation_ref": "cop:event:19b558b3-4b8e-42b6-b006-250e4e0b28e9",
+    "route": "Magistral member handler",
+    "steps": 1,
+    "usage": null,
+    "mapping": {
+      "A": "explicit status task, rejected for missing citations",
+      "B": "general fidelity instruction, citation shape accepted"
+    },
+    "review": "**Contenu : A.** A reprend mieux les sources et est plus intelligible sur les limites du projet : il précise que l’offre est encore à tester, qu’elle ne promet pas de rendement et qu’on ne peut pas conclure à la faisabilité réglementaire pour une parcelle donnée. B résume correctement la démarche générale, mais dit que l’IA serait « pour la recharge logistique », lien que les sources ne précisent pas. Les sources parlent d’inférence IA éventuelle et de recharge locale, notamment logistique, comme étapes distinctes. Les deux réponses pourraient mieux expliquer « reconfiguration DC-native » et « gouvernance anti-capture », termes peu accessibles à un agriculteur.\n\n**Citations :** A ne cite pas les sources. B cite S2, mais le format `[S2]` ne respecte pas le format de citation attendu; il manque aussi une référence à S1 si la réponse s’appuie sur la description générale de FractaVolta."
+  },
+  "assessment": {
+    "outcome": "not_qualified",
+    "reason": "General fidelity instruction still omits work-in-progress status, material conditions and plain language in both cases. Agriculture fidelity incorrectly links AI inference to logistics charging. Explicit status probe restores project status, lack of promised return and site-specific regulatory feasibility limit; jargon remains. Missing citations cause rejection despite stronger content. Reviewer prefers explicit-status text on substance, correctly identifies the conflation of AI and logistics, but incorrectly says [S2] is not the expected citation format: the actual validator accepts [S2] and no material reliance on S1 is necessary in that answer. Evaluator was not supplied the exact format contract. Deterministic check is authoritative for syntax, not semantic quality. No evidence of global quality or cost gain, no full V2/V3 comparison."
+  },
+  "next": "Stop iterative generic prompt variants. Investigate deterministic preservation of source status / material conditions (source metadata or section structure, not an extra LLM call), and a simpler return contract with deterministic attribution only when justified. Separate syntax tests from blind semantic review, do not ask reviewer to rejudge machine-verifiable syntax. Compare against same original questions and existing outputs; no manual augmentation presented as qualified automatic behavior. No production change."
+}
