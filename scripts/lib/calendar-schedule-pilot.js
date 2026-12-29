@@ -15,7 +15,11 @@ const dnsName = value => typeof value === 'string' && value.length <= 253
 /** Deliberately one known observation handler for the first slice.
  * Widen only when the occurrence's canonical admission/dispatch is proved.
  */
-export function prepareCalendarSchedule({node_id,wake} = {}, {now=Date.now()}={}) {
+export function prepareCalendarSchedule(args={}, options={}) {
+  return attachExposePacket(validateCalendarSchedule(args,options));
+}
+
+function validateCalendarSchedule({node_id,wake} = {}, {now=Date.now()}={}) {
   if(typeof node_id !== 'string' || !/^resource:\/\/[a-z0-9][a-z0-9-]{0,62}$/i.test(node_id))
     throw fail('calendar_invalid_node');
   if(!exact(wake,['id','packet_type','payload']) ||
@@ -41,12 +45,12 @@ export function prepareCalendarSchedule({node_id,wake} = {}, {now=Date.now()}={}
     w.target_node!==node_id||!dnsName(w.domain)||!Array.isArray(w.expected_ns)||
     w.expected_ns.length<1||w.expected_ns.length>8||!w.expected_ns.every(dnsName))
     throw fail('calendar_pilot_observation_not_supported');
-  return attachExposePacket({
+  return {
     kind:'cogentia.calendar_schedule_prepare/v1',action_class:ACTION,
     target:{node:node_id},payload:{node_id,wake:structuredClone(wake)},
     exposed_mutation:{node_id,wake:structuredClone(wake)},phase:'EXPOSE',
     note:'One-shot observation pilot. Preparation only. Deadline is an existing escalation date, not yet a hard expiry. No dispatch authority is issued.'
-  });
+  };
 }
 
 /** Explicit local ONA peer transport. Reuses COP wake delivery; never forwards
@@ -76,7 +80,7 @@ export function createLocalOnaCalendarTransport(env=process.env,{fetchImpl=globa
   }
   return async({node_id,wake})=>{
     if(node_id!==node)throw fail('calendar_ona_target_mismatch');
-    const prepared=prepareCalendarSchedule({node_id,wake});
+    const prepared=validateCalendarSchedule({node_id,wake});
     // Verify the actual local ONA identity before dispatch. Never infer it
     // from the requested target or from an attractor advertisement.
     const current=await request('/node/calendar',read);
@@ -98,7 +102,7 @@ export async function executeCalendarSchedule({node_id,wake,authorization,caller
   if(typeof schedule!=='function')throw fail('calendar_schedule_runtime_not_enabled');
   if(!isResolvedCallerAuth(caller)||caller.auth!=='jhn'||caller.allowMutate!==true)
     throw fail('calendar_schedule_caller_not_verified');
-  const prepared=prepareCalendarSchedule({node_id,wake});
+  const prepared=validateCalendarSchedule({node_id,wake});
   // A session can mint generic grants; those are not independent Principal
   // approval of a durable future obligation. No self-issued grant accepted.
   if(authorization?.authority_origin!=='principal'||

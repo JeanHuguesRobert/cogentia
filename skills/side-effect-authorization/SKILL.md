@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.side-effect-authorization
-version: 11
+version: 12
 status: "working-paper — experimental"
 name: side-effect-authorization
 description: >
@@ -45,7 +45,7 @@ PREPARE → ADMIT UNDER MANDATE AND BUDGET → EXECUTE → VERIFY
 
 Apply the [Sufficient Mandate rule](../../instructions/AGENTS.policy-authority.md#capability-mandate-and-effect-authority-are-separate-cop-invariant) and [effect policy](../../instructions/AGENTS.policy-effects.md#external-side-effect-gate--mandate-first-admission). A technical admission reference is evidence that the act is covered, not a second source of authority. Tools retain their capabilities; possession of a tool is not authority.
 
-Never mint a grant from chat. `authorizationFromUtterance` is always false.
+Do not manufacture an effect grant from unverified narration. Apply actual effective mandates and existing authenticated decision interfaces; no phrase classifier is an authority source.
 
 Before a write-class execute, **classify the effect against the standing mandate**, then follow the shortest lawful path (do not demand an interactive grant automatically for every comment, commit, DNS record or deploy):
 

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { grantSideEffectAuthorization, resetAuthorizationStore, authorizationFromUtterance } from "./lib/side-effect-authorization.js";
+import { grantSideEffectAuthorization, resetAuthorizationStore } from "./lib/side-effect-authorization.js";
 import { prepareCommunicationSend } from "./lib/communication-send.js";
 import { createMcpCore } from "./lib/cogentia-mcp-core.js";
 
 resetAuthorizationStore();
-assert.equal(authorizationFromUtterance("On va lui envoyer ce document.").granted, false);
 const prepared = prepareCommunicationSend({ to: ["ext@example.invalid"], subject: "Hello", body: "exact body" });
 assert.equal(prepared.phase, "EXPOSE");
 assert.equal(prepared.exposed_message.body, "exact body");

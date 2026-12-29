@@ -18,6 +18,8 @@ const prepared = attachExposePacket({
   payload: { message: "COP trace test" },
 });
 assert.equal(prepared.packet.envelope.packet_kind, "continuation");
+assert.match(prepared.packet.payload.next_action, /effective mandate and budget/);
+assert.ok(!prepared.packet.payload.constraints.includes("single-use grant"));
 assert.equal(prepared.packet.envelope.hops[0].route_reason, "effect-exposed");
 assert.ok(prepared.packet.envelope.traces.some((t) => t.type === "payload_hash"));
 assert.equal(JSON.stringify(prepared.packet).includes("COP trace test"), false);

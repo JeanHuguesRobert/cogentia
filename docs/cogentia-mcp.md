@@ -144,6 +144,8 @@ do not turn this shortcut into a competing permanent gateway.
 
 ### Governed Unix process surface — integration status (29 October 2026)
 
+**Historical status, superseded for ordinary standing acts on Fracta2.** On 29 December 2026, the live v15 root mandate covers `host.process.run` with explicit standing operation profiles, and normal calls use canonical admission and budget settlement without `*_prepare` or `side_effect_grant`. `host.fs.write` is in the allowed-actions list but has no matching standing operation profile; the existing Desktop Commander route retains its legacy admission. `calendar.schedule` is absent from the root allowed-actions list; its configured ONA pilot retains its exact-decision route. A missing route or mandate coverage is not evidence that an extra grant is universally required. Do not infer new scope from this note.
+
 The normal Cogentia MCP catalog now declares two semantic core operations:
 `cogentia_host_process_prepare` (private-read EXPOSE) and
 `cogentia_host_process_run` (private-mutate EXECUTE). The latter delegates to

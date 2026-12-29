@@ -7,8 +7,6 @@ import {
   isEffectfulCapability,
   canonicalPayloadHash,
   classifyAction,
-  isNonAuthorizingNarration,
-  authorizationFromUtterance,
   executeAuthorizedEffect,
 } from "./lib/side-effect-authorization.js";
 
@@ -73,12 +71,6 @@ assert.throws(
   }),
   (e) => e.error_class === "authorization_replay"
 );
-
-assert.equal(isNonAuthorizingNarration("On va lui envoyer ce document."), true);
-assert.equal(isNonAuthorizingNarration("Prépare le mail."), true);
-assert.equal(isNonAuthorizingNarration("C’est la prochaine action logique."), true);
-assert.equal(authorizationFromUtterance("Envoie-le.").granted, false);
-assert.equal(authorizationFromUtterance("send it").granted, false);
 
 const sent = [];
 async function fakeSend(message) {

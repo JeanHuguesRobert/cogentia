@@ -41,9 +41,9 @@ export function asExposeContinuation(prepared, { actor } = {}) {
       hops: [copHop("effect-exposed")],
     },
     payload: {
-      object: `Authorize or refuse ${prepared.action_class}`,
-      next_action: "mint side_effect_authorization bound to this payload, or refuse",
-      constraints: ["mandate", "budget", "single-use grant", "no secret or body in traces"],
+      object: `Admit or refuse ${prepared.action_class} under applicable authority`,
+      next_action: "use effective mandate and budget through an available trusted admission route; obtain a specific decision only where required, or refuse if conditions are unmet",
+      constraints: ["mandate", "budget", "applicable admission conditions", "no secret or body in traces"],
       state: [
         { action_class: prepared.action_class, target: prepared.target || null, payload_hash: payloadHash },
       ],

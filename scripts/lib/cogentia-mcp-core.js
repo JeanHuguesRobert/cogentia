@@ -1188,7 +1188,7 @@ export const TOOLS = [
   {
     name: "cogentia_host_fs_write",
     description:
-      "Write a bounded file on a selected host node (semantic capability host.fs.write). Mutate + #171 side_effect_authorization required. Fail-closed without authorization.",
+      "Write a bounded file on a selected host node (semantic capability host.fs.write). The current Desktop Commander route requires legacy exact-effect admission unless a verified applicable mission resolver covers the operation.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1206,7 +1206,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_host_process_prepare",
-    description: "EXPOSE a bounded host.process.run command, its exact target/provider and payload hash before any grant or execution. Private-read; never executes.",
+    description: "Optional read-only preview of a bounded host.process.run command and payload hash. Ordinary standing-mandate calls do not require this step. For a required specific decision, use the exact preview. Never executes.",
     inputSchema: {
       type: "object",
       properties: {

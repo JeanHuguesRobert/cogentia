@@ -130,43 +130,6 @@ export function isEffectfulCapability(capability) {
   return classifyAction(capability) === "effectful";
 }
 
-const NON_AUTHORIZING_NARRATION = [
-  "on va lui envoyer ce document.",
-  "on va lui envoyer ce document",
-  "nous allons faire cela.",
-  "nous allons faire cela",
-  "oui, le plan est bon.",
-  "oui, le plan est bon",
-  "prépare le mail.",
-  "prepare le mail.",
-  "prépare le mail",
-  "c'est la prochaine action logique.",
-  "c’est la prochaine action logique.",
-  "c'est la prochaine action logique",
-  "faisons ça ensuite.",
-  "faisons ca ensuite.",
-  "we will send this document.",
-  "we are going to do that.",
-  "yes, the plan is good.",
-  "prepare the mail.",
-  "that is the next logical action.",
-  "let us do that next.",
-];
-
-export function isNonAuthorizingNarration(text) {
-  const t = String(text || "").trim().toLowerCase();
-  if (!t) return true;
-  return NON_AUTHORIZING_NARRATION.includes(t);
-}
-
-/** Utterances never create a grant. Only grantSideEffectAuthorization does. */
-export function authorizationFromUtterance(text) {
-  return {
-    granted: false,
-    reason: isNonAuthorizingNarration(text) ? "workflow_narration" : "utterance_is_not_a_grant",
-  };
-}
-
 export function stableSerialize(value) {
   if (value === null || value === undefined) return "null";
   if (typeof value !== "object") return JSON.stringify(value);
