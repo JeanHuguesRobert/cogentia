@@ -282,3 +282,13 @@ test('Fidelity experiment varies only instruction and captures rejected final te
   assert.equal(b.project({choice:{finish_reason:'length',message:{content:'partial'}}}).rejected_answer,undefined);
  }
 });
+
+test('Task-level status probe changes only the question, not evidence or inference contract',async()=>{
+ const {resolvePublicJudgmentRecipe}=await import('./public-judgment-recipes.mjs');
+ const a=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-seconde-vie-fidelity',5));
+ const b=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-seconde-vie-status',5));
+ const x=a.request(),y=b.request(),u=JSON.parse(x.messages[1].content),v=JSON.parse(y.messages[1].content);
+ assert.ok(v.question.startsWith(u.question+' Précisez aussi'));
+ v.question=u.question;y.messages[1].content=JSON.stringify(v);
+ assert.deepEqual(x,y);assert.notEqual(a.attempt_ref,b.attempt_ref);
+});

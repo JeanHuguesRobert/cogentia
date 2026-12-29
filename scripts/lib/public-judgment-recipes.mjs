@@ -160,6 +160,12 @@ function v3GuideRecipe(arm,version=2,scenario='seconde-vie'){
    if(arm==='candidate')request.messages[0].content+=' '+V3_SUBSTANCE_INSTRUCTION;
    if(arm==='situated')request.messages[0].content+=' '+V3_SITUATED_INSTRUCTION;
    if(arm==='fidelity')request.messages[0].content+=' '+V3_FIDELITY_INSTRUCTION;
+   if(arm==='status'){
+    request.messages[0].content+=' '+V3_FIDELITY_INSTRUCTION;
+    const input=JSON.parse(request.messages[1].content);
+    input.question+=' Précisez aussi si les documents établissent une offre déjà disponible ou un projet à tester, et ce qu’ils permettent de conclure pour un site donné.';
+    request.messages[1].content=JSON.stringify(input);
+   }
    return request;
   },
   project:result=>{
@@ -187,7 +193,7 @@ function v3GuideRecipe(arm,version=2,scenario='seconde-vie'){
   },
  };
 }
-const recipes=new Map([...carpool(2),...carpool(3),codeRecipe('chatgpt'),codeRecipe('generic'),codeRecipe('chatgpt',2),codeRecipe('generic',2),guideIntro,v3GuideRecipe('baseline'),v3GuideRecipe('candidate'),v3GuideRecipe('baseline',3),v3GuideRecipe('candidate',3),v3GuideRecipe('situated',4),v3GuideRecipe('baseline',4,'sceptique'),v3GuideRecipe('situated',4,'sceptique'),v3GuideRecipe('fidelity',5),v3GuideRecipe('fidelity',5,'sceptique')].map(r=>[r.command,Object.freeze(r)]));
+const recipes=new Map([...carpool(2),...carpool(3),codeRecipe('chatgpt'),codeRecipe('generic'),codeRecipe('chatgpt',2),codeRecipe('generic',2),guideIntro,v3GuideRecipe('baseline'),v3GuideRecipe('candidate'),v3GuideRecipe('baseline',3),v3GuideRecipe('candidate',3),v3GuideRecipe('situated',4),v3GuideRecipe('baseline',4,'sceptique'),v3GuideRecipe('situated',4,'sceptique'),v3GuideRecipe('fidelity',5),v3GuideRecipe('fidelity',5,'sceptique'),v3GuideRecipe('status',5)].map(r=>[r.command,Object.freeze(r)]));
 export const recognizesPublicJudgmentCommand=command=>typeof command==='string'&&(command.startsWith(CARPOOL_PREFIX)||command.startsWith(PUBLIC_PREFIX));
 export const resolvePublicJudgmentRecipe=command=>recipes.get(command)??
  (typeof command==='string'&&reviewPrefixes.some(p=>command.startsWith(p))?reviewRecipe(command):null);
