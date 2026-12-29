@@ -5,7 +5,18 @@ import {
 } from "./agent-jhn-whatsapp/governed-harness.js";
 import { createOpenAiStepReasoner } from "./agent-jhn-whatsapp/openai-step-reasoner.js";
 import { runAgentJohnV2SurfaceTurn, reasoningLoopV2Enabled } from "./agent-jhn-reasoning-loop-v2.js";
-import { redactWorkspaceWriteInput } from "./agent-jhn-workspace.js";
+import { createHash } from "node:crypto";
+
+// Retain redaction for legacy or injected workspace requests even after pilot retirement.
+function redactWorkspaceWriteInput(input = {}) {
+  const content = typeof input.content === "string" ? input.content : "";
+  return {
+    path: typeof input.path === "string" ? input.path : null,
+    expected_sha256: typeof input.expected_sha256 === "string" ? input.expected_sha256 : null,
+    content_bytes: Buffer.byteLength(content, "utf8"),
+    content_sha256: `sha256:${createHash("sha256").update(content).digest("hex")}`,
+  };
+}
 
 const REQUEST_VERSION = "john.request.v1";
 const TERMINAL_EVENTS = new Set([

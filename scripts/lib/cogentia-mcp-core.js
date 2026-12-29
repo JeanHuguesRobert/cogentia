@@ -37,7 +37,6 @@ import { assessProportionateRisk } from "./proportionate-risk.js";
 import {normalizeJohnReadArguments} from "./john-read-argument-gate.js";
 import { projectOrientationForAgent } from "./corpus-orientation-receipt.js";
 import {admissibleJohnContinuationReadHop} from "./john-continuity-next-read.js";
-import { createAgentJhnWorkspaceCapabilities } from "./agent-jhn-workspace.js";
 import { createHostedBrowserCapabilities } from "./hosted-browser-capabilities.js";
 import { auditCapabilitySymmetry } from "./symmetry-audit.js";
 import { listPatterns, getPattern } from "./cogentia-patterns.js";
@@ -2640,14 +2639,6 @@ export function createMcpCore(env = process.env, extras = {}) {
           };
         }
         const { runJohnRequest } = await import("./john-run.js");
-        const workspaceRoot = String(env.COGENTIA_JHN_WORKSPACE_WRITE_ROOT || "").trim();
-        const workspaceBranch = String(env.COGENTIA_JHN_WORKSPACE_WRITE_BRANCH || "").trim();
-        const writeEnabled = /^(1|true|yes)$/i.test(String(env.COGENTIA_JHN_WORKSPACE_WRITE_ENABLED || ""));
-        const configuredMandate = String(env.COGENTIA_JHN_WORKSPACE_WRITE_MANDATE || "").trim();
-        const configuredBudget = String(env.COGENTIA_JHN_WORKSPACE_WRITE_BUDGET_ID || "").trim();
-        const workspaceConfigured = Boolean(workspaceRoot && workspaceBranch);
-        const serverModelReady = req.handler?.kind === "model"
-          && Boolean(env.OPENAI_API_KEY || process.env.OPENAI_API_KEY);
         if (req.handler?.options && Object.prototype.hasOwnProperty.call(req.handler.options, "api_key")) {
           const { api_key: _discardedApiKey, ...safeOptions } = req.handler.options;
           req.handler.options = safeOptions;
@@ -2720,21 +2711,6 @@ export function createMcpCore(env = process.env, extras = {}) {
           c.name!=="browser.form.fill"&&c.name!=="browser.form.upload");
         const canonicalUploadRequested=req.capability==="browser.form.upload";
         const browserCapabilityNames = new Set(browserCapabilities.map((item) => item.name));
-        const writeAuthorized = writeEnabled && workspaceConfigured && trustedJhn
-          && configuredMandate && callOpts.auth.mandate_ref === configuredMandate
-          && configuredBudget && serverModelReady;
-        const workspaceCapabilities = workspaceConfigured && trustedJhn
-          ? createAgentJhnWorkspaceCapabilities({
-            root: workspaceRoot,
-            branch: workspaceBranch,
-            authContext: callOpts.auth,
-            budget_reservation_id: configuredBudget || undefined,
-            account_id: env.COGENTIA_JHN_WORKSPACE_WRITE_ACCOUNT_ID || null,
-            treatment_id: env.COGENTIA_JHN_WORKSPACE_WRITE_TREATMENT_ID || null,
-          }).filter((capability) => capability.name === "workspace.read" || writeAuthorized)
-          : [];
-        const scopedWorkspaceCapabilities = workspaceCapabilities
-          .filter((capability) => capability.name === "workspace.read" || writeAuthorized);
         // #342: project the existing public Context Search into John's
         // governed registry. Do not infer private disclosure from a John request.
         const corpusCapabilities = view === "public" ? [{
@@ -2765,28 +2741,12 @@ export function createMcpCore(env = process.env, extras = {}) {
           },
         }] : [];
         const corpusCapabilityNames = new Set(corpusCapabilities.map(c => c.name));
-        const scopedCapabilities = [...scopedWorkspaceCapabilities, ...browserCapabilities, ...corpusCapabilities];
+        const scopedCapabilities = [...browserCapabilities, ...corpusCapabilities];
         const serverAllowedCapabilities = scopedCapabilities.map((capability) => capability.name);
         const requestedCapabilities = Array.isArray(req.handler.allowed_capabilities)
           ? req.handler.allowed_capabilities
           : serverAllowedCapabilities;
-        if (writeAuthorized && !canonicalUploadRequested) {
-          req.principal = { id: callOpts.auth.principal_ref };
-          req.mandate = { ...req.mandate, id: configuredMandate };
-          req.budget = { id: configuredBudget };
-          req.exposure = "bounded";
-          const configuredMaxEffects = Number(env.COGENTIA_JHN_WORKSPACE_WRITE_MAX_EFFECTS || 3);
-          const requestedMaxEffects = req.execution_budget.max_internal_effects;
-          req.execution_budget.max_internal_effects = Math.min(
-            Number.isInteger(requestedMaxEffects) ? Math.max(0, Math.min(10, requestedMaxEffects)) : 3,
-            Number.isInteger(configuredMaxEffects) ? Math.max(0, Math.min(10, configuredMaxEffects)) : 3,
-          );
-          req.handler.allowed_capabilities = requestedCapabilities
-            .filter((name) => serverAllowedCapabilities.includes(name));
-        } else if (workspaceConfigured && !canonicalUploadRequested) {
-          req.handler.allowed_capabilities = requestedCapabilities
-            .filter((name) => (name === "workspace.read" || browserCapabilityNames.has(name) || corpusCapabilityNames.has(name)) && serverAllowedCapabilities.includes(name));
-        } else if (jhnCaller && req.capability !== "browser.chatgpt.turn"
+        if (jhnCaller && req.capability !== "browser.chatgpt.turn"
           && !canonicalUploadRequested) {
           req.handler.allowed_capabilities = requestedCapabilities
             .filter((name) => browserCapabilityNames.has(name) || corpusCapabilityNames.has(name));
@@ -3065,7 +3025,7 @@ export function createMcpCore(env = process.env, extras = {}) {
           env,
           capabilities: scopedCapabilities,
           allowedCapabilities: serverAllowedCapabilities,
-          maxInternalEffects: Math.max(writeAuthorized ? req.execution_budget.max_internal_effects : 0, browserInternalLimit),
+          maxInternalEffects: browserInternalLimit,
           // The required orientation event is a real, public, read-only corpus lookup.
           // Never discharge it with a synthetic receipt; failure must remain visible.
           requiredEventHandlers: {

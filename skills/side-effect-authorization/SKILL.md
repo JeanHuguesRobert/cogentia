@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.side-effect-authorization
-version: 8
+version: 9
 status: "working-paper — experimental"
 name: side-effect-authorization
 description: >
@@ -62,7 +62,7 @@ Reads stay ungated. Drafts are PREPARE, not EXECUTE.
 
 For advisory risk assessment, use the existing `cogentia_risk_assess` / `assessProportionateRisk`. Its A/B/C projection is neither authority nor a commissioning condition; apply the actual mandate and situated Measured Risk judgment (see [authority policy](../../instructions/AGENTS.policy-authority.md#ordinary-and-extraordinary-management-acts--commissioning-only-when-required-principal-decision-2026-12-22)).
 
-The narrow historical `mintMandateDerivedGrant` helper still supports only the JHN workspace `host.fs.write` path. It is not the general standing-authority admission mechanism. **Observed on Fracta2 on 2026-12-28:** normal `host.process.run` is operational through the configured trusted standing-mission resolver, with `authority_origin: verified_mission` and `accounting_complete: true` (see [standing technical effects](../../docs/canonical-standing-technical-effects-fbf-2026-11-15.md), [#329](https://github.com/JeanHuguesRobert/cogentia/issues/329)). For ordinary acts already covered by the effective mandate, use that existing route and its automatic COP admission and receipts; do not require a separate interactive grant merely because the legacy helper is narrow. Reobserve current availability when material. Neither this observation nor this Skill grants or expands a mandate. Caller-supplied references are not independent authorization evidence.
+The dormant JHN workspace pilot and its `mintMandateDerivedGrant` issuer were retired on 2026-12-29. Use native Git and `host.process.run` through the existing canonical standing-mission resolver for ordinary work covered by the effective mandate, with automatic COP admission and receipts (see [standing technical effects](../../docs/canonical-standing-technical-effects-fbf-2026-11-15.md), [#285](https://github.com/JeanHuguesRobert/cogentia/issues/285)). Neither this route nor this Skill grants or expands a mandate.
 
 **Hard boundary:** email is draft-only. Prepare/update the draft, identify it to the Principal, and leave sending to the Principal. Neither a general mandate nor a previous approval can authorize an outbound email. The implementation rejects every agent send grant, including caller-supplied claims of explicit consent, until a trusted interface can verify an exceptionally justified, current, act-specific approval. The same preparation-without-emission rule governs other acts comparably committing the Principal to third parties, including public postings and formal submissions.
 
