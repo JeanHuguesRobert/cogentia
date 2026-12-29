@@ -189,6 +189,20 @@ New proposals and historical reusable signing-key issuer bindings retain
 their exact-parent checks. This change does not migrate a subwork's
 allocation or issue any new child.
 
+### Continuity of subwork commissioning (#324)
+
+The host-internal subwork commissioner may reuse an existing parent work
+across the same qualified root amendments as its commissioned runner.
+The current parent and child issuers, original reviewed routes,
+membership, validity and local funding are still checked. An exact retry
+keeps the original creation evidence, including its historical root
+version, after checking the compatible lineage and packet commitment.
+A new order records the current root version and consumes only the
+remaining allocation of the original parent work. Neither case expands
+the original routes or creates a root grant. The existing stable
+submission and delegated-budget fences remain in force. This qualifies
+commissioning and retry; it is not a new exposed subwork execution surface.
+
 ### Reconciliation of an expired commission (#324)
 
 The internal `reconcileExpiredOwnerCommission` maintenance function accepts

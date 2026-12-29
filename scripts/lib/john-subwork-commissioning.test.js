@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
-import {recordMandateControl} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {recordMandateControl,resolveMandate,amendMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {declareLogicalAgent,transitionLogicalAgent} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
 import {projectPacketWorkAssignment} from '../../../inseme/packages/cop-core/src/packet-work-assignment.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
@@ -11,8 +11,9 @@ import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-c
 import {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,proposalHash,publicKeyFingerprint} from './john-root-mandate.js';
 import {issueVerifiedJohnRoot} from './john-root-issuance.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
-import {prepareJohnChildMandate,prepareJohnIssuerBinding,createJohnChildIssuer,createJohnDelegatedIssuerVerifier,ISSUER_BINDING_PROOF} from './john-child-mandate.js';
+import {createCanonicalJohnChildIssuer,prepareJohnChildMandate,prepareJohnIssuerBinding,createJohnChildIssuer,createJohnDelegatedIssuerVerifier,ISSUER_BINDING_PROOF} from './john-child-mandate.js';
 import {resolveCallerAuth} from './cogentia-mcp-auth.js';
+import {verifyJohnAmendmentProof} from './john-mandate-amendment-proof.js';
 import {createWorkCommissioner,createCommissionedWorkDispatcher} from './john-commission-existing-work.js';
 import {createJohnSubworkCommissioner,verifiedJohnDelegationDepth} from './john-subwork-commissioning.js';
 
@@ -22,7 +23,7 @@ const nav={capability:'browser.navigation.instances',target:'node:fracta2',provi
 const now=new Date('2026-11-28T13:00:00.000Z');
 const scope={allowed_actions:[route.capability,nav.capability],forbidden_actions:[...RESERVED_ACTIONS],
  standing_operations:[{...route,profile:'host.process-general/v1'}]};
-async function fixture({depth=1,child=true}={}){
+async function fixture({depth=1,child=true,canonicalChild=false}={}){
  const rootStore=createSqliteCopEventStore(':memory:'),packetStore=createSqliteCopEventStore(':memory:');
  const key=generateKeyPairSync('ed25519'),pem=key.publicKey.export({type:'spki',format:'pem'});
  const proposal={kind:ROOT_MANDATE_KIND,mandate_id:ROOT,version:'v1',principal_ref:'principal:jhn',
@@ -46,6 +47,11 @@ async function fixture({depth=1,child=true}={}){
      mandate_id:CHILD,logical_agent_ref:AGENT,capabilities:[route.capability],routes:[route],
      max_steps:3,valid_from:proposal.valid_from,valid_until:proposal.valid_until});
    assert.equal(planned.ok,true,JSON.stringify(planned));
+   if(canonicalChild){
+     const issue=createCanonicalJohnChildIssuer({store:rootStore,verifyIssuer,now:()=>now});
+     const issued=issue({auth,proposal:planned.proposal});
+     assert.equal(issued.ok,true,JSON.stringify(issued));
+   }else{
    const john=generateKeyPairSync('ed25519');
    const binding=prepareJohnIssuerBinding({store:rootStore,verifyIssuer,now,
      public_key_pem:john.publicKey.export({type:'spki',format:'pem'}),
@@ -58,6 +64,7 @@ async function fixture({depth=1,child=true}={}){
      binding:binding.binding,bindingProof:proof,signChild:async bytes=>sign(null,bytes,john.privateKey)});
    const issued=await issue(planned.proposal);
    assert.equal(issued.ok,true,JSON.stringify(issued));
+   }
  }
  const verifyChildIssuer=createJohnDelegatedIssuerVerifier({verifyIssuer,trustedPublicKeyPem:pem,now:()=>now});
  const request={work_ref:'https://github.com/example/repo/issues/285',source_issue_id:'fixture',
@@ -80,7 +87,22 @@ async function fixture({depth=1,child=true}={}){
  valid_until:'2026-11-28T13:30:00.000Z',allocation:{max_steps:3}};
  const local=id=>createEventSourcedExecutionBudgetLedger({store:packetStore,budget_id:id,require_authority_grant:true});
  const root=()=>createEventSourcedExecutionBudgetLedger({store:rootStore,budget_id:ROOT_BUDGET,require_authority_grant:true});
- return {rootStore,packetStore,options,sub,auth,parent,order,local,root,verifyIssuer,
+ const amend=change=>{
+   const m=resolveMandate(rootStore,ROOT);
+   const event=rootStore.listTopic('mandate:'+ROOT).filter(e=>e.payload?.kind==='MandateDeclaration').at(-1);
+   const scope=change(structuredClone(m.scope)),reason='Fixture compatible amendment';
+   const proposal={kind:'cop.mandate-amendment.proposal/v1',mandate_ref:ROOT,
+     previous_version:m.version,new_version:'v'+(Number(m.version.slice(1))+1),previous_event_id:event.event_id,
+     principal_ref:m.principal_ref,logical_agent_ref:m.logical_agent_ref,
+     scope,valid_from:m.valid_from,valid_until:m.valid_until,reason};
+   const approval={kind:'cogentia.john-mandate-amendment-proof/v1',signature_scheme:'ed25519',
+     proposal_hash:proposalHash(proposal),issuer_fingerprint:publicKeyFingerprint(pem),
+     signature_base64:sign(null,canonicalProposalBytes(proposal),key.privateKey).toString('base64')};
+   return amendMandate(rootStore,{mandate_ref:ROOT,principal_ref:m.principal_ref,
+     expected_version:m.version,scope,reason,approval},
+     {verifyPrincipalApproval:(p,a)=>verifyJohnAmendmentProof({proposal:p,proof:a,trustedPublicKeyPem:pem,now})});
+ };
+ return {rootStore,packetStore,options,sub,auth,parent,order,local,root,verifyIssuer,amend,
  close(){packetStore.close();rootStore.close()}};
 }
 
@@ -173,5 +195,42 @@ test('revocation of parent authority prevents creation',async()=>{
    const before=f.packetStore.replay();
    assert.equal((await f.sub.commission({auth:f.auth,request:f.order})).ok,false);
    assert.deepEqual(f.packetStore.replay(),before);
+ }finally{f.close()}
+});
+
+
+test('subwork admission and retry preserve historical parent allocation across compatible root amendments',async()=>{
+ const f=await fixture({canonicalChild:true});try{
+   const first=await f.sub.commission({auth:f.auth,request:f.order});
+   assert.equal(first.ok,true,JSON.stringify(first));
+   const initial=f.packetStore.replay();
+   const parentCreation=f.packetStore.listTopic('packet:'+f.parent.packet_ref)[0];
+   const childDeclaration=resolveMandate(f.rootStore,CHILD);
+   assert.equal(f.amend(s=>({...s,allowed_actions:[...s.allowed_actions,'browser.hosted.inspect']})).ok,true);
+   assert.equal(f.amend(s=>({...s,budget_ceiling:{max_steps:16}})).ok,true);
+   const rootBefore=f.rootStore.replay();
+   const retry=await f.sub.commission({auth:f.auth,request:f.order});
+   assert.equal(retry.ok,true,JSON.stringify(retry));
+   assert.equal(retry.duplicate,true);
+   assert.equal(retry.allocation_ref,first.allocation_ref);
+   assert.deepEqual(f.packetStore.replay(),initial);
+   assert.deepEqual(f.rootStore.replay(),rootBefore);
+   const another={...f.order,order_id:'second',allocation:{max_steps:2}};
+   const second=await f.sub.commission({auth:f.auth,request:another});
+   assert.equal(second.ok,true,JSON.stringify(second));
+   assert.equal(f.packetStore.listTopic('packet:'+second.packet_ref)[0].payload.access_context.commissioning_evidence.parent_mandate_version,'v3');
+   assert.equal(f.packetStore.listTopic('packet:'+first.packet_ref)[0].payload.access_context.commissioning_evidence.parent_mandate_version,'v1');
+   assert.deepEqual(f.packetStore.listTopic('packet:'+f.parent.packet_ref)[0],parentCreation);
+   assert.deepEqual(resolveMandate(f.rootStore,CHILD),childDeclaration);
+   assert.equal(f.local(f.parent.budget_id).snapshot().reserved.max_steps,5);
+   const before=f.packetStore.replay();
+   assert.equal((await f.sub.commission({auth:f.auth,request:{...another,order_id:'third',allocation:{max_steps:1}}})).ok,false);
+   assert.equal((await f.sub.commission({auth:f.auth,request:{...f.order,purpose:'Changed'}})).ok,false);
+   assert.deepEqual(f.packetStore.replay(),before);
+   assert.equal(f.amend(s=>({...s,allowed_actions:s.allowed_actions.filter(a=>a!==route.capability)})).ok,true);
+   assert.equal((await f.sub.commission({auth:f.auth,request:f.order})).ok,false);
+   assert.deepEqual(f.packetStore.replay(),before);
+   assert.equal(f.rootStore.auditCommitments().ok,true);
+   assert.equal(f.packetStore.auditCommitments().ok,true);
  }finally{f.close()}
 });

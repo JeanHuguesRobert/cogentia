@@ -10,6 +10,7 @@ import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-c
 import {buildWorkCommissioningContract,workAuthorityAllows} from './work-commissioning-contract.js';
 import {validNormalWorkRoute,routeInSignedScope,exactKeys} from './commissioned-work-routes.js';
 import {isResolvedCallerAuth} from './cogentia-mcp-auth.js';
+import {commissionedEffectiveVersion} from './commissioned-mandate-continuity.mjs';
 import {createCopMcpTasksPilot,stableMcpWorkTaskId,packetRefForMcpTask} from './mcp-tasks-cop-pilot.mjs';
 
 const ROOT='mandate:jhn:john-root',PRINCIPAL='principal:jhn',JOHN='agent:jhn';
@@ -70,7 +71,7 @@ export function createJohnSubworkCommissioner({rootStore,packetStore,primaryStor
    if(!depth.ok||depth.max_delegation_depth<1)return deny(depth.error||'subdelegation_depth_exhausted');
    if(work?.parent_work_ref!==null||work?.principal_ref!==PRINCIPAL||
       work?.assignment?.responsible_agent_ref!==JOHN||work?.authority?.mandate_ref!==ROOT||
-      work?.authority?.version!==root?.version)
+      !root?.version||commissionedEffectiveVersion(rootStore,ROOT,work?.authority?.version)!==root.version)
      return deny('subwork_root_parent_required');
    const context=resolveParentContext({packet_ref:parentRef,actor_ref:JOHN,principal_ref:PRINCIPAL,
        mandate_ref:ROOT,mandate_version:root.version});
@@ -135,9 +136,17 @@ export function createJohnSubworkCommissioner({rootStore,packetStore,primaryStor
    const taskId=stableMcpWorkTaskId('jhn:'+request.responsible_agent_ref,NAMESPACE,submission_key);
    const childRef=packetRefForMcpTask(taskId),budgetId='budget:'+childRef;
    const prior=packetStore.listTopic('packet:'+childRef)[0]?.payload;
+   // A retry preserves the original creation and allocation. Only the
+   // historical parent version may differ from today's effective version;
+   // every other field must still match the independently admitted order.
+   const historicalParentVersion=prior?.access_context?.commissioning_evidence?.parent_mandate_version;
+   if(prior&&(!historicalParentVersion||
+      commissionedEffectiveVersion(rootStore,ROOT,historicalParentVersion)!==root.version||
+      packetStore.auditTopicCommitment('packet:'+childRef)?.ok!==true))
+     return deny('subwork_submission_conflict');
    const access_context={...built.contract,commissioning_evidence:{
      scheme:'verified_agent_subwork_intent/v1',parent_packet_ref:parentRef,parent_mandate_ref:ROOT,
-     parent_mandate_version:root.version,delegation_depth:1,request_hash:requestHash}};
+     parent_mandate_version:prior?historicalParentVersion:root.version,delegation_depth:1,request_hash:requestHash}};
    if(prior&&hashPayload(prior.access_context)!==hashPayload(access_context))
      return deny('subwork_submission_conflict');
    const parentRows=packetStore.listTopic('execution-budget:'+context.budget_id);
