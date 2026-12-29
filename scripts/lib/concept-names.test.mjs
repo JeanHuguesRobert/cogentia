@@ -38,3 +38,16 @@ test('explicit short acronyms remain searchable without matching ordinary lowerc
  assert.ok(e.forms.includes('IA'));
  assert.deepEqual(e.hits.map(h=>h.line),[1]);
 });
+
+test('declared names route only through admitted registry and exact references, not broad hints',async()=>{
+ const {guideResolve}=await import('./navigation.js');
+ const c={repo:'cogentia',name:'Cognitive Packet Switching',names:['Cognitive Packet Switching','CPS','Commutation de paquets cognitifs'],slug:'cognitive-packet-switching',reference_documents:['cognitive_packet_switching.md']};
+ const docs=[{repo:'cogentia',rel:'research/concepts.md',github_url:'https://example.test/concepts.md'},{repo:'cogentia',rel:'research/cognitive_packet_switching.md',github_url:'https://example.test/paper.md'}];
+ const r=guideResolve('Commutation de paquets cognitifs',docs,[c]);
+ assert.equal(r.mode,'declared_concept_name');
+ assert.equal(r.canonical_rel,'research/cognitive_packet_switching.md');
+ assert.equal(r.result.concept_registry_url,'https://example.test/concepts.md#cognitive-packet-switching');
+ assert.equal(guideResolve('CPS',docs,[c,{...c,name:'Other',slug:'other'}]).mode,'ambiguous_concept_name');
+ assert.equal(guideResolve('CPS',docs.slice(0,1),[c]).canonical_rel,'research/concepts.md');
+ assert.notEqual(guideResolve('CPS',docs.slice(1),[c]).mode,'declared_concept_name');
+});

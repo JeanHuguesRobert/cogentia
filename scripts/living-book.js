@@ -25,6 +25,7 @@ import { renderLivingBookProjections } from './lib/living-book-factory/render-pr
 import { loadLivingTract, detachedTract } from './lib/living-book-factory/living-tract.js';
 import { loadEditionIdentity } from './lib/living-book-factory/projection-selection.js';
 import { buildBookIndex, indexMarkdown, indexKeyProducts, collectIndexKeyInbox } from './lib/living-book-factory/analytical-index.mjs';
+import {buildIndexRefresh,publishIndexRefresh} from './lib/living-book-factory/index-refresh.mjs';
 
 function printUsage() {
   console.log(`
@@ -44,6 +45,8 @@ Commands:
                                      Build selected public resource pages and receipt.
   index <project_dir> --out <new_dir> --registries <comma-separated paths> [--global-policy <yaml>]
                                      Generate provisional analytical index (JSON/Markdown).
+  index-refresh --out <existing_cache> [--scope <yaml>] [--repos-root <dir>] [--check]
+                                     Rebuild all configured indexes and candidate inbox.
   index-inbox <output_dir>... --out <new_json>
                                      Compose candidate review queue from compatible index outputs.
   render <manifest_or_dir>          Generate working projections in preparation (HTML, PDF, EPUB).
@@ -309,6 +312,13 @@ async function main() {
       const products=indexKeyProducts(index);
       for(const [name,value] of Object.entries(products))fs.writeFileSync(path.join(out,'index-'+name+'.json'),JSON.stringify(value,null,2)+'\n',{flag:'wx'});
       console.log(JSON.stringify({ok:true,book:index.book,entries:index.entries.length,documents:index.inputs.documents.length,out}));
+    } else if (command === 'index-refresh') {
+      if(positional.length!==1||typeof flags.out!=='string'||Object.keys(flags).some(k=>!['out','scope','repos-root','check','json'].includes(k)))throw Error('Usage: living-book index-refresh --out <existing_cache> [--scope <yaml>] [--repos-root <dir>] [--check]');
+      const reposRoot=flags['repos-root']||fileURLToPath(new URL('../../',import.meta.url));
+      const scopeFile=flags.scope||fileURLToPath(new URL('../research/indexing-scope.yml',import.meta.url));
+      const result=publishIndexRefresh(buildIndexRefresh({reposRoot,scopeFile}),{cache:flags.out,check:!!flags.check});
+      console.log(JSON.stringify(result,null,2));
+      if(!result.ok)process.exitCode=1;
     } else if (command === 'index-inbox') {
       if(positional.length<2||typeof flags.out!=='string'||Object.keys(flags).some(k=>k!=='out'))throw Error('Usage: living-book index-inbox <output_dir>... --out <new_json>');
       const products=positional.slice(1).map(dir=>Object.fromEntries(['global','local','locations','proposals'].map(name=>[name,JSON.parse(fs.readFileSync(path.join(dir,'index-'+name+'.json'),'utf8'))])));

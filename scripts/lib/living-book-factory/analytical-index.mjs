@@ -29,7 +29,7 @@ function publishedInput(file,raw){
  const branch=git('symbolic-ref','--short','HEAD'),published=git('rev-parse','refs/remotes/origin/'+branch);
  const ref=git('log','-1','--format=%H',published,'--',':(top)'+rel);
  if(!ref||execFileSync('git',['-C',root,'show',ref+':'+rel],{encoding:'utf8',maxBuffer:8*1024*1024})!==raw)throw Error('index_source_not_published: '+rel);
- return {repo:remote[1],path:rel,revision:ref,url:'https://github.com/'+remote[1]+'/blob/'+ref+'/'+rel.split('/').map(encodeURIComponent).join('/')};
+ return {repo:remote[1],path:rel,revision:ref,sha256:sha(raw),url:'https://github.com/'+remote[1]+'/blob/'+ref+'/'+rel.split('/').map(encodeURIComponent).join('/')};
 }
 function visibleLines(doc){
  let fence=null,comment=false;

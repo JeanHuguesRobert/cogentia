@@ -1553,7 +1553,7 @@ function cmdGuideResolve() {
   if (!query) throw new Error('Usage: node scripts/cogentia.js guide-resolve "<query>"');
   const ctx = loadContext();
   const inventory = buildInventory(ctx);
-  const result = guideResolve(query, inventory);
+  const result = guideResolve(query, visibleDocs(inventory,PUBLIC_VIEW), loadVisibleConcepts(ctx,PUBLIC_VIEW).flatMap(r=>r.concepts));
   output(result, JSON.stringify(result, null, 2));
 }
 
@@ -1595,7 +1595,8 @@ async function runCorpusLocate(ctx, { subject, intent, view } = {}) {
 
   const inventory = buildInventory(ctx);
   const docs = visibleDocs(inventory, effectiveView);
-  const resolved = guideResolve(q, docs);
+  const concepts = loadVisibleConcepts(ctx, effectiveView);
+  const resolved = guideResolve(q, docs, concepts.flatMap(r=>r.concepts));
   if (resolved.ok && resolved.canonical_repo && resolved.canonical_rel) {
     addTarget(
       resolved.canonical_repo,
@@ -1610,7 +1611,6 @@ async function runCorpusLocate(ctx, { subject, intent, view } = {}) {
   // real repo/path fields; revisit only if that proves insufficient.
 
   // Repository existence and concept-content admission are separate.
-  const concepts = loadVisibleConcepts(ctx, effectiveView);
   const conceptHit = resolveConceptRef(q, concepts);
   if (conceptHit.ok) {
     addTarget(conceptHit.repo, "research/concepts.md", "concept_registry_definition", `concept_registry:${conceptHit.slug}`);
@@ -5020,7 +5020,7 @@ async function handleDaemonRequest(req, res) {
     const inventory = getDaemonInventory(effectiveCtx);
     const effectiveView = resolveEffectiveView(view, url.searchParams.get("view"));
     const docs = visibleDocs(inventory, effectiveView);
-    const result = guideResolve(q, docs);
+    const result = guideResolve(q, docs, loadVisibleConcepts(effectiveCtx,effectiveView).flatMap(r=>r.concepts));
     return daemonJson(res, 200, { ok: true, query: q, view: effectiveView, resolution: result });
   }
   if (req.method === "GET" && url.pathname === "/api/context/locate") {
@@ -11105,6 +11105,7 @@ function parseConcepts(raw, repo) {
       parents: listAfter(body, "Parent concepts"),
       children: listAfter(body, "Child concepts"),
       related: listAfter(body, "Related concepts"),
+      reference_documents: listAfter(body, "Reference documents", { destinations: true }),
       documents: [...listAfter(body, "Reference documents"), ...listAfter(body, "Used in")],
     });
   }
@@ -13820,13 +13821,13 @@ function field(body, name) {
   return "";
 }
 
-function listAfter(body, name) {
+function listAfter(body, name, { destinations = false } = {}) {
   const re = new RegExp(`\\*\\*${escapeRegExp(name)}:\\*\\*\\s*\\n([\\s\\S]*?)(?=\\n\\*\\*|\\n##|$)`, "i");
   const m = body.match(re);
   if (!m) return [];
   return m[1].split(/\r?\n/)
     .map(line => line.replace(/^\s*-\s*/, "").trim())
-    .map(cleanConceptRef)
+    .map(line => destinations ? (line.match(/^\[[^\]]+\]\(([^)]+)\)/)?.[1] || cleanConceptRef(line)) : cleanConceptRef(line))
     .filter(isUsefulListValue);
 }
 

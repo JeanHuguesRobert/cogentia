@@ -1,0 +1,12 @@
+schema: living-book.index-refresh-scope/v0
+visibility: public
+# Explicit pilot membership; add a repository or book here as it qualifies.
+registries:
+  - cogentia/research/concepts.md
+  - barons-Mariani/research/concepts.md
+  - FractaVolta/research/concepts.md
+global_policy: cogentia/research/indexing-keys.yml
+books:
+  - FractaVolta/projects/fractavolta
+  - barons-Mariani/projects/privai
+  - barons-Mariani/projects/capable

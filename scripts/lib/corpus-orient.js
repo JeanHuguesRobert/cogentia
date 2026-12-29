@@ -10,6 +10,7 @@
  */
 import { resolveConceptAlias, guideResolve, SEED_CONCEPT_ALIASES } from "./navigation.js";
 import { sourceBoundDomainSeeds } from "./corpus-orient-domain-signals.js";
+import { matchingConceptName } from "./concept-names.mjs";
 
 import { ORIENT_SCHEMA } from "./corpus-orientation-receipt.js";
 export { ORIENT_SCHEMA, projectOrientationForAgent } from "./corpus-orientation-receipt.js";
@@ -294,6 +295,8 @@ export function selectSeedConcepts(query, concepts = [], documents = [], policy 
     const name = norm(concept.name);
     const nameTokens = tokenize(concept.name);
     let score = 0;
+    const declaredMatch=matchingConceptName(q,concept.names||[concept.name]);
+    if(declaredMatch)score+=150;
     if (name && name.length > 3 && (norm(q).includes(name) || name.includes(norm(q)))) {
       score += 20;
     } else if (nameTokens.length && nameTokens.every((w) => w.length < 4 || tokens.includes(w))) {
@@ -305,8 +308,8 @@ export function selectSeedConcepts(query, concepts = [], documents = [], policy 
       scored.push({
         concept,
         score,
-        provenance: name && norm(q).includes(name) ? EVIDENCE_CLASS.explicit : EVIDENCE_CLASS.derived_structurally,
-        reason: `concept_score:${score}`,
+        provenance: declaredMatch || name && norm(q).includes(name) ? EVIDENCE_CLASS.explicit : EVIDENCE_CLASS.derived_structurally,
+        reason: declaredMatch ? "declared_concept_name" : `concept_score:${score}`,
       });
     }
   }
@@ -316,9 +319,10 @@ export function selectSeedConcepts(query, concepts = [], documents = [], policy 
   scored
     .sort((a, b) => b.score - a.score)
     .forEach((row) => {
-      const key = norm(row.concept.name);
+      const key = row.reason==="declared_concept_name" ? conceptKey(row.concept) : norm(row.concept.name);
       if (!key || seen.has(key) || resolved.length >= maxSeeds) return;
       seen.add(key);
+      if(resolved.some(r=>conceptKey(r.concept)===conceptKey(row.concept)))return;
       resolved.push(row);
     });
 
@@ -684,7 +688,7 @@ export function orientCorpus({
     (c) => `${c.repo}::${norm(c.name)}`
   );
   const conflicts = conflictsAmong(seeds.map((s) => s.concept));
-  const guide = guideResolve(q, documents);
+  const guide = guideResolve(q, documents, concepts);
   if (guide.ok && guide.canonical_rel) {
     const entry = {
       repo: guide.canonical_repo || null,

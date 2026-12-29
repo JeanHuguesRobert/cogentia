@@ -88,6 +88,46 @@ des candidats encore pertinents. Le prototype ne conserve pas encore
 une histoire cumulative de toutes les découvertes disparues et
 n'installe aucun traitement périodique.
 
+## Mise à jour en une opération
+
+Le périmètre pilote est déclaré dans [indexing-scope.yml](indexing-scope.yml).
+Modifier les sources souveraines (Names dans concepts.md, clés globales ou
+locales dans indexing-keys.yml), puis publier leurs commits ; la régénération
+relit ces sources, les sélections et les manuscrits, sans les réécrire.
+
+Sur Fracta2, depuis cogentia :
+
+```sh
+mkdir -p "$HOME/.local/state/cogentia/book-indexes"
+node scripts/living-book.js index-refresh --out "$HOME/.local/state/cogentia/book-indexes"
+node scripts/living-book.js index-refresh --out "$HOME/.local/state/cogentia/book-indexes" --check
+```
+
+La commande index-refresh reconstruit les produits de tous les Livres
+déclarés et leur inbox commun. Une génération est identifiée par les
+empreintes de son manifeste et de ses fichiers. Le pointeur current.json
+désigne une génération vérifiée ; une génération identique est réutilisée.
+L'option --check recalcule sans écrire et retourne un échec si le cache
+est périmé ou corrompu. Le cache est extérieur aux dépôts, y compris
+aux checkouts désignés par les liens symboliques du workspace.
+Aucun produit de travail ne devient une nouvelle source d'indexation.
+
+Pour ajouter un Livre ou un registre au pilote, modifier le périmètre
+explicite dans indexing-scope.yml. Les sources documentaires doivent être
+publiques et correspondre à leurs versions Git publiées.
+Le raccordement périodique au Sleep Cycle demeure un incrément distinct.
+
+Le résolveur documentaire guide-resolve utilise désormais les Names
+déclarés dans les registres admis pour une demande exacte. Il conserve
+la définition et le document de référence effectivement présent dans
+l'inventaire, ou signale les homonymes. Les anciens
+SEED_CONCEPT_ALIASES restent des indications de routage pour les
+questions libres et les consommateurs historiques. Leur présence ne
+déclare pas une synonymie : DGF n'est pas un autre nom de l'Autonomie
+de Capacité. Ne migrer vers Names que les noms réellement attestés.
+La résolution conceptuelle n'exige plus de modifier du JavaScript
+pour ajouter un nouveau nom déclaré.
+
 ## Réalisation
 
 Commits Cogentia 34fa456e, c31276f5, 7ea1494c ;

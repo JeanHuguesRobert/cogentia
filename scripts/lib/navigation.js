@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { extractFrontmatter } from "./frontmatter-validator.js";
+import {matchingConceptName} from "./concept-names.mjs";
 import {
   PUBLIC_VIEW,
   PRIVATE_VIEW,
@@ -568,12 +569,44 @@ export function isStubDocument(doc) {
  * @param {string} query
  * @param {Array|object} inventory - document array, or inventory object with `.documents`
  */
-export function guideResolve(query, inventory = []) {
+// Only caller-admitted declarations and inventory documents participate.
+ // An exact name is stronger evidence than broad legacy routing keywords.
+export function resolveDeclaredConcept(query, concepts, documents){
+  const registryFor=c=>documents.find(d=>d.repo===c.repo&&(d.rel||d.path)==="research/concepts.md");
+  const matches=concepts.flatMap(c=>{
+    const matched=matchingConceptName(query,c.names||[c.name]),registry=registryFor(c);
+    return matched&&registry?[{c,matched,registry}]:[];
+  });
+  if(!matches.length)return null;
+  if(matches.length>1)return {ok:false,mode:"ambiguous_concept_name",matches:matches.map(({c,matched})=>({repo:c.repo,name:c.name,slug:c.slug,matched_name:matched}))};
+  const {c,matched,registry}=matches[0];
+  const references=c.reference_documents||[];
+  let target=null;
+  for(const raw of references){
+    const value=String(raw).trim();
+    // Only exact, repository-local Markdown references; no basename fallback
+    // and no promotion of a Used in reference to a definition.
+    const ref=value.match(/^([\w./-]+\.md)(?:\s|$)/)?.[1];
+    if(!ref||ref.split('/').includes('..'))continue;
+    const rel=ref.startsWith('research/')?ref:'research/'+ref.replace(/^\.\//,'');
+    target=documents.find(d=>d.repo===c.repo&&(d.rel||d.path)===rel);
+    if(target)break;
+  }
+  const doc=target||registry,rel=doc.rel||doc.path;
+  const registryUrl=(registry.github_url||registry.url||"")+(c.slug?"#"+c.slug:"");
+  const url=target?(doc.github_url||doc.url||null):registryUrl||null;
+  return {ok:true,layer:1,mode:"declared_concept_name",query,canonical_repo:c.repo,canonical_rel:rel,canonical_url:url,
+    result:{hit:true,resolution_kind:"declared_concept_name",name:c.name,matched_name:matched,canonical_repo:c.repo,canonical_rel:rel,canonical_url:url,concept_registry_url:registryUrl}};
+}
+export function guideResolve(query, inventory = [], concepts = []) {
   const docs = Array.isArray(inventory)
     ? inventory
     : Array.isArray(inventory?.documents)
       ? inventory.documents
       : [];
+
+  const declared=resolveDeclaredConcept(query,concepts,docs);
+  if(declared)return declared;
 
   // Layer 1: Deterministic resolution (No embeddings! Direct alias/canonical lookup)
   const layer1 = resolveConceptAlias(query, docs);
