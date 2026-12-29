@@ -207,6 +207,19 @@ receipt now references the matching durable COP settlement
 This is a projection of the recorded settlement, not another accounting
 event or a claim that the entire Cognitive Packet has completed.
 
+### Provenance of documentary tabs (#324)
+
+An ordinary HTTPS opening can opt into `owned: true, active: false`.
+This retains the existing opening authority and adds a provenance receipt,
+not a new effect or a close grant. The existing extension-owned registry
+tracks documentary and ChatGPT tabs separately by kind, using the same
+connection lifetime, expiry and capacity. Documentary ownership is
+relinquished on activation, and a close can only refer to the current
+inactive tab with the exact original URL and matching reference under
+a gateway lease. A reconnect invalidates the ephemeral proof. Previously
+opened tabs do not acquire this provenance retroactively. The canonical
+John close operation is not authorized by the v15 opening policy.
+
 ### Navigation purpose/domain pilot (#324)
 
 The first signed semantic reference, `purpose-domain:jhn-hosted-browser:consult-web-document:v1`,

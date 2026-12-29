@@ -60,6 +60,53 @@ test('live gateway requires a lease; reconnected extension rejects old ownership
  }
 });
 
+test('documentary provenance travels through the existing gateway and leased close',async()=>{
+ const gateway=createNavigationGateway({instance:'documentary-ownership-fixture'});
+ await gateway.listen(0,['127.0.0.1']);
+ const url='ws://127.0.0.1:'+gateway._bound[0].address().port,id='fracta2-hosted';
+ const documentUrl='https://www.sqlite.org/wal.html';
+ const tabs=new Map([[8,{id:8,url:documentUrl,active:false}]]);
+ const removed=[];
+ const tracked=createOwnedChatgptTabs({tabs:{
+  async create(p){const t={id:9,...p};tabs.set(9,t);return t},
+  async get(n){return tabs.get(n)},
+  async remove(n){removed.push(n);tabs.delete(n)}
+ }});
+ let ext,session;
+ try{
+  ext=new WebSocket(url+'/extension');await once(ext,'open');
+  const ack=once(ext,'message');
+  ext.send(JSON.stringify({jsonrpc:'2.0',id:1,method:'browser.register',params:{browser_instance_id:id}}));
+  assert.equal(JSON.parse((await ack)[0]).result.registered,true);
+  ext.on('message',async raw=>{
+   const x=JSON.parse(raw);
+   try{
+    let result;
+    if(x.method==='tabs.createOwned')result=await tracked.create(x.params);
+    else if(x.method==='tabs.closeOwned')result=await tracked.close(x.params);
+    else if(x.method==='tabs.list')result={tabs:[...tabs.values()]};
+    else throw Error('unexpected operation');
+    ext.send(JSON.stringify({jsonrpc:'2.0',id:x.id,result}));
+   }catch(e){ext.send(JSON.stringify({jsonrpc:'2.0',id:x.id,error:{code:-32028,message:e.message}}))}
+  });
+  const {createHostedBrowserCapabilities}=await import('./lib/hosted-browser-capabilities.js');
+  const {navigationOpenContract}=await import('./lib/john-cop-navigation-contract.js');
+  const caps=createHostedBrowserCapabilities({gateway:url+'/assistant',browserInstanceId:id});
+  const contract=navigationOpenContract(caps.find(c=>c.name==='browser.hosted.interact'),
+   caps.find(c=>c.name==='browser.hosted.inspect'));
+  const r=await contract.capability.execute({action:'open',browser_instance_id:id,url:documentUrl,active:false,owned:true});
+  assert.equal(r.tab.id,9);assert.equal(r.ownership_kind,'documentary');
+  session=await createGatewaySession(url+'/assistant',{timeoutMs:1000});
+  const params={browser_instance_id:id,tabId:9,ownershipRef:r.ownership_ref,kind:'documentary',expectedUrl:documentUrl};
+  await assert.rejects(session.call('tabs.closeOwned',params),/requires the current tab lease/);
+  await session.withTabLease(id,9,async peer=>{
+   await assert.rejects(peer.call('tabs.closeOwned',{...params,kind:'chatgpt'}),/not_current/);
+   assert.deepEqual(await peer.call('tabs.closeOwned',params),{closedTabId:9});
+  });
+  assert.deepEqual(removed,[9]);assert.equal(tabs.has(8),true);
+ }finally{session?.close();ext?.terminate();await gateway.close()}
+});
+
 test('Fracta2 module refuses startup without opt-in and separate provider-channel configuration',async()=>{
  const {createMcpBrowserLifecycle}=await import('./ops/chatgpt-mcp-fifo-fracta2.mjs');
  await assert.rejects(createMcpBrowserLifecycle({browserInstanceId:'fracta2-hosted',env:{}}),/fifo_disabled/);

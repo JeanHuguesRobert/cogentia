@@ -375,7 +375,7 @@ function wakeConnection() {
 chrome.runtime.onStartup.addListener(wakeConnection);
 chrome.runtime.onInstalled.addListener(wakeConnection);
 wakeConnection();
-chrome.tabs.onActivated.addListener(() => { announceActiveTab().catch((error) => emit({ type: "bridge.error", message: error.message })); });
+chrome.tabs.onActivated.addListener(({tabId}) => { ownedChatgptTabs.relinquishDocument(tabId); announceActiveTab().catch((error) => emit({ type: "bridge.error", message: error.message })); });
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status) notify(`page.navigation${changeInfo.status === "loading" ? "Started" : "Completed"}`, { tab: { id: tabId, title: tab.title || "", url: tab.url || "" } });
 });

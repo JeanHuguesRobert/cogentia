@@ -39,3 +39,19 @@ test('wrong or ambiguous destination remains unconfirmed and is not opened twice
   assert.deepEqual(counts(),{opened:1,reads:2});
  }
 });
+
+test('tracked opening is the same authorized operation with an additional provenance receipt',async()=>{
+ const tracked={...args,owned:true},ownershipRef='owned-tab:11111111-2222-4333-a444-555555555555';
+ assert.equal(validNavigationOpen(tracked),true);
+ assert.equal(validNavigationOpen({...tracked,active:true}),false);
+ assert.equal(validNavigationOpen({...tracked,active:undefined}),false);
+ assert.equal(validNavigationOpen({...tracked,owned:'true'}),false);
+ const {raw,read}=adapters({observations:[{tabs:[{id:42,url:args.url,active:false}]}]});
+ let calls=0;
+ const contract=navigationOpenContract({...raw,async execute(input){assert.deepEqual(input,tracked);calls++;return {tab:{id:42},ownershipRef}}},read);
+ const result=await contract.capability.execute(tracked);
+ assert.equal(result.ownership_ref,ownershipRef);
+ assert.equal(result.ownership_kind,'documentary');assert.equal(result.destination_confirmed,true);assert.equal(calls,1);
+ const missing=navigationOpenContract({...raw,async execute(){return {tab:{id:42}}}},read);
+ await assert.rejects(missing.capability.execute(tracked),{code:'BROWSER_OPEN_RESULT_UNCONFIRMED'});
+});

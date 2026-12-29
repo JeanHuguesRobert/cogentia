@@ -4,11 +4,12 @@
  */
 export function validNavigationOpen(args){
  if(!args||typeof args!=='object'||Array.isArray(args)||
-  Object.keys(args).some(k=>!['action','browser_instance_id','url','active'].includes(k))||
+  Object.keys(args).some(k=>!['action','browser_instance_id','url','active','owned'].includes(k))||
   args.action!=='open'||typeof args.browser_instance_id!=='string'||
   !args.browser_instance_id.trim()||args.browser_instance_id.length>200||
   typeof args.url!=='string'||args.url.length>4096||
-  (args.active!==undefined&&typeof args.active!=='boolean'))return false;
+  (args.active!==undefined&&typeof args.active!=='boolean')||
+  (args.owned!==undefined&&(typeof args.owned!=='boolean'||(args.owned&&args.active!==false))))return false;
  try{const u=new URL(args.url);return u.protocol==='https:'&&!u.username&&!u.password}
  catch{return false}
 }
@@ -34,13 +35,16 @@ export function navigationOpenContract(capability,inspect,{pause=ms=>new Promise
    const result=await capability.execute(args);
    const id=result?.tab?.id;
    if(!Number.isSafeInteger(id)||id<1)throw fail();
+   if(args.owned===true&&!/^owned-tab:[a-f0-9-]{36}$/.test(result?.ownershipRef??''))throw fail();
    for(let i=0;i<attempts;i++){
     const inventory=await inspect.execute({action:'tabs',browser_instance_id:args.browser_instance_id,include_url:true});
     const tabs=inventory?.tabs?.filter(t=>t.id===id)||[];
     if(tabs.length===1&&tabs[0].url){
      let exact=false;
      try{exact=new URL(tabs[0].url).href===new URL(args.url).href}catch{}
-     if(exact)return {ok:true,tab:tabs[0],browser_instance_id:args.browser_instance_id,destination_confirmed:true};
+     if(exact&&(args.owned!==true||tabs[0].active===false))return {ok:true,tab:tabs[0],
+       browser_instance_id:args.browser_instance_id,destination_confirmed:true,
+       ...(args.owned===true?{ownership_ref:result.ownershipRef,ownership_kind:'documentary'}:{})};
     }
     if(i+1<attempts)await pause(250);
    }

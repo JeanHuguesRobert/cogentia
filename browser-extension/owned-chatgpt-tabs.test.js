@@ -64,3 +64,41 @@ test('ambiguous browser response consumes the proof; no second close',async()=>{
  await assert.rejects(tracked.close({tabId:tab.id,ownershipRef}),/not_current/);
  assert.equal(count,1);
 });
+
+
+const docUrl='https://www.sqlite.org/wal.html';
+function documentaryFixture(){
+ const tabs=new Map([[8,{id:8,url:docUrl,active:false}]]),removed=[];
+ const tracked=createOwnedChatgptTabs({uuid:()=>uuid,tabs:{
+  async create(p){const tab={id:9,...p};tabs.set(9,tab);return tab},
+  async get(id){return tabs.get(id)},async remove(id){removed.push(id);tabs.delete(id)}
+ }});
+ return {tracked,tabs,removed};
+}
+test('documentary ownership reuses the registry but cannot be used as ChatGPT ownership',async()=>{
+ const {tracked,tabs,removed}=documentaryFixture();
+ for(const url of ['http://example.org/','https://user:pass@example.org/','javascript:alert(1)'])
+  await assert.rejects(tracked.create({kind:'documentary',url,active:false}),/scope/);
+ const {tab,ownershipRef}=await tracked.create({kind:'documentary',url:docUrl,active:false});
+ assert.throws(()=>tracked.assertCurrent(tab.id,ownershipRef),/not_current/);
+ await assert.rejects(tracked.close({tabId:tab.id,ownershipRef}),/not_current/);
+ await assert.rejects(tracked.close({tabId:8,ownershipRef,kind:'documentary',expectedUrl:docUrl}),/not_current/);
+ await assert.rejects(tracked.close({tabId:tab.id,ownershipRef,kind:'documentary',expectedUrl:'https://example.org/'}),/target_invalid/);
+ assert.equal(tabs.has(8),true);
+ assert.deepEqual(await tracked.close({tabId:tab.id,ownershipRef,kind:'documentary',expectedUrl:docUrl}),{closedTabId:9});
+ assert.deepEqual(removed,[9]);
+});
+test('documentary tab cannot be closed after activation, replacement, reconnection or changed document',async()=>{
+ for(const mode of ['activated','active','changed','pending','replaced','reset']){
+  const {tracked,tabs,removed}=documentaryFixture();
+  const {tab,ownershipRef}=await tracked.create({kind:'documentary',url:docUrl,active:false});
+  if(mode==='activated')tracked.relinquishDocument(tab.id);
+  if(mode==='active')tabs.get(tab.id).active=true;
+  if(mode==='changed')tabs.get(tab.id).url='https://example.org/';
+  if(mode==='pending')tabs.get(tab.id).pendingUrl='https://example.org/';
+  if(mode==='replaced')tracked.forget(tab.id);
+  if(mode==='reset')tracked.reset();
+  await assert.rejects(tracked.close({tabId:tab.id,ownershipRef,kind:'documentary',expectedUrl:docUrl}),/not_current|changed/);
+  assert.deepEqual(removed,[]);
+ }
+});

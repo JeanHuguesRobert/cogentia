@@ -373,6 +373,7 @@ export function createHostedBrowserCapabilities(options = {}) {
           expected_url: { type: "string", maxLength: 4096 },
           url: { type: "string", maxLength: 4096 },
           active: { type: "boolean" },
+          owned: {type:"boolean",description:"Track the provenance of a newly opened inactive documentary tab."},
           text: { type: "string", maxLength: 12000 },
         },
         required: ["action"],
@@ -381,6 +382,9 @@ export function createHostedBrowserCapabilities(options = {}) {
       async execute(input = {}) {
         const action = String(input.action || "");
         const selected=await selectedBrowser(input);
+        if(input.owned!==undefined&&(typeof input.owned!=='boolean'||(input.owned&&
+          (action!=='open'||input.active!==false||selected.managed||selected.id!==browserId))))
+          throw capabilityError('BROWSER_ACTION_NOT_ALLOWED');
         // Keep the historical tab-ID-only operation for legacy callers. New
         // close requests provide an exact URL and share the leased recipe.
         if(action==="close" && input.expected_url!==undefined){
@@ -418,6 +422,11 @@ export function createHostedBrowserCapabilities(options = {}) {
         if (action === "open") {
           const url = String(input.url || "");
           if (!/^https?:\/\//i.test(url)) throw capabilityError("BROWSER_URL_INVALID");
+          if(input.owned===true){
+            const u=new URL(url);
+            if(u.protocol!=='https:'||u.username||u.password||url.length>4096)throw capabilityError('BROWSER_URL_INVALID');
+            return rpc(gateway,"tabs.createOwned",{browser_instance_id:browserId,kind:'documentary',url:u.href,active:false},timeoutMs);
+          }
           return rpc(gateway, "tabs.create", { browser_instance_id: browserId, url, active: input.active !== false }, timeoutMs);
         }
         if (action === "close") return rpc(gateway, "tabs.close", { browser_instance_id: browserId, tabId: positiveInt(input.tab_id, "tab_id") }, timeoutMs);
