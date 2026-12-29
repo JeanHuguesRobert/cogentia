@@ -45,7 +45,7 @@ import {executeCommissionedNavigation} from "./commissioned-navigation-executor.
 import { createSuperCopClient } from "./super-cop-client.js";
 import { prepareHostProcessRun } from "./host-process-prepare.js";
 import { recordSideEffectExecution, mintSideEffectGrantFromPrepared } from "./side-effect-authorization.js";
-import { prepareCommunicationSend, executeCommunicationSend, createDryRunTransport } from "./communication-send.js";
+import { prepareCommunicationSend } from "./communication-send.js";
 import { createAgentMail } from "./agent-mail.js";
 import { bindAgentMailCaller } from "./agent-mail-auth-binding.js";
 import {
@@ -104,7 +104,6 @@ export const MUTATE_TOOLS = new Set([
   "cogentia_semantic_search",
   "cogentia_work_turn",
   "cogentia_mandate_delegate",
-  "cogentia_communication_send",
   "cogentia_agent_mail_send",
   "cogentia_agent_mail_provision",
   "cogentia_side_effect_record",
@@ -1308,20 +1307,6 @@ export const TOOLS = [
     },
   },
   {
-    name: "cogentia_communication_send",
-    description:
-      "EXECUTE a prepared gmail.send. Requires #171 side_effect_authorization bound to the prepared payload. Default transport is dry-run (no Google). Mutate.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        prepared: { type: "object" },
-        side_effect_authorization: { type: "object" },
-      },
-      required: ["prepared", "side_effect_authorization"],
-      additionalProperties: false,
-    },
-  },
-  {
     name: "cogentia_side_effect_grant",
     description:
       "Mint a #171 side_effect_authorization after EXPOSE. Requires the prepared envelope and confirm=payload_hash (you must have seen the hash). Mutate. Utterances cannot mint.",
@@ -1445,7 +1430,6 @@ export function createMcpCore(env = process.env, extras = {}) {
     hostRouter = createHostCapabilityRouter({ env, missionAuthorityResolver: extras.missionAuthorityResolver, resolveAdmittedRecipe: extras.resolveAdmittedRecipe, privilegedExecutor: extras.privilegedExecutor || (env.COGENTIA_SUPER_COP_ENABLED === "1" ? createSuperCopClient() : undefined) });
     return hostRouter;
   }
-  const communicationTransport = extras.communicationTransport || createDryRunTransport();
   const agentMailOptions = {credentialBroker:extras.agentMailCredentialBroker,post:extras.agentMailPost,getSession:extras.agentMailGetSession,isEnrolled:extras.agentMailIsEnrolled};
   // Status reports binding configuration (not effective COP permission).
   const agentMail = createAgentMail({...agentMailOptions,
@@ -3351,12 +3335,6 @@ export function createMcpCore(env = process.env, extras = {}) {
       }
       case "cogentia_communication_prepare":
         return prepareCommunicationSend(args);
-      case "cogentia_communication_send":
-        return executeCommunicationSend({
-          prepared: args.prepared,
-          authorization: args.side_effect_authorization,
-          transport: communicationTransport,
-        });
       case "cogentia_side_effect_grant":
         if (!args.prepared || typeof args.prepared !== "object") throw new Error("prepared is required");
         requireString(args.confirm, "confirm");

@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.side-effect-authorization
-version: 10
+version: 11
 status: "working-paper — experimental"
 name: side-effect-authorization
 description: >
@@ -72,7 +72,7 @@ At intermediate milestones, continue useful allowed work automatically instead o
 
 `gmail__create_draft` / `list_drafts` / `get_message` are fine without a grant.
 `gmail__send_message` / `send_draft` / `forward` / `reply_all` are disabled in the current implementation; prepare a draft and notify the Principal. `direct_send_exception` fields supplied by a caller are not accepted as proof of approval.
-Use `cogentia_communication_prepare` where available to prepare the draft; the Principal sends it.
+Use the native Gmail draft connector to create the actual draft. `cogentia_communication_prepare` is only a preview, not a stored draft. The simulated `cogentia_communication_send` route was retired on 2026-12-29; the Principal sends the draft.
 
 ## GitHub writes
 

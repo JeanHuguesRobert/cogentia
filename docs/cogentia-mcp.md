@@ -452,8 +452,7 @@ of independent third-party GitHub connector calls.
 | `cogentia_host_fs_read` | **P4** private-read | Bounded file read (`host.fs.read`) |
 | `cogentia_host_fs_search` | **P4** private-read | Bounded host search (`host.fs.search`) |
 | `cogentia_host_fs_write` | **P3 Mutate** + #171 | Bounded file write; fails closed without `side_effect_authorization` |
-| `cogentia_communication_prepare` | **P4** private-read | EXPOSE a `gmail.send` payload; does not send |
-| `cogentia_communication_send` | **P3 Mutate** + #171 | EXECUTE prepared mail; dry-run unless a transport is injected |
+| `cogentia_communication_prepare` | **P4** private-read | Read-only message preview; neither sends nor saves a draft |
 | `cogentia_side_effect_grant` | **P3 Mutate** + #171 | Mint UI: grant after EXPOSE; `confirm` must match `payload_hash` |
 | `cogentia_side_effect_record` | **P3 Mutate** + #171 | VERIFY after native execute: consume grant, hop `effect-verified`; does not send |
 

@@ -132,7 +132,6 @@
     "test:mcp-public-effect-boundary": "node scripts/check-mcp-public-effect-boundary.js",
     "test:host-dc": "node scripts/check-side-effect-authorization.js && node scripts/check-host-desktop-commander-provider.js",
     "test:communication-send": "node scripts/check-communication-send.js",
-    "reality:communication-send": "node scripts/ops/reality-test-communication-send.js",
     "reality:whatsapp-send": "node scripts/ops/reality-test-whatsapp-send.js",
     "test:effect-grant": "node scripts/check-effect-grant.js",
     "reality:host-dc-mcp": "node scripts/ops/reality-test-desktop-commander-mcp.js",
