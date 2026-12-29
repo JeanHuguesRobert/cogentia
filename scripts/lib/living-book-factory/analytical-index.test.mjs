@@ -27,3 +27,37 @@ test('index keeps identical input deterministic and uses full locations in JSON'
  assert.equal(indexMarkdown(x),indexMarkdown(analyticalIndex(input)));
  assert.match(indexMarkdown(x),/2 lignes, 1 documents/);
 });
+
+test('global lexical keys retain declaration provenance, local decisions are independent from locations',async()=>{
+ const {globalIndexKeys,localIndexKeys,indexKeyProducts}=await import('./analytical-index.mjs');
+ const registries=[...input.registries,{ref:'other',raw:'other',body:'## Autonomie de capacité\n**Type:** distinct definition'}];
+ const global=globalIndexKeys(registries);
+ const g=global.keys.find(k=>k.label==='Autonomie de capacité');
+ assert.equal(g.declarations.length,2);
+ const policy={schema:'living-book.index-key-policy/v0',book:'fixture',visibility:'public',add:[{id:'rare',label:'Première',forms:['Première']},{id:'stockage',label:'stockage local',forms:['stockage local']}],exclude:['Cogentia']};
+ const a=analyticalIndex({...input,registries,localPolicy:policy}),b=analyticalIndex({...input,registries,localPolicy:policy,documents:[]});
+ assert.deepEqual(a.global_keys,b.global_keys);assert.deepEqual(a.local_keys,b.local_keys);
+ assert.ok(a.entries.find(e=>e.id==='local:fixture:rare'));
+ assert.equal(a.entries.find(e=>e.label==='Cogentia'),undefined);
+ const p=indexKeyProducts(a);
+ assert.equal(p.locations.keys.find(k=>k.id==='local:fixture:rare').hits[0].line,5);
+ assert.ok(!p.local.additions.some(k=>'hits' in k));
+ assert.ok(!p.global.keys.some(k=>'hits' in k));
+ assert.ok(!p.proposals.keys.some(k=>k.id==='local:fixture:stockage'));
+ assert.throws(()=>localIndexKeys('fixture',global,{...policy,visibility:'private'}));
+ assert.throws(()=>localIndexKeys('fixture',global,{...policy,exclude:['missing']}));
+ assert.throws(()=>localIndexKeys('fixture',global,{...policy,add:[{id:'x',label:'Autonomie de capacité',forms:['autonomie']}]}));
+});
+
+test('shared editorial keys are inherited and independent of registry order',async()=>{
+ const {globalIndexKeys,indexKeyProducts}=await import('./analytical-index.mjs');
+ const registries=[...input.registries,{ref:'other',raw:'other',body:'## Autonomie de capacité\n**Type:** distinct definition'}];
+ const sharedPolicy={schema:'living-book.global-index-key-policy/v0',visibility:'public',add:[{id:'stockage-local',label:'stockage local',forms:['stockage local']}]};
+ assert.deepEqual(globalIndexKeys(registries,sharedPolicy),globalIndexKeys([...registries].reverse(),sharedPolicy));
+ const a=analyticalIndex({...input,registries,sharedPolicy});
+ assert.ok(a.entries.find(e=>e.id==='shared:stockage-local'&&e.kind==='shared'));
+ const p=indexKeyProducts(a);
+ assert.ok(p.local.inherited.includes('shared:stockage-local'));
+ assert.equal(p.locations.keys.find(k=>k.id==='shared:stockage-local').hits.length,2);
+ assert.throws(()=>globalIndexKeys(registries,{...sharedPolicy,visibility:'private'}));
+});

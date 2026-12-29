@@ -1,0 +1,16 @@
+schema: living-book.global-index-key-policy/v0
+visibility: public
+# Editorial lookup keys shared by books. These are not new definitions.
+add:
+  - id: intelligence-artificielle
+    label: Intelligence artificielle
+    forms:
+      - intelligence artificielle
+      - artificial intelligence
+  - id: jumeau-numerique
+    label: Jumeau numérique
+    forms:
+      - jumeau numérique
+      - jumeaux numériques
+      - digital twin
+      - digital twins
