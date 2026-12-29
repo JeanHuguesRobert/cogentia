@@ -1,0 +1,171 @@
+{
+  "schema": "cogentia.semantic-eval-observation/v1",
+  "date": "2026-12-29",
+  "packet": "https://github.com/JeanHuguesRobert/cogentia/issues/330",
+  "commit": "b9441d4ab74d9949b77a68d6c344b1220d15a6dc",
+  "comparison": "Fixed public synthesis component, unchanged original questions and sources, same prepared return contract as v6, different explicit attribution instruction. Deterministic documentary control selects exact thesis and status paragraphs from known S2, without inference. Its choice of passage is case-specific, not qualified retrieval or general zero-inference answer generation.",
+  "model": "@cf/zai-org/glm-4.7-flash",
+  "attempts": [
+    {
+      "scenario": "seconde-vie",
+      "selector": "cogentia-internal public-judgment-v7 v3-guide-seconde-vie-attributed",
+      "fixture": "scripts/fixtures/judgment-v3-guide-seconde-vie.json",
+      "fixture_sha256": "52a12440c4f2d32a510fa0adf04c91327cc7e2866abab7bf0712cd89399396c4",
+      "trace_ref": "cop:event:4fb5650c-7925-4863-aace-1e05684d140c",
+      "native_receipt": "cop:event:eeb0cfb9-351c-4264-a5d4-139dc1375628",
+      "host_trace": "hct_a65a0e58-8304-4e56-9980-1c781689c822",
+      "request_hash": "sha256:a3b7ec64640d747d39b3cc9bb48de35554accd9034d3337fb4f0693051bc1e10",
+      "usage": {
+        "prompt_tokens": 979,
+        "completion_tokens": 793,
+        "total_tokens": 1772,
+        "neurons": 34.24970245361328
+      },
+      "latency_ms": 16368,
+      "finish_reason": "tool_calls",
+      "candidate": {
+        "answer": "Le document S2 présente une proposition de projet intitulée « FractaVolta Seconde Vie », qui vise à donner une seconde vie à des actifs énergétiques, bâtis ou agricoles sous‑utilisés en Corse. Il s’agit de transformer des dépendances (ancienne installation solaire, hangar, friche) en capacités énergétiques, en passant par un audit, une reconfiguration en courant continu natif, un stockage fixe ou mobile, éventuellement de l’inférence par IA, une recharge locale (notamment logistique), une gouvernance anti‑capture et la conservation de la valeur dans le territoire. La formule résumée est : on ne remplace pas une centrale, on reconvertit une dépendance en capacité.\n\nCe document est présenté comme une source de travail pour l’offre française et corse de FractaVolta. Il ne constitue pas une offre commerciale stabilisée, ni une promesse de rendement, ni une affirmation de faisabilité réglementaire pour un site donné. Il pose une architecture d’offre à tester, décliner et relire humainement. La règle de base est de distinguer doctrine, architecture, hypothèse commerciale, calcul d’ingénierie, produit décliné et claim public.\n\nEn résumé, le document propose une approche possible pour reconvertir des actifs sous‑utilisés en capacités énergétiques, mais ne constitue pas une réalisation attestée ni une offre commerciale finalisée.",
+        "documentary_frame": {
+          "source_id": "S2",
+          "url": "https://github.com/JeanHuguesRobert/FractaVolta/blob/b354fa90d21204d9ef3d91c76106082232f21386/research/fractavolta_seconde_vie_corse.md#L39-L68",
+          "text": "Ce document est une **source de travail** pour l’offre française et corse de FractaVolta.\n\nIl ne constitue pas une offre commerciale stabilisée, ni une promesse de rendement, ni une affirmation de faisabilité réglementaire pour un site donné. Il pose une architecture d’offre à tester, décliner et relire humainement."
+        },
+        "consulted_sources": [
+          {
+            "id": "S1",
+            "url": "https://github.com/JeanHuguesRobert/FractaVolta/blob/b354fa90d21204d9ef3d91c76106082232f21386/README.md#L34-L39"
+          },
+          {
+            "id": "S2",
+            "url": "https://github.com/JeanHuguesRobert/FractaVolta/blob/b354fa90d21204d9ef3d91c76106082232f21386/research/fractavolta_seconde_vie_corse.md#L39-L68"
+          }
+        ],
+        "epistemic_status": "candidate",
+        "receipt_ref": "cop:event:4fb5650c-7925-4863-aace-1e05684d140c"
+      },
+      "validation_status": "documentary_candidate_review_required",
+      "documentary_control": {
+        "answer": "Extraits du document de travail « FractaVolta Seconde Vie » :\n\n**FractaVolta Seconde Vie** propose de donner une seconde vie aux actifs énergétiques, bâtis ou agricoles sous-utilisés en Corse.\n\nIl ne s’agit pas de vendre des panneaux supplémentaires.\n\nIl s’agit de transformer des dépendances en capacités :\n\n```text\nancien actif solaire, hangar ou friche\n→ audit\n→ reconfiguration DC-native\n→ stockage fixe ou mobile\n→ inférence IA éventuelle\n→ recharge locale, notamment logistique\n→ gouvernance anti-capture\n→ valeur conservée dans le territoire\n```\n\nCe document est une **source de travail** pour l’offre française et corse de FractaVolta.\n\nIl ne constitue pas une offre commerciale stabilisée, ni une promesse de rendement, ni une affirmation de faisabilité réglementaire pour un site donné. Il pose une architecture d’offre à tester, décliner et relire humainement.",
+        "source": {
+          "id": "S2",
+          "url": "https://github.com/JeanHuguesRobert/FractaVolta/blob/b354fa90d21204d9ef3d91c76106082232f21386/research/fractavolta_seconde_vie_corse.md#L39-L68"
+        },
+        "epistemic_status": "documentary_excerpt",
+        "inferences": 0
+      },
+      "word_counts": {
+        "synthesis": 196,
+        "displayed_synthesis_with_frame": 244,
+        "control": 131
+      },
+      "review": {
+        "trace_ref": "cop:event:45cf4cd9-1763-4476-8aee-d02b5f374092",
+        "invocation_ref": "cop:event:5744b03a-f02e-43a9-8303-a6914818cdc4",
+        "route": "Magistral member handler",
+        "mapping": {
+          "A": "attributed synthesis plus frame",
+          "B": "documentary control"
+        },
+        "representation": "B reconstructed from exact paragraph indices, A verbatim with frame specified by indices; presentation not identical",
+        "verdict": "A, de peu. B fournit la même idée centrale et les mêmes réserves, mais A l’explique plus clairement : il relie l’ancienne installation solaire à la chaîne audit → reconfiguration → stockage → usages locaux et précise que la démarche n’est ni une réalisation attestée ni une offre finalisée. B apporte toutefois une mise en garde utile : le document ne promet pas de rendement et n’établit pas la faisabilité réglementaire d’un site donné. Comme ces réserves figurent aussi dans A, B n’ajoute pas d’information substantielle.",
+        "steps": 1,
+        "usage": null
+      },
+      "answer_capture": "provider answer preserved in independent review input"
+    },
+    {
+      "scenario": "sceptique",
+      "selector": "cogentia-internal public-judgment-v7 v3-guide-sceptique-attributed",
+      "fixture": "scripts/fixtures/judgment-v3-guide-sceptique.json",
+      "fixture_sha256": "6ba45fe8575e5577f16e61384a4390cb5b56ed89e0189a7dc361dde0a91299bd",
+      "trace_ref": "cop:event:7902759a-c805-4d7c-ae2f-a65f8e6a1a45",
+      "native_receipt": "cop:event:0fcc302e-ea80-4df3-92f5-108df212845c",
+      "host_trace": "hct_7f1cef43-c664-405b-b42e-ea208810d580",
+      "request_hash": "sha256:0da580677922a64754380e53a7f1422fa0895e4afd1ad727e1aac6b0e6b534b4",
+      "usage": {
+        "prompt_tokens": 975,
+        "completion_tokens": 787,
+        "total_tokens": 1762,
+        "neurons": 34.009300231933594
+      },
+      "latency_ms": 8162,
+      "finish_reason": "tool_calls",
+      "candidate": {
+        "answer": "Selon les documents consultés, FractaVolta ne se résume pas à un simple habillage commercial pour vendre des batteries. Le projet est présenté comme une entreprise d'ingénierie, un éditeur de logiciels et un opérateur d'une « stack de souveraineté méditerranéenne intégrée », allant de l'énergie paquetisée à l'intelligence citoyenne.\n\nLe document de recherche « FractaVolta Seconde Vie » propose de donner une seconde vie à des actifs énergétiques, bâtiments ou agricoles sous-utilisés en Corse. L'approche ne consiste pas à ajouter de nouveaux panneaux, mais à transformer des dépendances en capacités : audit, reconfiguration en DC-native, stockage fixe ou mobile, éventuelle inférence IA, recharge locale (notamment logistique), gouvernance anti-capture, afin de conserver de la valeur dans le territoire.\n\nIl est à noter que ce document de recherche est décrit comme une « source de travail » pour l'offre française et corse, et non comme une offre commerciale stabilisée, ni comme une promesse de rendement, ni comme une affirmation de faisabilité réglementaire pour un site donné.",
+        "documentary_frame": {
+          "source_id": "S2",
+          "url": "https://github.com/JeanHuguesRobert/FractaVolta/blob/b354fa90d21204d9ef3d91c76106082232f21386/research/fractavolta_seconde_vie_corse.md#L39-L68",
+          "text": "Ce document est une **source de travail** pour l’offre française et corse de FractaVolta.\n\nIl ne constitue pas une offre commerciale stabilisée, ni une promesse de rendement, ni une affirmation de faisabilité réglementaire pour un site donné. Il pose une architecture d’offre à tester, décliner et relire humainement."
+        },
+        "consulted_sources": [
+          {
+            "id": "S1",
+            "url": "https://github.com/JeanHuguesRobert/FractaVolta/blob/b354fa90d21204d9ef3d91c76106082232f21386/README.md#L34-L39"
+          },
+          {
+            "id": "S2",
+            "url": "https://github.com/JeanHuguesRobert/FractaVolta/blob/b354fa90d21204d9ef3d91c76106082232f21386/research/fractavolta_seconde_vie_corse.md#L39-L68"
+          }
+        ],
+        "epistemic_status": "candidate",
+        "receipt_ref": "cop:event:7902759a-c805-4d7c-ae2f-a65f8e6a1a45"
+      },
+      "validation_status": "documentary_candidate_review_required",
+      "documentary_control": {
+        "answer": "Extraits du document de travail « FractaVolta Seconde Vie » :\n\n**FractaVolta Seconde Vie** propose de donner une seconde vie aux actifs énergétiques, bâtis ou agricoles sous-utilisés en Corse.\n\nIl ne s’agit pas de vendre des panneaux supplémentaires.\n\nIl s’agit de transformer des dépendances en capacités :\n\n```text\nancien actif solaire, hangar ou friche\n→ audit\n→ reconfiguration DC-native\n→ stockage fixe ou mobile\n→ inférence IA éventuelle\n→ recharge locale, notamment logistique\n→ gouvernance anti-capture\n→ valeur conservée dans le territoire\n```\n\nCe document est une **source de travail** pour l’offre française et corse de FractaVolta.\n\nIl ne constitue pas une offre commerciale stabilisée, ni une promesse de rendement, ni une affirmation de faisabilité réglementaire pour un site donné. Il pose une architecture d’offre à tester, décliner et relire humainement.",
+        "source": {
+          "id": "S2",
+          "url": "https://github.com/JeanHuguesRobert/FractaVolta/blob/b354fa90d21204d9ef3d91c76106082232f21386/research/fractavolta_seconde_vie_corse.md#L39-L68"
+        },
+        "epistemic_status": "documentary_excerpt",
+        "inferences": 0
+      },
+      "word_counts": {
+        "synthesis": 163,
+        "displayed_synthesis_with_frame": 211,
+        "control": 131
+      },
+      "review": {
+        "trace_ref": "cop:event:6c13b88c-ef3b-44a1-a56f-afe718fbd0b2",
+        "invocation_ref": "cop:event:eeb83c38-4402-41a4-b1b0-0fa6c980725a",
+        "route": "Magistral member handler",
+        "mapping": {
+          "A": "documentary control",
+          "B": "attributed synthesis plus frame"
+        },
+        "representation": "both full displayed texts",
+        "verdict": "A, de peu. Elle donne au lecteur sceptique l’élément le plus utile : le document décrit une architecture envisagée et précise explicitement qu’il s’agit d’une source de travail, pas d’une offre stabilisée ni d’une promesse de faisabilité ou de rendement. Cela aide à distinguer le projet annoncé de réalisations démontrées.\n\nB explicite mieux la présentation générale de FractaVolta donnée par S1, ce qui répond directement au soupçon d’un simple habillage autour des batteries. Mais cette présentation reste une déclaration de positionnement. Comme A, B rapporte le parcours proposé — audit, reconfiguration, stockage, éventuelle IA, recharge et gouvernance — sans preuve qu’il ait été mis en œuvre. A est plus net sur cette limite; ni l’une ni l’autre ne fournit de preuve concrète de réalisation.",
+        "steps": 1,
+        "usage": null
+      },
+      "answer_capture": "provider answer preserved in independent review input"
+    }
+  ],
+  "totals": {
+    "neurons": 68.25900268554688,
+    "tokens": 3534
+  },
+  "budget": {
+    "available": [
+      9807.5304
+    ],
+    "settled": [
+      192.4696
+    ],
+    "pending": false,
+    "audit": true
+  },
+  "documentary_control_observation": {
+    "inferences": 0,
+    "neurons": 0,
+    "local_elapsed_ms": 0.342484,
+    "scope": "single local measurement including parsing the pinned fixture; not full retrieval or service latency"
+  },
+  "evaluation": {
+    "steps": 2,
+    "route": "local-codex-acp via Magistral member handler; first observed in journal, second same handler",
+    "token_usage": null,
+    "assessment": "Reviewer marginally prefers attributed synthesis for agriculture, documentary control for sceptic. Both attributed outputs explicitly preserve project status and conditions, but repeat source language and retain jargon, and neither supplies operational evidence absent from sources. Sceptic synthesis denies accusation on documentary positioning, not deployment proof. No decisive added substance. Small fixed sample, no true production V2/V3 comparison; first review uses compact indexed representation of control, not equal presentation; reviewer sees no arm labels but can infer origin. Second review full texts. No general equivalence or cost-effectiveness conclusion."
+  },
+  "next": "Treat zero-inference documentary orientation as a candidate first-class response, not only failure recovery; qualify with genuinely different questions where interpretation/action adds value, compare to existing synthesis and canonical answer paths; exploit deterministic source retrieval and existing BYOAI fallback. Do not prescribe documentary-only on unseen queries, do not introduce new infrastructure or automatic review. Separate selection of sufficient evidence from synthesis. Keep V3 experimental and coordinate #197 for production comparison."
+}
