@@ -32,3 +32,37 @@ test('unknown is not success or zero spend; partial coverage and unfinished star
  const p=projectGuideObservations(text,{now:now(),limit:1});
  assert.equal(p.incomplete,1);assert.equal(p.state,'unknown');assert.equal(p.measured_native_neurons,null);assert.equal(p.coverage,'partial');
 });
+
+test('historical test is attributed only on exact evidence; the actual negative outcome remains visible',()=>{
+ const e={schema:'cogentia.guide-service-observation/v1',phase:'completed',id:'838736b4-3074-48f1-b242-ff7eb474c09c',
+ at:'2026-12-28T15:05:27.294Z',profile:'fractavolta',transport_finished:true,
+ outcome:'documentary_leads',reason:'guide_resident_not_enabled'};
+ const now=new Date('2026-12-29T10:00:00Z');
+ const project=rows=>projectGuideObservations(rows.map(x=>'GUIDE_OBSERVATION '+JSON.stringify(x)).join('\n'),{now});
+ const p=project([e,e]);
+ assert.equal(p.completed,1);assert.equal(p.state,'degraded_observed');assert.equal(p.assessment,'expected_test_only');
+ assert.equal(p.qualification.matched_expected_tests,1);assert.equal(p.qualification.unqualified,0);
+ assert.equal(p.latest.qualification.evidence_ref,'cps:eac043aee90d5e8adc90');
+ assert.equal(p.outcomes.synthesis_candidate,0);assert.equal(p.measured_native_neurons,null);
+ for(const changed of [{id:'different'},{at:'2026-12-28T15:05:27.295Z'},{reason:'other'},{profile:'privai'},{transport_finished:false}]){
+  const q=project([{...e,...changed,origin:'reality_test',expectation:'expected_degradation'}]);
+  assert.equal(q.qualification.matched_expected_tests,0);assert.equal(q.qualification.unqualified,1);
+  assert.equal(q.assessment,'degraded_observed');
+ }
+ const q=project([e,{...e,id:'different',at:'2026-12-28T16:00:00Z'}]);
+ assert.equal(q.assessment,'degraded_observed');assert.equal(q.qualification.unqualified,1);
+ const empty=project([]);assert.equal(empty.assessment,'unknown');assert.equal(empty.qualification.matched_expected_tests,null);
+ assert.equal(empty.outcomes.synthesis_candidate,undefined);
+});
+
+test('server issues the observation id and does not inherit claimed request or response provenance',()=>{
+ const res=new EventEmitter(),rows=[],headers={};
+ res.setHeader=(k,v)=>headers[k]=v;
+ observeGuideResponse(res,{profile:'privai',write:e=>rows.push(e),origin:'reality_test'});
+ captureGuideResponse(res,{ok:true,mode:'documentary_fallback',origin:'reality_test',expectation:'expected_degradation'});
+ res.emit('finish');
+ assert.equal(headers['X-Guide-Observation-Id'],rows[0].id);
+ assert.equal(rows[1].id,rows[0].id);assert.equal(rows[1].origin,undefined);
+ const p=projectGuideObservations(rows.map(x=>'GUIDE_OBSERVATION '+JSON.stringify(x)).join('\n'));
+ assert.equal(p.assessment,'degraded_observed');assert.equal(p.qualification.unqualified,1);
+});

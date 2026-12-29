@@ -11,9 +11,27 @@ const code=x=>typeof x==='string'&&/^[a-z][a-z0-9_.-]{0,95}$/.test(x)?x:null;
 const receipt=x=>typeof x==='string'&&/^cop:event:[a-f0-9-]{36}$/.test(x)?x:null;
 const modes=new Set(['conversational','cloudflare_resident','openrouter_free_fallback','canonical_cache','documentary_fallback','extractive_fallback']);
 const observers=new WeakMap();
+const outcomesKnown=['synthesis_candidate','cached_answer','documentary_leads','documentary_orientation','refused_or_failed','interrupted','unclassified'];
+// Retrospective attribution of the exact observed event, not a rewrite.
+// Source: Operium #88 CPS eac043aee90d5e8adc90; host trace
+// hct_99b24699-91f6-4734-925b-79a2fa2adbbd.
+const historicalTest=Object.freeze({
+ id:'838736b4-3074-48f1-b242-ff7eb474c09c',
+ at:'2026-12-28T15:05:27.294Z',profile:'fractavolta',
+ outcome:'documentary_leads',reason:'guide_resident_not_enabled',
+ evidence_ref:'cps:eac043aee90d5e8adc90'
+});
+function qualifyObservation(e){
+ if(e.transport_finished===true&&['id','at','profile','outcome','reason'].every(k=>e[k]===historicalTest[k]))
+  return {origin:'reality_test',expectation:'expected_degradation',conformance:'matched',evidence_ref:historicalTest.evidence_ref};
+ // Public request fields, including claimed test flags, never attest origin.
+ return {origin:'unqualified',expectation:null,conformance:'unknown',evidence_ref:null};
+}
 export function observeGuideResponse(res,{profile,transport,write=e=>console.log(prefix+JSON.stringify(e)),now=()=>new Date(),clock=()=>performance.now()}={}){
  if(observers.has(res))return;
  const base={schema,id:randomUUID(),profile:code(profile)||'unknown',transport:transport==='sse'?'sse':'json'};
+ // Server-generated correlation handle for subsequent trusted attribution.
+ if(typeof res.setHeader==='function')res.setHeader('X-Guide-Observation-Id',base.id);
  const started=clock();
  const emit=fields=>{try{write({...base,at:now().toISOString(),...fields})}catch{}};
  let result=null,done=false;
@@ -59,10 +77,16 @@ export function projectGuideObservations(lines,{now=new Date(),limit=2000}={}){
   }catch{invalid++;}
  }
  const outcomes=Object.create(null),reasons=Object.create(null),profiles=Object.create(null);let measured=0,neurons=0,latest=null;const refs=new Set();
- const accepted=new Set(['synthesis_candidate','cached_answer','documentary_leads','documentary_orientation','refused_or_failed','interrupted','unclassified']);
+ const accepted=new Set(outcomesKnown);
+ if(ends.size)for(const outcome of outcomesKnown)outcomes[outcome]=0;
+ let matchedTests=0,unqualified=0;
+ const unmatchedOutcomes=Object.create(null);
  for(const e of ends.values()){
   const outcome=accepted.has(e.outcome)?e.outcome:'unclassified';
   outcomes[outcome]=(outcomes[outcome]||0)+1;
+  const qualification=qualifyObservation(e);
+  if(qualification.conformance==='matched')matchedTests++;
+  else{unqualified++;unmatchedOutcomes[outcome]=(unmatchedOutcomes[outcome]||0)+1;}
   const profile=code(e.profile)||'unknown';const p=profiles[profile]??={completed:0,degraded:0};p.completed++;
   if(['documentary_leads','documentary_orientation'].includes(outcome))p.degraded++;
   const reason=code(e.reason);
@@ -70,14 +94,20 @@ export function projectGuideObservations(lines,{now=new Date(),limit=2000}={}){
   if(receipt(e.receipt_ref)&&quantity(e.usage?.neurons)!==null&&!refs.has(e.receipt_ref)){
    refs.add(e.receipt_ref);measured++;neurons+=e.usage.neurons;
   }
-  if(!latest||e.at>latest.at)latest={at:e.at,profile,outcome,reason,elapsed_ms:count(e.elapsed_ms)};
+  if(!latest||e.at>latest.at)latest={id:e.id,at:e.at,profile,outcome,reason,elapsed_ms:count(e.elapsed_ms),qualification};
  }
  const incomplete=[...starts.keys()].filter(id=>!ends.has(id)).length;
  const overdue=[...starts.values()].filter(e=>!ends.has(e.id)&&+now-Date.parse(e.at)>180000).length;
  const degraded=(outcomes.documentary_leads||0)+(outcomes.documentary_orientation||0);
- const state=!latest?'unknown':degraded?'degraded_observed':(outcomes.refused_or_failed||outcomes.interrupted||overdue)?'attention_required':outcomes.synthesis_candidate?'synthesis_observed':'unknown';
- return {schema:'cogentia.guide-effectiveness/v1',state,window_hours:24,observed_at:now.toISOString(),
-  coverage:rows.length>=limit||invalid?'partial':'retained_journal_only',completed:ends.size,incomplete,overdue,outcomes,reasons,profiles,
+ const state=degraded?'degraded_observed':(outcomes.refused_or_failed||outcomes.interrupted||overdue)?'attention_required':outcomes.synthesis_candidate?'synthesis_observed':'unknown';
+ const coverage=rows.length>=limit||invalid?'partial':'retained_journal_only';
+ const assessment=unmatchedOutcomes.documentary_leads||unmatchedOutcomes.documentary_orientation?'degraded_observed':
+  unmatchedOutcomes.refused_or_failed||unmatchedOutcomes.interrupted||overdue?'attention_required':
+  unmatchedOutcomes.synthesis_candidate?'synthesis_observed':
+  matchedTests>0&&unqualified===0&&incomplete===0&&coverage==='retained_journal_only'?'expected_test_only':'unknown';
+ return {schema:'cogentia.guide-effectiveness/v1',state,assessment,window_hours:24,observed_at:now.toISOString(),
+  coverage,completed:ends.size,incomplete,overdue,outcomes,reasons,profiles,
+  qualification:{matched_expected_tests:ends.size?matchedTests:null,unqualified:ends.size?unqualified:null},
   measured_native_receipts:measured,measured_native_neurons:measured?Number(neurons.toFixed(4)):null,latest};
 }
 let cached=null,pending=null;

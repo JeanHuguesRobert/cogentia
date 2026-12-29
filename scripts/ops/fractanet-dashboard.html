@@ -183,13 +183,14 @@
       const guideOk = data.guide?.ok === true;
       const backend = data.guide?.context?.retrieval_backend || "unknown";
       const effectiveness = data.guide?.effectiveness || {};
-      const effectState = ["degraded_observed","attention_required","synthesis_observed"].includes(effectiveness.state) ? effectiveness.state : "unknown";
+      const assessedEffect = effectiveness.assessment || effectiveness.state;
+      const effectState = ["degraded_observed","attention_required","synthesis_observed","expected_test_only"].includes(assessedEffect) ? assessedEffect : "unknown";
       const effectCount = Number.isSafeInteger(effectiveness.completed) ? effectiveness.completed : null;
       const bb = data.blackboard || {};
       const cards = [
         { title: "MCP HTTP", value: pill(mcpOk, mcpOk ? "healthy" : "degraded"), sub: data.mcp?.mcp || data.mcp?.error || "" },
         { title: "Guide", value: pill(guideOk, guideOk ? "healthy" : "degraded"), sub: data.guide?.service || data.guide?.error || "" },
-        { title: "Guide effectiveness (24h)", value: effectState, sub: effectCount===null?"No observation":`${effectCount} terminal observations (retained journal)` },
+        { title: "Guide effectiveness (24h)", value: effectState, sub: effectCount===null?"No observation":`${effectCount} terminal observations (retained journal)${Number.isSafeInteger(effectiveness.qualification?.matched_expected_tests) ? " · " + effectiveness.qualification.matched_expected_tests + " expected tests matched" : ""}` },
         { title: "Guide retrieval", value: backend, sub: "Selected Guide backend" },
         { title: "Attractors", value: `${bb.fresh_attractor_count ?? 0} fresh / ${bb.attractor_count ?? 0} total`, sub: bb.snapshot_at ? `updated ${bb.snapshot_at}` : "no snapshot" },
       ];

@@ -246,3 +246,43 @@ la correction autonome et leur raccordement au Sleep Cycle
 ne sont pas encore implémentés. Aucun test de consommation
 d'inférence ni changement de configuration n'est nécessaire
 pour cette étude.
+
+## Premier incrément qualifié — 29 décembre 2026
+
+Le journal d'origine a été relu, sans modification. La qualification
+rétrospective du seul Reality Test connu est rattachée à l'identifiant
+exact, à la date, au profil, au résultat et au motif constatés, ainsi
+qu'au reçu CPS eac043aee90d5e8adc90. Les traces historiques demeurent
+inchangées. Le projecteur conserve `state: degraded_observed` comme
+statistique historique et produit séparément `assessment:
+expected_test_only` lorsque les seuls traitements observés sont des tests
+négatifs conformes, sans traitement incomplet ni couverture partielle.
+Les autres observations restent d'origine non qualifiée, même si une
+requête publique prétend être un test. Aucun incident ni rétablissement
+n'est déduit de cette annotation.
+
+La réponse HTTP fournit maintenant un identifiant généré par le serveur,
+`X-Guide-Observation-Id`, pour rattacher une preuve ultérieure à un
+traitement exact. Cette corrélation n'est ni une authentification ni une
+attribution de test. L'annotation historique unique est explicite dans
+le projecteur ; le flux généralisé d'attribution via le canal mandaté et
+les reçus COP reste à développer lors du prochain incrément.
+
+Les compteurs de catégories absentes valent zéro dans une fenêtre
+contenant au moins un traitement terminal observé ; en l'absence de
+traitement, leur valeur reste inconnue. La mesure native reste null
+sans reçu mesuré. ONA sépare l'état historique de l'évaluation,
+présente les tests conformes comme neutres pour le score de santé, et
+ne classe plus la recherche sémantique inconnue en réussite. Le
+tableau FractaNet et la projection La Nasa préservent cette distinction,
+ainsi que la date de la preuve réelle, distincte de la date du poll.
+
+Relecture réelle, 29 décembre 10:43:34 UTC : 1 traitement, 1 test de
+dégradation conforme, 0 synthèse candidate, 0 traitement non qualifié,
+aucune consommation native mesurée ; état historique degraded_observed,
+évaluation expected_test_only. Aucun nouvel appel d'inférence.
+Tests unitaires, suite HTTP isolée y compris une prétention de test
+fournie par le client (ignorée), suite ONA et projection La Nasa
+qualifiés. Il s'agit de relecture avec le nouveau code local, pas d'une
+preuve de déploiement. Les transitions persistantes et les épisodes
+FBF restent le prochain incrément.
