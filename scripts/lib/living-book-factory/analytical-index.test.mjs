@@ -95,3 +95,10 @@ test('living candidate queue aggregates evidence, rejects incompatible snapshots
  assert.equal(after.local_decisions.find(k=>k.book==='fixture').dismissed[0].label,'CPS');
  assert.equal(after.candidates.find(k=>k.label==='CamelCase').observations.length,1);
 });
+
+test('two-letter editorial acronyms are supported and remain case sensitive',()=>{
+ const s={schema:'living-book.global-index-key-policy/v0',visibility:'public',add:[{id:'artificial-intelligence',label:'Intelligence artificielle',forms:['IA','AI']}]};
+ const body='IA et AI.\nia ai.';
+ const x=analyticalIndex({book:'fixture',selectionSha256:'test',registries:[],sharedPolicy:s,documents:[{path:'chapter.md',part:'Livre',raw:body,body,offset:0,meta:{title:'chapter'}}]});
+ assert.deepEqual(x.entries.find(k=>k.label==='Intelligence artificielle').hits.map(h=>h.line),[1]);
+});

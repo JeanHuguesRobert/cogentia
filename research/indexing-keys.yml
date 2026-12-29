@@ -7,6 +7,8 @@ add:
     forms:
       - intelligence artificielle
       - artificial intelligence
+      - IA
+      - AI
   - id: jumeau-numerique
     label: Jumeau numérique
     forms:

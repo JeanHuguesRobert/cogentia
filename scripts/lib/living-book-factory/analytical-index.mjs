@@ -107,7 +107,7 @@ export function localIndexKeys(book,global,policy=null){
  for(const a of adds){
   if(!a||Object.keys(a).sort().join(',')!=='forms,id,label'||typeof a.id!=='string'||!/^[a-z0-9][a-z0-9-]{0,63}$/.test(a.id)||
     typeof a.label!=='string'||!a.label.trim()||a.label.length>120||!Array.isArray(a.forms)||!a.forms.length||a.forms.length>30||
-    a.forms.some(f=>typeof f!=='string'||norm(f).length<3||f.length>120)||ids.has(a.id)||labels.has(norm(a.label))||byLabel.has(norm(a.label)))throw Error('invalid_local_index_key');
+    a.forms.some(f=>typeof f!=='string'||(norm(f).length<3&&!/^[A-Z]{2}$/.test(f))||f.length>120)||ids.has(a.id)||labels.has(norm(a.label))||byLabel.has(norm(a.label)))throw Error('invalid_local_index_key');
   ids.add(a.id);labels.add(norm(a.label));
   local.push({id:'local:'+book+':'+a.id,label:a.label,forms:[...new Set([a.label,...a.forms])].sort(cmp),registries:[],declarations:[]});
  }

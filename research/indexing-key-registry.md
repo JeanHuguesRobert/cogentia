@@ -82,11 +82,10 @@ plus riches restent à qualifier.
 La file est une projection, pas une deuxième autorité. La première
 file observée est conservée comme preuve dans
 [index-key-inbox-2026-12-29.json](evaluations/index-key-inbox-2026-12-29.json).
-Il reste à raccorder la régénération aux changements de sources et
-au Sleep Cycle, avec revue échantillonnée et mémorisation proportionnée
-des candidats encore pertinents. Le prototype ne conserve pas encore
-une histoire cumulative de toutes les découvertes disparues et
-n'installe aucun traitement périodique.
+La régénération périodique est désormais raccordée au Sleep Cycle.
+La file demeure une projection des découvertes actuelles ; la mémoire
+des décisions reste dans les sources, et les Judgments dans COP.
+
 
 ## Mise à jour en une opération
 
@@ -132,7 +131,7 @@ Le traitement utilise au plus 20 secondes de la fenêtre disponible,
 avec qualification de capacité aux frontières de lecture et de publication.
 Si une dépendance n'a pas été rafraîchie, si une source n'est pas
 admissible, ou si le budget est épuisé, la dernière génération valide
-reste accessible. Aucune promotion de candidat ni Judgment automatique.
+reste accessible. La régénération elle-même ne consomme aucune inférence et ne promeut aucun candidat.
 Les reçus du cycle (journal systemd et preuve COP à son terme) portent
 la phase, le statut, la durée, la génération, les nombres de Livres,
 documents, clés et candidats, et les révisions publiques épinglées.
@@ -161,6 +160,56 @@ déclare pas une synonymie : DGF n'est pas un autre nom de l'Autonomie
 de Capacité. Ne migrer vers Names que les noms réellement attestés.
 La résolution conceptuelle n'exige plus de modifier du JavaScript
 pour ajouter un nouveau nom déclaré.
+
+## Maturation régulière : premier lot et Judgment supervisé
+
+Premier lot de décisions éditoriales du 29 décembre 2026, pris par
+l'assistant à partir de la file réelle et des documents de référence :
+
+- Livre Vivant / Living Book et leurs pluriels : déclaration dans
+  Barons-Mariani/research/concepts.md, source souveraine livre_vivant.md.
+- Agent Mandaté / Mandated Agent et leurs pluriels : déclaration dans
+  le même registre, source souverainete_delegation_agents_mandates.md §10.
+- IA et AI : formes acronymiques de la clé commune Intelligence
+  artificielle. Le générateur accepte désormais les acronymes de deux
+  lettres, sans rechercher leur forme minuscule comme mot ordinaire.
+- KYS et Know Your Self : noms explicites de la déclaration existante
+  dans Cogentia. L'emploi Know Your Sources dans PrivAI reste une piste
+  à examiner, pas une synonymie ajoutée automatiquement.
+- A Conceptual Framework : rejet local dans Capable, motif conservé
+  dans son indexing-keys.yml.
+
+Le Sleep Cycle ordinaire, après une génération d'index vérifiée,
+exécute au maximum un lot de trois candidats par jour UTC, en
+privilégiant la présence dans plusieurs Livres puis les conventions
+typographiques. Le modèle reçoit des extraits bornés relus dans
+les révisions Git publiques citées. Le Judgment utilise le membre
+supervisé existant agent:jhn.subagent:worker, son routage habituel et
+le mandat/budget COP effectif. Aucun nouveau fournisseur, budget,
+mandat, calendrier ou stockage des décisions. Le lot tient dans
+une invocation, à l'intérieur de 60 secondes du budget résiduel ;
+le fournisseur peut être indisponible. La mission quotidienne et
+les empreintes des candidats permettent de ne pas réexaminer les
+mêmes preuves déjà examinées.
+
+Le retour structuré distingue clé globale, clé locale, nom attesté,
+concept à sourcer, rejet et report. Il reste consultatif : le texte
+du modèle n'est pas une modification de source. L'assimilation
+consiste à vérifier les propositions avec leurs sources puis
+enrichir les concepts.md ou indexing-keys.yml, comme pour le premier
+lot. Le journal COP conserve les propositions et leurs preuves ;
+seuls les registres éditoriaux portent les décisions effectives.
+
+Consultation des derniers Judgments, sans inférence :
+
+```sh
+node scripts/run-corpus-sleep-cycle.js --index-key-judgment-only --index-key-judgment-report --json
+```
+
+Déclenchement à la demande du même lot journalier, sur génération
+courante vérifiée et dans l'environnement du service mandaté :
+`--index-key-judgment-only --json`. Aucune invocation dans les modes
+spécialisés d'embedding, d'interaction ou de vérification d'index.
 
 ## Réalisation
 

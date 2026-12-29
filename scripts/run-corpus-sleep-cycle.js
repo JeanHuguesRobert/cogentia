@@ -21,6 +21,7 @@ import { runConfiguredBudgetAudit } from "./lib/corpus-sleep-cycle/configured-bu
 import { runConfiguredContinuationReview } from "./lib/corpus-sleep-cycle/configured-continuation-review.mjs";
 import { runDerivedProductReview } from "./lib/corpus-sleep-cycle/derived-product-review.mjs";
 import { runConfiguredBookIndexRefresh } from "./lib/corpus-sleep-cycle/configured-book-index-refresh.mjs";
+import { runConfiguredIndexKeyJudgment } from "./lib/corpus-sleep-cycle/configured-index-key-judgment.mjs";
 import { createSleepCycleMeter } from "./lib/corpus-sleep-cycle/resource-meter.mjs";
 
 function nowMs() {
@@ -159,6 +160,25 @@ async function runMeasuredCycle(options,meter) {
       isIdle:()=>options.force||qualifySystemAvailability(options).is_idle});
     recordPhase({name:"book_index_refresh",status:receipt.status,evidence:receipt});
     return {status:receipt.status,attention_required:["PARTIAL","failed"].includes(receipt.status),mode:"book_index_refresh_only",phases};
+  }
+
+  // The same governed Judgment is available on demand. A history read
+  // never invokes a provider. Targeted review requires a verified current index.
+  if(options.indexKeyJudgmentOnly){
+    const run=options.indexKeyJudgmentRunner||runConfiguredIndexKeyJudgment;
+    const remaining=()=>budget.maxWallTimeMs===null?60000:Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
+    let generation;
+    if(!options.indexKeyJudgmentReport){
+      const refresh=await (options.bookIndexRefreshRunner||runConfiguredBookIndexRefresh)({root,registryPath:options.registryPath,indexCache:options.bookIndexCache,
+        maxWallTimeMs:Math.min(20000,remaining()),reportOnly:true,isIdle:()=>options.force||qualifySystemAvailability(options).is_idle});
+      recordPhase({name:"book_index_refresh",status:refresh.status,evidence:refresh});
+      if(!refresh.current)return {status:refresh.status==="deferred"?"deferred":"completed_partial",attention_required:refresh.status!=="deferred",mode:"index_key_judgment_only",reason:refresh.code,phases};
+      generation=refresh.generation;
+    }
+    const receipt=await run({root,registryPath:options.registryPath,indexCache:options.bookIndexCache,expectedGeneration:generation,
+      reportOnly:!!options.indexKeyJudgmentReport,maxWallTimeMs:Math.min(60000,remaining()),isIdle:()=>options.force||qualifySystemAvailability(options).is_idle});
+    recordPhase({name:"index_key_judgment",status:receipt.status,evidence:receipt});
+    return {status:receipt.status,attention_required:["PARTIAL","failed"].includes(receipt.status),mode:"index_key_judgment_only",phases};
   }
 
   // Explicit local demand uses the same bounded phase, never the other missions.
@@ -313,6 +333,20 @@ async function runMeasuredCycle(options,meter) {
     if(receipt.status==="deferred"){
       return {status:"preempted",reason:receipt.code,availability,budget:budgetStatus(budget),phases};
     }
+  }
+
+  // One small editorial Judgment per UTC day, only on the current
+  // verified generation. The existing member runtime owns budget and dispatch.
+  const indexRefresh=phases.find(p=>p.name==="book_index_refresh")?.evidence;
+  if(!options.interactionsOnly&&indexRefresh?.current===true&&
+     (options.indexKeyJudgmentRunner||process.env.COGENTIA_MCP_STANDING_MISSION_ENABLED==="1")){
+    const run=options.indexKeyJudgmentRunner||runConfiguredIndexKeyJudgment;
+    const remaining=budget.maxWallTimeMs===null?60000:Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
+    const receipt=await run({root,registryPath:options.registryPath,indexCache:options.bookIndexCache,expectedGeneration:indexRefresh.generation,
+      maxWallTimeMs:Math.min(60000,remaining),isIdle:()=>options.force||qualifySystemAvailability(options).is_idle});
+    recordPhase({name:"index_key_judgment",status:receipt.status,evidence:receipt});
+    // A nonessential Judgment may defer; don't preempt the rest of the
+    // normal maintenance cycle merely because the model is unavailable.
   }
 
   // #266: deterministic review of a living derivative before Monte Carlo.
@@ -547,7 +581,8 @@ async function runMeasuredCycle(options,meter) {
           cop_budget_integrity: phases.find((p) => p.name === "cop_budget_integrity")?.evidence || null,
           continuation_condition_review: phases.find((p) => p.name === "continuation_condition_review")?.evidence || null,
           derived_product_review: phases.find((p) => p.name === "derived_product_review")?.evidence || null,
-          book_index_refresh: phases.find((p) => p.name === "book_index_refresh")?.evidence || null
+          book_index_refresh: phases.find((p) => p.name === "book_index_refresh")?.evidence || null,
+          index_key_judgment: phases.find((p) => p.name === "index_key_judgment")?.evidence || null
         }
       });
       result.cop_evidence = copResult;
@@ -574,6 +609,8 @@ function parseCliArgs() {
     derivedReviewOnly: args.includes("--derived-review-only"),
     bookIndexRefreshOnly: args.includes("--book-index-refresh-only"),
     bookIndexCheck: args.includes("--book-index-check"),
+    indexKeyJudgmentOnly: args.includes("--index-key-judgment-only"),
+    indexKeyJudgmentReport: args.includes("--index-key-judgment-report"),
     admitDerivedReview: args.includes("--admit-derived-review"),
   };
 
@@ -617,13 +654,14 @@ function parseCliArgs() {
 
 if (process.argv[1] && process.argv[1].includes("run-corpus-sleep-cycle.js")) {
   const cliOptions = parseCliArgs();
-  if([cliOptions.interactionsOnly,cliOptions.continuationReviewOnly,cliOptions.derivedReviewOnly,cliOptions.bookIndexRefreshOnly].filter(Boolean).length>1||
+  if([cliOptions.interactionsOnly,cliOptions.continuationReviewOnly,cliOptions.derivedReviewOnly,cliOptions.bookIndexRefreshOnly,cliOptions.indexKeyJudgmentOnly].filter(Boolean).length>1||
     (cliOptions.bookIndexCheck&&!cliOptions.bookIndexRefreshOnly)||
+    (cliOptions.indexKeyJudgmentReport&&!cliOptions.indexKeyJudgmentOnly)||
     (cliOptions.expectedUbikiaRevision&&!cliOptions.derivedReviewOnly)||
     (cliOptions.admitDerivedReview&&(!cliOptions.derivedReviewOnly||!/^[a-f0-9]{40}$/.test(cliOptions.expectedUbikiaRevision||"")))){
     console.error("SLEEP CYCLE ERROR: conflicting targeted review options");process.exit(1);
   }
-  if(!cliOptions.interactionsOnly&&!cliOptions.continuationReviewOnly&&!cliOptions.derivedReviewOnly&&!cliOptions.bookIndexRefreshOnly)cliOptions.embeddingWake=consumeEmbeddingWake();
+  if(!cliOptions.interactionsOnly&&!cliOptions.continuationReviewOnly&&!cliOptions.derivedReviewOnly&&!cliOptions.bookIndexRefreshOnly&&!cliOptions.indexKeyJudgmentOnly)cliOptions.embeddingWake=consumeEmbeddingWake();
   runCorpusSleepCycle(cliOptions).then((res) => {
     if (cliOptions.json) {
       console.log(JSON.stringify(res, null, 2));

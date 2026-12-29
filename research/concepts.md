@@ -522,6 +522,10 @@ A mechanism for distilling the core actionable kernel from broader deliberations
 
 ## KYS (Know Your Self) / Psychocognitive Analysis
 
+**Names:**
+- KYS
+- Know Your Self
+
 **Type:** protocol
 **Scope:** project-specific
 **Status:** Working
