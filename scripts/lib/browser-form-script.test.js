@@ -5,22 +5,37 @@ test('form recipe compiles fixed reviewed program, escaping arbitrary input',()=
  const script=compileNonSecretFormFill({fieldIndex:1,text:malicious,expectedUrl:'https://example.org/test'});
  assert.ok(script.includes(JSON.stringify(malicious)));
  assert.ok(script.includes('targetDocument.execCommand'));
+ assert.ok(script.includes('native_value_setter_unavailable'));
  assert.ok(!script.includes('form.submit('));
  assert.throws(()=>compileNonSecretFormFill({fieldIndex:80,text:'abc',expectedUrl:'https://example.org/test'}));
  assert.throws(()=>compileNonSecretFormFill({fieldIndex:1,text:'',expectedUrl:'https://example.org/test'}));
 });
 import {runInNewContext} from 'node:vm';
+function controlledField(doc,field,onWrite=()=>{}){
+ class NativeField {
+  set value(value){this._value=value;onWrite(value);}
+ }
+ class NativeEvent {constructor(type,options){this.type=type;this.bubbles=options.bubbles;}}
+ const events=[];
+ field.dispatchEvent=event=>events.push({type:event.type,bubbles:event.bubbles});
+ const initial=field.value;
+ Object.defineProperty(field,'value',{get(){return this._value},set(value){this._value=value},configurable:true});
+ field._value=initial;
+ doc.defaultView={HTMLInputElement:NativeField,HTMLTextAreaElement:NativeField,Event:NativeEvent};
+ return events;
+}
 test('single page.evaluate inserts once into text field with no submission or code injection',()=>{
- let sends=0,commands=0;
+ let sends=0,writes=0;
  const field={tagName:'INPUT',type:'text',autocomplete:'',isConnected:true,disabled:false,
    readOnly:false,value:'OLD',focus(){doc.activeElement=this},setSelectionRange(a,b){
      assert.deepEqual([a,b],[0,3]);}};
- const doc={activeElement:null,querySelectorAll:()=>[field],execCommand(name,ui,value){
-   assert.equal(name,'insertText');assert.equal(ui,false);commands++;field.value=value;return true;}};
+ const doc={activeElement:null,querySelectorAll:()=>[field],execCommand(){assert.fail('plain fields must not use rich editing')}};
+ const events=controlledField(doc,field,value=>{if(value)writes++});
  const suspicious='";send();/*';
  const result=runInNewContext(compileNonSecretFormFill({fieldIndex:0,text:suspicious,expectedUrl:'https://example.org/test'}),{document:doc,location:{href:'https://example.org/test'},send(){sends++}});
  assert.equal(result.ok,true);assert.equal(result.insertedLength,suspicious.length);
- assert.equal(field.value,suspicious);assert.equal(sends,0);assert.equal(commands,1);
+ assert.equal(field.value,suspicious);assert.equal(sends,0);assert.equal(writes,1);
+ assert.deepEqual(events,[{type:'input',bubbles:true},{type:'change',bubbles:true}]);
  assert.equal(result.submitted,false);
 });
 test('client script fails closed on unsupported email and secret autocomplete',()=>{
@@ -53,11 +68,12 @@ test('Core script targets a same-origin iframe without extension RPC modificatio
  const childDoc={activeElement:null,location:{origin:'https://demo.example'},querySelectorAll:()=>[childField],execCommand(name,ignored,value){
   assert.equal(name,'insertText');childField.value=value;return true;
  }};
+ const events=controlledField(childDoc,childField);
  const frame={isConnected:true,getAttribute:()=>'/inside',contentDocument:childDoc};
  const parent={querySelectorAll:(selector)=>selector==='iframe'?[frame]:[]};
  const out=runInNewContext(compileNonSecretFormFill({fieldIndex:0,text:'fake-123',expectedUrl:'https://demo.example/start',iframeIndex:0,expectedFrameOrigin:'https://demo.example'}),
  {document:parent,location:{href:'https://demo.example/start'},URL});
- assert.equal(out.ok,true);assert.equal(out.iframeIndex,0);assert.equal(childField.value,'fake-123');
+ assert.equal(out.ok,true);assert.equal(out.iframeIndex,0);assert.equal(childField.value,'fake-123');assert.equal(events.length,2);
 });
 test('cross-origin iframe refuses without guessing or falling back to main document',()=>{
  const frame={isConnected:true,getAttribute:()=> 'https://auth.example/login',contentDocument:null};
@@ -71,6 +87,7 @@ test('replacement cannot confirm a detached element even when its old value matc
  const field={tagName:'INPUT',type:'text',autocomplete:'',isConnected:true,disabled:false,readOnly:false,value:'old',
   focus(){doc.activeElement=this},setSelectionRange(){}};
  const doc={querySelectorAll:()=>[field],execCommand(name,ui,value){field.value=value;field.isConnected=false;return true}};
+ controlledField(doc,field,value=>{if(value)field.isConnected=false});
  const out=runInNewContext(compileNonSecretFormFill({fieldIndex:0,text:'new',expectedUrl:'https://example.org/test'}),{document:doc,location:{href:'https://example.org/test'}});
  assert.equal(out.ok,false);assert.equal(out.reason,'document_or_element_changed_after_edit');
 });
@@ -88,6 +105,7 @@ test('draft preparation writes only a verified empty field and preserves existin
    focus(){focuses++;doc.activeElement=this;if(focusText)this.value=focusText},
    setSelectionRange(){if(selectionText)this.value=selectionText}};
   const doc={activeElement:null,execCommand(command,ui,value){assert.equal(command,'insertText');assert.equal(ui,false);writes++;field.value=value;return true}};
+  controlledField(doc,field,value=>{if(value)writes++});
   const registry={epoch,resolveElementUid:x=>x===uid?field:null};
   const result=runInNewContext(compile({elementTarget:target,expectedUrl,text}),{document:doc,location:{href:expectedUrl},window:{__cogentiaNavigationAssistant:{elementIdentity:registry}}});
   assert.equal(result.submitted,false);

@@ -119,16 +119,23 @@ export function compileNonSecretFormFill({fieldIndex,text,expectedUrl,iframeInde
  }
  inserted=${site.writeParagraphs}(value,targetDocument,guard).ok;
  `:`
- // Use the native value setter + input/change events for controlled INPUT/TEXTAREA fields.
- // execCommand can change the DOM while leaving the application's controlled state stale.
- const proto=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
- const setter=Object.getOwnPropertyDescriptor(proto,'value')?.set;
- if(typeof setter!=='function')return {ok:false,reason:'native_value_setter_unavailable'};
- setter.call(el,'');
- setter.call(el,value);
- el.dispatchEvent(new Event('input',{bubbles:true}));
- el.dispatchEvent(new Event('change',{bubbles:true}));
- inserted=true;`}
+ if(kind==='contenteditable'){
+  // Rich editors have no native input value setter; preserve native editing
+  // events and the editor's undo/selection semantics.
+  inserted=targetDocument.execCommand('insertText',false,value);
+ }else{
+  // Use the native setter from the field's own document realm for controlled
+  // INPUT/TEXTAREA fields, then notify their application.
+  const view=targetDocument.defaultView;
+  const proto=el.tagName==='TEXTAREA'?view?.HTMLTextAreaElement?.prototype:view?.HTMLInputElement?.prototype;
+  const setter=proto&&Object.getOwnPropertyDescriptor(proto,'value')?.set;
+  if(typeof setter!=='function'||typeof view?.Event!=='function')return {ok:false,reason:'native_value_setter_unavailable'};
+  setter.call(el,'');
+  setter.call(el,value);
+  el.dispatchEvent(new view.Event('input',{bubbles:true}));
+  el.dispatchEvent(new view.Event('change',{bubbles:true}));
+  inserted=true;
+ }`}
  }
  if(${documentLocation}!==${urlLiteral}||!el.isConnected)
    return {ok:false,reason:'document_or_element_changed_after_edit'};
