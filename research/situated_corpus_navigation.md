@@ -1,7 +1,7 @@
 ---
 title: "Corpus situés et agents personnels — navigation documentaire des Livres Vivants"
 date: 2026-12-28
-last_modified_at: 2026-12-28
+last_modified_at: 2026-12-29
 language: fr
 visibility: public
 document_role: source
@@ -116,6 +116,55 @@ réponse du Guide, en cas de quota, d'indisponibilité ou de réponse
 insuffisante. Le lecteur peut choisir un agent sans que notre interface
 doive choisir son fournisseur ni faire un appel à sa place. La réponse
 externe peut être réimportée selon le mécanisme local existant.
+
+## Deux prestations complémentaires et permanentes — décision du 29 décembre 2026
+
+Le Guide fournit la meilleure réponse qu'il peut produire avec ses
+connaissances et ses ressources disponibles. **Chaque réponse est aussi
+accompagnée d'un prompt destiné à l'agent personnel du visiteur.**
+La restitution documentaire, la synthèse hébergée et la continuation
+externe ne sont pas des choix mutuellement exclusifs. L'assistant
+personnel peut disposer de meilleures capacités d'inférence et d'une
+meilleure connaissance de son utilisateur. Le Guide apporte son
+avantage documentaire propre, notamment la connaissance du Corpus et
+des moyens d'y trouver les sources utiles.
+
+Le prompt est un produit dérivé déterministe, disponible même sans
+synthèse et préparé aussi avant le premier appel. Il reste modifiable
+et son transfert volontaire. Préserver la question originale, le
+contexte situé, les liens et extraits pertinents, la réponse éventuelle
+et le moyen effectif de poursuivre la recherche. Ne pas confondre
+documents consultés et preuves de chaque affirmation.
+
+La vue locale du portail constitue le point d'entrée de cette
+coopération : elle explique à l'agent externe comment interroger le
+périmètre du Livre, accéder aux documents originaux et, si nécessaire,
+élargir sa recherche. Le prompt doit employer les adresses réellement
+servies, et non présenter les routes encore proposées comme disponibles.
+
+## Rattachement d'un site Web existant — Reality Case FractaVolta
+
+La face Site Web fait déjà partie des cinq faces du Livre Vivant.
+Elle peut être constituée par un site préexistant dont les pages et
+applications restent utiles indépendamment du manuscrit. La Factory
+doit pouvoir adopter cette face sans en remplacer l'accueil, les
+routes métier, le Guide ou la chaîne de publication.
+
+Le [Livre Vivant FractaVolta](https://github.com/JeanHuguesRobert/FractaVolta/tree/main/projects/fractavolta)
+a été amorcé dans son dépôt d'origine (commit 534a4ff8366cec0bfaa551a276c21eb8de08c81c).
+Le site Jekyll existant a pour source `docs/` et pour adresse
+https://fractavolta.com/. Au contrôle du 29 décembre, cette adresse
+répond 200 et /book.html répond 404. La sélection de travail du
+manuscrit a été validée par la Factory ; aucune nouvelle page du Livre
+n'est encore publiée sur le site.
+
+Ce cas révèle un besoin transversal : le catalogue des Livres
+et les vues situées doivent résoudre l'origine effective d'un Livre,
+y compris hors de barons-Mariani, à partir de manifestes et de preuves
+de publication admises. Ils ne doivent pas supposer que tous les
+Livres sont des sites statiques générés par la Factory. Le Guide
+FractaVolta et son BYOAI existants sont à réutiliser ; le rattachement
+du Livre, son profil documentaire et la vue située restent à qualifier.
 
 ## Actualisation et progression agile
 

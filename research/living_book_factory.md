@@ -5,7 +5,7 @@ description: "Operational specification derived from existing Living Book Realit
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-10-04"
-last_modified_at: "2026-12-28"
+last_modified_at: "2026-12-29"
 version: "0.8"
 status: "working-paper"
 license: "CC BY-SA 4.0"
@@ -110,6 +110,30 @@ The Commons bootstrap already made the latent architecture explicit by classifyi
 The Factory turns this repeated experience into a reusable operational layer while preserving local sovereignty.
 
 > **Make the project-specific intellectual and editorial work dominate the cost of creating a new Living Book.**
+
+### 1.1 Existing website as an adopted face (2026-12-29)
+
+The Site face is a constitutive function, not a requirement to generate
+a replacement website. An existing site may be adopted, retaining its
+own navigation, languages, applications, publication pipeline and
+governed capabilities. The Book, Magazine, Annexes, Guide and contribution
+surfaces may then be connected by explicit projections and links.
+
+Reality Case: [FractaVolta](https://github.com/JeanHuguesRobert/FractaVolta/tree/main/projects/fractavolta),
+source site `docs/`, public host https://fractavolta.com/.
+The initial working manuscript is in the sovereign FractaVolta repository;
+it has not yet been published on that site. The common scaffold was reused
+for source structures without copying the generated replacement site.
+Do not enroll an existing site in a whole-root replacement deployment
+by virtue of its new Living Book identity.
+
+The Factory must learn this adoption case before generalizing a manifest
+or deployment adapter. The catalogue and local Corpus views must resolve
+the actual source repository and public manifestations, not assume a
+central manuscript repository or a common static site implementation.
+See [situated Corpus navigation](situated_corpus_navigation.md), #274,
+#348 and #389. The Guide's permanent BYOAI continuation complements its
+best available answer (#337, #330).
 
 ## 2. Four-way classification
 
