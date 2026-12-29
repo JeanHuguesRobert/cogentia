@@ -25,7 +25,7 @@ export function normalizeJohnReadArguments(capability,args){
   return {...args};
  }
  if(args.action==='image'){if(!validateVisualRead(args))throw Error('john_visual_read_arguments_invalid');return {...args};}
- if(Object.keys(args).some(k=>!['action','tab_id','max_chars','include_url','expected_url','frame_id','expected_frame_origin','include_element_identity','browser_instance_id'].includes(k)) || !ACTIONS.has(args.action))
+ if(Object.keys(args).some(k=>!['action','tab_id','max_chars','include_url','include_links','expected_url','frame_id','expected_frame_origin','include_element_identity','browser_instance_id'].includes(k)) || !ACTIONS.has(args.action))
   throw Error('john_read_arguments_invalid');
  if(['structure','frames','context','frame_tree','frame_structure'].includes(args.action)){
   if(!Number.isSafeInteger(args.tab_id)||args.tab_id<1)throw Error('john_read_arguments_tab_required');
@@ -47,6 +47,7 @@ export function normalizeJohnReadArguments(capability,args){
  }
  if(args.max_chars!==undefined && (args.action!=='context'||!Number.isSafeInteger(args.max_chars)||args.max_chars<1||args.max_chars>12000))throw Error('john_read_arguments_invalid');
  if(args.include_url!==undefined && typeof args.include_url!=='boolean')throw Error('john_read_arguments_invalid');
+ if(args.include_links!==undefined&&(args.action!=='context'||typeof args.include_links!=='boolean'||(args.include_links&&!args.include_url)))throw Error('john_read_arguments_invalid: include_links requires context and include_url=true');
  // Sensitive paths are never included in the read selector; caller may ask
  // for URLs through existing explicit authorization and read exposure.
  return {...args};

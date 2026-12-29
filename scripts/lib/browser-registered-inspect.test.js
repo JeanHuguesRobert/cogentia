@@ -36,7 +36,7 @@ test('versioned registered personal extension supports ordinary gateway inspecti
       :code===SAFE_DOM_STRUCTURE_CODE
       ?{title:'Fixture',origin:'https://example.org',forms:1,fields:[{tag:'div',contenteditable:true,value:'NOT_EXPOSED'}]}
       :code.includes('iframe')?{origin:'https://example.org',frames:[]}
-      :{title:'Fixture',url,text:'Neutral fixture text'};
+      :{title:'Fixture',url,text:'Neutral fixture text',links:[{label:'Document',url:'https://example.org/doc',secret:'discard'}]};
     result={tab,value};
    }
    ext.send(JSON.stringify({jsonrpc:'2.0',id:req.id,result}));
@@ -69,7 +69,10 @@ test('versioned registered personal extension supports ordinary gateway inspecti
   assert.equal(structure.fields[0].contenteditable,true);
   assert.ok(!JSON.stringify(structure).includes('NOT_EXPOSED'));
   assert.equal((await read.execute({...select,action:'frames',tab_id:42})).frame_identity,'dom_index_not_cdp_frame_id');
-  assert.equal((await read.execute({...select,action:'context',tab_id:42,max_chars:7})).text,'Neutral');
+  const plain=await read.execute({...select,action:'context',tab_id:42,max_chars:7});
+  assert.equal(plain.text,'Neutral');assert.equal(plain.links,undefined);
+  const doc=await read.execute({...select,action:'context',tab_id:42,include_url:true,include_links:true});
+  assert.deepEqual(doc.links,[{label:'Document',url:'https://example.org/doc'}]);
   await assert.rejects(()=>read.execute({...select,action:'frame_tree',tab_id:42,expected_url:url}),e=>e.code==='BROWSER_INSTANCE_UNSUPPORTED');
   await assert.rejects(()=>read.execute({browser_instance_id:'absent',action:'tabs'}),e=>e.code==='BROWSER_INSTANCE_UNSUPPORTED');
   const interact=caps.find(c=>c.name==='browser.hosted.interact');
@@ -78,6 +81,6 @@ test('versioned registered personal extension supports ordinary gateway inspecti
   assert.deepEqual(receipt,{ok:true,inserted_length:15,tab_id:42,element_target:target,submitted:false});
   await assert.rejects(()=>fill.execute({...args,element_target:{...target,frame_id:'other-frame'},expected_frame_origin:'https://example.org'}),e=>e.code==='BROWSER_INSTANCE_UNSUPPORTED');
   await assert.rejects(()=>fill.execute({...args,element_target:{...target,browser_instance_id:'fracta2-hosted'}}),e=>e.code==='BROWSER_ELEMENT_TARGET_INVALID');
-  assert.deepEqual(seen,['tabs.list','tabs.list','page.evaluate','page.evaluate','page.evaluate','page.evaluate']);
+  assert.deepEqual(seen,['tabs.list','tabs.list','page.evaluate','page.evaluate','page.evaluate','page.evaluate','page.evaluate']);
  }finally{ext?.close();decoy?.close();await gate.close()}
 });

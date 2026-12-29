@@ -189,6 +189,24 @@ New proposals and historical reusable signing-key issuer bindings retain
 their exact-parent checks. This change does not migrate a subwork's
 allocation or issue any new child.
 
+### Documentary consultation (#324)
+
+The existing canonical `browser.hosted.inspect` context read supports
+`include_links: true` together with `include_url: true`. The trusted
+page-context recipe returns bounded visible HTTPS anchor labels and
+destinations alongside text (up to 80 links, with a combined character
+limit and a truncation indicator). The server projects only those fields;
+the default text-only read is unchanged. This is a read operation, not
+a click or a navigation grant. John can select a documentary destination
+and use the separately admitted semantic navigation reference to open it.
+No new mandate declaration or per-link human confirmation is needed.
+
+For successful canonical bounded executions, the returned John tool
+receipt now references the matching durable COP settlement
+(`canonical_accounting.receipt_ref` and `cop_spend.receipt_ref`).
+This is a projection of the recorded settlement, not another accounting
+event or a claim that the entire Cognitive Packet has completed.
+
 ### Navigation purpose/domain pilot (#324)
 
 The first signed semantic reference, `purpose-domain:jhn-hosted-browser:consult-web-document:v1`,

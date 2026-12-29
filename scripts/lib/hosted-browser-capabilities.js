@@ -6,6 +6,7 @@ import {projectSiteEditorRole,projectEditorContext,usesNativeRichEdit} from './b
 import {validElementTarget,ELEMENT_TARGET_SCHEMA,compileUidStructure,projectElementTarget,callUidFormFill} from "./browser-element-target.js";
 import {compileNonSecretFormFill} from "./browser-form-script.js";
 import { SAFE_DOM_STRUCTURE_CODE } from "./browser-safe-dom-structure.js";
+import {compileDocumentContext,projectDocumentLinks} from "./browser-document-context.js";
 import { createGatewaySession } from "./navigation-assistant/gateway-session.js";
 import { closeIdentifiedTab } from "./navigation-assistant/tab-close.js";
 import {createHostedFrameTransport} from "./browser-frame-cdp-transport.js";
@@ -132,6 +133,7 @@ export function createHostedBrowserCapabilities(options = {}) {
           tab_id: { type: "integer", minimum: 0 },
           max_chars: { type: "integer", minimum: 1, maximum: 12000 },
           include_url: { type: "boolean" },
+          include_links: {type:"boolean",description:"Opt-in HTTPS document links during context read with include_url=true."},
           include_element_identity: {type:"boolean"},
           expected_url: {type:"string",minLength:1,maxLength:4096},
           frame_id: {type:"string",minLength:1,maxLength:160},
@@ -335,10 +337,13 @@ export function createHostedBrowserCapabilities(options = {}) {
         if (action === "context") {
           const targetTabId = positiveInt(input.tab_id, "tab_id");
           const maxChars = boundedInteger(input.max_chars, 4000, 1, 12000);
+          const links=input.include_links===true;
+          if(input.include_links!==undefined&&(typeof input.include_links!=='boolean'||(links&&input.include_url!==true)))
+            throw capabilityError('BROWSER_ACTION_NOT_ALLOWED');
           const result = await rpc(gateway, "page.evaluate", {
             browser_instance_id: selected.id,
             tabId: targetTabId,
-            code: "(() => ({title:document.title,url:location.href,text:(document.body?.innerText||\"\").slice(0," + maxChars + ")}))()",
+            code: compileDocumentContext(maxChars,links),
           }, timeoutMs);
           const page = result.value || {};
           return {
@@ -346,6 +351,7 @@ export function createHostedBrowserCapabilities(options = {}) {
             title: page.title || "",
             url: input.include_url === true ? page.url || "" : originOf(page.url),
             text: String(page.text || "").slice(0, maxChars),
+            ...(links?projectDocumentLinks(page):{}),
           };
         }
         throw capabilityError("BROWSER_ACTION_NOT_ALLOWED");
