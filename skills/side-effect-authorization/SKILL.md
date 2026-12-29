@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.side-effect-authorization
-version: 6
+version: 7
 status: "working-paper — experimental"
 name: side-effect-authorization
 description: >
@@ -60,7 +60,7 @@ Reads stay ungated. Drafts are PREPARE, not EXECUTE.
 
 **Standing mandate first, per-act ceremony exceptional (Principal clarification 2026-11-15).** A durable authority for ordinary bounded work must support many independent technical effects with automatic validity/scope/revocation/budget checks, not ask for a fresh signature or human attention for every low-risk operation. Examples include direct-main non-sensitive corpus corrections, idempotent static-site publication of already agreed public material, and **creation of one nonconflicting DNS-only CNAME** beneath an existing Principal-controlled zone to a known reviewed origin. These are technical maintenance acts, not communications committing the Principal to third parties. Do not extend that presumption to NS/MX/mail changes, domain transfer, financial commitments, public declarations under the Principal's name, disclosure or unauthorized privilege escalation.
 
-The existing `assessPresumedEffect` is *advisory*. Its A/B/C projection is not itself a mandate condition or a requirement for human commissioning; apply the actual mandate and situated Measured Risk judgment (see [authority policy](../../instructions/AGENTS.policy-authority.md#ordinary-and-extraordinary-management-acts--commissioning-only-when-required-principal-decision-2026-12-22)). Distinguish a recommendation to review risk from a binding requirement to obtain the Principal's decision.
+For advisory risk assessment, use the existing `cogentia_risk_assess` / `assessProportionateRisk`. Its A/B/C projection is neither authority nor a commissioning condition; apply the actual mandate and situated Measured Risk judgment (see [authority policy](../../instructions/AGENTS.policy-authority.md#ordinary-and-extraordinary-management-acts--commissioning-only-when-required-principal-decision-2026-12-22)).
 
 The narrow historical `mintMandateDerivedGrant` helper still supports only the JHN workspace `host.fs.write` path. It is not the general standing-authority admission mechanism. **Observed on Fracta2 on 2026-12-28:** normal `host.process.run` is operational through the configured trusted standing-mission resolver, with `authority_origin: verified_mission` and `accounting_complete: true` (see [standing technical effects](../../docs/canonical-standing-technical-effects-fbf-2026-11-15.md), [#329](https://github.com/JeanHuguesRobert/cogentia/issues/329)). For ordinary acts already covered by the effective mandate, use that existing route and its automatic COP admission and receipts; do not require a separate interactive grant merely because the legacy helper is narrow. Reobserve current availability when material. Neither this observation nor this Skill grants or expands a mandate. Caller-supplied references are not independent authorization evidence.
 

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assessProportionateRisk} from './proportionate-risk.js';
-import {assessPresumedEffect} from './side-effect-authorization.js';
 const base={objective:'Deploy tested MCP Apps UI',expected_gain:'useful',exposure:'negligible',mandate_ref:'mandate:jhn:maintenance',recovery:'verified',durable_capacity_loss:false,ruin_possible:false,independent_recovery:true,third_party_commitment:false,critical_control_change:false,uncertain_tail:false};
 const assess=patch=>assessProportionateRisk({...base,...patch});
 test('A requires a valuable bounded reversible action, and never authorizes',()=>{
@@ -24,20 +23,6 @@ test('ruin, irreversible control changes, commitments or unbounded black swans c
 });
 test('missing assertions are never presumed safe; no caller can create a grant',()=>{
  const r=assessProportionateRisk({objective:'restart'});assert.equal(r.control,'C');assert.equal(r.ok,false);assert.ok(r.errors.includes('recovery_invalid'));
-});
-
-test('existing side-effect advisory can only escalate controls, not relax established mandate/third-party constraints',()=>{
- const safe={action_class:'git.commit',within_mandate:true,within_budget:true,recovery_verified:true,negligible_residue:true,low_exposure:true,privacy_cleared:true};
- assert.equal(assessPresumedEffect({...safe,risk_assessment:base}).decision,'mandate_derived_candidate');
- assert.equal(assessPresumedEffect({...safe,risk_assessment:{...base,ruin_possible:true}}).decision,'escalate');
- const review=assessPresumedEffect({...safe,risk_assessment:{...base,exposure:'bounded'}});
- assert.equal(review.decision,'escalate');
- assert.equal(review.reason,'proportionate_risk_review_required');
- assert.equal(review.risk.decision,'situated_risk_review');
- assert.equal(assessPresumedEffect({...safe,mandatory_confirmation:true,risk_assessment:{...base,exposure:'bounded'}}).decision,'platform_confirmation');
- assert.equal(assessPresumedEffect({...safe,action_class:'gmail.send',risk_assessment:{...base,exposure:'bounded'}}).decision,'explicit_principal_authorization');
- assert.equal(assessPresumedEffect({...safe,within_mandate:false,risk_assessment:base}).reason,'outside_mandate');
- assert.equal(assessPresumedEffect({...safe,action_class:'gmail.send',risk_assessment:base}).decision,'explicit_principal_authorization');
 });
 
 test('Nuance B++ preserves coarse B control without inventing authority',()=>{

@@ -15,59 +15,6 @@ import {
 import { asDecisionGrant, asExposeContinuation, isSuccessfulEffectReceipt } from "./side-effect-packets.js";
 import { maybeRecordCopEffectSpend } from "./cop-surface-accounting.js";
 import { isResolvedCallerAuth } from "./cogentia-mcp-auth.js";
-import { assessProportionateRisk } from "./proportionate-risk.js";
-
-/**
- * #285: Conservative effect-boundary classification. This is advisory only:
- * it never mints a Principal grant and never bypasses existing effect gates.
- * Recoverability must be proven by the caller rather than inferred from git.
- */
-export function assessPresumedEffect({
-  action_class,
-  within_mandate = false,
-  within_budget = false,
-  recovery_verified = false,
-  negligible_residue = false,
-  low_exposure = false,
-  privacy_cleared = false,
-  externally_engaging = false,
-  mandatory_confirmation = false,
-  risk_assessment = null,
-} = {}) {
-  const action = String(action_class || "").toLowerCase();
-  // Compose/save/update a draft is not transmission to a third party.
-  // It remains a remote effect and needs a verified recoverable grant, but
-  // must not be classified as an exceptional *sending* authorization.
-  const draftOnly = /^(gmail|email|communication|whatsapp)\.(draft|create_draft|update_draft|save_draft)$/.test(action);
-  const reserved = externally_engaging
-    // #285: new, nonconflicting DNS-only records may be ordinary technical work;
-    // delegation, mail routing and destructive replacement are not.
-    || /^dns\.(zone\.(delegate|transfer)|nameservers\.(set|replace|change)|mx\.(create|update|delete)|record\.(update|delete|replace))$/.test(action)
-    || /(^|\.)(send|publish|post|forward|reply|submit|disclose|contract|payment|transfer|purchase|sign|consent)(\.|$)/.test(action)
-    || /^(financial|legal)\.commit$/.test(action)
-    || /^(third_party|private|sensitive)\.disclose$/.test(action)
-    || (!draftOnly && (action.startsWith("gmail.")
-      || action.startsWith("whatsapp.")
-      || action.startsWith("communication.")));
-  if (reserved) return { decision: "explicit_principal_authorization", reason: "third_party_commitment" };
-  if (mandatory_confirmation) return { decision: "platform_confirmation", reason: "mandatory_external_control" };
-  if (!within_mandate) return { decision: "escalate", reason: "outside_mandate" };
-  if (!within_budget) return { decision: "escalate", reason: "budget" };
-  if (!privacy_cleared) return { decision: "escalate", reason: "privacy" };
-  if (!(recovery_verified && negligible_residue && low_exposure)) {
-    return { decision: "escalate", reason: "recovery_or_exposure_unproven" };
-  }
-  if (risk_assessment !== null) {
-    const risk = assessProportionateRisk(risk_assessment);
-    if (!risk.ok || risk.control === "C") return {
-      decision: "escalate", reason: "proportionate_risk_strong_control_required", risk
-    };
-    if (risk.control === "B") return {
-      decision: "escalate", reason: "proportionate_risk_review_required", risk
-    };
-  }
-  return { decision: "mandate_derived_candidate", reason: "bounded_recoverable_internal_effect" };
-}
 
 export const AUTHORIZATION_KIND = "cogentia.side_effect_authorization/v1";
 export { getAuthorizationStore, setAuthorizationStore, createMemoryStore };

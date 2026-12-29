@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assessPresumedEffect, mintMandateDerivedGrant, grantSideEffectAuthorization, attachExposePacket, canonicalPayloadHash, resetAuthorizationStore, executeAuthorizedEffect, validateSideEffectAuthorization } from "./side-effect-authorization.js";
+import { mintMandateDerivedGrant, grantSideEffectAuthorization, attachExposePacket, canonicalPayloadHash, resetAuthorizationStore, executeAuthorizedEffect, validateSideEffectAuthorization } from "./side-effect-authorization.js";
 import { resolveCallerAuth } from "./cogentia-mcp-auth.js";
 
 const safe = {
@@ -12,53 +12,6 @@ const safe = {
   low_exposure: true,
   privacy_cleared: true,
 };
-
-test("in-mandate recoverable internal effect is only a candidate", () => {
-  assert.equal(assessPresumedEffect(safe).decision, "mandate_derived_candidate");
-});
-test("email and third party effects never inherit presumed authority", () => {
-  for (const action_class of ["gmail.send", "gmail.forward", "communication.send", "whatsapp.send", "publication.publish", "legal.submit"]) {
-    assert.equal(assessPresumedEffect({ ...safe, action_class }).decision, "explicit_principal_authorization");
-  }
-  assert.equal(assessPresumedEffect({ ...safe, externally_engaging: true }).decision, "explicit_principal_authorization");
-});
-test("standing delegation distinguishes a small DNS-only addition from DNS authority changes", () => {
-  for (const action_class of ["dns.record.ensure", "site.deploy.static", "git.commit"]) {
-    assert.equal(assessPresumedEffect({ ...safe, action_class }).decision, "mandate_derived_candidate", action_class);
-  }
-  for (const action_class of ["dns.zone.delegate", "dns.zone.transfer", "dns.nameservers.change", "dns.mx.update", "dns.record.delete", "dns.record.replace"]) {
-    assert.equal(assessPresumedEffect({ ...safe, action_class }).decision, "explicit_principal_authorization", action_class);
-  }
-  assert.equal(assessPresumedEffect({ ...safe, action_class: "dns.record.ensure", within_mandate: false }).decision, "escalate");
-  assert.equal(assessPresumedEffect({ ...safe, action_class: "dns.record.ensure", recovery_verified: false }).decision, "escalate");
-  assert.equal(assessPresumedEffect({ ...safe, action_class: "dns.record.ensure", mandatory_confirmation: true }).decision, "platform_confirmation");
-});
-
-test("draft preparation is not sending, but still needs a verified mandate and recovery", () => {
-  for (const action_class of ["gmail.draft", "gmail.create_draft", "gmail.update_draft", "communication.draft"]) {
-    assert.equal(assessPresumedEffect({ ...safe, action_class }).decision, "mandate_derived_candidate");
-    assert.equal(assessPresumedEffect({ ...safe, action_class, recovery_verified: false }).decision, "escalate");
-    assert.equal(assessPresumedEffect({ ...safe, action_class, privacy_cleared: false }).decision, "escalate");
-    assert.equal(assessPresumedEffect({ ...safe, action_class, externally_engaging: true }).decision, "explicit_principal_authorization");
-  }
-});
-test("payments, signatures, sensitive disclosure and formal commitments require specific authority", () => {
-  for (const action_class of ["payment.execute", "financial.commit", "legal.commit", "contract.sign", "purchase.execute", "third_party.disclose", "private.disclose", "sensitive.disclose", "formal.submit", "communication.reply"]) {
-    assert.equal(assessPresumedEffect({ ...safe, action_class }).decision, "explicit_principal_authorization", action_class);
-  }
-});
-test("missing mandate, budget, privacy, recovery and platform gates fail closed", () => {
-  for (const key of ["within_mandate", "within_budget", "privacy_cleared", "recovery_verified", "negligible_residue", "low_exposure"]) {
-    assert.equal(assessPresumedEffect({ ...safe, [key]: false }).decision, "escalate");
-  }
-  assert.equal(assessPresumedEffect({ ...safe, mandatory_confirmation: true }).decision, "platform_confirmation");
-});
-
-test("a generic assent or continuation never authorizes an external send", () => {
-  for (const utterance of ["continuons", "oui j'autorise", "continue", "faisons cela"]) {
-    assert.equal(assessPresumedEffect({ ...safe, action_class: "gmail.send" }).decision, "explicit_principal_authorization", utterance);
-  }
-});
 
 test("caller-supplied mandate and recovery evidence cannot mint a grant", () => {
   resetAuthorizationStore();

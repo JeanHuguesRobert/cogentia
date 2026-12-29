@@ -34,7 +34,7 @@ review:
 
 `scripts/lib/proportionate-risk.js` exporte `assessProportionateRisk` : une fonction déterministe donnant un avis structuré de contrôle A/B/C fondé sur l'objectif, le gain attendu, l'exposition, la récupération indépendante, la perte durable de capacité, la possibilité de ruine, l'incertitude Black Swan, les engagements envers les tiers et les changements critiques du contrôle. Le gain ne lève jamais un risque de ruine ni les droits d'autrui. L'absence de faits requis conduit au niveau C par précaution, sans prétendre que la catastrophe est avérée.
 
-`cogentia_risk_assess` est un outil MCP de **lecture seule** sur cette fonction. Les réponses incluent `advisory_only=true`, `grants_authority=false`. Le branchement facultatif `risk_assessment` de `assessPresumedEffect` dans `side-effect-authorization.js` ne fait que *renforcer* les refus de contrôle ; il ne crée ni mandat, ni grant, ni privilège.
+`cogentia_risk_assess` est un outil MCP de **lecture seule** sur cette fonction. Les réponses incluent `advisory_only=true`, `grants_authority=false`.
 
 Tests :
 
@@ -67,6 +67,10 @@ Cette règle **prolonge**, sans créer de nouvelle doctrine concurrente, la [Rec
 **Contrat logiciel additif :** `assessProportionateRisk` accepte `alternative_paths` (jusqu'à six pistes documentées), avec `path`, `rationale`, `relative_risk`, `relative_effort`, `outcome_equivalence`, `unknowns`. Ce sont des **hypothèses de l'agent**, non des faits vérifiés ni un calcul automatique de la meilleure décision. La réponse retourne ces propositions avec `epistemic_status=agent_hypothesis_unverified` et `authorization_required_separately=true`. Elles ne modifient pas le contrôle A/B/C de l'acte original, son mandat ni son budget ; chaque effet alternatif doit être évalué en propre. La continuité cognitive pourra ultérieurement collecter les preuves et confronter les alternatives par un Reality Test.
 
 **Exemple :** avant de redémarrer un service MCP, tenter un diagnostic en lecture seule peut fournir une part importante de la valeur recherchée sans interruption ; ce diagnostic n'est toutefois pas « équivalent » à un redémarrage si le service est réellement bloqué. La qualification de résultat partiel doit rester explicite.
+
+## 29 décembre 2026 — Suppression du classificateur consultatif redondant
+
+`assessPresumedEffect` et ses tests dédiés ont été supprimés : aucun consommateur opérationnel identifié par l’audit du 28 décembre, nouvelle vérification du 29 décembre. La fonction consultative `assessProportionateRisk`, son outil MCP et les contrôles d’exécution réels demeurent. Le Mandat Suffisant ne dépend pas d’une seconde classification heuristique des permissions. Les constats du 28 décembre ci-dessous sont historiques.
 
 ## 28 décembre 2026 — Réconciliation de l'avis B avec le mandat
 

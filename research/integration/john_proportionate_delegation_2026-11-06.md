@@ -45,4 +45,6 @@ Classify **actual consequences**, not only tool names. A read can leak privacy; 
 
 Trusted channel authentication, Principal identity, COP MandateDeclaration, budget reservation, effect classification and disclosure rights are separate claims. The MCP tunnel alone does not make agent-held credentials proof of human presence. Verify once at the correct boundary, then reuse the scoped session and mandate for permitted actions. Resolve current Inseme canonical authority and budget before claiming any production permission; no auto-minted root grants.
 
+**Historical implementation (retired 2026-12-29):** the unused `assessPresumedEffect()` advisory helper was removed in favor of the existing risk assessment and actual mandate admission. This does not change the live reserved-act or draft-only controls.
+
 The `assessPresumedEffect()` advisory helper now distinguishes unsent draft preparation from transmission; eligibility still requires within-mandate/budget, privacy clearance, verified recovery and negligible exposure. It does NOT authorize Gmail writes by itself. Existing `john-root-mandate.js` reserved classes remain prohibited. Tests cover draft-versus-send and financial/sensitive acts. No production policy switch or bank access has been performed.
