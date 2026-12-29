@@ -1880,7 +1880,12 @@ uncommissioned turns.
 
 Through the existing admitted MCP `cogentia_host_process_run` route
 (target `node:fracta2`, provider `unix-process`, normal mode), compose
-these commands from `/srv/cogentia/repos/cogentia`:
+these commands from `/srv/cogentia/repos/cogentia`. The target is the
+canonical host node ID, not `resource://fracta2` (which is a resource
+reference, not the signed standing route target). On 29 December, using
+the resource reference caused `standing_operation_outside_signed_scope`;
+using the documented node ID restored the same operation through the
+existing verified mission, without changing any mandate or admission rule:
 
 ```sh
 # Compact view: contributed cells only, newest first, with observed coverage.

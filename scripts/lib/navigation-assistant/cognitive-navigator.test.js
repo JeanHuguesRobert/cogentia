@@ -26,7 +26,7 @@ test('local UI requires bearer for data, same origin for activation and has no a
  const calls=[];const {server,token,generation}=createNavigatorServer({navigator:{observe:async o=>{calls.push(o);return {total:0,groups:[]};},activate:async o=>{calls.push(o);return {ok:true};}}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;const auth={authorization:'Bearer '+token,'x-navigator-generation':generation};
  try{
-  const page=await fetch(base);assert.equal(page.status,200);assert.match(await page.text(),/Programme Core/);assert.equal(page.headers.get('cache-control'),'no-store');
+  const page=await fetch(base);assert.equal(page.status,200);const html=await page.text();assert.match(html,/Programme Core/);assert.match(html,/cogentia_host_process_run \(target: node:fracta2, provider: unix-process, execution_mode: normal\)/);assert.equal(page.headers.get('cache-control'),'no-store');
   assert.equal((await fetch(base+'/api/tabs?mode=sites')).status,401);assert.equal(calls.length,0);
   assert.equal((await fetch(base+'/api/tabs?mode=sites',{headers:auth})).status,200);assert.deepEqual(calls[0],{mode:'sites',query:''});
   const post=origin=>fetch(base+'/api/activate',{method:'POST',headers:{...auth,origin,'content-type':'application/json'},body:JSON.stringify({revision:1,tabId:2})});
