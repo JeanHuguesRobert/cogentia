@@ -590,3 +590,17 @@ test('daemon is restart-only, preserving fixed data directory, command and confi
   if(defect==='none'){assert.equal(r.runtime_mode,'living_code');assert.equal(r.new_pid,'124');assert.equal((await executeServiceRestart(request,f.adapter)).duplicate,true);assert.deepEqual(f.calls,['restart']);}
  }
 });
+
+ test('civic descriptor reuses fixed restart-only route and exact host health',async()=>{
+ const {CIVIC_SERVICE,validateRestartRequest,validateCollectionRequest}=await import('./service-deploy.mjs');
+ const d=serviceDescriptor(CIVIC_SERVICE),r={op:'service.restart',service:CIVIC_SERVICE,request_id:'civic-restart-fixture'};
+ assert(validateRestartRequest(r));assert(!validateRestartRequest({...r,command:'id'}));
+ assert(!validateDeployRequest({...r,op:'service.deploy',revision:a}));assert(!validateCollectionRequest({...r,op:'service.collect'}));
+ assert.equal(d.workingDirectory,'/srv/cogentia/repos/inseme/apps/platform/fracta');
+ assert.equal(d.healthHost,'pertitellu.baronsmariani.org');assert.equal(d.secondaryHost,'lepp.baronsmariani.org');
+ const proof={ok:true,identity_ready:true,source_at_startup:{inseme:{revision:a}}};
+ assert(d.healthy({...proof,service:'pertitellu-corte'}));assert(!d.healthy({...proof,service:'lepp-national'}));
+ assert(d.secondaryHealthy({...proof,service:'lepp-national'}));assert(!d.secondaryHealthy({...proof,service:'pertitellu-corte'}));
+ assert(!d.healthy({...proof,service:'pertitellu-corte',source_at_startup:null}));
+ assert.throws(()=>deploymentConfig(a,CIVIC_SERVICE),/restart_only_service/);
+});

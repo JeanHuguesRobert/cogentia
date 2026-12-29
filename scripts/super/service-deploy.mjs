@@ -11,9 +11,18 @@ export const SERVICE='mcp-cogentia.service';
 export const ONA_SERVICE='operium-node-agent.service';
 export const CONSENT_SERVICE='cogentia-jhn-consent.service';
 export const DAEMON_SERVICE='cogentia.service';
+export const CIVIC_SERVICE='pertitellu-fracta-preview.service';
 // Fixed, code-reviewed descriptors. A request selects a service, never supplies
 // an executable, config path, health URL, Unix identity or privilege policy.
 const descriptors=Object.freeze({
+  [CIVIC_SERVICE]:Object.freeze({
+    repo:'inseme',restartOnly:true,workingDirectory:'/srv/cogentia/repos/inseme/apps/platform/fracta',
+    drop:'/etc/systemd/system/pertitellu-fracta-preview.service.d/zz-delegated-restart.conf',
+    policy:'/var/lib/cogentia-super/service-deploy-civic-policy.json',
+    entry:'apps/platform/fracta/pertitellu-server.ts',health:'http://127.0.0.1:8893/health',
+    healthHost:'pertitellu.baronsmariani.org',healthy:body=>body?.ok===true&&body?.service==='pertitellu-corte'&&body?.identity_ready===true&&Boolean(body?.source_at_startup?.inseme?.revision),
+    secondaryHealth:'http://127.0.0.1:8893/health',secondaryHost:'lepp.baronsmariani.org',
+    secondaryHealthy:body=>body?.ok===true&&body?.service==='lepp-national'&&body?.identity_ready===true&&Boolean(body?.source_at_startup?.inseme?.revision),requireHardenedBaseline:true}),
   [DAEMON_SERVICE]:Object.freeze({
     repo:'cogentia',restartOnly:true,workingDirectory:'/var/lib/cogentia',
     args:' daemon --host 127.0.0.1 --port 8790',
@@ -561,11 +570,11 @@ async function deployFromProtectedBrokerSerial(r){
           if(safeUnit(state,revision,{hardened:true,service})&&state.ActiveState==='active'&&Number(state.MainPID)>0&&
              fs.realpathSync('/proc/'+state.MainPID+'/cwd')===cwd(revision,d)&&
              runtimeHardened(fs.readFileSync('/proc/'+state.MainPID+'/status','utf8'),uid)){
-            const response=await fetch(d.health,{redirect:'error',signal:AbortSignal.timeout(1500)});
+            const response=await fetch(d.health,{redirect:'error',signal:AbortSignal.timeout(d.healthHost?8000:1500),...(d.healthHost?{headers:{Host:d.healthHost}}:{})});
             const body=await response.json();
             if(response.ok&&d.healthy(body)){
               if(!d.secondaryHealth)return true;
-              const secondary=await fetch(d.secondaryHealth,{redirect:'error',signal:AbortSignal.timeout(1500)});
+              const secondary=await fetch(d.secondaryHealth,{redirect:'error',signal:AbortSignal.timeout(d.secondaryHost?8000:1500),...(d.secondaryHost?{headers:{Host:d.secondaryHost}}:{})});
               if(secondary.ok&&d.secondaryHealthy(await secondary.json()))return true;
             }
           }
