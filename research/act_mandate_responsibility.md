@@ -5,7 +5,8 @@ affiliation: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-06-05'
 last_modified_at: '2026-12-29'
 license: CC BY-SA 4.0
-status: working-note
+status: working-paper — working-note
+language: en
 corpus_role: source
 document_role: source
 document_kind: working-note
