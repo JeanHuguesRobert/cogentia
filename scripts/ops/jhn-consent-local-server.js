@@ -21,6 +21,7 @@ import {johnContinuationMandatePlan} from '../lib/jhn-continuation-mandate-plan.
 import {johnRepositoryMandatePlan} from '../lib/jhn-repository-mandate-plan.js';
 import {johnStandingMandatePlan} from '../lib/jhn-standing-mandate-plan.js';
 import {johnStepBudgetPlan} from '../lib/john-step-budget-extension.mjs';
+import {johnNavigationPurposePlan} from '../lib/jhn-navigation-purpose-mandate-plan.js';
 import {createJohnDailyNativePoolIssuer,johnNativeResourcePlan,nativeResourceAmendmentWorkClear} from '../lib/john-native-resource-policy.mjs';
 import {openExistingJohnCopStore} from '../lib/john-cop-existing-store.js';
 import {johnChatgptTurnMandatePlan,johnChatgptOwnedCloseMandatePlan} from '../lib/jhn-chatgpt-turn-mandate-plan.js';
@@ -50,10 +51,10 @@ function makeOptions(env) {
 
 export function createLocalConsentServer({workflow,origin,sourceAtStartup=null,enableDecision=false,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
   exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
-  exactStandingAmendmentPlan,exactNativeResourcePlan,exactStepBudgetPlan,workCommissioner=null,workObservation=null,judgmentRespond=null}={}) {
+  exactStandingAmendmentPlan,exactNativeResourcePlan,exactStepBudgetPlan,exactNavigationPurposePlan,workCommissioner=null,workObservation=null,judgmentRespond=null}={}) {
  const api=createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,exactContinuationAmendmentPlan,requestExactContinuationConsent,exactRepositoryAmendmentPlan,
     exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,requestExactChatgptTurnConsent,
-    exactStandingAmendmentPlan,exactNativeResourcePlan,exactStepBudgetPlan,workCommissioner,workObservation,judgmentRespond});
+    exactStandingAmendmentPlan,exactNativeResourcePlan,exactStepBudgetPlan,exactNavigationPurposePlan,workCommissioner,workObservation,judgmentRespond});
  const expectedHost=new URL(origin).host;
  return createServer(async(req,res)=>{
    const response=(status,body)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(body));};
@@ -127,6 +128,12 @@ async function main(){
    exactContinuationAmendmentPlan:()=>johnContinuationMandatePlan({store}),
    exactRepositoryAmendmentPlan:()=>johnRepositoryMandatePlan({store}),
    exactStandingAmendmentPlan:()=>johnStandingMandatePlan({store}),
+   exactNavigationPurposePlan:(source=store)=>{
+     try{
+       const verifyIssuer=createConfiguredStandingIssuerVerifier(process.env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS);
+       return johnNavigationPurposePlan({store:source,verifyIssuer});
+     }catch{return {ok:false,error:'navigation_purpose_plan_unavailable'}}
+   },
    exactStepBudgetPlan:(maxSteps,source=store)=>{
      try{
        const verifyIssuer=createConfiguredStandingIssuerVerifier(process.env.COGENTIA_JHN_ISSUER_AUTHORIZED_KEYS);

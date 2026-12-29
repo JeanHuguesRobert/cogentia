@@ -189,6 +189,30 @@ New proposals and historical reusable signing-key issuer bindings retain
 their exact-parent checks. This change does not migrate a subwork's
 allocation or issue any new child.
 
+### Navigation purpose/domain pilot (#324)
+
+The first signed semantic reference, `purpose-domain:jhn-hosted-browser:consult-web-document:v1`,
+stands for a fixed, versioned domain/purpose contract in the existing positive
+scope representation. Its current trusted realization is the canonical
+one-shot HTTPS opening contract on `fracta2-hosted`. The client still uses
+`browser.hosted.interact` with `action: "open"`; the adapter derives the
+semantic reference from the actual operation and bound browser, not a
+caller-supplied label. The existing independently verified mandate,
+current version, budget reservation and exact receipt gate apply. The
+technical capability is not added to the signed scope. The settlement
+records the semantic authority reference, mandate version, technical
+capability and argument hash. No click, entry, form submission, close
+or publication is admitted by this adapter. The operation description
+does not prove every remote page-side effect or the caller's full intent.
+
+The protected issuer computes a read-only exact plan; the existing
+Supabase Principal interface accepts only its hash, rechecks that plan
+in the canonical transaction, and records the existing authenticated
+owner direct intent. The agent cannot apply it. No new credit, grant
+mechanism, or per-act human approval. This is a migration pilot using a
+semantic policy reference in `allowed_actions`, not a generalized
+purpose/domain schema or arbitrary capability inference.
+
 ### Continuity of subwork commissioning (#324)
 
 The host-internal subwork commissioner may reuse an existing parent work

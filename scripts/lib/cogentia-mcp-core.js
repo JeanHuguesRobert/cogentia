@@ -3,6 +3,7 @@ import {listRegisteredMcpAppTools,callRegisteredMcpAppTool} from "./cogentia-mcp
 import {executeJohnCanonicalForm} from "./john-cop-form-execution.js";
 import {executeJohnCanonicalBounded} from "./john-cop-bounded-execution.js";
 import {navigationOpenContract} from "./john-cop-navigation-contract.js";
+import {executeJohnNavigationPurpose} from "./john-navigation-purpose-execution.mjs";
 import {resolveMandate} from "../../../inseme/packages/cop-core/src/governed-act.js";
 import {executeJohnCanonicalUpload} from "./john-cop-upload-execution.js";
 import {executeJohnCanonicalRead} from "./john-cop-read-execution.js";
@@ -2969,10 +2970,9 @@ export function createMcpCore(env = process.env, extras = {}) {
               verifyIssuer=createConfiguredStandingIssuerVerifier(authorizedKeysPath);
             }
             catch{return {ok:false,executed:false,error:"canonical_bounded_issuer_unavailable"}}
-            return executeJohnCanonicalBounded({store,auth:callOpts.auth,request:req,
-              capability:navigationContract.capability.name,mandate_ref,version_pin:mandate?.version,
-              verifyIssuer,validateArguments:navigationContract.validateArguments,
-              run:admission=>runJohnRequest(req,{env,capabilities:[navigationContract.capability],...admission,requiredEvents:false})});
+            return executeJohnNavigationPurpose({store,auth:callOpts.auth,request:req,
+              mandate_ref,version_pin:mandate?.version,verifyIssuer,contract:navigationContract,
+              run:(admission,capability)=>runJohnRequest(req,{env,capabilities:[capability],...admission,requiredEvents:false})});
           }
         });
         const boundedAdapter=boundedAdapters.get(req.capability);
@@ -3011,7 +3011,8 @@ export function createMcpCore(env = process.env, extras = {}) {
               yield:completed?.data?.result?.yield||null,
               accounting:settled?.data||null,
               canonical_accounting:{mandate_ref:result.canonical_mandate_ref,
-                settled_steps:result.settled_steps},
+                settled_steps:result.settled_steps,
+                ...(result.canonical_authority_ref?{authority_ref:result.canonical_authority_ref}:{})},
               events_count:e.length,events:e};
           }finally{canonicalStore.close()}
         }

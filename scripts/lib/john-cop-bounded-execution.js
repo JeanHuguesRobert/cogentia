@@ -4,6 +4,7 @@
  */
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {assessJohnCopAuthority} from './john-cop-authority-preflight.js';
+import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 const refuse=error=>({ok:false,executed:false,error});
 
 export function validBoundedOnceEnvelope(request,capability){
@@ -18,7 +19,7 @@ export function validBoundedOnceEnvelope(request,capability){
 }
 
 export async function executeJohnCanonicalBounded({
- store,auth,request,capability,mandate_ref,version_pin,verifyIssuer,validateArguments,
+ store,auth,request,capability,authorityCapability=capability,mandate_ref,version_pin,verifyIssuer,validateArguments,
  run,limits,receiptNamespace='john-bounded',errors={}
 }={}){
  const b=request?.execution_budget;
@@ -29,7 +30,8 @@ export async function executeJohnCanonicalBounded({
    return refuse(err('envelope','canonical_bounded_envelope_invalid'));
  const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id:'budget:'+mandate_ref,
   ...(limits?{limits}:{}),require_authority_grant:true});
- const pre=assessJohnCopAuthority({store,auth,mandate_ref,version_pin,capability,ledger,
+ // Authority reference is a trusted adapter input, never a request field.
+ const pre=assessJohnCopAuthority({store,auth,mandate_ref,version_pin,capability:authorityCapability,ledger,
   verifyIssuer,transport_mandate_label:'mandate:chatgpt-corpus-coding'});
  if(!pre.preflight_ok)return refuse(pre.error||err('preflight','canonical_bounded_preflight_denied'));
  const reserved=ledger.reserve({idempotency_key:receiptNamespace+':'+request.request_id,
@@ -43,7 +45,9 @@ export async function executeJohnCanonicalBounded({
  const stepsValid=Number.isInteger(settlement?.observed_steps)&&settlement.observed_steps>=0&&settlement.observed_steps<=b.max_steps;
  const steps=stepsValid?settlement.observed_steps:b.max_steps;
  const recorded=ledger.settle({reservation_id:reserved.reservation.reservation_id,
-  expected_version:ledger.snapshot().version,usage:{max_steps:steps}});
+  expected_version:ledger.snapshot().version,usage:{max_steps:steps},
+  ...(authorityCapability!==capability?{evidence:{semantic_authority_ref:authorityCapability,
+    mandate_version:version_pin,technical_capability:capability,arguments_hash:hashPayload(request.input.arguments)}}:{})});
  if(!recorded.ok)return {ok:false,executed:true,error:err('settlement','canonical_bounded_settlement_unknown'),reservation_id:reserved.reservation.reservation_id};
  const receipts=Array.isArray(events)?events.filter(x=>x.type==='john.tool.receipt'): [];
  if(error||!stepsValid||settlement.internal_effects!==1||settlement.external_effects!==0||
@@ -54,5 +58,5 @@ export async function executeJohnCanonicalBounded({
   return {ok:false,executed:true,error:err('result','canonical_bounded_result_not_confirmed'),settled_steps:steps,
    ...(diagnostic?{diagnostic}:{})};
  }
- return {ok:true,executed:true,events,settled_steps:steps,canonical_mandate_ref:mandate_ref};
+ return {ok:true,executed:true,events,settled_steps:steps,canonical_mandate_ref:mandate_ref,...(authorityCapability!==capability?{canonical_authority_ref:authorityCapability}:{})};
 }

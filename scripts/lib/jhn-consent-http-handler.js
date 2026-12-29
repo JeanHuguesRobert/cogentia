@@ -29,7 +29,7 @@ function matchesExactMandatePlan(presented,expected) {
 export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmendmentPlan,exactAgentMailProvisionAmendmentPlan,exactAgentMailDecommissionPlan,
   exactContinuationAmendmentPlan,requestExactContinuationConsent,
   exactRepositoryAmendmentPlan,exactChatgptTurnAmendmentPlan,exactChatgptOwnedCloseAmendmentPlan,
-  requestExactChatgptTurnConsent,exactStandingAmendmentPlan,exactNativeResourcePlan,exactStepBudgetPlan,workCommissioner=null,workObservation=null,judgmentRespond=null}={}) {
+  requestExactChatgptTurnConsent,exactStandingAmendmentPlan,exactNativeResourcePlan,exactStepBudgetPlan,exactNavigationPurposePlan,workCommissioner=null,workObservation=null,judgmentRespond=null}={}) {
   if(!workflow||typeof workflow.inspect!=='function'||typeof workflow.decide!=='function'||typeof workflow.authenticate!=='function')
     throw Error('canonical_consent_workflow_required');
   if(typeof origin!=='string'||!/^https:\/\/[^/]+$/.test(origin))
@@ -45,16 +45,17 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     const isDirectStandingApply=url.pathname==='/api/cop/principal-consent/standing-apply';
     const isNativeResourceApply=url.pathname==='/api/cop/principal-consent/native-resource-apply';
     const isStepBudgetApply=url.pathname==='/api/cop/principal-consent/step-budget-apply';
+    const isNavigationPurposeApply=url.pathname==='/api/cop/principal-consent/navigation-purpose-apply';
     const mailRoute=/^\/api\/cop\/principal-consent\/(agent-mail(?:-provision)?)-(apply|status|decommission)$/.exec(url.pathname);
     const isContinuationRequest=url.pathname==='/api/cop/principal-consent/continuation-request';
     const isRepositoryRequest=url.pathname==='/api/cop/principal-consent/repository-request';
     const isChatgptRequest=url.pathname==='/api/cop/principal-consent/chatgpt-turn-request';
     const match=/^\/api\/cop\/principal-consent\/([a-f0-9-]{36})$/.exec(url.pathname);
-    if(!isJudgmentResponse&&!observation&&!mailRoute&&!isWorkCommission&&!isDirectStandingApply&&!isNativeResourceApply&&!isStepBudgetApply&&!isContinuationRequest&&!isRepositoryRequest&&!isChatgptRequest&&(!match||!ID.test(match[1])))return denied(404,'consent_route_not_found');
+    if(!isJudgmentResponse&&!observation&&!mailRoute&&!isWorkCommission&&!isDirectStandingApply&&!isNativeResourceApply&&!isStepBudgetApply&&!isNavigationPurposeApply&&!isContinuationRequest&&!isRepositoryRequest&&!isChatgptRequest&&(!match||!ID.test(match[1])))return denied(404,'consent_route_not_found');
     const notebook=observation?url.searchParams.get('notebook'):null;
     if(observation&&(request.method!=='GET'||(url.search&&
        (observation[1]||[...url.searchParams.keys()].length!==1||!['orders','work','results','judgment'].includes(notebook)))))return denied(405,'method_not_allowed');
-    if((isJudgmentResponse||mailRoute||isWorkCommission||isDirectStandingApply||isNativeResourceApply||isStepBudgetApply||isContinuationRequest||isRepositoryRequest||isChatgptRequest)&&request.method!=='POST')return denied(405,'method_not_allowed');
+    if((isJudgmentResponse||mailRoute||isWorkCommission||isDirectStandingApply||isNativeResourceApply||isStepBudgetApply||isNavigationPurposeApply||isContinuationRequest||isRepositoryRequest||isChatgptRequest)&&request.method!=='POST')return denied(405,'method_not_allowed');
     if(request.method==='POST'&&request.headers.get('origin')!==origin)
       return denied(403,'cross_origin_decision_forbidden');
     const token=request.headers.get('authorization')?.match(/^Bearer\s+([^\s]+)$/i)?.[1];
@@ -124,6 +125,26 @@ export function createJhnConsentHttpHandler({workflow,origin,exactAgentMailAmend
     // plan. No intermediate challenge, second approval, or expiration link.
     // Distinct intentional Principal action; never repurpose the historical
     // standing link to approve an additional budget policy.
+    if(isNavigationPurposeApply){
+      if(typeof exactNavigationPurposePlan!=='function'||typeof workflow.applyAuthenticated!=='function')
+        return denied(403,'navigation_purpose_apply_not_enabled');
+      let body;
+      try{const raw=await request.text();if(url.search||raw.length>256)throw Error('invalid');body=JSON.parse(raw);}
+      catch{return denied(400,'invalid_navigation_purpose_request');}
+      if(!body||Object.keys(body).join(',')!=='plan_hash'||!/^sha256:[a-f0-9]{64}$/.test(body.plan_hash||''))
+        return denied(400,'exact_navigation_purpose_plan_required');
+      const plan=exactNavigationPurposePlan();
+      if(!plan?.ok)return denied(409,plan?.error||'navigation_purpose_plan_unavailable');
+      if(plan.already_authorized_in_scope)
+        return reply(200,{ok:true,already_authorized_in_scope:true,mandate_ref:plan.mandate_ref,mandate_version:plan.version});
+      if(plan.plan_hash!==body.plan_hash)return denied(409,'navigation_purpose_plan_changed');
+      const applied=await workflow.applyAuthenticated({session,mandate:plan.mandate,
+        beforeApply:(proposal,tx)=>{
+          const current=exactNavigationPurposePlan(tx);
+          return current?.plan_hash===body.plan_hash&&matchesExactMandatePlan(proposal,current);
+        }});
+      return applied?.ok?reply(200,applied):denied(409,applied?.error||'navigation_purpose_apply_failed');
+    }
     if(isStepBudgetApply){
       if(typeof exactStepBudgetPlan!=='function'||typeof workflow.applyAuthenticated!=='function')
         return denied(403,'step_budget_apply_not_enabled');
