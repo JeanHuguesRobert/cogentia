@@ -1,0 +1,110 @@
+---
+title: "Registre vivant des clés d’indexation"
+date: 2026-12-29
+language: fr
+visibility: public
+document_role: source
+document_kind: design
+status: working-paper
+lifecycle_state: working
+update_policy: UP-DEFAULT-REVIEWED
+---
+
+# Registre vivant des clés d’indexation
+
+Décision du Principal le 29 décembre 2026 : distinguer ce que l’on
+cherche et les localisations trouvées ; mutualiser les clés globales
+et spécialiser les clés locales ; faire vivre le registre à partir
+de candidats découverts par plusieurs méthodes déterministes.
+La convention d’écriture du Principal (Majuscules de Plusieurs Mots,
+sigles, CamelCase) est un signal utile, non une définition automatique.
+
+## Relations avec les concepts.md
+
+Les `research/concepts.md` sont des registres sémantiques distribués :
+définitions, types, statut, relations parent/enfant et références.
+Ils demeurent sources souveraines de ces déclarations.
+
+L’index des clés globales en dérive les intitulés, variantes explicitement
+déclarées et acronymes parenthétiques. La normalisation lexicale peut
+rapprocher des intitulés identiques mais conserve toutes leurs
+déclarations et provenances : elle ne conclut pas à l’identité de leurs
+définitions. Les alias larges de recherche du résolveur existant
+ne sont pas tous des synonymes. CPS / Cognitive Packet Switching est
+une association explicitement déclarée par le Principal et déjà
+présente dans le résolveur.
+
+Une clé d’indexation peut désigner un concept, un nom propre, une
+expression technique, un événement ou une autre entrée utile à un
+lecteur. Il n’est donc pas nécessaire de fabriquer une définition
+conceptuelle pour chaque clé. Inversement, une déclaration dans un
+concepts.md peut ne produire aucune occurrence dans un Livre donné.
+Les `indexing-keys.yml` complètent les concepts.md, ne les remplacent pas.
+
+## Trois niveaux, une seule mémoire des décisions
+
+- `research/indexing-keys.yml` dans Cogentia : clés communes supplémentaires
+  et rejets motivés communs. Les 3 entrées initiales sont Intelligence
+  artificielle, Jumeau numérique et Cognitive Packet Switching (CPS).
+- `projects/<livre>/indexing-keys.yml` dans le dépôt souverain du Livre :
+  ajouts, exclusions de clés héritées et rejets motivés de candidats.
+  Les clés globales sont héritées par référence ; pas de copie des définitions.
+- Les projections calculées `index-global.json`, `index-local.json`,
+  `index-locations.json` et `index-proposals.json` séparent les clés,
+  leur sélection effective, les occurrences et les découvertes. Les
+  propositions conservent leurs signaux et associations explicites
+  repérées dans le texte ; les localisations pointent vers des sources
+  publiées épinglées. L'index Markdown est une présentation pour lecteurs.
+
+Le pilote utilise trois registres concepts.md admis, pas encore tous
+les dépôts du Corpus. Les clés locales initiales sont volontairement
+peu nombreuses. Les regroupements et désambiguïsations sémantiques
+plus riches restent à qualifier.
+
+## Faire vivre le registre
+
+1. Recalculer les découvertes à partir des sélections éditoriales et
+   registres publiés. Les méthodes actuelles reconnaissent les labels
+   déclarés, expressions en gras répétées, expressions récurrentes,
+   suites de mots à majuscules, sigles et CamelCase ; les parenthèses
+   acronymiques explicites sont conservées comme propositions sourcées.
+2. Composer avec `living-book index-inbox` une file de candidats
+   à partir des produits compatibles, triée par nombre de Livres
+   concernés. Les égalités de chaînes sont des pistes de revue.
+3. Examiner un lot borné : admettre une clé globale, admettre une clé
+   locale, déclarer une variante dans la source appropriée, enrichir
+   un concepts.md si une véritable déclaration conceptuelle est utile,
+   ou mémoriser un rejet motivé. Reporter les autres sans les promouvoir.
+4. Recalculer. Une décision persistante n'est pas perdue lors d'une
+   nouvelle génération. Les clés et les occurrences restent séparées.
+
+La file est une projection, pas une deuxième autorité. La première
+file observée est conservée comme preuve dans
+[index-key-inbox-2026-12-29.json](evaluations/index-key-inbox-2026-12-29.json).
+Il reste à raccorder la régénération aux changements de sources et
+au Sleep Cycle, avec revue échantillonnée et mémorisation proportionnée
+des candidats encore pertinents. Le prototype ne conserve pas encore
+une histoire cumulative de toutes les découvertes disparues et
+n'installe aucun traitement périodique.
+
+## Réalisation
+
+Commits Cogentia 34fa456e, c31276f5, 7ea1494c ;
+FractaVolta 64ad727 ; Barons-Mariani 6d3dbb14 et 274f2d62.
+72 clés globales (69 labels issus de 75 déclarations et 3 ajouts),
+9 clés locales, 263 candidats distincts lexicalement, dont 19
+dans plusieurs Livres. Rejet local de « son propre » dans PrivAI,
+avec motif ; sa non-réapparition a été vérifiée. Le premier choix
+éditorial a été effectué par l'agent dans le cadre du pilote.
+
+14 tests réussis, sorties globales identiques pour les trois Livres,
+file identique après permutation de l'ordre des Livres. Zéro appel
+d'inférence pour ces traitements. Les index ne sont pas encore
+publiés dans les manifestations des Livres ni utilisés par la
+recherche située. Aucun concepts.md n'a été modifié.
+
+Les prochaines tranches doivent éprouver le rapprochement des
+variantes et des clés par Judgment, les décisions révisables, la
+propagation du registre aux autres Livres et les renvois dans les
+manifestations HTML, PDF et EPUB. Réutiliser les mécanismes de
+produits dérivés et le Sleep Cycle existants.

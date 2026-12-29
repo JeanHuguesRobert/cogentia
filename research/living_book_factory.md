@@ -145,6 +145,19 @@ the existing Guide link the public Corpus. This is a verified first
 case, not yet a generic automatic publication adapter or a recurring
 reconciliation job.
 
+### Registre vivant des clés d’indexation — 29 décembre
+
+Le texte des Livres est aussi un attracteur documentaire. Les clés
+d’indexation globales et locales, leur file de candidats et les
+localisations calculées constituent des produits distincts. Voir
+[le registre vivant](indexing-key-registry.md) et le pilote sur
+FractaVolta, PrivAI et Capable. Les `concepts.md` restent les sources
+de déclarations conceptuelles ; les décisions complémentaires
+d’indexation sont conservées dans les `indexing-keys.yml`.
+La vue située pourra exploiter ces produits avec leur provenance,
+sans convertir une occurrence ou un rapprochement lexical en
+équivalence sémantique.
+
 ## 2. Four-way classification
 
 Every candidate Factory feature MUST first be classified as one of four kinds.
