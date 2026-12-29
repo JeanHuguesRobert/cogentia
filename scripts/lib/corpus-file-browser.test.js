@@ -257,3 +257,36 @@ test('health distinguishes startup source from changing document refs and never 
   const revoked=await health();assert.equal(revoked.status,503);
   assert.deepEqual((await revoked.json()).source_at_startup,{cogentia:null});
 });
+
+test('situated books use admitted declared selection and associations before limiting search',async t=>{
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'corpus-situated-'));
+  t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+  const pub=s=>'---\nvisibility: public\n---\n'+s;
+  const repo=makeRepo(base,'cogentia',{
+    'research/indexing-scope.yml':'schema: living-book.index-refresh-scope/v0\nvisibility: public\nbooks: [cogentia/projects/sample]\n',
+    'projects/sample/living-book.yml':'schema: living-book/v1\nbook: {id: sample, title: Sample, canonical_host: sample.example.org}\nprojection: {selection: selection.yml}\n',
+    'projects/sample/selection.yml':'chapters: [manuscript/chapter.md]\n',
+    'projects/sample/manuscript/chapter.md':pub('# Chapter\nneedle'),
+    'projects/sample/guide-profile.yml':'sources: [research/associated.md, research/secret.md]\n',
+    'projects/sample/corpus.yml':'visibility: public\nsources:\n- path: https://github.com/fixture/other/blob/main/research/linked.md\n',
+    'research/associated.md':pub('needle associated'),
+    'research/secret.md':'---\nvisibility: private\n---\nneedle secret',
+    ...Object.fromEntries(Array.from({length:35},(_,i)=>['a/'+i+'/needle.md',pub('needle irrelevant')]))
+  });
+  const other=makeRepo(base,'other',{'research/linked.md':pub('needle cross-repository')});
+  const registry=path.join(base,'.cogentia.json');
+  fs.writeFileSync(registry,JSON.stringify({repos:[{name:'cogentia',path:repo,branch:'main',visibility:'public'},{name:'other',path:other,branch:'main',visibility:'public'}]}));
+  const reader=createPublicResourceReader({root:base,registryPath:registry,admittedOrigins:{cogentia:'fixture/cogentia',other:'fixture/other'}});
+  const server=createCorpusFileBrowser(reader,{publicBaseUrl:'https://corpus.example.org'});
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const url='http://127.0.0.1:'+server.address().port+'/livres-vivants/sample';
+  const page=await fetch(url+'?format=json');assert.equal(page.status,200);
+  const model=await page.json();assert.ok(model.documents.some(d=>d.repo==='other'));assert.ok(!JSON.stringify(model).includes('secret.md'));
+  const search=await fetch(url+'/search?q=needle&format=json');assert.equal(search.status,200);
+  const result=(await search.json()).search;assert.equal(result.complete,true);
+  assert.deepEqual(result.results.map(d=>d.path).sort(),['projects/sample/manuscript/chapter.md','research/associated.md','research/linked.md']);
+  assert.ok(!(await (await fetch(url+'/llms.txt')).text()).includes('secret.md'));
+  assert.match(await (await fetch(url+'/llms.txt')).text(),/https:\/\/corpus\.example\.org\/other\/research\/linked\.md/);
+  assert.equal((await fetch(url+'/unknown')).status,404);
+});

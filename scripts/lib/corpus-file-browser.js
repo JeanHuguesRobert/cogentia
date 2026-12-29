@@ -288,22 +288,28 @@ export function createPublicResourceReader({ root, registryPath, admittedOrigins
   }
   // Exact published-text discovery complements the worktree FTS index.
   // Read only admitted paths from the current revision; never return grep snippets.
-  function literalSearch(query) {
-    if(typeof query!=='string'||query.length<3||query.length>160||/[\x00-\x1f\x7f]/.test(query))return [];
+  function literalSearch(query,{scope,status}={}) {
+    if(typeof query!=='string'||query.length<(scope?2:3)||query.length>160||/[\x00-\x1f\x7f]/.test(query))return [];
     const results=[];
     const deadline=Date.now()+3500;
     const needle=query.toLocaleLowerCase('fr');
-    for(const repo of listRepos()){
-      if(Date.now()>deadline)break;
-      const found=resolve(repo.name);if(!found||found.revision!==repo.revision)continue;
-      const hits=new Set([...found.entries.keys()].filter(file=>file.toLocaleLowerCase('fr').includes(needle)&&/\.(md|markdown|json|ya?ml)$/i.test(file)));
+    const repos=listRepos();
+    if(scope&&status&&[...scope.keys()].some(name=>!repos.some(r=>r.name===name)))status.complete=false;
+    for(const repo of repos){
+      if(scope&&!scope.has(repo.name))continue;
+      if(Date.now()>deadline){if(status)status.complete=false;break;}
+      const found=resolve(repo.name);if(!found||found.revision!==repo.revision){if(status)status.complete=false;continue;}
+      const paths=[...found.entries.keys()].filter(file=>!scope||scope.get(repo.name).has(file));
+      const hits=new Set(paths.filter(file=>file.toLocaleLowerCase('fr').includes(needle)&&/\.(md|markdown|json|ya?ml)$/i.test(file)));
       try{
-        const raw=git(found.repo,['grep','--no-textconv','-i','-F','-l','-z','-e',query,found.revision,'--','*.md','*.markdown'],undefined,2*1024*1024).toString('utf8');
+        const targets=scope?paths.filter(p=>/\.(md|markdown)$/i.test(p)).map(p=>':(literal)'+p):['*.md','*.markdown'];
+        const raw=targets.length?git(found.repo,['grep','--no-textconv','-i','-F','-l','-z','-e',query,found.revision,'--',...targets],undefined,2*1024*1024).toString('utf8'):'';
         for(const row of raw.split('\0'))if(row.startsWith(found.revision+':'))hits.add(row.slice(found.revision.length+1));
-      }catch(e){if(e.status!==1)continue;}
-      for(const file of hits){const entry=found.entries.get(file);if(!entry||entry.size>MAX_RESOURCE||/^(llms(?:-full)?\.txt)$/.test(file))continue;
+      }catch(e){if(e.status!==1){if(status)status.complete=false;continue;}}
+      for(const file of hits){if(scope&&!scope.get(repo.name).has(file))continue;const entry=found.entries.get(file);if(!entry||entry.size>MAX_RESOURCE||/^(llms(?:-full)?\.txt)$/.test(file))continue;
         results.push({repo:repo.name,path:file,visibility:'public',score:(file.toLocaleLowerCase('fr').includes(needle)?4:0)+((entry.metadata?.title||'').toLocaleLowerCase('fr').includes(needle)?3:0)+(entry.metadata?.document_role==='source'?2:0)});}
     }
+    if(status)status.total_matches=results.length;
     return results.sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path)||a.repo.localeCompare(b.repo)).slice(0,30);
   }
   function recentDocuments(limit=40) {

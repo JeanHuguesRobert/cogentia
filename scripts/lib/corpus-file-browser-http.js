@@ -6,7 +6,7 @@ import { Marked } from 'marked';
 import { createCorpusReferenceResolver, adaptCorpusText } from './corpus-reference-resolver.js';
 import { buildPortalModel, portalMarkdown, sitemapEntries, seoIndexable, normalizePublicBase } from './corpus-portal.js';
 
-import { buildBookCatalogue, buildConceptCatalogue } from './corpus-portal-navigation.js';
+import { buildBookCatalogue, buildConceptCatalogue, situatedBookIds, buildSituatedBook, searchSituatedBook } from './corpus-portal-navigation.js';
 import { buildCarnetsCatalogue, hasCarnetsCatalogue } from './corpus-carnets.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -62,8 +62,8 @@ function html(title, body, options={}) {
   const links=(canonical?'<link rel="canonical" href="'+escape(canonical)+'">':'')+alternates.map(a=>'<link rel="alternate" type="'+escape(a.type)+'" href="'+escape(a.url)+'">').join('');
   return '<!doctype html><html lang="'+escape(lang)+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+escape(title)+'</title>'+meta('description',metadata.description)+meta('robots',indexable?'index,follow':'noindex,follow')+meta('og:title',title,true)+meta('og:description',metadata.description,true)+meta('og:url',canonical,true)+meta('og:type',schema?.['@type']==='Article'?'article':'website',true)+links+jsonLd+'<style>body{font:16px/1.6 system-ui,sans-serif;max-width:76rem;margin:2rem auto;padding:0 1.25rem;color:#25312f;background:#fafbf9}a{color:#18554d}header{border-bottom:1px solid #d5ded8;padding-bottom:.9rem;margin-bottom:1.75rem}header a{font-weight:650}nav,small{color:#53615b}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;text-align:left;padding:.4rem}pre{overflow:auto;background:#edf1ee;padding:1rem}code{overflow-wrap:anywhere}img{max-width:100%}article{max-width:72rem}.hero{max-width:58rem;padding:1.2rem 0}.hero h1{font-size:clamp(2rem,4vw,3rem);line-height:1.15;margin:.3rem 0}.hero p{font-size:1.15rem}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem;margin:1.3rem 0 2rem}.panel{background:white;border:1px solid #d5ded8;border-radius:.65rem;padding:1.1rem}.panel h2{margin:0;font-size:1.15rem}.panel p{margin:.5rem 0}.panel ul{padding-left:1.2rem;margin:.5rem 0}footer{margin-top:2rem;border-top:1px solid #d5ded8;padding-top:1rem;color:#53615b}h1,h2,h3{line-height:1.3}a:focus-visible{outline:2px solid #18554d;outline-offset:3px}</style></head><body><header><a href="/">Living Corpus</a> · <a href="/#depots">Dépôts / Repositories</a> · <a href="/llms.txt">LLM</a> <small>Corpus File Browser</small></header><main>'+body+'</main></body></html>';
 }
-function searchForm(query='') {
-  return '<form action="/search" method="get" role="search"><label for="q">Rechercher dans le Corpus</label> <input id="q" name="q" type="search" maxlength="160" value="'+escape(query)+'" required> <button type="submit">Rechercher</button></form>';
+function searchForm(query='',action='/search') {
+  return '<form action="'+escape(action)+'" method="get" role="search"><label for="q">Rechercher dans le Corpus</label> <input id="q" name="q" type="search" maxlength="160" value="'+escape(query)+'" required> <button type="submit">Rechercher</button></form>';
 }
 function portalHTML(model,base) {
   const list=links=>'<ul>'+links.map(l=>'<li><a href="'+escape(l.url)+'">'+escape(l.title)+'</a></li>').join('')+'</ul>';
@@ -153,6 +153,25 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
     const {parts,format,explicitFormat,revision,slash}=target;
     if (!['html','json','raw','llm','markdown'].includes(format)) {send(req,res,400,'Unsupported format\n');return;}
     try {
+      if(parts[0]==='livres-vivants'&&parts.length>=2){
+        if(revision||parts.length>3||parts.length===3&&!['llms.txt','search'].includes(parts[2])){send(req,res,404,'Not found\n');return;}
+        const book=buildSituatedBook(reader,parts[1]);
+        if(!book){send(req,res,404,'Not found\n');return;}
+        const route='/livres-vivants/'+book.id,actual=route+(parts[2]?'/'+parts[2]:''),params=new URL(req.url,'http://localhost').searchParams;
+        if(slash){send(req,res,308,'Moved\n',undefined,{Location:actual+(params.size?'?'+params:'')});return;}
+        const isSearch=parts[2]==='search',q=isSearch?(params.get('q')||'').trim():'';
+        if(q.length>160||q&&q.length<2||/[\x00-\x1f\x7f]/.test(q)){send(req,res,400,'Invalid query\n');return;}
+        const result=isSearch&&q?searchSituatedBook(reader,book,q):null;
+        const docs=result?result.results:book.documents;
+        const global='/search?'+new URLSearchParams({q}),absolute=u=>base?base+u:u;
+        const link=(u,t)=>'<a href="'+escape(u)+'">'+escape(t)+'</a>';
+        const title=book.title+' — Corpus situé',description=book.description;
+        const note=result&&!result.complete?'Recherche partielle : certaines sources n’ont pas pu être interrogées. ':result&&result.total_matches>result.limit?'Les '+result.limit+' premiers résultats sur '+result.total_matches+' documents correspondants. ':'';
+        const md='# '+title+'\n\n'+description+'\n\n[Site du Livre]('+book.site+') · [Vue située]('+absolute(route)+') · [Recherche située]('+absolute(route+'/search')+') · [Corpus général]('+absolute('/')+')\n\n'+note+(result?'Recherche littérale : '+q+'\n\n':'')+docs.map(d=>'- ['+d.title.replace(/[\[\]<>]/g,'')+']('+absolute(d.url)+'?rev='+d.revision+'&format=markdown) — '+d.role).join('\n')+'\n\n[Élargir explicitement la recherche]('+absolute(global)+')\n';
+        const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p>'+link(book.site,'Site du Livre')+' · '+link(route,'Vue située')+' · '+link(route+'/llms.txt','Guide pour agents')+' · '+link('/livres-vivants','Autres Livres')+'</p>'+searchForm(q,route+'/search')+'<p>'+escape(note)+docs.length+' documents'+(book.unavailable_declared_sources?' · Certaines sources déclarées ne sont pas accessibles.':'')+'</p><ul>'+docs.map(d=>'<li>'+link(d.url+'?rev='+d.revision,d.title)+' — '+escape(d.role)+'</li>').join('')+'</ul><p>'+link(global,'Élargir explicitement au Corpus général')+'</p>';
+        const model={...book,title,description,...(result?{search:result}:{}),markdown:md,markdownUrl:actual+'?'+new URLSearchParams({...(q?{q}:{}),format:'markdown'}),jsonUrl:actual+'?'+new URLSearchParams({...(q?{q}:{}),format:'json'})};
+        discoveryPage(req,res,parts[2]==='llms.txt'?'llm':format,model,body,{base,route:actual,form:true});return;
+      }
       if(parts.length===1&&['concepts','livres-vivants','contribuer','search','nouveautes','carnets'].includes(parts[0])){
         const route='/'+parts[0],params=new URL(req.url,'http://localhost').searchParams;
         if(revision){send(req,res,404,'Not found\n');return;}
@@ -206,10 +225,11 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
           const body='<h1>'+title+'</h1><p>'+description+'</p><p>'+instructions+'</p>'+list(links,x=>link(x.url,x.title))+'<h2>Contribuer à un Livre Vivant</h2>'+list(books,x=>link(x.contribution,x.title));
           discoveryPage(req,res,format,{title,description,instructions,links,books,markdown:md,markdownUrl:suffix('markdown'),jsonUrl:suffix('json')},body,{base,route,indexable:true});return;
         }
+        const situated=situatedBookIds(reader);
         const books=buildBookCatalogue(reader),title='Les Livres Vivants',description='Catalogue des publications déclarées dans les profils publics du Corpus.';
-        const md='# '+title+'\n\n'+description+'\n\n'+books.map(x=>'- ['+x.title+']('+x.site+') — [Sources]('+x.source+')'+(x.guide?' · [Guide LLM]('+x.guide+')':'')+(x.contribution?' · [Contribuer]('+x.contribution+')':'')+(x.description?' — '+x.description:'')).join('\n')+'\n';
-        const body='<h1>'+title+'</h1><p>'+description+'</p><div class="grid">'+books.map(x=>'<section class="panel"><h2>'+link(x.site,x.title)+'</h2>'+(x.description?'<p>'+escape(x.description)+'</p>':'')+'<p>'+link(x.source,'Sources du projet')+(x.guide?' · '+link(x.guide,'Guide LLM'):'')+(x.contribution?' · '+link(x.contribution,'Contribuer'):'')+'</p></section>').join('')+'</div>';
-        discoveryPage(req,res,format,{books,title,description,markdown:md,markdownUrl:suffix('markdown'),jsonUrl:suffix('json')},body,{base,route,indexable:true});return;
+        const md='# '+title+'\n\n'+description+'\n\n## Corpus situés (pilote)\n\n'+situated.map(x=>'- ['+x.id+'](/livres-vivants/'+x.id+')').join('\n')+'\n\n'+books.map(x=>'- ['+x.title+']('+x.site+') — [Sources]('+x.source+')'+(x.guide?' · [Guide LLM]('+x.guide+')':'')+(x.contribution?' · [Contribuer]('+x.contribution+')':'')+(x.description?' — '+x.description:'')).join('\n')+'\n';
+        const body='<h1>'+title+'</h1><p>'+description+'</p><h2>Corpus situés (pilote)</h2>'+list(situated,x=>link('/livres-vivants/'+x.id,x.id))+'<div class="grid">'+books.map(x=>'<section class="panel"><h2>'+link(x.site,x.title)+'</h2>'+(x.description?'<p>'+escape(x.description)+'</p>':'')+'<p>'+link(x.source,'Sources du projet')+(x.guide?' · '+link(x.guide,'Guide LLM'):'')+(x.contribution?' · '+link(x.contribution,'Contribuer'):'')+'</p></section>').join('')+'</div>';
+        discoveryPage(req,res,format,{books,situated,title,description,markdown:md,markdownUrl:suffix('markdown'),jsonUrl:suffix('json')},body,{base,route,indexable:true});return;
       }
       if (parts.length===1 && parts[0]==='robots.txt') {send(req,res,200,'User-agent: *\nAllow: /\n'+(base?'Sitemap: '+base+'/sitemap.xml\n':''));return;}
       if (parts.length===1 && parts[0]==='sitemap.xml') {

@@ -38,6 +38,83 @@ export function buildBookCatalogue(reader){
   }
   return books;
 }
+// Reuse the explicit Living Book index pilot, not another thematic registry.
+export function situatedBookIds(reader){
+  const cfg=yaml.load(getText(reader,'cogentia','research/indexing-scope.yml')||'null');
+  if(cfg?.schema!=='living-book.index-refresh-scope/v0'||cfg.visibility!=='public'||!Array.isArray(cfg.books))return [];
+  return cfg.books.filter(x=>typeof x==='string'&&/^[\w.-]+\/projects\/[a-z0-9-]+$/.test(x)).slice(0,100).map(x=>{
+    const [repo,,id]=x.split('/');return {id,repo,project:'projects/'+id};
+  });
+}
+export function buildSituatedBook(reader,id){
+  const matches=situatedBookIds(reader).filter(x=>x.id===id);
+  if(matches.length!==1)return null;
+  const {repo,project}=matches[0],inventories=new Map();
+  const inv=r=>{if(!inventories.has(r))inventories.set(r,reader.referenceInventory(r));return inventories.get(r);};
+  const base=inv(repo);
+  if(!base)return null;
+  const pathOK=p=>typeof p==='string'&&p.length<=512&&p.split('/').every(x=>x&&x!=='.'&&x!=='..'&&!/[\\\x00-\x1f]/.test(x));
+  const readYAML=p=>{
+    const x=reader.read(repo,p,base.revision);
+    return x?.bytes?yaml.load(x.bytes.toString('utf8')):null;
+  };
+  const manifest=readYAML(project+'/living-book.yml');
+  if(manifest?.schema!=='living-book/v1'||manifest.book?.id!==id||!/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(manifest.book.canonical_host||''))return null;
+  const sel=manifest.projection?.selection;
+  if(!pathOK(sel))return null;
+  const selection=readYAML(project+'/'+sel);
+  if(!selection||selection.frozen===true||selection.status==='frozen'||selection.source_scope!==undefined&&selection.source_scope!=='corpus-public')return null;
+  const profile=readYAML(project+'/guide-profile.yml'),corpus=readYAML(project+'/corpus.yml');
+  const resolver=createCorpusReferenceResolver(reader),docs=new Map();
+  let unavailable=0;
+  function add(r,p,role,declaredBy){
+    if(!pathOK(p)||!/\.(md|markdown|ya?ml)$/i.test(p))return;
+    const i=inv(r),e=i?.files.get(p);
+    if(!e||e.size>i.maxResource){unavailable++;return;}
+    const key=r+'\0'+p;
+    if(docs.has(key)){const d=docs.get(key);if(!d.declared_by.includes(declaredBy))d.declared_by.push(declaredBy);return;}
+    if(docs.size>=250)throw Error('situated_book_scope_limit');
+    docs.set(key,{repo:r,path:p,title:e.metadata?.title||p,role,declared_by:[declaredBy],url:encodeCorpusPath(r,p),revision:i.revision});
+  }
+  for(const [field,role] of [['chapters','Livre'],['magazine','Magazine'],['cases','Cas du Réel'],['annexes','Annexes']]){
+    const v=selection[field]||[];
+    for(const p of typeof v==='string'?[v]:Array.isArray(v)?v:[]){
+      if(!pathOK(p))continue;
+      const full=p.startsWith('projects/')||selection.source_scope==='corpus-public'&&p.startsWith('research/')?p:project+'/'+p;
+      if(full.startsWith(project+'/')||selection.source_scope==='corpus-public'&&full.startsWith('research/'))add(repo,full,role,'selection');
+    }
+  }
+  for(const p of [project+'/README.md',project+'/living-book.yml',project+'/corpus.yml',project+'/guide-profile.yml',project+'/'+sel])add(repo,p,'Orientation','manifest');
+  for(const p of Array.isArray(profile?.sources)?profile.sources:[])add(repo,p,'Associé','guide-profile');
+  for(const row of Array.isArray(corpus?.sources)?corpus.sources:[]){
+    const p=row?.path;
+    if(typeof p!=='string')continue;
+    if(/^https?:/.test(p)){
+      const found=resolver.resolve(p);
+      if(found?.type==='file'){
+        const u=new URL(found.local,'https://corpus.invalid'),[r,...parts]=u.pathname.slice(1).split('/').map(decodeURIComponent);
+        add(r,parts.join('/'),'Associé','corpus');
+      }
+    }else add(repo,p,'Associé','corpus');
+  }
+  for(const p of Object.values(corpus?.architecture||{}))if(typeof p==='string'&&/\.(md|ya?ml)$/.test(p))add(repo,p,'Associé','corpus');
+  const documents=[...docs.values()];
+  if(!documents.some(d=>d.role==='Livre'))return null;
+  // A concurrent publication cannot mix metadata from distinct revisions.
+  for(const [r,i] of inventories)if(i&&reader.referenceInventory(r)?.revision!==i.revision)throw Error('situated_book_revision_changed');
+  return {id,title:String(manifest.book.title||id),site:'https://'+manifest.book.canonical_host+'/',description:'Vue documentaire située : sélection éditoriale et sources explicitement associées, admises dans le Corpus public.',documents,unavailable_declared_sources:unavailable,scope:'declared_public_sources'};
+}
+export function searchSituatedBook(reader,book,query){
+  const scope=new Map();
+  for(const d of book.documents){if(!scope.has(d.repo))scope.set(d.repo,new Set());scope.get(d.repo).add(d.path);}
+  const status={complete:true};
+  const rows=reader.literalSearch(query,{scope,status});
+  for(const [repo,revision] of new Map(book.documents.map(d=>[d.repo,d.revision])))if(reader.referenceInventory(repo)?.revision!==revision)throw Error('situated_book_revision_changed');
+  const byKey=new Map(book.documents.map(d=>[d.repo+'\0'+d.path,d]));
+  const results=rows.map(r=>byKey.get(r.repo+'\0'+r.path)).filter(Boolean);
+  return {query,mode:'literal',complete:status.complete,total_matches:status.total_matches??results.length,limit:30,results:results.slice(0,30)};
+}
+
 export function buildConceptCatalogue(reader){
   const resolver=createCorpusReferenceResolver(reader);
   const indexes=[];

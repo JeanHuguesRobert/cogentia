@@ -319,3 +319,37 @@ inférence, lecture durable et observation Nasa, puis transitions
 d'incident et traitement FBF/Sleep Cycle via #88. Les surfaces OpenAI
 hors /guide/chat et les défaillances côté navigateur ne sont pas
 couvertes par cette première instrumentation.
+
+
+## Première tranche des vues situées — 29 décembre 2026
+
+Le périmètre pilote est celui déjà déclaré dans
+[indexing-scope.yml](indexing-scope.yml), sans deuxième registre.
+Le lecteur Git public construit une vue de FractaVolta, PrivAI ou Capable
+à partir du manifeste du Livre, de sa sélection de travail, du profil
+documentaire et des références explicites du corpus.yml. Les répertoires
+et liens sortants ne sont pas développés automatiquement. Les références
+inter-dépôts ne sont retenues que si le lecteur canonique les admet.
+Les documents gardent leur provenance et leurs rôles (Livre, Magazine,
+Cas du Réel, Annexes, Orientation, Associé).
+
+Routes implémentées : /livres-vivants/{id}, ?format=json|markdown,
+/llms.txt (liens absolus lorsque la base publique est configurée),
+/search?q=... . Le catalogue général expose les trois vues pilotes.
+La recherche littérale porte sur les chemins exacts admis avant
+classement et limitation à 30 résultats, sans élargissement automatique.
+Les limites et éventuelles lectures partielles sont visibles ; un
+renvoi explicite permet de poursuivre dans le Corpus général.
+Aucun texte du Corpus n'est dupliqué, aucune inférence n'est mobilisée.
+
+Tests HTTP sur dépôts Git de fixture : une référence inter-dépôt,
+une source associée hors projet, un document privé refusé et 35
+résultats globaux hors périmètre ne masquent pas les trois résultats
+situés. Six tests ciblés réussis. Vérification réelle sur Fracta2,
+avec l'attestation publique effective : FractaVolta 17 documents
+(stockage : 4 résultats), PrivAI 58 (KYS : 17), Capable 84
+(effectivité : au moins 30). La génération analytique courante ne
+sert pas encore à cette vue : son cache est périmé, le Sleep Cycle
+diffère pour charge. Les index des clés, les renvois dans les éditions
+et leur intégration à la vue, ainsi que l'orientation BYOAI vers ces
+routes, demeurent les prochaines tranches.
