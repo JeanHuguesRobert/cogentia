@@ -18,7 +18,7 @@ function admittedPath(root,relative){
  if(!inside(checkout,target)||target!==expected)throw Error('index_scope_path_escape');
  return target;
 }
-export function buildIndexRefresh({reposRoot,scopeFile}){
+export function buildIndexRefresh({reposRoot,scopeFile,sourceFor,guard=()=>{}}){
  const root=fs.realpathSync(reposRoot),scope=fs.realpathSync(scopeFile),raw=fs.readFileSync(scope,'utf8');
  if(!inside(root,scope))throw Error('index_scope_outside_repositories');
  const cfg=yaml.load(raw);
@@ -32,7 +32,8 @@ export function buildIndexRefresh({reposRoot,scopeFile}){
  const files=new Map(),products=[],summaries=[],inputs=[];
  const checkouts=[...new Set([...cfg.registries,cfg.global_policy,...cfg.books].map(r=>fs.realpathSync(path.join(root,r.split('/')[0]))))];
  for(const project of books){
-  const index=buildBookIndex(project,registries,policy),p=indexKeyProducts(index),book=index.book;
+  guard();
+  const index=buildBookIndex(project,registries,policy,{sourceFor}),p=indexKeyProducts(index),book=index.book;
   if(!/^[a-z0-9][a-z0-9-]{0,80}$/.test(book)||summaries.some(s=>s.book===book))throw Error('invalid_or_duplicate_book');
   products.push(p);inputs.push(index.inputs);
   files.set(book+'/analytical-index.md',indexMarkdown(index));
@@ -68,7 +69,7 @@ function verifyGeneration(dir,files){
  }
  return true;
 }
-export function publishIndexRefresh(bundle,{cache,check=false}){
+export function publishIndexRefresh(bundle,{cache,check=false,guard=()=>{}}){
  const target=path.resolve(cache);
  // No output in authored repositories. Cache must be an explicit, existing
  // directory outside the shared repository root, not a symlink.
@@ -80,6 +81,7 @@ export function publishIndexRefresh(bundle,{cache,check=false}){
  const currentMatches=fs.existsSync(current)&&fs.readFileSync(current,'utf8')===pointer;
  if(check)return {ok:identical&&currentMatches,status:identical&&currentMatches?'current':'stale',generation:bundle.generation,...bundle.manifest};
  if(fs.existsSync(dir)&&!identical)throw Error('index_generation_integrity_failure');
+ guard();
  if(!identical){
   const tmp=fs.mkdtempSync(path.join(target,'.index-refresh-'));
   try{
@@ -90,6 +92,7 @@ export function publishIndexRefresh(bundle,{cache,check=false}){
    try{fs.renameSync(tmp,dir);}catch(e){if(!verifyGeneration(dir,bundle.files))throw e;}
   }finally{if(fs.existsSync(tmp))fs.rmSync(tmp,{recursive:true,force:true});}
  }
+ guard();
  if(!currentMatches){
   const tmp=fs.mkdtempSync(path.join(target,'.index-pointer-'));
   try{const file=path.join(tmp,'current.json');fs.writeFileSync(file,pointer,{flag:'wx'});fs.renameSync(file,current);}

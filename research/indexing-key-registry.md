@@ -115,7 +115,41 @@ Aucun produit de travail ne devient une nouvelle source d'indexation.
 Pour ajouter un Livre ou un registre au pilote, modifier le périmètre
 explicite dans indexing-scope.yml. Les sources documentaires doivent être
 publiques et correspondre à leurs versions Git publiées.
-Le raccordement périodique au Sleep Cycle demeure un incrément distinct.
+### Entretien automatique par le Sleep Cycle
+
+La phase `book_index_refresh` du Sleep Cycle ordinaire intervient après
+le rafraîchissement des références Git publiées et avant les autres
+revues. Le minuteur existant suffit ; aucune tâche planifiée supplémentaire.
+La phase lit les objets Git épinglés des seuls dépôts publics admis,
+matérialise temporairement les dépendances explicites de la sélection
+et réutilise le même générateur que la commande manuelle. Le checkout
+peut être en retard ou modifié sans que ces modifications deviennent
+des sources de l'index. Les références et les empreintes des fichiers
+restent précises ; une évolution des références pendant le traitement
+empêche le remplacement du pointeur courant.
+
+Le traitement utilise au plus 20 secondes de la fenêtre disponible,
+avec qualification de capacité aux frontières de lecture et de publication.
+Si une dépendance n'a pas été rafraîchie, si une source n'est pas
+admissible, ou si le budget est épuisé, la dernière génération valide
+reste accessible. Aucune promotion de candidat ni Judgment automatique.
+Les reçus du cycle (journal systemd et preuve COP à son terme) portent
+la phase, le statut, la durée, la génération, les nombres de Livres,
+documents, clés et candidats, et les révisions publiques épinglées.
+Les modes spécialisés (embeddings, interactions, revue de continuations)
+ne déclenchent pas cette maintenance.
+
+Pour recalculer immédiatement depuis les références publiées déjà
+disponibles, sans lancer les autres missions du Sleep Cycle :
+
+```sh
+node scripts/run-corpus-sleep-cycle.js --book-index-refresh-only --json
+node scripts/run-corpus-sleep-cycle.js --book-index-refresh-only --book-index-check --json
+```
+
+Le second mode est une vérification sans écriture ; son reçu indique
+`current` ou `stale`. Un écart entre le checkout et les objets publiés
+ne nécessite aucun pull automatique.
 
 Le résolveur documentaire guide-resolve utilise désormais les Names
 déclarés dans les registres admis pour une demande exacte. Il conserve

@@ -475,6 +475,20 @@ The [Semantic Propagation Rule](../research/semantic_propagation_rule.md) distin
 
 ## Deterministic maintenance of living derivatives (#266, 2026-12-28)
 
+The ordinary Sleep Cycle also runs a bounded `book_index_refresh` phase
+after the published Git refresh and before the other reviews (#274/#389).
+It reads only the configured public Living Book scope, with pinned Git
+objects rather than mutable worktrees. It reuses the Living Book Factory
+index generator, maintaining one verified generation and the candidate
+inbox under `$HOME/.local/state/cogentia/book-indexes`. A 20-second
+maximum within the ordinary wall budget, foreground preemption and
+dependency-specific refresh failures preserve the previous current
+generation. The receipt is included in the cycle's evidence. No
+additional timer, inference or automatic semantic promotion.
+Targeted local commands: `--book-index-refresh-only`, optionally
+`--book-index-check` for a read-only freshness check. See
+[the indexing key registry](../research/indexing-key-registry.md).
+
 The ordinary Sleep Cycle now runs one bounded `derived_product_review` phase after the published Git refresh (including a cadenced reuse of already acquired refs), before Monte Carlo sampling. It is the first consumer of the anticipatory-maintenance proposal in [Update Policy Registry](update-policy-registry.md), not a new clock, per-document timer, or restoration of all grouped refreshes.
 
 The Carnets pilot reads the public Ubikia guide and navigation graph at the same pinned published revision, plus the graph at the guide's declared reviewed revision. It uses Ubikia's existing local checker only if its installed bytes match the pinned published script. No execution of a checker downloaded into an audit cache. The phase makes no network calls or lazy fetches, edits no corpus source, and consumes at most six seconds of the remaining cycle budget; it checks residual-capacity eligibility between acquisitions and before any queue write. Missing required objects or an unconverged checker remain partial; a failure on an unrelated repository does not invalidate successfully acquired Ubikia refs. Cache-only workers currently need a different qualified checker delivery route. Embedding-only, interactions-only and explicitly scoped unrelated missions do not run this phase.

@@ -250,34 +250,34 @@ export function analyticalIndex({book,selectionSha256,documents,registries,local
   entries:retained.sort((a,b)=>cmp(a.label,b.label)),
   headings,policy:'Exact lexical occurrences; registered labels and explicit variants; typography, repeated emphasized terms and bounded recurrent expressions are discovery signals; headings are structural locators. No synonym inference, no page claims.'};
 }
-export function buildBookIndex(project,registryFiles,globalPolicyFile=null){
+export function buildBookIndex(project,registryFiles,globalPolicyFile=null,{sourceFor=publishedInput}={}){
  const projectDir=fs.realpathSync(project),root=path.resolve(projectDir,'../..');
  const manifestFile=path.join(projectDir,'living-book.yml');
  const {manifest}=loadManifest(manifestFile);
  if(!validateManifest(manifest).valid)throw Error('invalid_manifest');
  const s=loadWorkingSelection(projectDir,manifest);
  if(!s)throw Error('explicit_selection_required');
- const documents=s.sources.map(x=>{const d=readPublic(x.absolute);return {...d,path:path.relative(root,x.absolute).split(path.sep).join('/'),part:x.part,source:publishedInput(x.absolute,d.raw)};});
+ const documents=s.sources.map(x=>{const d=readPublic(x.absolute);return {...d,path:path.relative(root,x.absolute).split(path.sep).join('/'),part:x.part,source:sourceFor(x.absolute,d.raw)};});
  const registries=[...new Set(registryFiles.map(f=>fs.realpathSync(f)))].map(file=>{
   const real=fs.realpathSync(file),owner=path.basename(path.dirname(path.dirname(real)));
   if(path.basename(real)!=='concepts.md'||path.basename(path.dirname(real))!=='research')throw Error('explicit_concept_registry_required');
-  const d=readPublic(real);return {...d,ref:owner+'/research/concepts.md',source:publishedInput(real,d.raw)};
+  const d=readPublic(real);return {...d,ref:owner+'/research/concepts.md',source:sourceFor(real,d.raw)};
  });
  const policyFile=path.join(projectDir,'indexing-keys.yml');
  let policy=null,policySource=null;
  if(fs.existsSync(policyFile)){
   const raw=fs.readFileSync(policyFile,'utf8');
-  policy=yaml.load(raw);policySource={...publishedInput(policyFile,raw),sha256:sha(raw)};
+  policy=yaml.load(raw);policySource={...sourceFor(policyFile,raw),sha256:sha(raw)};
  }
  let sharedPolicy=null,sharedPolicySource=null;
  if(globalPolicyFile){
   const real=fs.realpathSync(globalPolicyFile),raw=fs.readFileSync(real,'utf8');
-  sharedPolicy=yaml.load(raw);sharedPolicySource={...publishedInput(real,raw),sha256:sha(raw)};
+  sharedPolicy=yaml.load(raw);sharedPolicySource={...sourceFor(real,raw),sha256:sha(raw)};
  }
  const result=analyticalIndex({book:manifest.book.id,selectionSha256:s.selectionSha256,documents,registries,localPolicy:policy,sharedPolicy,sharedPolicySource});
  if(policySource){result.inputs.local_policy=policySource;result.local_keys.policy_source=policySource;}
- result.inputs.manifest=publishedInput(manifestFile,fs.readFileSync(manifestFile,'utf8'));
- result.inputs.selection=publishedInput(s.selectionFile,fs.readFileSync(s.selectionFile,'utf8'));
+ result.inputs.manifest=sourceFor(manifestFile,fs.readFileSync(manifestFile,'utf8'));
+ result.inputs.selection=sourceFor(s.selectionFile,fs.readFileSync(s.selectionFile,'utf8'));
  return result;
 }
 export function indexMarkdown(index){

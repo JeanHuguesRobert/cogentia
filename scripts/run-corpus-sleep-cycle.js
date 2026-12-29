@@ -20,6 +20,7 @@ import {consumeEmbeddingWake,embeddingWakeEnvironment} from "./lib/corpus-sleep-
 import { runConfiguredBudgetAudit } from "./lib/corpus-sleep-cycle/configured-budget-audit.mjs";
 import { runConfiguredContinuationReview } from "./lib/corpus-sleep-cycle/configured-continuation-review.mjs";
 import { runDerivedProductReview } from "./lib/corpus-sleep-cycle/derived-product-review.mjs";
+import { runConfiguredBookIndexRefresh } from "./lib/corpus-sleep-cycle/configured-book-index-refresh.mjs";
 import { createSleepCycleMeter } from "./lib/corpus-sleep-cycle/resource-meter.mjs";
 
 function nowMs() {
@@ -145,6 +146,19 @@ async function runMeasuredCycle(options,meter) {
       isIdle:()=>options.force||qualifySystemAvailability(options).is_idle});
     recordPhase({name:"derived_product_review",status:receipt.status,evidence:receipt});
     return {status:receipt.status,attention_required:["PARTIAL","failed"].includes(receipt.status),mode:"derived_review_only",phases};
+  }
+
+  // Explicit local demand uses published refs without another fetch or
+  // unrelated missions; the ordinary cycle below uses the same runner.
+  if(options.bookIndexRefreshOnly){
+    const run=options.bookIndexRefreshRunner||runConfiguredBookIndexRefresh;
+    const remaining=budget.maxWallTimeMs===null?20000:Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
+    const receipt=await run({root,registryPath:options.registryPath,cacheRoot:options.cacheRoot,cacheOnly:options.cacheOnly,
+      scope:options.repoSyncScope||"all",view:options.view||"public",indexCache:options.bookIndexCache,
+      maxWallTimeMs:Math.min(20000,remaining),reportOnly:!!options.bookIndexCheck,
+      isIdle:()=>options.force||qualifySystemAvailability(options).is_idle});
+    recordPhase({name:"book_index_refresh",status:receipt.status,evidence:receipt});
+    return {status:receipt.status,attention_required:["PARTIAL","failed"].includes(receipt.status),mode:"book_index_refresh_only",phases};
   }
 
   // Explicit local demand uses the same bounded phase, never the other missions.
@@ -281,6 +295,23 @@ async function runMeasuredCycle(options,meter) {
     if (repoSync.evidence?.summary) {
       const s = repoSync.evidence.summary;
       console.log(`  Repos: ${s.repos ?? "?"} total, ${s.ok ?? 0} ok, ${s.dirty ?? 0} dirty, ${s.skipped ?? 0} skipped, ${s.failed ?? 0} failed`);
+    }
+  }
+
+  // #274/#389: derived indexes from published objects, after the fetch
+  // boundary. No worktree mutation, additional scheduler or inference.
+  if(!options.interactionsOnly&&(!options.skipRepoSync||options.bookIndexRefreshRunner)&&
+     (options.bookIndexRefreshRunner||options.registryPath||process.env.COGENTIA_REGISTRY)){
+    const run=options.bookIndexRefreshRunner||runConfiguredBookIndexRefresh;
+    const remaining=budget.maxWallTimeMs===null?20000:Math.max(0,budget.maxWallTimeMs-budgetStatus(budget).elapsedMs);
+    const failed=[repoSync.status,repoSync.evidence?.last_status].some(s=>["failed","completed_with_errors","completed_with_blocks"].includes(s));
+    const receipt=await run({root,registryPath:options.registryPath,cacheRoot:options.cacheRoot,cacheOnly:options.cacheOnly,
+      scope:options.repoSyncScope||"all",view:options.view||"public",indexCache:options.bookIndexCache,
+      maxWallTimeMs:Math.min(20000,remaining),isIdle:()=>options.force||qualifySystemAvailability(options).is_idle,
+      refreshEvidence:{failed,health:repoSync.evidence?.health}});
+    recordPhase({name:"book_index_refresh",status:receipt.status,evidence:receipt});
+    if(receipt.status==="deferred"){
+      return {status:"preempted",reason:receipt.code,availability,budget:budgetStatus(budget),phases};
     }
   }
 
@@ -515,7 +546,8 @@ async function runMeasuredCycle(options,meter) {
           public_embedding_fill: phases.find((p) => p.name === "public_embedding_fill")?.evidence || null,
           cop_budget_integrity: phases.find((p) => p.name === "cop_budget_integrity")?.evidence || null,
           continuation_condition_review: phases.find((p) => p.name === "continuation_condition_review")?.evidence || null,
-          derived_product_review: phases.find((p) => p.name === "derived_product_review")?.evidence || null
+          derived_product_review: phases.find((p) => p.name === "derived_product_review")?.evidence || null,
+          book_index_refresh: phases.find((p) => p.name === "book_index_refresh")?.evidence || null
         }
       });
       result.cop_evidence = copResult;
@@ -540,6 +572,8 @@ function parseCliArgs() {
     interactionsOnly: args.includes("--interactions-only"),
     continuationReviewOnly: args.includes("--continuation-review-only"),
     derivedReviewOnly: args.includes("--derived-review-only"),
+    bookIndexRefreshOnly: args.includes("--book-index-refresh-only"),
+    bookIndexCheck: args.includes("--book-index-check"),
     admitDerivedReview: args.includes("--admit-derived-review"),
   };
 
@@ -583,12 +617,13 @@ function parseCliArgs() {
 
 if (process.argv[1] && process.argv[1].includes("run-corpus-sleep-cycle.js")) {
   const cliOptions = parseCliArgs();
-  if([cliOptions.interactionsOnly,cliOptions.continuationReviewOnly,cliOptions.derivedReviewOnly].filter(Boolean).length>1||
+  if([cliOptions.interactionsOnly,cliOptions.continuationReviewOnly,cliOptions.derivedReviewOnly,cliOptions.bookIndexRefreshOnly].filter(Boolean).length>1||
+    (cliOptions.bookIndexCheck&&!cliOptions.bookIndexRefreshOnly)||
     (cliOptions.expectedUbikiaRevision&&!cliOptions.derivedReviewOnly)||
     (cliOptions.admitDerivedReview&&(!cliOptions.derivedReviewOnly||!/^[a-f0-9]{40}$/.test(cliOptions.expectedUbikiaRevision||"")))){
     console.error("SLEEP CYCLE ERROR: conflicting targeted review options");process.exit(1);
   }
-  if(!cliOptions.interactionsOnly&&!cliOptions.continuationReviewOnly&&!cliOptions.derivedReviewOnly)cliOptions.embeddingWake=consumeEmbeddingWake();
+  if(!cliOptions.interactionsOnly&&!cliOptions.continuationReviewOnly&&!cliOptions.derivedReviewOnly&&!cliOptions.bookIndexRefreshOnly)cliOptions.embeddingWake=consumeEmbeddingWake();
   runCorpusSleepCycle(cliOptions).then((res) => {
     if (cliOptions.json) {
       console.log(JSON.stringify(res, null, 2));
