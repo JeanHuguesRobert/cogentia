@@ -1,6 +1,6 @@
 /** Core-owned projection and bounded operator activation over existing bridge. */
 import {tabSiteLabel} from './tab-location.js';
-import {tabMemoryRef} from './tab-memory.js';
+import {tabMemoryRef,tabMemoryRefs,projectDurableBrief} from './tab-memory.js';
 export const MODES=['browsers','windows','sites','works'];
 const validBrowser=id=>typeof id==='string'&&/^[A-Za-z0-9._:-]{1,128}$/.test(id);
 const tabKey=(browserId,tabId)=>JSON.stringify([browserId,tabId]);
@@ -42,18 +42,28 @@ export function createNavigator({browserId='all',connect,memory=null}){
  if(!validBrowser(browserId)||typeof connect!=='function')throw Error('explicit_browser_required');
  let snapshot=new Map(),sequence=0,issued=0;
  async function session(fn){const s=await connect();try{return await fn(s);}finally{s.close();}}
- return {scope:browserId,async observe(options={}){const request=++issued;return session(async s=>{
-  const inventories=await observeBrowserInventory(s,browserId);
+ return {scope:browserId,async observe(options={}){const request=++issued;
+  let inventories=[],inventoryError=null;
+  try{inventories=await session(s=>observeBrowserInventory(s,browserId));}
+  catch(e){if(!memory||browserId!=='all')throw e;inventoryError=e.message;}
+
   if(browserId!=='all'&&inventories[0]?.status!=='connected')throw Error('browser_unavailable');
   const observed=inventories.flatMap(b=>b.tabs),groups=projectNavigator(observed,options);
   if(memory){const refs=new Map(observed.map(t=>[tabKey(t.browser_id,t.id),tabMemoryRef(t.browser_id,t)]));const values=memory.readMany([...new Set([...refs.values()].filter(Boolean))]);
    for(const g of groups)for(const t of g.tabs){t.memory_ref=refs.get(tabKey(t.browser_id,t.id))||null;t.memory=t.memory_ref?values.get(t.memory_ref):null;}}
+  let durableMemory=null;
+  if(memory&&browserId==='all'){
+   const live=observed.map(t=>({browser_id:t.browser_id,tab_id:t.id,title:String(t.title||'').slice(0,240),site:tabSiteLabel(t.url,{showLocation:false}),refs:tabMemoryRefs(t.browser_id,t)}));
+   const durable=projectDurableBrief(memory.brief(),live,{inventoryComplete:!inventoryError&&inventories.length>0&&inventories.every(b=>b.status==='connected')});
+   const primary=new Set(observed.map(t=>tabMemoryRef(t.browser_id,t)));
+   durableMemory={...durable,entries:durable.entries.filter(e=>!primary.has(e.ref))};
+  }
   const visible=new Set(groups.flatMap(g=>g.tabs.map(t=>tabKey(t.browser_id,t.id))));
   if(request!==issued)throw Error('stale_selection');
   snapshot=new Map(observed.filter(t=>visible.has(tabKey(t.browser_id,t.id))).map(t=>[tabKey(t.browser_id,t.id),{url:t.url,windowId:t.windowId}]));
   const revision=++sequence,browsers=inventories.map(({tabs,...b})=>b);
-  return {browser_id:browserId,...(browserId!=='all'?{extension_version:browsers[0].extension_version}:{}),browsers,revision,total:observed.length,groups,as_of:new Date().toISOString()};
- });},async activate({revision,tabId,browser_id}){
+  return {browser_id:browserId,...(browserId!=='all'?{extension_version:browsers[0].extension_version}:{}),browsers,revision,total:observed.length,groups,...(durableMemory?{durable_memory:durableMemory}:{}),...(inventoryError?{inventory_error:inventoryError}:{}),as_of:new Date().toISOString()};
+ },async activate({revision,tabId,browser_id}){
   const target=browser_id??(browserId==='all'?null:browserId),key=tabKey(target,tabId);
   if(!validBrowser(target)||(browserId!=='all'&&target!==browserId)||revision!==sequence||!Number.isSafeInteger(tabId)||!snapshot.has(key))throw Error('stale_selection');
   const expected=snapshot.get(key);snapshot.delete(key);

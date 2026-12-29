@@ -7,9 +7,21 @@ import {createHash} from 'node:crypto';
 const MAX=4096, empty=()=>({revision:0,value:{},recent:[]});
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&[Object.prototype,null].includes(Object.getPrototypeOf(x));
 const validRef=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
-export function tabMemoryRef(browserId,tab){
+// Keep legacy native-tab references readable while introducing a stable
+// conversation identity for exact canonical ChatGPT conversation URLs.
+export function legacyTabMemoryRef(browserId,tab){
  if(typeof browserId!=='string'||!Number.isSafeInteger(tab.id)||typeof tab.url!=='string'||!tab.url)return null;
  return createHash('sha256').update(JSON.stringify([browserId,tab.id,tab.url])).digest('hex');
+}
+export function tabMemoryRef(browserId,tab){
+ const legacy=legacyTabMemoryRef(browserId,tab);
+ if(!legacy)return null;
+ if(/^https:\/\/chatgpt\.com\/c\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(tab.url))
+  return createHash('sha256').update(JSON.stringify(['chatgpt-conversation:v1',tab.url])).digest('hex');
+ return legacy;
+}
+export function tabMemoryRefs(browserId,tab){
+ return [...new Set([tabMemoryRef(browserId,tab),legacyTabMemoryRef(browserId,tab)].filter(Boolean))];
 }
 /** Resolve only an already known, exact URL against native inventory metadata.
  * Do not choose a browser, duplicate tab or unavailable inventory by guess. */
@@ -18,11 +30,33 @@ export function locateTabMemory(inventories,url,store){
  const matches=inventories.flatMap(b=>b.tabs.filter(t=>t.url===url).map(t=>({browser_id:b.browser_id,tab_id:t.id,ref:tabMemoryRef(b.browser_id,t)}))).filter(t=>t.ref);
  if(matches.length!==1)return {status:matches.length?'ambiguous':'not_observed',matches,complete:inventories.every(b=>b.status==='connected')};
  if(inventories.some(b=>b.status!=='connected'))return {status:'partial_inventory',matches,complete:false};
- const match=matches[0];return {status:'exact',...match,memory:store.read(match.ref),complete:true};
+ const match=matches[0];
+ const tab=inventories.find(b=>b.browser_id===match.browser_id).tabs.find(t=>t.id===match.tab_id);
+ const legacy=legacyTabMemoryRef(match.browser_id,tab);
+ const values=store.readMany([...new Set([match.ref,legacy])]);
+ const prior=legacy!==match.ref?values.get(legacy):null;
+ return {status:'exact',...match,memory:values.get(match.ref),complete:true,
+  ...(prior?.revision>0?{previous_native_memory:{ref:legacy,memory:prior}}:{})};
 }
 export function briefTabMemories(rows){
  return rows.filter(t=>t.memory?.revision>0).map(({memory,...t})=>({...t,revision:memory.revision,value:memory.value,last_write:memory.recent[0]?{at:memory.recent[0].at,declared_author:memory.recent[0].declared_author,source_ref:memory.recent[0].source_ref}:null}))
  .sort((a,b)=>(b.last_write?.at||'').localeCompare(a.last_write?.at||''));
+}
+/** Join persistent contributions to current observations without assigning
+ * closed cells a live tab, or merging distinct authors/conversations.
+ * The stored state is a checkpoint, not a provider readiness signal. */
+export function projectDurableBrief(saved,live=[],{inventoryComplete=false}={}){
+ const byRef=new Map();
+ for(const row of live)for(const ref of row.refs||[row.ref]){
+  if(!ref)continue;
+  const locations=byRef.get(ref)||[];
+  locations.push({browser_id:row.browser_id,tab_id:row.tab_id,title:row.title,site:row.site});
+  byRef.set(ref,locations);
+ }
+ return {...saved,inventory_complete:inventoryComplete,entries:saved.entries.map(entry=>{
+  const locations=byRef.get(entry.ref)||[];
+  return {...entry,observation:locations.length?'observed':'not_observed',locations};
+ })};
 }
 function privatePath(p,dir){const s=fs.lstatSync(p);if((dir?!s.isDirectory():!s.isFile())||s.isSymbolicLink()||s.uid!==process.getuid()||(s.mode&0o077)!==0)throw Error('tab_memory_not_private');}
 function checkJson(x,depth=0){if(depth>12)throw Error('memory_depth');if(x===null||typeof x==='string'||typeof x==='boolean'||typeof x==='number'&&Number.isFinite(x))return;if(Array.isArray(x)){for(const v of x)checkJson(v,depth+1);return;}if(!plain(x))throw Error('memory_json_required');for(const [k,v] of Object.entries(x)){if(['__proto__','constructor','prototype'].includes(k))throw Error('memory_key_invalid');checkJson(v,depth+1);}}
@@ -44,7 +78,26 @@ export function createTabMemoryStore(root='/srv/cogentia/state'){
   if(!rows.length)return empty();
   return {revision:rows[0].revision,value:JSON.parse(rows[0].value),recent:rows.map(({value,...e})=>({...e,patch:JSON.parse(e.patch)}))};
  }
- return {read(ref){const db=open();try{return read(db,ref)}finally{db?.close()}},readMany(refs){const db=open();try{if(db)db.exec('BEGIN');const result=new Map(refs.map(ref=>[ref,read(db,ref)]));if(db)db.exec('COMMIT');return result;}finally{db?.close()}},
+ return {read(ref){const db=open();try{return read(db,ref)}finally{db?.close()}},
+ // A bounded view of the existing append-only journal. Exact work lookup
+ // also retains earlier checkpoints if a conversation later changes work.
+ brief({work_ref=null,limit=100,offset=0}={}){
+  if(work_ref!==null&&(typeof work_ref!=='string'||!work_ref.trim()||work_ref.length>500))throw Error('exact_work_ref_required');
+  if(!Number.isSafeInteger(limit)||limit<1||limit>200||!Number.isSafeInteger(offset)||offset<0)throw Error('memory_brief_bounds');
+  const db=open();
+  try{
+   if(!db||!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='tab_memory_events'").get())return {work_ref,total:0,limit,offset,next_offset:null,entries:[]};
+   db.exec('BEGIN');
+   const where=work_ref===null?'':"WHERE json_extract(value,'$.work_ref')=?";
+   const args=work_ref===null?[]:[work_ref];
+   const grouped='SELECT ref,MAX(revision) AS revision FROM tab_memory_events '+where+' GROUP BY ref';
+   const total=db.prepare('SELECT COUNT(*) AS n FROM ('+grouped+')').get(...args).n;
+   const rows=db.prepare('SELECT e.ref,e.revision,e.at,e.declared_author,e.source_ref,e.value,(SELECT MAX(x.revision) FROM tab_memory_events x WHERE x.ref=e.ref) AS current_revision FROM tab_memory_events e JOIN ('+grouped+') g ON g.ref=e.ref AND g.revision=e.revision ORDER BY e.at DESC,e.ref LIMIT ? OFFSET ?').all(...args,limit,offset);
+   const entries=rows.map(({ref,revision,current_revision,at,declared_author,source_ref,value})=>({ref,revision,current_revision,historical:revision!==current_revision,value:JSON.parse(value),last_write:{at,declared_author,source_ref}}));
+   db.exec('COMMIT');
+   return {work_ref,total,limit,offset,next_offset:offset+entries.length<total?offset+entries.length:null,entries};
+  }finally{db?.close()}
+ },readMany(refs){const db=open();try{if(db)db.exec('BEGIN');const result=new Map(refs.map(ref=>[ref,read(db,ref)]));if(db)db.exec('COMMIT');return result;}finally{db?.close()}},
  patch(ref,{revision,patch,declared_author,source_ref=null}){
   if(!validRef(ref)||!Number.isSafeInteger(revision)||revision<0)throw Error('memory_revision_required');
   if(typeof declared_author!=='string'||!declared_author.trim()||declared_author.length>120||source_ref!==null&&(typeof source_ref!=='string'||source_ref.length>500))throw Error('memory_provenance_required');

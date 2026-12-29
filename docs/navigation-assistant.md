@@ -1918,6 +1918,74 @@ merely because the Corpus changes. The Principal's direct observation of
 the UI is evidence of visibility, not evidence that every agent has
 contributed. Use `brief all` to measure actual adoption.
 
+### Durable shared cognitive memory — 2026-12-29 (#341)
+
+The Principal asks that Enriched Conversations consult and contribute to
+their common cognitive space without losing the accumulated working memory
+when a conversation stops or a successor begins. Reuse the private,
+append-only SQLite journal described above; do not make a second work
+registry or a second conversation backup.
+
+There are three distinct identities:
+
+- The browser/tab identity is a transient navigation target.
+- For an exact canonical ChatGPT conversation URL, the conversation cell
+  reference now derives from that URL in the existing owner-local store.
+  Reopening the same conversation in another tab or registered browser
+  retrieves the same cell. The home page and other URLs retain their
+  original native-tab key.
+- The durable work reference (for example an exact CPS Issue URL) connects
+  distinct conversations without merging their histories or authors.
+
+The existing `tab-memory.mjs brief all` now reads the retained journal
+independently of live inventory. It returns explicit observations and
+locations, not inferred readiness. A work-scoped brief selects the last
+matching checkpoint per contributing cell, marking older revisions as
+historical when the conversation subsequently changed its work reference.
+Coverage and pagination are reported. The same owner-local, authorized
+route supports exact archived-cell reads and history; writes still require
+a named browser and an observed matching cell with its current revision.
+
+```sh
+node scripts/ops/tab-memory.mjs brief all
+node scripts/ops/tab-memory.mjs brief all 'https://github.com/example/project/issues/42'
+node scripts/ops/tab-memory.mjs brief all --offset 100
+node scripts/ops/tab-memory.mjs read all CELL_REF
+node scripts/ops/tab-memory.mjs history all CELL_REF
+# Optional older-history cursor: history all CELL_REF BEFORE_REVISION
+```
+
+All examples use fictional targets. At a new turn consult the relevant
+existing shared brief; at a meaningful checkpoint include the exact
+`work_ref` when known. A new conversation starts its own cell and can
+recover the predecessor contributions using that work reference. Preserve
+CPS as the authoritative durable handoff and source of work decisions.
+
+Legacy native-tab rows are retained unchanged, discoverable in the
+durable brief and readable by exact reference. A still-observed legacy
+cell is exposed as previous native memory on exact lookup; an existing
+binding can continue to use its original exact observed tab. No opaque
+closed legacy key is guessed to belong to a particular conversation,
+no history is copied, and no records are automatically merged.
+
+The existing authenticated all-browser Navigator displays retained
+memories outside current tab cells, including when its bridge is
+unavailable. The panel is an observation of saved checkpoints, not a
+list of active obligations. It previews the first page; the CLI permits
+further retrieval. Named-browser views retain their local scope.
+No browser extension update or separate service/database is introduced.
+
+Qualification uses the existing tab-memory and Navigator tests. The
+cold fixture writes a checkpoint in one process, exits, reads it in
+a different process by exact work reference, opens a different native
+tab for the same conversation and then a distinct successor conversation.
+It also tests old-cell retention, historical work lookup, optimistic
+concurrency, and unavailable inventory. This is continuity across
+conversation and process lifetimes, not a claim of backup outside the
+host. The previously observed MCP standing-operation admission failure
+must still be resolved through its existing authority route before
+claiming autonomous multi-agent contributions.
+
 ### Compact pense-bête and explicit liaison — 2026-12-23 (#341)
 
 The Principal asks to return to concrete utility rather than repeat the

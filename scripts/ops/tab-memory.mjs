@@ -1,23 +1,50 @@
 #!/usr/bin/env node
 /** Composable CLI for the existing authorized Core/MCP host-process surface. */
 import {createGatewaySession} from '../lib/navigation-assistant/gateway-session.js';
-import {createTabMemoryStore,tabMemoryRef,locateTabMemory,briefTabMemories} from '../lib/navigation-assistant/tab-memory.js';
+import {createTabMemoryStore,tabMemoryRef,tabMemoryRefs,locateTabMemory,briefTabMemories,projectDurableBrief} from '../lib/navigation-assistant/tab-memory.js';
 import {observeBrowserInventory} from '../lib/navigation-assistant/cognitive-navigator.js';
 import {tabSiteLabel} from '../lib/navigation-assistant/tab-location.js';
 const [action,browserId='all',...args]=process.argv.slice(2);
 let session;
 try{
- if(!['list','brief','locate','read','patch','history'].includes(action)||!/^[A-Za-z0-9._:-]{1,128}$/.test(browserId||'')||args.length!==({list:0,brief:0,locate:1,read:1,patch:2,history:1}[action]))throw Error('usage: tab-memory.mjs list [BROWSER] | brief [BROWSER] | locate BROWSER EXACT_URL | read BROWSER REF | patch BROWSER REF JSON | history BROWSER REF');
- session=await createGatewaySession('ws://127.0.0.1:8776/assistant',{timeoutMs:4000});
- if(browserId==='all'&&!['list','brief','locate'].includes(action))throw Error('explicit_browser_required_for_cell');
- const inventories=await observeBrowserInventory(session,browserId);
+ const durable=action==='brief'&&browserId==='all';
+ const archived=browserId==='all'&&['read','history'].includes(action);
+ let offset=0;
+ if(durable&&args.includes('--offset')){
+  if(args.length<2||args.at(-2)!=='--offset'||!/^\d+$/.test(args.at(-1)))throw Error('invalid_offset');
+  offset=Number(args.pop());args.pop();
+ }
+ const validArgs=durable?args.length<=1:archived&&action==='history'?args.length===1||args.length===2:args.length===({list:0,brief:0,locate:1,read:1,patch:2,history:1}[action]);
+ if(!['list','brief','locate','read','patch','history'].includes(action)||!/^[A-Za-z0-9._:-]{1,128}$/.test(browserId||'')||!validArgs)throw Error('usage: tab-memory.mjs list [BROWSER] | brief all [EXACT_WORK_REF] [--offset N] | brief BROWSER | locate BROWSER EXACT_URL | read BROWSER|all REF | patch BROWSER REF JSON | history BROWSER|all REF [BEFORE (all only)]');
+ if(browserId==='all'&&action==='patch')throw Error('explicit_browser_required_for_cell');
+ // Owner-level archival reads need neither a browser nor a live tab.
+ // They use the same private store and admitted host-process route.
+ if(archived){
+  const store=createTabMemoryStore(),[ref,before]=args;
+  const result=action==='read'?store.read(ref):store.history(ref,before===undefined?{}:{before:Number(before)});
+  console.log(JSON.stringify({ok:true,browser_id:'all',browsers:[],result,observation:'not_requested'}));
+ }else{
+ let inventories=[],inventoryError=null;
+ try{
+  session=await createGatewaySession('ws://127.0.0.1:8776/assistant',{timeoutMs:4000});
+  inventories=await observeBrowserInventory(session,browserId);
+ }catch(e){if(!durable)throw e;inventoryError=e.message;}
  if(browserId!=='all'&&inventories[0]?.status!=='connected')throw Error('browser_unavailable');
- const live=inventories.flatMap(b=>b.tabs.map(t=>({browser_id:b.browser_id,tab_id:t.id,title:String(t.title||'').slice(0,240),site:tabSiteLabel(t.url,{showLocation:false}),ref:tabMemoryRef(b.browser_id,t)}))).filter(t=>t.ref);
- const store=createTabMemoryStore();let result;
+ const live=inventories.flatMap(b=>b.tabs.map(t=>({browser_id:b.browser_id,tab_id:t.id,title:String(t.title||'').slice(0,240),site:tabSiteLabel(t.url,{showLocation:false}),ref:tabMemoryRef(b.browser_id,t),refs:tabMemoryRefs(b.browser_id,t)}))).filter(t=>t.ref);
+ const store=createTabMemoryStore();let result,coverage;
  if(action==='locate'){result=locateTabMemory(inventories,args[0],store);}
- else if(['list','brief'].includes(action)){const data=store.readMany(live.map(t=>t.ref));const rows=live.map(t=>({...t,memory:data.get(t.ref)}));result=action==='brief'?briefTabMemories(rows):rows;}
- else{const [ref,payload]=args;if(live.filter(t=>t.ref===ref).length!==1)throw Error('memory_target_not_live');
+ else if(durable){
+  const saved=store.brief({work_ref:args[0]??null,offset});
+  const projected=projectDurableBrief(saved,live,{inventoryComplete:!inventoryError&&inventories.length>0&&inventories.every(b=>b.status==='connected')});
+  const {entries,...meta}=projected;result=entries;coverage={...meta,inventory_error:inventoryError};
+ }else if(['list','brief'].includes(action)){const data=store.readMany(live.map(t=>t.ref));const rows=live.map(({refs,...t})=>({...t,memory:data.get(t.ref)}));result=action==='brief'?briefTabMemories(rows):rows;}
+ else{const [ref,payload]=args;
+  // A stable conversation can be open in two tabs; a named browser and the
+  // same exact conversation key still identify one cell. Old native refs
+  // remain usable on their exact original observed tab.
+  if(!live.some(t=>t.refs.includes(ref)))throw Error('memory_target_not_live');
   if(action==='read')result=store.read(ref);else if(action==='history')result=store.history(ref);else result=store.patch(ref,JSON.parse(payload));}
- console.log(JSON.stringify({ok:true,browser_id:browserId,browsers:inventories.map(({tabs,...b})=>b),result}));
+ console.log(JSON.stringify({ok:true,browser_id:browserId,browsers:inventories.map(({tabs,...b})=>b),result,...(coverage?{coverage}:{})}));
+ }
 }catch(e){console.error(JSON.stringify({ok:false,error:e.message}));process.exitCode=1;}
 finally{session?.close();}
