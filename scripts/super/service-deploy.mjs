@@ -1,6 +1,7 @@
 /** Fixed-function owner-delegated deployment. Never interpret client shell,
  * accept client paths or change the execution identity of the service. */
 import fs from 'node:fs';
+import {request as httpRequest} from 'node:http';
 import path from 'node:path';
 import {execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -20,9 +21,9 @@ const descriptors=Object.freeze({
     drop:'/etc/systemd/system/pertitellu-fracta-preview.service.d/zz-delegated-restart.conf',
     policy:'/var/lib/cogentia-super/service-deploy-civic-policy.json',
     entry:'apps/platform/fracta/pertitellu-server.ts',health:'http://127.0.0.1:8893/health',
-    healthHost:'pertitellu.baronsmariani.org',healthy:body=>body?.ok===true&&body?.service==='pertitellu-corte'&&body?.identity_ready===true&&Boolean(body?.source_at_startup?.inseme?.revision),
+    healthHost:'pertitellu.baronsmariani.org',healthy:body=>body?.ok===true&&body?.service==='pertitellu-corte'&&body?.identity_ready===true&&(/^[a-f0-9]{40}$/.test(body?.source_at_startup?.inseme?.revision||'')&&body.source_at_startup.inseme.branch==='main'&&body.source_at_startup.inseme.dirty===false),
     secondaryHealth:'http://127.0.0.1:8893/health',secondaryHost:'lepp.baronsmariani.org',
-    secondaryHealthy:body=>body?.ok===true&&body?.service==='lepp-national'&&body?.identity_ready===true&&Boolean(body?.source_at_startup?.inseme?.revision),requireHardenedBaseline:true}),
+    secondaryHealthy:body=>body?.ok===true&&body?.service==='lepp-national'&&body?.identity_ready===true&&(/^[a-f0-9]{40}$/.test(body?.source_at_startup?.inseme?.revision||'')&&body.source_at_startup.inseme.branch==='main'&&body.source_at_startup.inseme.dirty===false),requireHardenedBaseline:true}),
   [DAEMON_SERVICE]:Object.freeze({
     repo:'cogentia',restartOnly:true,workingDirectory:'/var/lib/cogentia',
     args:' daemon --host 127.0.0.1 --port 8790',
@@ -347,6 +348,18 @@ function atomic(file,text,mode=0o600){
     try{fs.fsyncSync(dir);}finally{fs.closeSync(dir);}
   }finally{try{fs.unlinkSync(temp);}catch(e){if(e.code!=='ENOENT')throw e;}}
 }
+// Node fetch replaces Host with the URL authority; the civic service requires
+// the exact situated Host. Use the fixed loopback HTTP request, not redirects.
+export async function readServiceHealth(url,host){
+  if(!host){const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(1500)});return r.ok?await r.json():null;}
+  return new Promise((resolve,reject)=>{
+    const req=httpRequest(url,{headers:{Host:host},signal:AbortSignal.timeout(3000)},res=>{
+      if(res.statusCode!==200){res.resume();resolve(null);return;}
+      let body='';res.setEncoding('utf8');res.on('data',chunk=>{body+=chunk;if(body.length>65536)req.destroy(Error('health_too_large'));});
+      res.on('end',()=>{try{resolve(JSON.parse(body));}catch(e){reject(e);}});res.on('error',reject);
+    });req.on('error',reject);req.end();
+  });
+}
 const runFile=promisify(execFile);
 const systemctl=async (...args)=>(await runFile('/usr/bin/systemctl',args,{encoding:'utf8',timeout:45000,maxBuffer:65536})).stdout;
 async function inspect(service){
@@ -570,12 +583,12 @@ async function deployFromProtectedBrokerSerial(r){
           if(safeUnit(state,revision,{hardened:true,service})&&state.ActiveState==='active'&&Number(state.MainPID)>0&&
              fs.realpathSync('/proc/'+state.MainPID+'/cwd')===cwd(revision,d)&&
              runtimeHardened(fs.readFileSync('/proc/'+state.MainPID+'/status','utf8'),uid)){
-            const response=await fetch(d.health,{redirect:'error',signal:AbortSignal.timeout(d.healthHost?8000:1500),...(d.healthHost?{headers:{Host:d.healthHost}}:{})});
-            const body=await response.json();
-            if(response.ok&&d.healthy(body)){
+            const body=await readServiceHealth(d.health,d.healthHost);
+            if(body&&d.healthy(body)){
               if(!d.secondaryHealth)return true;
-              const secondary=await fetch(d.secondaryHealth,{redirect:'error',signal:AbortSignal.timeout(d.secondaryHost?8000:1500),...(d.secondaryHost?{headers:{Host:d.secondaryHost}}:{})});
-              if(secondary.ok&&d.secondaryHealthy(await secondary.json()))return true;
+              const secondary=await readServiceHealth(d.secondaryHealth,d.secondaryHost);
+              if(secondary&&d.secondaryHealthy(secondary)&&(!d.healthHost||
+                secondary.source_at_startup?.inseme?.revision===body.source_at_startup?.inseme?.revision))return true;
             }
           }
         }catch{}

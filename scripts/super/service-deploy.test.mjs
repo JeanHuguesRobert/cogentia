@@ -598,9 +598,16 @@ test('daemon is restart-only, preserving fixed data directory, command and confi
  assert(!validateDeployRequest({...r,op:'service.deploy',revision:a}));assert(!validateCollectionRequest({...r,op:'service.collect'}));
  assert.equal(d.workingDirectory,'/srv/cogentia/repos/inseme/apps/platform/fracta');
  assert.equal(d.healthHost,'pertitellu.baronsmariani.org');assert.equal(d.secondaryHost,'lepp.baronsmariani.org');
- const proof={ok:true,identity_ready:true,source_at_startup:{inseme:{revision:a}}};
+ const proof={ok:true,identity_ready:true,source_at_startup:{inseme:{branch:'main',revision:a,dirty:false}}};
  assert(d.healthy({...proof,service:'pertitellu-corte'}));assert(!d.healthy({...proof,service:'lepp-national'}));
  assert(d.secondaryHealthy({...proof,service:'lepp-national'}));assert(!d.secondaryHealthy({...proof,service:'pertitellu-corte'}));
  assert(!d.healthy({...proof,service:'pertitellu-corte',source_at_startup:null}));
  assert.throws(()=>deploymentConfig(a,CIVIC_SERVICE),/restart_only_service/);
+});
+
+ test('civic loopback health preserves exact Host through Node HTTP',async()=>{
+ const {createServer}=await import('node:http');const {readServiceHealth}=await import('./service-deploy.mjs');
+ const server=createServer((req,res)=>{res.setHeader('content-type','application/json');res.end(JSON.stringify({host:req.headers.host}));});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ try{assert.deepEqual(await readServiceHealth('http://127.0.0.1:'+server.address().port+'/health','lepp.baronsmariani.org'),{host:'lepp.baronsmariani.org'});}finally{await new Promise(resolve=>server.close(resolve));}
 });
