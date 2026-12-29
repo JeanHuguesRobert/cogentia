@@ -5,7 +5,7 @@ affiliation: unknown
 license: unknown
 language: en
 status: working-paper
-last_modified_at: '2026-11-28'
+last_modified_at: '2026-12-29'
 date: '2026-06-30'
 document_role: source
 document_kind: documentation
@@ -454,12 +454,10 @@ of independent third-party GitHub connector calls.
 | `cogentia_host_fs_write` | **P3 Mutate** + #171 | Bounded file write; fails closed without `side_effect_authorization` |
 | `cogentia_communication_prepare` | **P4** private-read | EXPOSE a `gmail.send` payload; does not send |
 | `cogentia_communication_send` | **P3 Mutate** + #171 | EXECUTE prepared mail; dry-run unless a transport is injected |
-| `cogentia_github_prepare` | **P4** private-read | EXPOSE a `github.write` mutation; does not write |
-| `cogentia_github_write` | **P3 Mutate** + #171 | EXECUTE prepared GitHub write; dry-run unless a transport is injected |
-| `cogentia_git_prepare` | **P4** private-read | EXPOSE a `git.commit` or `git.push`; does not mutate |
-| `cogentia_git_write` | **P3 Mutate** + #171 | EXECUTE prepared git mutation; dry-run unless a local transport is injected |
 | `cogentia_side_effect_grant` | **P3 Mutate** + #171 | Mint UI: grant after EXPOSE; `confirm` must match `payload_hash` |
 | `cogentia_side_effect_record` | **P3 Mutate** + #171 | VERIFY after native execute: consume grant, hop `effect-verified`; does not send |
+
+**2026-12-29 — Git and GitHub:** the four experimental prepare/write routes have been retired: their server defaults were dry-run and no operational injected transport was found. Use native Git through the existing governed host capability, or the native GitHub connector with its actual authorization and receipt. No new semantic capability or mandate is required merely to replace these simulators.
 
 Anonymous `tools/list` still hides mutate tools. The **maximum set** is also advertised as MCP resources (`resources/list`, `skill://…`, `cogentia://pattern/…`, `cogentia://cli/catalog`) and experimental `skills/list` (SEP-2640). Use `cogentia_cli_catalog` or `resources/read` of `cogentia://capability/catalog` to see gated verbs even when they are omitted from the public tool list.
 

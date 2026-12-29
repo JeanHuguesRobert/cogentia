@@ -10,7 +10,7 @@ import {
   canonicalPayloadHash,
 } from "./lib/side-effect-authorization.js";
 import { prepareCommunicationSend } from "./lib/communication-send.js";
-import { prepareGitWrite } from "./lib/git-write.js";
+import { prepareHostProcessRun } from "./lib/host-process-prepare.js";
 import { createMcpCore } from "./lib/cogentia-mcp-core.js";
 import { cmdEffectGrant } from "./lib/cogentia-effect-cli.js";
 
@@ -20,7 +20,7 @@ const mailPrepared = prepareCommunicationSend({
   subject: "Mint UI",
   body: "exact body",
 });
-const prepared = prepareGitWrite({ operation: "commit", cwd: "/tmp/cogentia-285", message: "test" });
+const prepared = prepareHostProcessRun({ command: "printf fixture", target: "node:fracta2", provider: "unix-process" });
 const hash = canonicalPayloadHash(prepared.payload);
 assert.throws(() => mintSideEffectGrantFromPrepared(mailPrepared, { principal: "principal:test", confirm: canonicalPayloadHash(mailPrepared.payload) }), (e) => e.error_class === "explicit_send_exception_required");
 
@@ -51,6 +51,10 @@ const core = createMcpCore({
   COGENTIA_ADMIN_TOKEN: "admin-test",
   COGENTIA_MCP_ALLOW_MUTATE: "1",
 });
+// The retired dry-run adapters must not be advertised as operational tools.
+for (const name of ["cogentia_git_prepare", "cogentia_git_write", "cogentia_github_prepare", "cogentia_github_write"]) {
+  assert.equal(core.tools.some(tool => tool.name === name), false, name);
+}
 await assert.rejects(
   () => core.callTool("cogentia_side_effect_grant", { prepared, confirm: "wrong" }),
   (e) => e.error_class === "confirm_mismatch"

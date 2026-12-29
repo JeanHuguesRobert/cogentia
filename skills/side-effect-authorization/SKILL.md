@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.side-effect-authorization
-version: 7
+version: 8
 status: "working-paper — experimental"
 name: side-effect-authorization
 description: >
@@ -77,7 +77,7 @@ Use `cogentia_communication_prepare` where available to prepare the draft; the P
 ## GitHub writes
 
 `github__issue_read` / `list_issues` are ungated. Ordinary `github__add_issue_comment` / `issue_write` actions within the standing coding/maintenance mandate require a verified scope and receipt, **not a second human mandate each time**; higher-impact public commitments are separate. Exception: the active owning Issue's explicit acceptance/return contract can authorize one factual result comment on that same Issue, limited to its stated fields. Verify the native tool receipt and do not ask again for this required Packet trace.
-Use `cogentia_github_prepare` when required by the applicable adapter or useful for the act.
+Use the native GitHub connector. The experimental dry-run GitHub prepare/write routes were retired on 2026-12-29.
 
 ## WhatsApp
 
@@ -87,4 +87,4 @@ Agent JHN still does not call Baileys `sendMessage` directly. `requestOutboundSe
 
 `git status` / `diff` / `log` are ungated.
 `git commit` / `git push` **within the standing coding/maintenance mandate** require bounded scope, optimistic conflict checks and trace, but **no repeated Principal confirmation**. A valid reusable standing COP authorization may admit the exact effect automatically. Effects outside the mandate require actual authority; apply proportionate controls for material exposure.
-Use `cogentia_git_prepare` when required by the applicable adapter or useful for the act.
+Use native Git through the existing governed `host.process.run` capability. The experimental dry-run Git prepare/write routes were retired on 2026-12-29.

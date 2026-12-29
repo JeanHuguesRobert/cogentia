@@ -49,8 +49,6 @@ import { recordSideEffectExecution, mintSideEffectGrantFromPrepared } from "./si
 import { prepareCommunicationSend, executeCommunicationSend, createDryRunTransport } from "./communication-send.js";
 import { createAgentMail } from "./agent-mail.js";
 import { bindAgentMailCaller } from "./agent-mail-auth-binding.js";
-import { prepareGithubWrite, executeGithubWrite, createGithubDryRunTransport } from "./github-write.js";
-import { prepareGitWrite, executeGitWrite, createGitDryRunTransport } from "./git-write.js";
 import {
   serverCapabilityBlock,
   LIST_TTL_MS,
@@ -110,8 +108,6 @@ export const MUTATE_TOOLS = new Set([
   "cogentia_communication_send",
   "cogentia_agent_mail_send",
   "cogentia_agent_mail_provision",
-  "cogentia_github_write",
-  "cogentia_git_write",
   "cogentia_side_effect_record",
   "cogentia_side_effect_grant",
   "operium_calendar_schedule",
@@ -155,8 +151,6 @@ export const PRIVATE_READ_TOOLS = new Set([
   "cogentia_communication_prepare",
   "cogentia_agent_mail_status",
   "cogentia_agent_mail_receive",
-  "cogentia_github_prepare",
-  "cogentia_git_prepare",
 ]);
 
 export const TOOLS = [
@@ -1329,72 +1323,6 @@ export const TOOLS = [
     },
   },
   {
-    name: "cogentia_github_prepare",
-    description:
-      "PREPARE/EXPOSE a github.write mutation (add_issue_comment or issue_write). Does not write. Private-read.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        operation: { type: "string", enum: ["add_issue_comment", "issue_write"] },
-        owner: { type: "string", minLength: 1 },
-        repo: { type: "string", minLength: 1 },
-        issue_number: { type: "integer" },
-        method: { type: "string", enum: ["create", "update"] },
-        title: { type: "string" },
-        body: { type: "string" },
-        state: { type: "string", enum: ["open", "closed"] },
-      },
-      required: ["operation", "owner", "repo"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "cogentia_github_write",
-    description:
-      "EXECUTE a prepared github.write. Requires #171 side_effect_authorization bound to the prepared payload. Default transport is dry-run (no GitHub API). Mutate.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        prepared: { type: "object" },
-        side_effect_authorization: { type: "object" },
-      },
-      required: ["prepared", "side_effect_authorization"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "cogentia_git_prepare",
-    description:
-      "PREPARE/EXPOSE a local git.commit or git.push. Does not mutate the repository. Private-read.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        operation: { type: "string", enum: ["commit", "push"] },
-        cwd: { type: "string" },
-        message: { type: "string" },
-        files: { type: "array", items: { type: "string" } },
-        remote: { type: "string" },
-        branch: { type: "string" },
-      },
-      required: ["operation"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "cogentia_git_write",
-    description:
-      "EXECUTE a prepared git.commit or git.push. Requires #171 side_effect_authorization. Default transport is dry-run. Mutate.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        prepared: { type: "object" },
-        side_effect_authorization: { type: "object" },
-      },
-      required: ["prepared", "side_effect_authorization"],
-      additionalProperties: false,
-    },
-  },
-  {
     name: "cogentia_side_effect_grant",
     description:
       "Mint a #171 side_effect_authorization after EXPOSE. Requires the prepared envelope and confirm=payload_hash (you must have seen the hash). Mutate. Utterances cannot mint.",
@@ -1535,8 +1463,6 @@ export function createMcpCore(env = process.env, extras = {}) {
       typeof extras.agentMailAuthorize === 'function'
       ? (request)=>extras.agentMailAuthorize({request,caller}) : undefined});
   }
-  const githubTransport = extras.githubTransport || createGithubDryRunTransport();
-  const gitTransport = extras.gitTransport || createGitDryRunTransport();
 
   async function callHostCapability(capability, args, auth, workContext=null) {
     const router = await getHostRouter();
@@ -3470,22 +3396,6 @@ export function createMcpCore(env = process.env, extras = {}) {
           prepared: args.prepared,
           authorization: args.side_effect_authorization,
           transport: communicationTransport,
-        });
-      case "cogentia_github_prepare":
-        return prepareGithubWrite(args);
-      case "cogentia_github_write":
-        return executeGithubWrite({
-          prepared: args.prepared,
-          authorization: args.side_effect_authorization,
-          transport: githubTransport,
-        });
-      case "cogentia_git_prepare":
-        return prepareGitWrite(args);
-      case "cogentia_git_write":
-        return executeGitWrite({
-          prepared: args.prepared,
-          authorization: args.side_effect_authorization,
-          transport: gitTransport,
         });
       case "cogentia_side_effect_grant":
         if (!args.prepared || typeof args.prepared !== "object") throw new Error("prepared is required");
