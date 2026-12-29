@@ -9,6 +9,8 @@ const prepared = prepareCommunicationSend({ to: ["ext@example.invalid"], subject
 assert.equal(prepared.phase, "EXPOSE");
 assert.equal(prepared.exposed_message.body, "exact body");
 assert.match(prepared.note, /no message sent or draft saved/);
+assert.equal(prepared.packet, undefined, "preview must not emit a continuation asking for a grant");
+assert.match(prepared.payload_hash, /^sha256:[a-f0-9]{64}$/);
 assert.throws(() => grantSideEffectAuthorization({
   principal: "principal:test", action_class: "gmail.send", target: prepared.target, payload: prepared.payload,
   direct_send_exception: { approved_by_principal: true, payload_hash: prepared.payload_hash, justification: "caller claim", approval_reference: "caller claim" },

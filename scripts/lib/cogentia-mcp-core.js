@@ -1292,7 +1292,7 @@ export const TOOLS = [
   {
     name: "cogentia_communication_prepare",
     description:
-      "PREPARE/EXPOSE a gmail.send payload. Does not send. Returns the exact message for human review and hashing. Private-read.",
+      "Read-only email preview and payload hash. Does not send, save a draft, or request an execution grant. Private-read.",
     inputSchema: {
       type: "object",
       properties: {
