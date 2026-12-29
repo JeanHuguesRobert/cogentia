@@ -42,6 +42,7 @@ const commands=[
  ['node','scripts/check-continuation-frontier-f2a.js'],
  ['node','scripts/check-calculette-cold-orientation.js'],
  ['node','scripts/check-calculette-git-delta.js'],
+ ['node','--test','scripts/lib/calculette-test-impact.test.js'],
  ['python3','scripts/check-calculette-janus-receipts.py'],
  ['python3','scripts/check-calculette-decision-quality.py'],
  ['python3','scripts/check-calculette-orientation-cost.py'],

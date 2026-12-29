@@ -58,6 +58,7 @@ import {
 } from "./lib/resumable-issue-audit.js";
 import { orientResumableIssue } from "./lib/calculette-cold-orientation.js";
 import { inspectGitDelta } from "./lib/calculette-git-delta.js";
+import { planAffectedTests, runAffectedTests } from "./lib/calculette-test-impact.js";
 import {
   planResumableIssue,
   renderResumableIssuePlan,
@@ -1263,6 +1264,8 @@ Continuation commands:
   continuation schema
 
  Calculette commands:
+  calculette tests --base <commit> [--head <commit>] [--root <dir>] [--depth <n>] [--run] [--json]
+                           Bounded Git/Janus test impact; run only on a clean matching checkout.
   calculette orient <owner/repo#N>   Read-only orientation over Issue audit.\n                           Flags: --body-file <path> --root <dir> --json.\n\n Issue commands:
   issues list <repo>       List GitHub issues for a registered repo using gh.
   issues taxonomy plan     Plan additive labels on core repositories (or --all / --repo).
@@ -6496,8 +6499,20 @@ async function cmdResumeExternalIssue() {
 }
 
 function cmdCalculette(sub) {
+  if (sub === "tests") {
+    const root = valueFlag("--root") || process.cwd();
+    const base = valueFlag("--base");
+    const head = valueFlag("--head") || "HEAD";
+    const depth = Number(valueFlag("--depth") || 6);
+    const run = takeFlag("--run");
+    const plan = planAffectedTests({root,base,head,depth});
+    const result = run && plan.status === "planned" ? {...plan,execution:runAffectedTests({root,plan})} : plan;
+    output(result, JSON.stringify(result,null,2));
+    process.exitCode = plan.status !== "planned" || (run && result.execution?.status !== "completed") ? 2 : 0;
+    return;
+  }
   if (sub !== "orient") {
-    console.log("Usage: calculette orient <owner/repo#N> [--body-file <path>] [--root <dir>] [--json]");
+    console.log("Usage: calculette orient <owner/repo#N> [--body-file <path>] [--root <dir>] [--json] | calculette tests --base <commit> [--head <commit>] [--root <dir>] [--depth <n>] [--run] [--json]");
     return;
   }
   const deltaBase = valueFlag("--delta-base");

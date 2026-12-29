@@ -5,7 +5,7 @@ description: "Self-contained synthesis of the Calculette as an instrument to ext
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-10-16"
-last_modified_at: "2026-12-28"
+last_modified_at: "2026-12-29"
 version: "0.8"
 status: "working-paper — principal-approved synthesis"
 license: "CC BY-SA 4.0"
@@ -139,6 +139,35 @@ Cognitive economy includes avoiding the production of unnecessary cognitive obli
 **Reality Test — CALC-P2, 18 December 2026.** The document-role Judgment backlog initially contained 588 active requests. Reconciliation, reuse of accepted Judgments and producer declarations reduced it to 218; separating local discovery from qualified public serving reduced it to 2. In the observed index, 217 unqualified public documents became locally searchable (1,607 FTS fragments; 217/217 title probes), with no overlap with ordinary serving chunks and no external embedding dispatch for those fragments. The two remaining requests reflected a protected COP engagement and an ambiguous visibility declaration. The total of 608 audited cancellations includes requests produced during intermediate index updates. This is a reduction of unnecessary obligations, not a claim that the semantic roles of all documents were determined.
 
 The implemented CLI operations are `index explore` (local unqualified discovery) and `index qualify` (explicit, source-pinned, non-blocking Judgment). The existing index transaction, continuation and re-entry contracts are reused. The result illustrates the Water principle of actualization on demand, not a new scheduler or automatic authority. See [CALC-P2 evidence](https://github.com/JeanHuguesRobert/cogentia/issues/242#issuecomment-7836129719), [pilot](https://github.com/JeanHuguesRobert/cogentia/commit/c55f2ad731b23bb8f16efba73cda6dc8dc54ac94), [generalization](https://github.com/JeanHuguesRobert/cogentia/commit/9240ea3c0b1ada2b24d6f253c6e6ba5feae79b18) and [index contract](../docs/cogentia-index-layer.md#continuations). The numbers are dated observations, not a universal productivity metric.
+
+### 3.1.3 Procedural memory — test impact from a Git delta (29 December 2026)
+
+A useful operation of the Calculette is to calculate which existing checks
+a modification makes relevant, rather than asking a reasoner to reconstruct
+that list from memory. The concrete counterexample is Cogentia commit
+`a91abbe3`: ordinary input handling was repaired at the expense of rich
+editors, although discriminating tests already existed.
+
+The existing CLI and Janus dependency projection now offer a bounded
+candidate calculation over committed Git trees:
+
+```sh
+node scripts/cogentia.js calculette tests --base a91abbe3^ --head a91abbe3 --json
+node scripts/cogentia.js calculette tests --base HEAD^ --run --json
+```
+
+The first command is read-only historical analysis. The second runs the
+selected Node tests on a clean checkout matching the planned head, returning
+the actual execution receipt and diagnostic output. Base/head literal
+relative imports give source-attributed reverse paths (bounded depth).
+Computed imports, aliases, data/config dependencies and checks reached
+through other mechanisms are not inferred. A partial candidate set or
+empty result is not a proof of qualification; existing broader checks
+and relevant Reality Tests remain applicable. Historical source selection
+does not switch the checkout. The aim is to spare repetitive judgments,
+not to create a universal per-commit approval ritual. See
+[CALC-P4 #244](https://github.com/JeanHuguesRobert/cogentia/issues/244)
+and [FBF #167](https://github.com/JeanHuguesRobert/cogentia/issues/167).
 
 ### 3.2 Examples of elementary cognitive operations
 
