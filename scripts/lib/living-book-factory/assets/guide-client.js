@@ -191,28 +191,7 @@
       notice("guide-status","Réponse annulée localement. Le traitement distant peut avoir déjà commencé.");
     });
     on("compose-agent","click",function(){
-      var problem=(question&&question.value.trim())||lastUserText();
-      if(!problem)return notice("agent-status","Formulez d'abord une question.");
-      var prompt=["Analyse indépendante, sans action externe. Distinguez sources, faits, hypothèses, objections et corrections.",
-        "Livre Vivant : "+GUIDE_TITLE+" ("+GUIDE_PROFILE+")",
-        "Site du Livre : "+new URL("./",window.location.href).href,
-        "Navigation du Corpus public : https://corpus.fractavolta.com/llms.txt\nCatalogue des Livres : https://corpus.fractavolta.com/livres-vivants",
-        "Problème du visiteur :\n"+problem];
-      if(el("include-guide").checked&&last("assistant")) {
-        var selectedGuide=last("assistant");
-        prompt.push("Réponse du Guide (non certifiée) :\n"+selectedGuide.content);
-        if(selectedGuide.sources&&selectedGuide.sources.length)
-          prompt.push("Références publiques indiquées par le Guide (à vérifier) :\n"+
-            selectedGuide.sources.map(function(source){
-              return source.source_id+(source.url?"\n"+source.url:"");
-            }).join("\n"));
-      }
-      if(el("include-history").checked)
-        prompt.push("Historique choisi :\n"+turns.filter(function(t){return t.role!=="external_agent";})
-          .map(function(t){return (t.role==="user"?"Visiteur":"Guide")+" : "+t.content;}).join("\n"));
-      prompt.push("Proposez plusieurs options à étudier, les faits à contrôler et les conditions de correction. Aucune option n'est adoptée.");
-      el("agent-prompt").value=prompt.join("\n\n");
-      notice("agent-status","Prompt modifiable, préparé localement sans envoi.");
+      composeAgentPrompt((question&&question.value.trim())||lastUserText());
     });
     on("copy-agent","click",function(){
       var prompt=el("agent-prompt").value;
@@ -231,6 +210,33 @@
       saveTurns();render();el("agent-reply").value="";
       notice("agent-status","Réponse externe conservée séparément, non transmise au Guide.");
     });
+  }
+
+  function composeAgentPrompt(problem,documentaryContext){
+    if(!el("agent-prompt"))return;
+    if(!problem)return notice("agent-status","Formulez d'abord une question.");
+    var prompt=["Analyse indépendante, sans action externe. Distinguez sources, faits, hypothèses, objections et corrections.",
+      "Livre Vivant : "+GUIDE_TITLE,
+      "Site du Livre : "+new URL("./",window.location.href).href,
+      "Navigation : "+(el("situated-corpus")?el("situated-corpus").href+"/llms.txt":"https://corpus.fractavolta.com/llms.txt"),
+      ...(el("situated-corpus")?["Index analytique : "+el("situated-corpus").href+"/index","Recherche dans le Corpus situé : "+el("situated-corpus").href+"/search?q= (ajoutez les termes de recherche)"]:[]),
+      "Problème du visiteur :\n"+problem];
+    if(el("include-guide")?.checked&&last("assistant")) {
+      var selectedGuide=last("assistant");
+      prompt.push("Réponse du Guide (non certifiée) :\n"+selectedGuide.content);
+      if(selectedGuide.sources&&selectedGuide.sources.length)
+        prompt.push("Références publiques indiquées par le Guide (à vérifier) :\n"+
+          selectedGuide.sources.map(function(source){
+            return source.source_id+(source.url?"\n"+source.url:"");
+          }).join("\n"));
+    }
+    if(el("include-history")?.checked)
+      prompt.push("Historique choisi :\n"+turns.filter(function(t){return t.role!=="external_agent";})
+        .map(function(t){return (t.role==="user"?"Visiteur":"Guide")+" : "+t.content;}).join("\n"));
+    if(documentaryContext)prompt.push("Contexte documentaire complémentaire :\n"+documentaryContext);
+    prompt.push("Proposez plusieurs options à étudier, les faits à contrôler et les conditions de correction. Aucune option n'est adoptée.");
+    el("agent-prompt").value=prompt.join("\n\n");
+    notice("agent-status","Prompt modifiable, préparé localement sans envoi.");
   }
 
   function ask(text) {
@@ -283,9 +289,9 @@
         mode:explore ? "explore" : "documentary",grounding:grounded,sourceCount:sourceCount,
         sources:sanitizeSources(body.sources)});
       saveTurns();render();notice("guide-stream","");
-      if(body.mode==="documentary_fallback" && body.fallback && typeof body.fallback.prompt==="string"){
-        el("agent-prompt").value=body.fallback.prompt;
-        notice("agent-status","Pistes et contexte prêts à copier dans votre agent personnel.");
+      var fallback=body.mode==="documentary_fallback"&&typeof body.fallback?.prompt==="string";
+      composeAgentPrompt(clean,fallback?body.fallback.prompt:null);
+      if(fallback){
         notice("guide-status","Pistes documentaires disponibles ; poursuivez avec votre agent personnel.");
         return;
       }
@@ -295,13 +301,10 @@
     }).catch(function () {
       if (stamp !== generation) return;
       notice("guide-stream","");
-      el("agent-prompt").value=["Étudiez ma question dans le contexte du Livre Vivant "+GUIDE_TITLE+".",
-        "Site du Livre : "+new URL("./",window.location.href).href,
-        "Corpus : https://corpus.fractavolta.com/llms.txt",
-        "Catalogue : https://corpus.fractavolta.com/livres-vivants",
-        "Question : "+clean,"Consultez les sources et citez les passages pertinents."].join("\n\n");
-      notice("agent-status","Contexte prêt à copier dans votre agent personnel.");
-      notice("guide-status","Synthèse indisponible : poursuivez avec votre agent personnel.");
+      composeAgentPrompt(clean);
+      notice("guide-status",timedOut ?
+        "Délai de 90 secondes dépassé ; réponse interrompue, conservation distante inconnue." :
+        "Réponse interrompue ou incomplète. Réessayez ; la conservation distante reste inconnue.");
     }).finally(function () {
       if (watchdog !== null && typeof clearTimeout === "function") clearTimeout(watchdog);
       if (stamp === generation) { busy = false; activeController = null; }

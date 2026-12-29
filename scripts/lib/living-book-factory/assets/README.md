@@ -7,7 +7,7 @@ Ce répertoire contient les deux ressources autonomes utilisées par le généra
 
 ## Source, projection et autorité
 
-Source du client utilisée lors de cette intégration : `JeanHuguesRobert/barons-Mariani/scripts/lib/living-book-guide/client.js`, blob Git `1bf9db9524c631654ec77708b58482b22ad2b2fa` (17 novembre 2026). Les projections des deux Reality Cases sont réalisées par `scripts/ops/sync-living-book-guides.mjs`, sans recopier d'implémentation indépendante.
+Source du client utilisée lors de cette intégration : `JeanHuguesRobert/barons-Mariani/scripts/lib/living-book-guide/client.js`, blob Git `97907705d4e4ef975581e55c666eb0cf8aba3530` (29 décembre 2026). Les projections des deux Reality Cases sont réalisées par `scripts/ops/sync-living-book-guides.mjs`, sans recopier d'implémentation indépendante.
 
 Une évolution de ce client doit être confrontée aux usages de Capable et PrivAI et répercutée explicitement dans cet instantané Factory (voir `cogentia#274` et `#337`). La copie dans la Factory est une ressource de génération disponible hors ligne, **pas une seconde autorité éditoriale**, ni une activation de service.
 
