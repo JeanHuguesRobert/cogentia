@@ -141,6 +141,7 @@ function reviewRecipe(command){
 const v3GuideDigest='52a12440c4f2d32a510fa0adf04c91327cc7e2866abab7bf0712cd89399396c4';
 export const V3_SUBSTANCE_INSTRUCTION='Répondez à la question avec un minimum de mots et un maximum de substance. Conservez les faits, distinctions, conditions et tests qui changent la compréhension ou l’action.';
 export const V3_SITUATED_INSTRUCTION='Répondez directement à la question, dans un langage compréhensible par son destinataire. Un minimum de mots, un maximum de substance. Conservez toute information qui change effectivement sa compréhension, sa décision ou son action.';
+export const V3_FIDELITY_INSTRUCTION='Identifiez ce qui est établi, ce qui est proposé et les conditions dont dépend le résultat. Puis répondez directement à la question, dans le langage du destinataire, avec un minimum de mots et un maximum de substance.';
 const v3SceptiqueDigest='6ba45fe8575e5577f16e61384a4390cb5b56ed89e0189a7dc361dde0a91299bd';
 function v3GuideRecipe(arm,version=2,scenario='seconde-vie'){
  const id='v3-guide-'+scenario+'-'+arm;
@@ -158,6 +159,7 @@ function v3GuideRecipe(arm,version=2,scenario='seconde-vie'){
    delete request.max_tokens;
    if(arm==='candidate')request.messages[0].content+=' '+V3_SUBSTANCE_INSTRUCTION;
    if(arm==='situated')request.messages[0].content+=' '+V3_SITUATED_INSTRUCTION;
+   if(arm==='fidelity')request.messages[0].content+=' '+V3_FIDELITY_INSTRUCTION;
    return request;
   },
   project:result=>{
@@ -174,13 +176,18 @@ function v3GuideRecipe(arm,version=2,scenario='seconde-vie'){
       if(typeof a?.answer==='string'&&a.answer.length<=6000)rejected_answer=a.answer;
      }
     }catch{}
+    // A provider can return an ordinary final answer instead of the tool.
+    // Keep only that final content for the fixed public diagnostic, not reasoning.
+    if(version>=5&&rejected_answer===undefined&&result.choice?.finish_reason==='stop'&&
+       !result.choice?.message?.tool_calls?.length&&typeof result.choice?.message?.content==='string'&&
+       result.choice.message.content.length<=6000)rejected_answer=result.choice.message.content;
    }
    return projected.ok?{candidate:{answer:projected.answer,sources:projected.sources,epistemic_status:'candidate',receipt_ref:result.receipt_ref},validation_status:projected.validation_status}:
     {candidate:null,validation_status:'invalid_candidate',candidate_diagnostic:projected.code,...(rejected_answer===undefined?{}:{rejected_answer})};
   },
  };
 }
-const recipes=new Map([...carpool(2),...carpool(3),codeRecipe('chatgpt'),codeRecipe('generic'),codeRecipe('chatgpt',2),codeRecipe('generic',2),guideIntro,v3GuideRecipe('baseline'),v3GuideRecipe('candidate'),v3GuideRecipe('baseline',3),v3GuideRecipe('candidate',3),v3GuideRecipe('situated',4),v3GuideRecipe('baseline',4,'sceptique'),v3GuideRecipe('situated',4,'sceptique')].map(r=>[r.command,Object.freeze(r)]));
+const recipes=new Map([...carpool(2),...carpool(3),codeRecipe('chatgpt'),codeRecipe('generic'),codeRecipe('chatgpt',2),codeRecipe('generic',2),guideIntro,v3GuideRecipe('baseline'),v3GuideRecipe('candidate'),v3GuideRecipe('baseline',3),v3GuideRecipe('candidate',3),v3GuideRecipe('situated',4),v3GuideRecipe('baseline',4,'sceptique'),v3GuideRecipe('situated',4,'sceptique'),v3GuideRecipe('fidelity',5),v3GuideRecipe('fidelity',5,'sceptique')].map(r=>[r.command,Object.freeze(r)]));
 export const recognizesPublicJudgmentCommand=command=>typeof command==='string'&&(command.startsWith(CARPOOL_PREFIX)||command.startsWith(PUBLIC_PREFIX));
 export const resolvePublicJudgmentRecipe=command=>recipes.get(command)??
  (typeof command==='string'&&reviewPrefixes.some(p=>command.startsWith(p))?reviewRecipe(command):null);

@@ -266,3 +266,19 @@ test('Situated V3 comparison pins evidence and exposes rejected text only in new
   if(scenario==='seconde-vie')assert.equal(a.project(result).rejected_answer,undefined);
  }
 });
+
+test('Fidelity experiment varies only instruction and captures rejected final text without accepting it',async()=>{
+ const {resolvePublicJudgmentRecipe,V3_FIDELITY_INSTRUCTION}=await import('./public-judgment-recipes.mjs');
+ for(const scenario of ['seconde-vie','sceptique']){
+  const a=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-'+scenario+'-baseline',scenario==='seconde-vie'?3:4));
+  const b=resolvePublicJudgmentRecipe(publicJudgmentRecipeCommand('v3-guide-'+scenario+'-fidelity',5));
+  const x=a.request(),y=b.request();
+  assert.equal(y.messages[0].content,x.messages[0].content+' '+V3_FIDELITY_INSTRUCTION);
+  y.messages[0].content=x.messages[0].content;assert.deepEqual(x,y);
+  const r={choice:{finish_reason:'stop',message:{content:'Texte final [S2]',reasoning_content:'not returned'}}};
+  assert.equal(b.project(r).candidate,null);
+  assert.equal(b.project(r).rejected_answer,'Texte final [S2]');
+  assert.equal(a.project(r).rejected_answer,undefined);
+  assert.equal(b.project({choice:{finish_reason:'length',message:{content:'partial'}}}).rejected_answer,undefined);
+ }
+});
