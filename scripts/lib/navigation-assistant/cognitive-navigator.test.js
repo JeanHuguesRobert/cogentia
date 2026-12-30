@@ -64,3 +64,24 @@ test('observe joins memory before filtering and retains exact inventory when mem
  assert.deepEqual(degraded.groups.flatMap(g=>g.tabs.map(t=>t.id)),[1]);
  assert.equal(degraded.total,2);
 });
+
+test('conversation turn observation is scoped and repeatable; different rendered response is not proof of a new Turn',async()=>{
+ const {observeNavigatorConversationTurn}=await import('./cognitive-navigator.js');
+ const url='https://chatgpt.com/c/00000000-0000-0000-0000-000000000001';
+ const inventory=[{browser_id:'fixture',status:'connected',tabs:[{id:7,url}]}];
+ let state='completed_observed',id='message-1',calls=0;
+ const session={async withTabLease(b,t,fn){assert.equal(b,'fixture');assert.equal(t,7);return fn(this);},
+  async call(method,args){calls++;assert.equal(method,'page.evaluate');assert.equal(args.expectedUrl,url);assert.equal(args.tabId,7);
+   return {tab:{id:7,url},value:{state,response_ids:[id]}};}};
+ const first=await observeNavigatorConversationTurn(session,inventory,url);
+ assert.equal(first.transition,'baseline');assert.equal(first.turn_ref.length,64);
+ assert.equal((await observeNavigatorConversationTurn(session,inventory,url,first)).transition,'unchanged');
+ id='message-2';state='generating';
+ const active=await observeNavigatorConversationTurn(session,inventory,url,first);
+ assert.equal(active.transition,'changed_response');
+ state='completed_observed';
+ assert.equal((await observeNavigatorConversationTurn(session,inventory,url,active)).transition,'completion_observed');
+ assert.equal((await observeNavigatorConversationTurn(session,inventory,url,first)).transition,'different_completed_response');
+ assert.equal((await observeNavigatorConversationTurn(session,[...inventory,...inventory],url)).status,'ambiguous');
+ assert.equal(calls,5);
+});

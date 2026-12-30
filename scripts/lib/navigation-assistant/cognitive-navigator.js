@@ -1,6 +1,9 @@
 /** Core-owned projection and bounded operator activation over existing bridge. */
 import {tabSiteLabel} from './tab-location.js';
 import {tabMemoryRef,tabMemoryRefs,projectDurableBrief} from './tab-memory.js';
+import {createHash} from 'node:crypto';
+import {isConversationUrl,readRenderedTurnBoundary} from '../../../browser-extension/conversation-markdown.js';
+
 export const MODES=['browsers','windows','sites','works'];
 const validBrowser=id=>typeof id==='string'&&/^[A-Za-z0-9._:-]{1,128}$/.test(id);
 const tabKey=(browserId,tabId)=>JSON.stringify([browserId,tabId]);
@@ -81,4 +84,30 @@ export function createNavigator({browserId='all',connect,memory=null}){
    return {ok:true,tabId,...(browserId==='all'?{browser_id:target}:{})};
   },10000));
  }};
+}
+
+
+// Read only the explicitly selected conversation, never enumerate transcripts.
+// No new journal: callers may compare with an earlier observation or retain
+// its reference in the existing cooperative cell.
+export async function observeNavigatorConversationTurn(session,inventory,exactUrl,previous=null){
+ if(!isConversationUrl(exactUrl))throw Error('exact_conversation_url_required');
+ const matches=inventory.flatMap(b=>b.status==='connected'?b.tabs.filter(t=>t.url===exactUrl).map(t=>({b:b.browser_id,t})):[]);
+ if(matches.length!==1)return {status:matches.length?'ambiguous':'not_observed',matches:matches.map(({b,t})=>({browser_id:b,tab_id:t.id}))};
+ const {b,t}=matches[0];
+ return session.withTabLease(b,t.id,async peer=>{
+  const r=await peer.call('page.evaluate',{browser_instance_id:b,tabId:t.id,expectedUrl:exactUrl,
+   code:'('+readRenderedTurnBoundary.toString()+')('+JSON.stringify(exactUrl)+')'});
+  if(r?.tab?.id!==t.id||r.tab.url!==exactUrl||!r.value)throw Error('conversation_observation_unconfirmed');
+  const observation=r.value;
+  const conversation_ref=tabMemoryRef(b,t);
+  const turn_ref=observation.response_ids?.length?createHash('sha256').update(JSON.stringify([conversation_ref,observation.response_ids])).digest('hex'):null;
+  const prior=previous?.conversation_ref===conversation_ref?previous:null;
+  // A different completed observation can be a new response, a branch or
+  // a changed rendered view. Do not invent a chronological transition.
+  const transition=!prior?'baseline':!turn_ref?'unresolved':
+   prior.turn_ref===turn_ref?(prior.state!=='completed_observed'&&observation.state==='completed_observed'?'completion_observed':'unchanged'):
+   observation.state==='completed_observed'?'different_completed_response':'changed_response';
+  return {status:'observed',browser_id:b,tab_id:t.id,conversation_ref,turn_ref,transition,...observation};
+ });
 }

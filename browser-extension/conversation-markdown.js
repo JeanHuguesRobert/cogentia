@@ -27,6 +27,38 @@ export function readRenderedConversation(expectedUrl){
   return {url:location.href,title:document.title,messages};
 }
 
+// Same rendered-message surface as export, but metadata only. Self-contained
+// for the existing page.evaluate / scripting transport. A rendered final
+// response is an observation, not an assertion about hidden model execution.
+export function readRenderedTurnBoundary(expectedUrl){
+  if(location.href!==expectedUrl)throw Error('tab_changed');
+  const main=document.querySelector('main');
+  if(!main)return {state:'unknown',reason:'conversation_not_rendered'};
+  const roles=['user','assistant'];
+  const modern=[...main.querySelectorAll('[data-conversation-role]')].filter(e=>roles.includes(e.getAttribute('data-conversation-role')));
+  const legacy=modern.length===0;
+  const nodes=legacy?[...main.querySelectorAll('[data-message-author-role]')].filter(e=>roles.includes(e.getAttribute('data-message-author-role'))):modern;
+  const role=e=>e?.getAttribute(legacy?'data-message-author-role':'data-conversation-role');
+  const last=nodes.at(-1),lastUser=nodes.findLast(e=>role(e)==='user');
+  const composer=!!document.querySelector('#prompt-textarea,[contenteditable=true][role=textbox]');
+  const generating=!!document.querySelector('button[data-testid="stop-button"],button[aria-label="Stop generating"],button[aria-label="Arrêter la génération"],button[aria-label="Arrêter"]');
+  const parent=legacy?last:last?.parentElement;
+  const container=last?.closest('[data-transcript-key],[data-turn-id]')||parent;
+  const ids=(parent?.getAttribute('data-chatgpt-search-message-ids')||last?.getAttribute('data-message-id')||container?.getAttribute('data-turn-id')||'').trim().split(/\s+/).filter(Boolean);
+  const responseIds=[...new Set(ids)].sort();
+  const userKey=lastUser?.getAttribute('data-message-id')||lastUser?.closest('[data-transcript-key],[data-turn-id]')?.getAttribute('data-transcript-key')||lastUser?.closest('[data-turn-id]')?.getAttribute('data-turn-id')||null;
+  const busy=!!container?.querySelector('[aria-busy=true]')||container?.getAttribute('aria-busy')==='true';
+  const renderFailed=!!container?.querySelector('[data-dil-render-failed]');
+  const final=!!parent?.hasAttribute('data-final-response')&&!!container?.hasAttribute('data-local-conversation-final-assistant');
+  const state=renderFailed?'render_failed':generating||busy?'generating':
+    role(last)==='user'?'user_message_observed':
+    role(last)==='assistant'&&final&&composer&&responseIds.length?'completed_observed':
+    role(last)==='assistant'&&composer?'idle_observed':'unknown';
+  return {state,layout:legacy?'legacy':'rendered_roles',last_role:role(last)||null,
+    visible_messages:nodes.length,user_key:userKey,response_ids:role(last)==='assistant'?responseIds:[],
+    composer_present:composer,generating,busy,final,render_failed:renderFailed};
+}
+
 export function conversationMarkdown(snapshot,asOf=new Date().toISOString()){
   if(!snapshot?.messages?.length)throw Error('Aucun message trouvé dans le DOM.');
   const failed=snapshot.messages.filter(m=>m.renderFailed||!m.text).length;

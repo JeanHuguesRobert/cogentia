@@ -2054,6 +2054,14 @@ The isolated Chromium Reality Test verifies compact current notes,
 prepared liaison, independent subsequent write reflected in the view,
 and Reprendre activating the exact fixture tab. No extension changes.
 
+### Conversation Turn observation for metacognition — 2026-12-30 (#341)
+
+The Principal asks to exploit natural Turn boundaries for metacognitive initiative. Reuse the rendered-conversation reader and the existing Navigator host-process route. `node scripts/ops/tab-memory.mjs turn BROWSER EXACT_URL [PREVIOUS_JSON]` observes only the explicitly addressed conversation through the existing tab lease and `page.evaluate`. It reads role markers, native response IDs, final-response markers and composer/generation state, not message text. No extension update, persistent capture, new store or scheduler is needed.
+
+The Memento field observation on ThinkPad tab 1784530222 found six rendered role markers, no legacy `data-turn-id` or `data-message-author-role`, and a final assistant response with a native message ID and available composer. The new reader recognizes the modern `data-conversation-role`, `data-transcript-key`, `data-chatgpt-search-message-ids`, and final-response markers, while retaining a conservative legacy observation. The real invocation returned `completed_observed`, with a stable conversation-scoped response reference. Visible DOM messages do not establish complete transcript coverage. The exact URL was observed in the inventory; this does not establish a binding of the calling agent to the tab, and another tab represented the same conversation with a query suffix.
+
+Comparison with a prior observation distinguishes unchanged response, observed completion and different rendered response. A changed response may reflect branch selection or a changed rendered view; it is not automatically a new chronological Turn. This is a deterministic observation primitive, not yet a resident Turn event producer. A later increment should reuse existing notification/polling and common cognitive-space mechanisms to supply relevant opportunities at the next cognitive activation, without requiring the Principal to request them. Keep inference in the interpretation/generalization of those opportunities rather than in repeated boundary detection. See [FractaCognition §8.5](../research/fractacognition_principles.md#85-programmability-as-learning-by-generalization--principal-clarification-2026-12-30).
+
 ### Navigation Assistant to Cognitive Assistant — 2026-12-23 (#341)
 
 The Principal asks that the improvements of the Navigation Assistant,

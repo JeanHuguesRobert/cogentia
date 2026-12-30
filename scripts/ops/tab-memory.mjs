@@ -2,7 +2,7 @@
 /** Composable CLI for the existing authorized Core/MCP host-process surface. */
 import {createGatewaySession} from '../lib/navigation-assistant/gateway-session.js';
 import {createTabMemoryStore,tabMemoryRef,tabMemoryRefs,locateTabMemory,briefTabMemories,projectDurableBrief} from '../lib/navigation-assistant/tab-memory.js';
-import {observeBrowserInventory} from '../lib/navigation-assistant/cognitive-navigator.js';
+import {observeBrowserInventory,observeNavigatorConversationTurn} from '../lib/navigation-assistant/cognitive-navigator.js';
 import {tabSiteLabel} from '../lib/navigation-assistant/tab-location.js';
 const [action,browserId='all',...args]=process.argv.slice(2);
 let session;
@@ -14,8 +14,8 @@ try{
   if(args.length<2||args.at(-2)!=='--offset'||!/^\d+$/.test(args.at(-1)))throw Error('invalid_offset');
   offset=Number(args.pop());args.pop();
  }
- const validArgs=durable?args.length<=1:archived&&action==='history'?args.length===1||args.length===2:args.length===({list:0,brief:0,locate:1,read:1,patch:2,history:1}[action]);
- if(!['list','brief','locate','read','patch','history'].includes(action)||!/^[A-Za-z0-9._:-]{1,128}$/.test(browserId||'')||!validArgs)throw Error('usage: tab-memory.mjs list [BROWSER] | brief all [EXACT_WORK_REF] [--offset N] | brief BROWSER | locate BROWSER EXACT_URL | read BROWSER|all REF | patch BROWSER REF JSON | history BROWSER|all REF [BEFORE (all only)]');
+ const validArgs=action==='turn'?args.length===1||args.length===2:durable?args.length<=1:archived&&action==='history'?args.length===1||args.length===2:args.length===({list:0,brief:0,locate:1,read:1,patch:2,history:1}[action]);
+ if(!['list','brief','locate','read','patch','history','turn'].includes(action)||!/^[A-Za-z0-9._:-]{1,128}$/.test(browserId||'')||!validArgs)throw Error('usage: tab-memory.mjs list [BROWSER] | brief all [EXACT_WORK_REF] [--offset N] | brief BROWSER | locate BROWSER EXACT_URL | turn BROWSER EXACT_URL [PREVIOUS_JSON] | read BROWSER|all REF | patch BROWSER REF JSON | history BROWSER|all REF [BEFORE (all only)]');
  if(browserId==='all'&&action==='patch')throw Error('explicit_browser_required_for_cell');
  // Owner-level archival reads need neither a browser nor a live tab.
  // They use the same private store and admitted host-process route.
@@ -32,7 +32,8 @@ try{
  if(browserId!=='all'&&inventories[0]?.status!=='connected')throw Error('browser_unavailable');
  const live=inventories.flatMap(b=>b.tabs.map(t=>({browser_id:b.browser_id,tab_id:t.id,title:String(t.title||'').slice(0,240),site:tabSiteLabel(t.url,{showLocation:false}),ref:tabMemoryRef(b.browser_id,t),refs:tabMemoryRefs(b.browser_id,t)}))).filter(t=>t.ref);
  const store=createTabMemoryStore();let result,coverage;
- if(action==='locate'){result=locateTabMemory(inventories,args[0],store);}
+ if(action==='turn'){result=await observeNavigatorConversationTurn(session,inventories,args[0],args[1]?JSON.parse(args[1]):null);}
+ else if(action==='locate'){result=locateTabMemory(inventories,args[0],store);}
  else if(durable){
   const saved=store.brief({work_ref:args[0]??null,offset});
   const projected=projectDurableBrief(saved,live,{inventoryComplete:!inventoryError&&inventories.length>0&&inventories.every(b=>b.status==='connected')});
