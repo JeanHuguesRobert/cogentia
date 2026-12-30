@@ -111,3 +111,21 @@ function start() {
 
 if (document.documentElement) start();
 else document.addEventListener("DOMContentLoaded", start, { once: true });
+
+// The Core button is enabled only by the installed extension. A page script
+// cannot simulate the native click: only a trusted, top-level gesture is sent.
+if(location.origin==='http://127.0.0.1:41593'&&location.pathname==='/'&&!location.search&&window===window.top){
+ const button=document.getElementById('navigator-side-panel');
+ if(button){
+  button.hidden=false;
+  button.addEventListener('click',event=>{
+   if(!event.isTrusted||button.disabled)return;
+   button.disabled=true;
+   const status=document.getElementById('navigator-panel-status');
+   chrome.runtime.sendMessage({type:'cogentia.navigator.open-panel'}).then(reply=>{
+    if(!reply?.ok)throw Error(reply?.error||'Ouverture non confirmée.');
+    if(status)status.textContent='Panneau latéral ouvert.';
+   }).catch(e=>{if(status)status.textContent='Ouverture non confirmée : '+e.message;}).finally(()=>{button.disabled=false;});
+  });
+ }
+}

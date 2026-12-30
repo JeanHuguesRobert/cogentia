@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {isConversationUrl,conversationMarkdown,captureConversation,readRenderedConversation} from './conversation-markdown.js';
-import {hidePanel,enablePanel} from './side-panel-controls.js';
+import {hidePanel,enablePanel,showPanel,navigatorPanelSender,isNavigatorUrl,openExtendedNavigator,NAVIGATOR_URL} from './side-panel-controls.js';
 const url='https://chatgpt.com/c/fixture';
 test('exact conversation URL and local Markdown preserve message order and failures',()=>{
  assert(isConversationUrl(url));assert(!isConversationUrl('https://chatgpt.com/'));assert(!isConversationUrl('https://chatgpt.com.example.org/c/fixture'));
@@ -26,4 +26,33 @@ test('native close, legacy disable, reopen enable, and native failure fallback',
  delete api.close;assert.equal(await hidePanel(api,7),'disabled');await enablePanel(api);
  assert.deepEqual(calls,[{windowId:7},{enabled:false},{enabled:true}]);
  api.close=async()=>{throw Error('unsupported');};assert.equal(await hidePanel(api,7),'disabled');
+});
+
+test('native gesture bridge accepts only the local Navigator top frame and opens the correct window',async()=>{
+ const sender={id:'extension',frameId:0,url:NAVIGATOR_URL+'#browser=fixture&tab=1',tab:{windowId:7,url:NAVIGATOR_URL}};
+ assert(navigatorPanelSender(sender,'extension'));
+ for(const patch of [{id:'other'},{frameId:1},{url:'http://127.0.0.1:41594/'},{url:NAVIGATOR_URL+'?x=1'},{tab:{windowId:7,url:'https://example.test/'}}])
+  assert(!navigatorPanelSender({...sender,...patch},'extension'));
+ assert(!isNavigatorUrl('https://127.0.0.1:41593/'));
+ const calls=[];let enabled=false;
+ const api={open:async x=>{calls.push(['open',x]);if(!enabled)throw Error('disabled');},getOptions:async()=>({enabled}),setOptions:async x=>{enabled=x.enabled;calls.push(['set',x]);}};
+ await showPanel(api,7);
+ assert.deepEqual(calls,[['open',{windowId:7}],['set',{enabled:true}],['open',{windowId:7}]]);
+ await assert.rejects(showPanel({},7),/indisponible/);
+});
+test('extended view reuses the exact tab, transfers only native identity and never guesses a remote loopback',async()=>{
+ const calls=[];const source={id:1,windowId:7,url:'https://chatgpt.com/c/fixture'};
+ const navigator={id:2,windowId:7,url:NAVIGATOR_URL,title:'Navigator — Core'};
+ let tabs=[source,navigator];
+ const browser={tabs:{query:async()=>tabs,get:async id=>tabs.find(t=>t.id===id),update:async(id,x)=>calls.push(['update',id,x]),create:async x=>{calls.push(['create',x]);return {id:99};}},windows:{update:async(id,x)=>calls.push(['window',id,x])}};
+ assert.deepEqual(await openExtendedNavigator(browser,{browserId:'fracta2-hosted',windowId:7,source}),{created:false,tabId:2});
+ assert.deepEqual(calls,[['update',2,{active:true,url:NAVIGATOR_URL+'#browser=fracta2-hosted&tab=1'}],['window',7,{focused:true}]]);
+ tabs=[source];calls.length=0;
+ await assert.rejects(openExtendedNavigator(browser,{browserId:'thinkpad-chrome',windowId:7,source}),/non observée/);assert.equal(calls.length,0);
+ assert.deepEqual(await openExtendedNavigator(browser,{browserId:'fracta2-hosted',windowId:7,source}),{created:true,tabId:99});
+ assert.deepEqual(calls,[['create',{windowId:7,url:NAVIGATOR_URL+'#browser=fracta2-hosted&tab=1',active:true}]]);
+ tabs=[source,navigator,{...navigator,id:3}];calls.length=0;
+ await assert.rejects(openExtendedNavigator(browser,{browserId:'fracta2-hosted',windowId:7,source}),/ambiguë/);assert.equal(calls.length,0);
+ tabs=[source,{...navigator,pendingUrl:NAVIGATOR_URL}];
+ await assert.rejects(openExtendedNavigator(browser,{browserId:'fracta2-hosted',windowId:7,source}),/non confirmée/);assert.equal(calls.length,0);
 });

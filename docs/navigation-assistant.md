@@ -1991,6 +1991,39 @@ host. The previously observed MCP standing-operation admission failure
 must still be resolved through its existing authority route before
 claiming autonomous multi-agent contributions.
 
+### Reciprocal Navigator surfaces — 2026-12-30 (#341, extension 1.0.32)
+
+The native popup/panel offers **Vue étendue**. It reuses the already observed
+local Navigator Web tab (preferring the current window), or opens the known
+hosted Fracta2 loopback service on port 41593 if absent. Ambiguous or
+unconfirmed existing tabs do not cause duplicate creation. Another
+browser host's loopback is not presumed to reach Fracta2: on ThinkPad
+without an observed local Navigator tab the operation reports that boundary.
+
+The Web UI offers **Vue latérale** when the current extension exposes
+the button. A trusted click in the top-level local Navigator page is
+relayed by the existing isolated content script; the service worker checks
+the sender and opens the native panel in the originating window. This uses
+the existing sidePanel permission, not a generic bridge RPC, remote
+listener or bearer transfer. The browser remains the authority for the
+native gesture.
+
+The panel-to-Web transition conveys only the observed browser and native
+tab IDs in the URL fragment. Core resolves that context from its current
+inventory and selects the corresponding work reference or tab title in
+the existing search. Unknown targets leave the previous selection intact.
+The fragment is consumed locally; it does not contain a session token or
+page content. Web search/order survive reloads in the tab's session storage;
+the panel retains its local search/order. No common work store or automatic
+merging of user associations is introduced. Transfer of the shared work
+filter back into the native panel belongs to its next common-memory
+projection increment.
+
+Qualification: automated extension and Core tests, version convergence and
+authenticated API observation; no further visual test is required by the
+Principal for this increment. A loaded extension version alone does not
+prove that the user has exercised both native gestures.
+
 ### Compact pense-bête and explicit liaison — 2026-12-23 (#341)
 
 The Principal asks to return to concrete utility rather than repeat the

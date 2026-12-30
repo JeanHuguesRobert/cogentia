@@ -1,5 +1,5 @@
 import {isConversationUrl,captureConversation,requestMarkdownDownload} from './conversation-markdown.js';
-import {hidePanel,enablePanel} from './side-panel-controls.js';
+import {hidePanel,enablePanel,openExtendedNavigator} from './side-panel-controls.js';
 import {markup} from './cognitive-switch-markup.js';
 import {projectTabs,tabAction} from './cognitive-tabs.js';
 import {loadBriefs,saveBriefs,importBrief,briefFor,dropBrief,renderBriefText,RESUME_SCHEMA} from './cognitive-resume.js';
@@ -118,11 +118,16 @@ function renderTabList(){
   item.append(controls);list.append(item);
  }
 }
+$('open-extended').addEventListener('click',()=>act(async()=>{
+ const config=await fetch(chrome.runtime.getURL('endpoint.json')).then(r=>r.json()).catch(()=>({}));
+ const result=await openExtendedNavigator(chrome,{browserId:config.browser_instance_id,windowId:panelWindow,source:active});
+ message(result.created?'Vue étendue ouverte.':'Vue étendue retrouvée.');
+}));
 if(panel){
  document.body.classList.add('side-panel');$('native-tabs').hidden=false;$('work-details').open=false;
- const modeKey='cogentia.cognitive-tabs.order';
- try{$('tab-order').value=localStorage.getItem(modeKey)==='cognitive'?'cognitive':'native';}catch{}
- const redraw=()=>renderTabList();$('tab-order').addEventListener('change',()=>{try{localStorage.setItem(modeKey,$('tab-order').value);}catch{}redraw();});$('tab-search').addEventListener('input',redraw);
+ const modeKey='cogentia.cognitive-tabs.order',searchKey='cogentia.cognitive-tabs.search';
+ try{$('tab-order').value=localStorage.getItem(modeKey)==='cognitive'?'cognitive':'native';$('tab-search').value=localStorage.getItem(searchKey)||'';}catch{}
+ const redraw=()=>renderTabList();$('tab-order').addEventListener('change',()=>{try{localStorage.setItem(modeKey,$('tab-order').value);}catch{}redraw();});$('tab-search').addEventListener('input',()=>{try{localStorage.setItem(searchKey,$('tab-search').value);}catch{}redraw();});
  $('new-tab').addEventListener('click',()=>act(async()=>{await chrome.tabs.create({windowId:panelWindow});await refresh();}));
  $('close-panel').hidden=false;$('close-panel').addEventListener('click',()=>hidePanel(chrome.sidePanel,panelWindow).catch(e=>message(e.message)));
  let timer;const changed=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(!busy){try{records=loadHints(localStorage);briefs=loadBriefs(localStorage);}catch{}refresh().catch(e=>message(e.message));}else changed();},100);};

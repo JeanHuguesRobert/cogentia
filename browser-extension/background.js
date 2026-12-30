@@ -1,3 +1,4 @@
+import {navigatorPanelSender,showPanel} from './side-panel-controls.js';
 import {activateHint} from './cognitive-switch.js';
 import { createOwnedChatgptTabs } from "./owned-chatgpt-tabs.js";
 import {safeFormFocusCode,safeFormFocusUidCode,validFormText} from "./form-field-focus.js";
@@ -423,4 +424,12 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(typeof url!=='string'||!Number.isSafeInteger(tabId)||!Number.isSafeInteger(windowId)){reply({ok:false,error:'invalid_target'});return false;}
   activateHint(chrome,{url,availability:'available',tab:{id:tabId,windowId}}).then(()=>reply({ok:true}),e=>reply({ok:false,error:String(e.message)}));
   return true;
+});
+
+// Local Navigator Web gesture only; no new WebSocket or external-message method.
+chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+ if(message?.type!=='cogentia.navigator.open-panel')return false;
+ if(!navigatorPanelSender(sender,chrome.runtime.id)){reply({ok:false,error:'navigator_sender_required'});return false;}
+ showPanel(chrome.sidePanel,sender.tab.windowId).then(()=>reply({ok:true}),e=>reply({ok:false,error:String(e.message)}));
+ return true;
 });
