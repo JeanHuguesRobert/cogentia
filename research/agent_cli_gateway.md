@@ -8,7 +8,7 @@ subtitle: OpenAI-compatible SSE gateway over coding-agent child processes
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: unknown
 date: '2026-07-07'
-last_modified_at: '2026-10-27'
+last_modified_at: '2026-12-30'
 status: draft
 license: CC BY-SA 4.0 for text; MIT for associated code
 language: en
@@ -30,13 +30,38 @@ update_policy: UP-DEFAULT-REVIEWED
 
 # Agent CLI Gateway — specification (draft)
 
+## Scope and current architecture (2026-12-30)
+
+This draft specifies one **CLI-to-HTTP compatibility adapter**, not the
+whole cognitive action plane or a complete model/harness abstraction.
+The OpenAI-shaped endpoint can mobilize an entire coding agent, including
+its own harness; it does not imply equivalence to a direct model call.
+
+For current capability selection and provenance, consult the existing
+[Magistral Judgment and Compute Fabrics](https://github.com/JeanHuguesRobert/inseme/blob/main/packages/magistral/README.md).
+For work identity, deferred results and recovery, use the
+[Packet/Continuation Machine](packet_continuation_machine.md) and
+[Cognitive Packets](cognitive_packets.md); for governance and effects use the
+existing COP contracts. ACP is a separate agent interaction surface.
+The legacy client contract remains useful where a text turn suffices.
+
+The topology, model names, adapter examples and implementation phases below
+are dated design material, not proof of present activation or availability.
+For the Guide's resident ACP route and its history consult
+[Operium's runbook](https://github.com/JeanHuguesRobert/operium/blob/main/docs/magistral-coding-agent-routing.md).
+For continuation-backed ACP use the latest evidence in
+[Inseme #112](https://github.com/JeanHuguesRobert/inseme/issues/112),
+[#111](https://github.com/JeanHuguesRobert/inseme/issues/111) and
+[Cogentia #305](https://github.com/JeanHuguesRobert/cogentia/issues/305).
+Documentary reconciliation: [Cogentia #400](https://github.com/JeanHuguesRobert/cogentia/issues/400).
+
 ## 1. Purpose
 
 The **Agent CLI Gateway** is a local HTTP daemon that exposes an **OpenAI-compatible**
 `POST /v1/chat/completions` endpoint (including **SSE streaming**) and fulfils requests by
 driving **vendor coding-agent CLIs** as child processes.
 
-It is the **action plane** complement to existing Cogentia read paths:
+In the original design it was an **action-plane adapter** complementing the existing Cogentia read paths:
 
 | Plane | Existing component | Role |
 |-------|-------------------|------|
