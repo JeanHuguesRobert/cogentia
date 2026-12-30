@@ -40,5 +40,9 @@
     "guide.html",
     "mentions.html",
     "contribuer.html"
-  ]
+  ],
+  "assistant": {
+    "source_manifest": "living-book.yml"
+  },
+  "guide_client": "factory"
 }

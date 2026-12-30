@@ -55,7 +55,13 @@ def navigation(cfg,page):
     community = cfg.get("community", {})
     if community.get("enabled"):
         nav.append({"label": community.get("label", "Communauté"), "href": community["url"]})
-    return "".join(anchor(item, page=page, current=is_current(item["href"],page)) for item in nav)
+    links=[]
+    for item in nav:
+        link=anchor(item,page=page,current=is_current(item["href"],page))
+        if page=="guide.html" and item["href"]==cfg.get("situated_base"):
+            link=link.replace("<a ", '<a id="situated-corpus" ',1)
+        links.append(link)
+    return "".join(links)
 
 
 def project_navigation(cfg,page,html):
@@ -219,6 +225,41 @@ def home(cfg):
     return layout(cfg,cfg["name"]+" — "+cfg["headline"],cfg["lead"],body+audience(cfg))
 
 
+def manifest_assistant(cfg, site):
+    """Default independent-reader context, using the existing book identity."""
+    import yaml
+    m = yaml.safe_load((site.parent/"living-book.yml").read_text(encoding="utf-8"))
+    book = m["book"]
+    if m.get("schema") != "living-book/v1" or book["id"] != site.parent.name or cfg["canonical_base"] != "https://"+book["canonical_host"]:
+        raise ValueError("Assistant manifest identity mismatch")
+    base = cfg["canonical_base"]
+    situated = "https://corpus.fractavolta.com/livres-vivants/"+book["id"]
+    prompt = (f"Je souhaite explorer le Livre Vivant {book['title']}.\n"
+              f"Finalité : {book.get('description','')}\n"
+              f"Site : {base}/\nLivre : {base}/book.html\n"
+              f"Corpus situé : {situated}\nIndex analytique : {situated}/index\n"
+              f"Navigation : {situated}/llms.txt\nRecherche : {situated}/search?q= (ajoutez les termes de recherche)\n"
+              "Lisez les sources accessibles, citez les passages utiles et distinguez faits, interprétations, propositions et inconnus. "
+              "Signalez les documents inaccessibles ; ne prétendez pas les avoir lus. "
+              "Aidez-moi à choisir une question ou proposez trois pistes de lecture.")
+    result = {"headline":"Explorer avec votre IA", "lead":"Mobilisez votre assistant habituel pour explorer le Livre et ses sources.",
+              "prompt":prompt,"providers":[{"label":name,"href":url} for name,url in [
+                  ("ChatGPT","https://chatgpt.com/"),("Claude","https://claude.ai/"),("Gemini","https://gemini.google.com/"),("Grok","https://grok.com/")]]}
+    if m.get("editorial",{}).get("guide") is True:
+        result["guide"]={"label":"Interroger le Guide","href":"guide.html"}
+    return result
+
+
+def expand_manifest_assistant(cfg, site):
+    if cfg.get("assistant") == {"source_manifest":"living-book.yml"}:
+        cfg["assistant"] = manifest_assistant(cfg, site)
+        cfg["situated_base"] = "https://corpus.fractavolta.com/livres-vivants/"+site.parent.name
+        for label,href in [("Avec votre IA","assistants.html"),("Corpus",cfg["situated_base"]),("Index analytique",cfg["situated_base"]+"/index")]:
+            if not any(item["href"]==href for item in cfg["navigation"]):
+                cfg["navigation"].append({"label":label,"href":href})
+    return cfg
+
+
 def assistants(cfg):
     a=cfg["assistant"]
     providers="".join(anchor(p,"provider-link",arrow=True) for p in a["providers"])
@@ -316,14 +357,17 @@ def render(config_path):
         if m.get("schema")!="living-book/v1" or b.get("id")!=site.parent.name or not re.fullmatch(r"[a-z0-9][a-z0-9-]*",b["id"]) or base!="https://"+b["canonical_host"] or not isinstance(readers,list) or not readers or len(readers)>16 or not all(isinstance(x,str) and 0<len(x.strip())<=300 for x in readers):
             raise ValueError("Invalid audience identity or intended readership")
         cfg["audience"]={"book_id":b["id"],"target_audience":readers}
+    expand_manifest_assistant(cfg, site)
     if cfg.get("navigation_only") is True:
-        if cfg.get("assistant") or cfg.get("detail_pages"):
-            raise ValueError("Navigation-only mode cannot generate additional pages")
-        outputs={}
+        if cfg.get("detail_pages"):
+            raise ValueError("Navigation-only mode cannot generate detail pages")
+        outputs={"homepage.css":CSS.read_text(encoding="utf-8")} if cfg.get("assistant") else {}
     else:
         outputs={"index.html":home(cfg),"homepage.css":CSS.read_text(encoding="utf-8")}
     if cfg.get("assistant"):
         outputs["assistants.html"]=assistants(cfg)
+    if cfg.get("guide_client") == "factory":
+        outputs["guide.js"]=(Path(__file__).parent.parent/"assets/guide-client.js").read_text(encoding="utf-8")
     for data in cfg.get("detail_pages",[]):
         page=data["path"]
         if not re.fullmatch(r"[a-z0-9-]+/index\.html",page) or page.split("/")[0] in ("editions","ressources") or page in outputs:

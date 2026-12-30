@@ -7,10 +7,12 @@
       "working_projection": true,
       "managed_site_files": [
         "annexes.html",
+        "assistants.html",
         "contribuer.html",
         "editorial-indexes.json",
         "guide.html",
         "guide.js",
+        "homepage.css",
         "homepage.json",
         "index.html",
         "llms.txt",

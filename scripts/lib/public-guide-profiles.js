@@ -8,6 +8,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadManifest } from "./living-book-factory/manifest.js";
+import { loadWorkingSelection } from "./living-book-factory/projection-selection.js";
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_PREFIX = "projects/suicide-corse/";
@@ -241,6 +243,7 @@ export function resolvePublicGuideProfile(raw, options = {}) {
   if (id === "privai") return { ok: true, profile: privaiProfile(options) };
   if (id === "2038") return { ok: true, profile: corsica2038Profile(options) };
   if (id === "musee") return { ok: true, profile: museumProfile(options) };
+  if (id === "cogentia") return { ok: true, profile: cogentiaBookProfile(options) };
   if (id === "memoires") return { ok: true, profile: memoiresProfile(options) };
   if (id === "capable") return { ok: true, profile: capableProfile(options) };
   return { ok: false, error: "unknown_profile" };
@@ -413,6 +416,45 @@ function corsica2038Profile(options) {
       return ["Habiter travailler transmettre", "trajet aller simple trois nuits sur place"];
     },
     retrievalFallbackQueries: ["Corsica2038", "Habiter travailler transmettre résidence de travail"],
+  };
+}
+
+// Reuse the canonical working selection rather than copy its chapter list.
+// Explicit associated sources remain in the Guide profile; public admission
+// is independently enforced by the existing Librarian at retrieval time.
+function workingBookScope(projectDir, repository, id) {
+  const manifestPath = path.join(projectDir, "guide-profile.yml");
+  const prefix = "projects/" + id + "/";
+  try {
+    const root = fs.realpathSync(path.resolve(projectDir, "../.."));
+    const {manifest} = loadManifest(path.join(projectDir, "living-book.yml"));
+    if (manifest.book?.id !== id || manifest.editorial?.guide !== true) throw Error("book_identity");
+    const scope = loadBookScope(manifestPath, undefined, prefix, id);
+    if (scope.mode !== "manifest") throw Error("profile_unavailable");
+    const selection = loadWorkingSelection(projectDir, manifest);
+    if (!selection) throw Error("selection_unavailable");
+    for (const source of selection.sources) scope.exactPaths.add(path.relative(root, source.absolute).split(path.sep).join("/"));
+    return {...scope, repository, exactOnly: true};
+  } catch {
+    return {...failClosedScope(manifestPath, "__"+id+"_fail_closed__/"), repository, exactOnly: true};
+  }
+}
+
+function cogentiaBookProfile(options = {}) {
+  const id = "cogentia", surfaceId = "cogentia-public-guide";
+  const projectDir = options.cogentiaBookDir || path.resolve(moduleDir, "../../projects/cogentia");
+  const sourceScope = workingBookScope(projectDir, id, id);
+  const draft = (actId, label) => act(actId, "institutmariani@gmail.com",
+    {fr: "Cogentia — " + label, en: "Cogentia — " + label},
+    {fr: "Ce brouillon reste à relire et à envoyer par vos soins.", en: "Review and send this draft yourself."});
+  return {
+    id, surfaceId, bindsSurface: true, usesCanonicalCache: false, webSearch: "explicit",
+    retrievalStrategy: "manifest-local",
+    mandate: Object.freeze({...CAPABLE_MANDATE, profile:id, instance_id:surfaceId}),
+    act_templates: [draft("submit-contribution","Contribution"), draft("report-correction","Correction")],
+    sourceScope,
+    sourceScopeSummary: {mode:sourceScope.mode, repos:[id], manifest_path_count:sourceScope.exactPaths.size, issue_numbers:[]},
+    prompt: "You are the public documentary Guide to the Cogentia Living Book. Answer in the visitor’s language using in-scope public excerpts and cite them. Distinguish demonstrated capacities, experiments, intentions and unknowns. Help readers explore ways to increase their autonomy; do not claim a capability, access, registration, permission or service availability not established by the sources. Never speak for the Principal or claim to send a contribution.",
   };
 }
 

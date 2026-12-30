@@ -31,7 +31,11 @@ class Nav(HTMLParser):
 cfg=json.loads((project/"site/homepage.json").read_text())
 for file in cfg["managed_navigation_pages"]:
     p=Nav();p.feed((project/"site"/file).read_text())
-    assert p.links==[x["href"] for x in cfg["navigation"]],file
+    expected_links=[x["href"] for x in cfg["navigation"]]
+    if cfg.get("assistant")=={"source_manifest":"living-book.yml"}:
+        base="https://corpus.fractavolta.com/livres-vivants/cogentia"
+        expected_links.extend(h for h in ["assistants.html",base,base+"/index"] if h not in expected_links)
+    assert p.links==expected_links,file
     assert len(set(p.ids))==len(p.ids),file
     if file=="contribuer.html":assert "experimenter" in p.ids and "contrib-form" in p.ids
 assert "25 décembre 2026" in (project/"site/index.html").read_text()
@@ -76,6 +80,28 @@ editorial:
     assert 'mailto:institutmariani@gmail.com' not in (site/"contribuer.html").read_text()
     assert 'id="btn-email"' not in (site/"contribuer.html").read_text()
     assert not (site/"assistants.html").exists()
+    # Retrofit the existing authored home without replacing its body.
+    cfgpath=site/"homepage.json"
+    original=cfgpath.read_text()
+    authored=(site/"index.html").read_text()
+    retrofit={"schema":"living-book-homepage/v2","name":"Other Book","canonical_base":"https://other.example",
+              "navigation_only":True,"navigation":[{"label":"Avec votre IA","href":"assistants.html"}],
+              "managed_navigation_pages":["index.html"],"assistant":{"source_manifest":"living-book.yml"}}
+    cfgpath.write_text(json.dumps(retrofit))
+    outputs=home.render(cfgpath)
+    expanded={**retrofit,"navigation":[*retrofit["navigation"],{"label":"Corpus","href":"https://corpus.fractavolta.com/livres-vivants/other-book"},{"label":"Index analytique","href":"https://corpus.fractavolta.com/livres-vivants/other-book/index"}]}
+    assert outputs[site/"index.html"]==home.project_navigation(expanded,"index.html",authored)
+    assert "https://corpus.fractavolta.com/livres-vivants/other-book/index" in outputs[site/"assistants.html"]
+    assert 'id="copy-prompt"' in outputs[site/"assistants.html"] and 'homepage.css' in outputs[site/"assistants.html"]
+    assert 'Interroger le Guide' not in outputs[site/"assistants.html"]
+    assert site/"guide.js" not in outputs
+    cfgpath.write_text(json.dumps({**retrofit,"guide_client":"factory"}))
+    with_client=home.render(cfgpath)
+    assert with_client[site/"guide.js"]==(HERE.parent/"assets/guide-client.js").read_text()
+    cfgpath.write_text(json.dumps(retrofit))
+    for file,value in outputs.items(): file.write_text(value)
+    assert home.render(cfgpath)==outputs
+    cfgpath.write_text(original)
     # Opt-in audience is driven by the book identity, not an external tracker.
     cfg2=json.loads((site/"homepage.json").read_text())
     cfg2["audience"]={"source_manifest":"living-book.yml"}

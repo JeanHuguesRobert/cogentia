@@ -61,7 +61,7 @@ def load(config_path):
     manifest = yaml.load((project/name).read_text(encoding="utf-8"), Loader=UniqueLoader)
     if manifest.get("schema") != "living-book/v1" or manifest["book"]["id"] != project.name:
         raise ValueError("Manifest identity mismatch")
-    home = json_read(config_path.parent/"homepage.json")
+    home = homepage.expand_manifest_assistant(json_read(config_path.parent/"homepage.json"), config_path.parent)
     if home["canonical_base"] != "https://" + manifest["book"]["canonical_host"]:
         raise ValueError("Canonical host mismatch")
     if not all(isinstance(manifest["institution"].get(k), str) and manifest["institution"][k].strip()

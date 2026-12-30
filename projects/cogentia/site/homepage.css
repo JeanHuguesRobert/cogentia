@@ -1,0 +1,241 @@
+/* Shared homepage skin for optional Living Book orientation pages. */
+.living-book-landing {
+  --landing-ink: var(--text, #202225);
+  --landing-muted: var(--muted, #595c61);
+  --landing-accent: var(--accent, #9e2a2b);
+  --landing-border: var(--border, #dad9d5);
+  --landing-surface: var(--card-bg, #fff);
+  --landing-soft: var(--callout-bg, #f5f3ee);
+  color: var(--landing-ink);
+  background: var(--bg, #faf9f7);
+}
+.living-book-landing .landing-nav {
+  padding-inline: max(1rem, calc((100vw - 1100px)/2));
+  position: relative;
+}
+.living-book-landing .landing-nav .mark {
+  font-size: 1.45rem;
+  letter-spacing: -.04em;
+}
+.living-book-landing .landing-nav nav {
+  gap: .5rem 1.2rem;
+}
+.living-book-landing .landing-main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 2.4rem 1.4rem 4rem;
+}
+.living-book-landing .landing-main h1,
+.living-book-landing .landing-main h2,
+.living-book-landing .landing-main h3 {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.living-book-landing .landing-main h1 {
+  max-width: 900px;
+  font-size: clamp(2.65rem, 6.5vw, 5.7rem);
+  letter-spacing: -.053em;
+  font-weight: 750;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.living-book-landing .landing-main h2 {
+  font-size: clamp(1.7rem, 3.2vw, 2.5rem);
+  line-height: 1.17;
+  letter-spacing: -.033em;
+}
+.living-book-landing .landing-main h3 {
+  font-size: 1.17rem;
+  line-height: 1.32;
+}
+.living-book-landing .landing-main p { line-height: 1.66; }
+.living-book-landing .eyebrow {
+  font: 750 .73rem/1.4 system-ui, sans-serif;
+  letter-spacing: .14em;
+  color: var(--landing-accent);
+  text-transform: uppercase;
+  margin: 0 0 1.1rem;
+}
+.living-book-landing .hero-panel {
+  padding: clamp(2rem, 5.5vw, 5.4rem) clamp(1.25rem, 5vw, 5rem);
+  border-radius: 1.15rem;
+  background: var(--landing-surface);
+  border: 1px solid var(--landing-border);
+  position: relative;
+  overflow: hidden;
+}
+.living-book-landing .hero-panel::before {
+  content: "";
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  border: 44px solid var(--landing-accent);
+  opacity: .065;
+  border-radius: 50%;
+  right: -155px;
+  top: -135px;
+  pointer-events: none;
+}
+.living-book-landing .hero-lead {
+  max-width: 790px;
+  font-size: clamp(1.2rem, 2.15vw, 1.55rem);
+  font-weight: 640;
+  line-height: 1.5;
+  margin: 1.5rem 0 .75rem;
+}
+.living-book-landing .hero-description {
+  max-width: 770px;
+  color: var(--landing-muted);
+  font-size: 1.055rem;
+}
+.living-book-landing .action-row,
+.living-book-landing .focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .85rem;
+  align-items: center;
+  margin-top: 1.75rem;
+}
+.living-book-landing .action-primary,
+.living-book-landing .action-secondary,
+.living-book-landing .provider-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: .55rem;
+  padding: .82rem 1.13rem;
+  font: 680 .96rem/1.3 system-ui, sans-serif;
+  text-decoration: none;
+  transition: transform .15s ease, border-color .15s ease;
+}
+.living-book-landing .action-primary {
+  background: var(--landing-accent);
+  color: #fff;
+  border: 1px solid var(--landing-accent);
+}
+.living-book-landing .action-secondary {
+  border: 1px solid var(--landing-border);
+  color: var(--landing-ink);
+  background: var(--landing-surface);
+}
+.living-book-landing a:hover,
+.living-book-landing button:hover { text-decoration: underline; }
+.living-book-landing a:focus-visible,
+.living-book-landing button:focus-visible { outline: 3px solid #2276c6; outline-offset: 3px; }
+.living-book-landing .focus-panel {
+  margin: 2.8rem 0;
+  background: var(--landing-soft);
+  border: 1px solid var(--landing-border);
+  border-radius: .95rem;
+  padding: clamp(1.4rem, 3.4vw, 2.6rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1.8rem;
+  align-items: center;
+}
+.living-book-landing .focus-panel p:not(.eyebrow) { max-width: 690px; }
+.living-book-landing .focus-actions {
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 0;
+}
+.living-book-landing .focus-actions .action-primary { max-width: 280px; }
+.living-book-landing .subtle-link,
+.living-book-landing .reading-link {
+  font-size: .92rem;
+  color: var(--landing-muted);
+}
+.living-book-landing section#explorer,
+.living-book-landing section#comprendre { padding: 2.2rem 0 1.9rem; }
+.living-book-landing #explorer > p:not(.eyebrow) { color: var(--landing-muted); }
+.living-book-landing .journey-grid,
+.living-book-landing .principle-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.7rem;
+}
+.living-book-landing .journey-card,
+.living-book-landing .principle-grid article {
+  min-width: 0;
+  padding: 1.6rem;
+  background: var(--landing-surface);
+  border: 1px solid var(--landing-border);
+  border-radius: .85rem;
+}
+.living-book-landing .journey-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.living-book-landing .journey-index {
+  font: 700 .83rem system-ui, sans-serif;
+  color: var(--landing-accent);
+  padding-bottom: 1.4rem;
+}
+.living-book-landing .journey-card p,
+.living-book-landing .principle-grid p {
+  color: var(--landing-muted);
+}
+.living-book-landing .journey-card p { flex-grow: 1; }
+.living-book-landing .card-action { margin-top: .7rem; font-weight: 700; }
+.living-book-landing .reading-link { margin-top: 2rem; }
+.living-book-landing .inner-page {
+  padding: clamp(1rem, 3vw, 3rem) 0;
+  max-width: 1000px;
+}
+.living-book-landing .inner-page h1 {
+  font-size: clamp(2.4rem, 5vw, 4.6rem);
+}
+.living-book-landing .inner-page > h2 { margin-top: 2.6rem; }
+.living-book-landing .steps {
+  margin: 2rem 0;
+  padding-left: 1.4rem;
+  line-height: 1.8;
+}
+.living-book-landing .provider-list { display: flex; flex-wrap: wrap; gap: .7rem; margin: 1.5rem 0 2rem; }
+.living-book-landing .provider-link {
+  border: 1px solid var(--landing-border);
+  background: var(--landing-surface);
+  color: var(--landing-ink);
+}
+.living-book-landing .prompt-panel {
+  padding: 1.5rem;
+  border: 1px solid var(--landing-border);
+  border-radius: .9rem;
+  background: var(--landing-surface);
+}
+.living-book-landing .prompt-panel label { margin: 0 0 .6rem; }
+.living-book-landing .prompt-panel textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font: .93rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+  resize: vertical;
+  background: var(--bg, #fafafa);
+}
+.living-book-landing .copy-button {
+  cursor: pointer;
+  margin-top: .8rem;
+}
+.living-book-landing #copy-status { margin-left: .7rem; font-size: .9rem; }
+.living-book-landing .prompt-help { font-size: .87rem; color: var(--landing-muted); }
+.living-book-landing .landing-footer { margin-top: 1rem; }
+@media (max-width: 860px) {
+  .living-book-landing .focus-panel { grid-template-columns: 1fr; }
+  .living-book-landing .journey-grid,
+  .living-book-landing .principle-grid { grid-template-columns: 1fr; }
+  .living-book-landing .journey-card { padding: 1.3rem; }
+}
+@media (max-width: 520px) {
+  .living-book-landing .landing-main { padding: 1rem .9rem 3rem; }
+  .living-book-landing .hero-panel { padding: 2rem 1.3rem; }
+  .living-book-landing .action-row { align-items: stretch; flex-direction: column; }
+  .living-book-landing .action-row a { width: 100%; box-sizing: border-box; }
+  .living-book-landing .focus-panel { margin: 1.6rem 0; }
+  .living-book-landing .prompt-panel { padding: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .living-book-landing * { transition: none !important; }
+}

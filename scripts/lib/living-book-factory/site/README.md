@@ -12,7 +12,7 @@ consumers using the site layer without the Node rendering dependencies.
 - `site/homepage.json`, schema `living-book-homepage/v2`: declared name,
   origin, navigation, footer, optional orientation and detail pages.
   `navigation_only: true` preserves an existing authored homepage; only
-  the explicitly declared principal menus are projected.
+  the explicitly declared principal menus are projected. An independently declared `assistant` page and its stylesheet may also be generated without replacing the authored home. The compact declaration `"assistant": {"source_manifest": "living-book.yml"}` derives the prompt from the existing book identity and situated navigation contract; use it for an enrolled situated book, verify the routes before publication. Explicit editorial assistant content remains supported. An explicit `"guide_client": "factory"` projects the common offline-buildable client snapshot into `guide.js`; custom clients remain untouched by default. `render-site --check` detects drift.
 - `site/participation.json`, schema `living-book.participation/v1`:
   references the manifest, optional institutional information, optional
   contribution categories/targets and additional reader-facing sections.

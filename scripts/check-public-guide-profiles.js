@@ -45,6 +45,17 @@ assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:"projects/musee/
 assert.equal(sourceAllowedByProfile({repo:"registre-mariani",path:"projects/musee/manuscript/n1/00-introduction.md"},museum),false);
 assert.equal(resolvePublicGuideProfile("musee",{museumManifestPath:"/nonexistent/musee.yml"}).profile.sourceScope.mode,"fail_closed");
 assert.equal(preparePublicGuideAct({profile:"musee",act:"report-correction",text:"Test"}).body.prepared_act.executed,false);
+const cogentiaBook = resolvePublicGuideProfile("cogentia").profile;
+assert.equal(cogentiaBook.surfaceId,"cogentia-public-guide");
+assert.equal(cogentiaBook.sourceScope.mode,"manifest");
+assert.equal(cogentiaBook.sourceScope.repository,"cogentia");
+assert.equal(cogentiaBook.retrievalStrategy,"manifest-local");
+assert.equal(sourceAllowedByProfile({repo:"cogentia",path:"projects/cogentia/manuscript/06-fractacognition.md"},cogentiaBook),true);
+assert.equal(sourceAllowedByProfile({repo:"cogentia",path:"COGENTIA.md"},cogentiaBook),true);
+assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:"COGENTIA.md"},cogentiaBook),false);
+assert.equal(sourceAllowedByProfile({repo:"cogentia",path:"projects/cogentia/journals/private.md"},cogentiaBook),false);
+assert.equal(resolvePublicGuideProfile("cogentia",{cogentiaBookDir:"/nonexistent/cogentia"}).profile.sourceScope.mode,"fail_closed");
+assert.equal(preparePublicGuideAct({profile:"cogentia",act:"report-correction",text:"Test"}).body.prepared_act.executed,false);
 const memoiresPrefix = "projects/une-vie-parmi-les-possibles/";
 const memoires = resolvePublicGuideProfile("memoires", {memoiresManifestText: "sources:\n" +
   ["manuscript/n1/00-ouverture.md", "annexes/chronologie.md", "journals/private.md", "manuscript/n1/../../private.md"].map(p => '  - "' + memoiresPrefix + p + '"').join("\n") +
@@ -371,7 +382,7 @@ assert.equal(fs.existsSync(path.join(siteRoot, "editions", "2026-09-17", "index.
 
 console.log(JSON.stringify({
   ok: true,
-  profiles: ["fractavolta", "suicide-corse", "privai", "capable", "2038", "memoires", "musee"],
+  profiles: ["fractavolta", "suicide-corse", "privai", "capable", "2038", "memoires", "musee", "cogentia"],
   capable_scope: capable.profile.sourceScopeSummary.mode,
   prepare_act: true,
   suicide_corse_scope: live.profile.sourceScopeSummary.mode,

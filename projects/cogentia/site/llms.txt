@@ -1,6 +1,12 @@
 # Cogentia
-> L’assistance cognitive par ordinateur au service de votre autonomie. Livre Vivant en préparation : introduction, expériences et preuves. Annonce prévue le 25 décembre 2026.
+> L’assistance cognitive par ordinateur au service de votre autonomie. Livre Vivant en préparation : introduction, expériences et preuves.
 
 - Canonical: https://cogentia.acorsica.org/
 - Corpus: https://github.com/JeanHuguesRobert/cogentia/tree/main/projects/cogentia
 - License: CC BY-SA 4.0
+- Guide: https://cogentia.acorsica.org/guide.html
+- Avec votre IA: https://cogentia.acorsica.org/assistants.html
+- Corpus situé: https://corpus.fractavolta.com/livres-vivants/cogentia
+- Index analytique: https://corpus.fractavolta.com/livres-vivants/cogentia/index
+- Navigation: https://corpus.fractavolta.com/livres-vivants/cogentia/llms.txt
+- Recherche: https://corpus.fractavolta.com/livres-vivants/cogentia/search?q=

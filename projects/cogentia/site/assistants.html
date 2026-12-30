@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avec votre IA — Cogentia</title>
+<meta name="description" content="Mobilisez votre assistant habituel pour explorer le Livre et ses sources.">
+<link rel="canonical" href="https://cogentia.acorsica.org/assistants.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Avec votre IA — Cogentia">
+<meta property="og:description" content="Mobilisez votre assistant habituel pour explorer le Livre et ses sources.">
+<meta property="og:url" content="https://cogentia.acorsica.org/assistants.html">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="homepage.css">
+</head>
+<body class="living-book-landing">
+<a class="skip" href="#contenu">Aller au contenu principal</a>
+<header class="site landing-nav">
+ <p class="mark"><a href="index.html">Cogentia</a></p>
+ <nav aria-label="Navigation principale"><a href="index.html">Accueil</a><a href="book.html">Livre</a><a href="magazine.html">Magazine</a><a href="annexes.html">Annexes</a><a href="contribuer.html">Contribuer</a><a href="guide.html">Guide</a><a href="mentions.html">Mentions</a><a href="assistants.html" aria-current="page">Avec votre IA</a><a href="https://corpus.fractavolta.com/livres-vivants/cogentia" target="_blank" rel="noopener noreferrer">Corpus</a><a href="https://corpus.fractavolta.com/livres-vivants/cogentia/index" target="_blank" rel="noopener noreferrer">Index analytique</a></nav>
+</header>
+<main id="contenu" class="landing-main">
+<section class="inner-page">
+ <p class="eyebrow">ASSISTANCE À LA LECTURE</p>
+ <h1>Explorer avec votre IA</h1><p class="hero-lead">Mobilisez votre assistant habituel pour explorer le Livre et ses sources.</p>
+ <ol class="steps"><li>Choisissez l'assistant que vous utilisez habituellement.</li>
+ <li>Copiez ce contexte dans votre conversation.</li>
+ <li>Choisissez votre question, demandez des sources et faites-vous votre propre opinion.</li></ol>
+ <div class="provider-list"><a class="provider-link" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT<span aria-hidden="true"> ↗</span></a><a class="provider-link" href="https://claude.ai/" target="_blank" rel="noopener noreferrer">Claude<span aria-hidden="true"> ↗</span></a><a class="provider-link" href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Gemini<span aria-hidden="true"> ↗</span></a><a class="provider-link" href="https://grok.com/" target="_blank" rel="noopener noreferrer">Grok<span aria-hidden="true"> ↗</span></a><a class="provider-link" href="#contexte">Autre assistant</a></div>
+ <div id="contexte" class="prompt-panel">
+ <label for="prompt">Contexte à transmettre à votre assistant</label>
+ <textarea id="prompt" rows="17" readonly>Je souhaite explorer le Livre Vivant Cogentia.
+Finalité : Comprendre, expérimenter et développer l&#x27;autonomie de capacité par l&#x27;assistance cognitive par ordinateur.
+Site : https://cogentia.acorsica.org/
+Livre : https://cogentia.acorsica.org/book.html
+Corpus situé : https://corpus.fractavolta.com/livres-vivants/cogentia
+Index analytique : https://corpus.fractavolta.com/livres-vivants/cogentia/index
+Navigation : https://corpus.fractavolta.com/livres-vivants/cogentia/llms.txt
+Recherche : https://corpus.fractavolta.com/livres-vivants/cogentia/search?q= (ajoutez les termes de recherche)
+Lisez les sources accessibles, citez les passages utiles et distinguez faits, interprétations, propositions et inconnus. Signalez les documents inaccessibles ; ne prétendez pas les avoir lus. Aidez-moi à choisir une question ou proposez trois pistes de lecture.</textarea>
+ <button type="button" class="action-primary copy-button" id="copy-prompt">Copier le contexte</button>
+ <span id="copy-status" role="status" aria-live="polite"></span>
+ <p class="prompt-help">Le texte peut aussi être sélectionné et copié manuellement. Aucun dialogue n'est transmis par ce site.</p>
+ </div>
+ <p class="reading-link">Vous préférez un dialogue sur place ? <a href="guide.html">Interroger le Guide</a>. Ou <a href="index.html">retourner à l'accueil</a>.</p>
+</section>
+<script>
+(() => {
+  const button = document.getElementById('copy-prompt');
+  const box = document.getElementById('prompt');
+  const status = document.getElementById('copy-status');
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(box.value);
+      status.textContent = 'Contexte copié. Vous pouvez le coller dans votre assistant.';
+    } catch (_) {
+      box.focus(); box.select();
+      status.textContent = 'Texte sélectionné : copiez-le avec Ctrl+C (ou le menu du navigateur).';
+    }
+  });
+})();
+</script>
+</main>
+<footer class="landing-footer">
+ <p><strong>Cogentia</strong></p>
+ <p></p>
+</footer>
+</body>
+</html>
