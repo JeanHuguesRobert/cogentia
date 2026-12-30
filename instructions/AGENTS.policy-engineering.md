@@ -32,6 +32,10 @@ provenance:
 
 This is a **scoped operational policy**. Read it only when its trigger applies, alongside the [shared constitution](AGENTS.shared.md), effective Principal mandate and local instructions. The original sections below are transposed verbatim from [AGENTS.shared.md version 58](https://github.com/JeanHuguesRobert/cogentia/blob/10811ad610306a75fe7c748126baddd0d2280688/instructions/AGENTS.shared.md). Historical incidents, dates and observed capabilities are not assertions about current state. No policy expands authority.
 
+## JavaScript, not TypeScript (Principal decision, 2026-12-30)
+
+Use JavaScript (including JSX, ESM and CommonJS as appropriate), not TypeScript, for maintained JavaScript-family source code in the Corpus, especially Inseme. The Inox repository is explicitly excluded from this instruction. Reconcile existing TypeScript code incrementally with its actual owners, builds and deployed entrypoints; distinguish maintained sources from historical archives, generated declarations and dependency artifacts. Preserve behavior and contracts, using existing schemas, tests and JSDoc where useful. See the [dedicated audit, Cogentia #399](https://github.com/JeanHuguesRobert/cogentia/issues/399). No blanket deletion or new review mechanism is implied.
+
 ## Main-first Git operation: optimistic locking, no branch/worktree proliferation
 
 **Default to the existing repository's `main`** (or its actual canonical default branch). The Principal explicitly prefers real-world correction of occasional conflicts over accumulated artificial isolation and deferred integration. Do not create a branch, detached worktree, staging clone, or PR merely because a coding agent is involved, because several agents may work concurrently, or because a conflict/bug *might* occur. These extra states are ongoing coordination debt, not automatically safer development.
