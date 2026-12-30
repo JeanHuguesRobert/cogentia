@@ -67,7 +67,7 @@ export function projectDurableBrief(saved,live=[],{inventoryComplete=false}={}){
  }
  return {...saved,inventory_complete:inventoryComplete,entries:saved.entries.map(entry=>{
   const locations=byRef.get(entry.ref)||[];
-  const opportunity=metacognitiveOpportunity(entry.value);
+  const opportunity=entry.historical?null:metacognitiveOpportunity(entry.value);
   return {...entry,observation:locations.length?'observed':'not_observed',locations,...(opportunity?{metacognitive_opportunity:opportunity}:{})};
  })};
 }

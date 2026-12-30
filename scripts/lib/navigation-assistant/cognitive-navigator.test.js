@@ -152,3 +152,26 @@ test('resident observation rotates only enrolled unambiguous conversations, with
  tabs.push({id:9,url:urls[0]});
  await observer.cycle();assert.equal(observer.status().eligible,1);assert.equal(calls.at(-1),2);
 });
+
+test('existing explicit cell binding composes synchronization and targeted context, even when browser is unavailable',async()=>{
+ const {syncNavigatorBoundTurn}=await import('./cognitive-navigator.js');
+ const url='https://chatgpt.com/c/00000000-0000-0000-0000-000000000001';
+ const tab={id:7,url};
+ const ref=tabMemoryRef('fixture',tab),old='a'.repeat(64),next='b'.repeat(64);
+ const inventory=[{browser_id:'fixture',status:'connected',tabs:[tab]}];
+ let cell={revision:2,value:{summary:'Existing note',turn_cursor:{conversation_ref:ref,turn_ref:next,previous_turn_ref:old,state:'completed_observed',observation:'different_completed_response'}}};
+ let calls=0;
+ const memory={read:r=>{assert.equal(r,ref);return structuredClone(cell);},patch(r,p){assert.equal(r,ref);assert.equal(p.revision,cell.revision);cell={revision:cell.revision+1,value:{...cell.value,...p.patch}};return structuredClone(cell);}};
+ const session={async withTabLease(b,t,fn){assert.equal(b,'fixture');assert.equal(t,7);return fn(this);},async call(m,a){assert.equal(m,'page.evaluate');assert.equal(a.expectedUrl,url);calls++;return {tab:{id:7,url},value:{state:'completed_observed',response_ids:['new-response']}};}};
+ const binding={browser_id:'fixture',cell_ref:ref};
+ const unavailable=await syncNavigatorBoundTurn(null,[],binding,memory);
+ assert.equal(unavailable.status,'browser_unavailable');assert.equal(unavailable.metacognitive_opportunity.turn_ref,next);
+ assert.equal(unavailable.memory.value.summary,'Existing note');assert.equal(calls,0);
+ const observed=await syncNavigatorBoundTurn(session,inventory,binding,memory);
+ assert.equal(observed.status,'observed');assert.equal(observed.turn_sync.cursor_updated,true);
+ assert.equal(observed.metacognitive_opportunity.turn_ref,cell.value.turn_cursor.turn_ref);
+ assert.equal(observed.memory.value.summary,'Existing note');
+ const duplicate=await syncNavigatorBoundTurn(session,[{...inventory[0],tabs:[tab,{...tab,id:8}]}],binding,memory);
+ assert.equal(duplicate.status,'ambiguous');assert.equal(duplicate.metacognitive_opportunity.turn_ref,cell.value.turn_cursor.turn_ref);
+ assert.equal(calls,1);
+});

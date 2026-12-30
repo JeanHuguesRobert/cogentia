@@ -248,3 +248,27 @@ export function createNavigatorTurnObserver({connect,memory,restMs=60000,waitMs=
    stop(){stopped=true;clearTimeout(timer);session?.close();},
    status(){return {...status,running:!stopped};}};
 }
+
+
+export async function syncNavigatorBoundTurn(session,inventory,{browser_id,cell_ref},memory,options={}){
+ if(!validBrowser(browser_id)||browser_id==='all'||!(/^[a-f0-9]{64}$/).test(cell_ref))throw Error('explicit_cell_binding_required');
+ const cell=()=>memory.read(cell_ref);
+ const result=(status,extra={})=>{
+  const saved=cell();
+  return {status,cell_ref,memory:saved,
+   metacognitive_opportunity:metacognitiveOpportunity(saved.value),...extra};
+ };
+ const browser=inventory.find(b=>b.browser_id===browser_id);
+ if(browser?.status!=='connected')return result('browser_unavailable');
+ const matches=browser.tabs.filter(t=>tabMemoryRefs(browser_id,t).includes(cell_ref));
+ if(matches.length!==1)return result(matches.length?'ambiguous':'not_observed');
+ const tab=matches[0];
+ if(!isConversationUrl(tab.url))return result('not_conversation');
+ // A legacy binding remains a readable cell, not a license to silently
+ // write a new cell under another identity.
+ if(tabMemoryRef(browser_id,tab)!==cell_ref)return result('legacy_binding');
+ try{
+  const observation=await syncNavigatorConversationTurn(session,[browser],tab.url,memory,options);
+  return result(observation.status,{turn_sync:observation});
+ }catch(e){return result('observation_unavailable',{reason:e.message});}
+}

@@ -158,3 +158,10 @@ test('metacognitive opportunity survives synchronization until ordinary note ack
  put({turn_reviewed_ref:second});
  assert.equal(opportunity().turn_ref,third);
 });
+
+
+test('historical work projections do not revive an old metacognitive opportunity',()=>{
+ const cursor={state:'completed_observed',turn_ref:'b'.repeat(64),previous_turn_ref:'a'.repeat(64)};
+ const saved={entries:[{ref:'c'.repeat(64),historical:true,value:{turn_cursor:cursor}}]};
+ assert.equal(projectDurableBrief(saved,[]).entries[0].metacognitive_opportunity,undefined);
+});

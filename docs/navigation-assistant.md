@@ -2097,6 +2097,19 @@ One conversation is selected round-robin per cycle. The observer reuses the boun
 
 The common brief derives `metacognitive_opportunity` from the last observed changed completed response and `turn_reviewed_ref` in the same cell. The initial baseline yields no opportunity. A resident observation does not consume the opportunity: it remains visible at subsequent reads until an agent takes it into account and, where useful, acknowledges the exact response by including `turn_reviewed_ref` in its normal note patch. An older acknowledgment cannot consume a newer response. Several unseen responses can coalesce in the latest cursor; the existing journal retains the earlier observed states. The signal requests attention, not necessarily a separate inference or a new task. Use the already mobilized context to identify useful recovery, parameterization, simplification and generalization, and capitalize those in existing code or research. No need to invent a lesson when none is useful. The signal is not proof of a chronological Turn or evidence of transcript coverage. The native ChatGPT invocation hook remains unavailable; agents must still access the shared space to consume the opportunity.
 
+#### Consume opportunities through the existing conversation binding
+
+The existing Navigator liaison supplies a browser and cell reference, not a raw URL. Requiring a second URL to synchronize Turns was unnecessary. The same shared brief now accepts either parameterization:
+
+```sh
+node scripts/ops/tab-memory.mjs brief all --cell BROWSER REF
+node scripts/ops/tab-memory.mjs brief all --conversation EXACT_URL
+```
+
+The cell form resolves an already bound cell against its named browser's current inventory, reuses the ordinary Turn synchronization, and returns `bound_context.memory` and `bound_context.metacognitive_opportunity` alongside the common brief. The exact bound cell remains accessible even if a work filter or pagination excludes it from the ordinary brief, or if the browser is unavailable. Ambiguous, missing, non-conversation and legacy native bindings return the existing cell without observing an unrelated page or silently migrating its identity. The liaison text now uses this compound operation directly instead of requiring a separate read and brief. Existing bindings remain usable without a second enrollment. No automatic provider submission or alteration of the Principal's messages.
+
+This is a callable entry to metacognitive consumption, not a native ChatGPT lifecycle hook. A participating agent uses its current context to identify useful recovery, parameterization or generalization; it may acknowledge the exact response in its normal note after taking the opportunity into account. Agent John or another controlled runtime can call this composition programmatically at its own activation boundary. In ordinary native ChatGPT, invocation still depends on the agent following the existing shared-space instruction. Do not equate delivery of a signal with an actual metacognitive contribution.
+
 ### Navigation Assistant to Cognitive Assistant — 2026-12-23 (#341)
 
 The Principal asks that the improvements of the Navigation Assistant,
@@ -2116,7 +2129,7 @@ an exact tab, inspect contribution history, and provide an explicit
 cell binding if an agent cannot discover its own. Agents use the
 existing admitted MCP host-process route to locate/read/patch their
 own memory and consult compact briefs. The handler maintains the
-qualified deployment via the existing user systemd service. See the
+qualified deployment via the existing systemd service. See the
 preceding sections for commands, data identity, tests and migration
 history. The extension stays at the stable native bridge; no extra
 browser release for the Core-side iterations.
