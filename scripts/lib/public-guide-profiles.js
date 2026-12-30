@@ -244,6 +244,7 @@ export function resolvePublicGuideProfile(raw, options = {}) {
   if (id === "2038") return { ok: true, profile: corsica2038Profile(options) };
   if (id === "musee") return { ok: true, profile: museumProfile(options) };
   if (id === "cogentia") return { ok: true, profile: cogentiaBookProfile(options) };
+  if (id === "school") return { ok: true, profile: schoolBookProfile(options) };
   if (id === "memoires") return { ok: true, profile: memoiresProfile(options) };
   if (id === "capable") return { ok: true, profile: capableProfile(options) };
   return { ok: false, error: "unknown_profile" };
@@ -440,12 +441,11 @@ function workingBookScope(projectDir, repository, id) {
   }
 }
 
-function cogentiaBookProfile(options = {}) {
-  const id = "cogentia", surfaceId = "cogentia-public-guide";
-  const projectDir = options.cogentiaBookDir || path.resolve(moduleDir, "../../projects/cogentia");
-  const sourceScope = workingBookScope(projectDir, id, id);
+function selectedBookProfile({id, repository, projectDir, title, prompt}) {
+  const surfaceId = id + "-public-guide";
+  const sourceScope = workingBookScope(projectDir, repository, id);
   const draft = (actId, label) => act(actId, "institutmariani@gmail.com",
-    {fr: "Cogentia — " + label, en: "Cogentia — " + label},
+    {fr: title + " — " + label, en: title + " — " + label},
     {fr: "Ce brouillon reste à relire et à envoyer par vos soins.", en: "Review and send this draft yourself."});
   return {
     id, surfaceId, bindsSurface: true, usesCanonicalCache: false, webSearch: "explicit",
@@ -453,9 +453,23 @@ function cogentiaBookProfile(options = {}) {
     mandate: Object.freeze({...CAPABLE_MANDATE, profile:id, instance_id:surfaceId}),
     act_templates: [draft("submit-contribution","Contribution"), draft("report-correction","Correction")],
     sourceScope,
-    sourceScopeSummary: {mode:sourceScope.mode, repos:[id], manifest_path_count:sourceScope.exactPaths.size, issue_numbers:[]},
-    prompt: "You are the public documentary Guide to the Cogentia Living Book. Answer in the visitor’s language using in-scope public excerpts and cite them. Distinguish demonstrated capacities, experiments, intentions and unknowns. Help readers explore ways to increase their autonomy; do not claim a capability, access, registration, permission or service availability not established by the sources. Never speak for the Principal or claim to send a contribution.",
+    sourceScopeSummary: {mode:sourceScope.mode, repos:[repository], manifest_path_count:sourceScope.exactPaths.size, issue_numbers:[]},
+    prompt,
   };
+}
+
+function cogentiaBookProfile(options = {}) {
+  return selectedBookProfile({id:"cogentia", repository:"cogentia", title:"Cogentia",
+    projectDir:options.cogentiaBookDir || path.resolve(moduleDir, "../../projects/cogentia"),
+    prompt:"You are the public documentary Guide to the Cogentia Living Book. Answer in the visitor’s language using in-scope public excerpts and cite them. Distinguish demonstrated capacities, experiments, intentions and unknowns. Help readers explore ways to increase their autonomy; do not claim a capability, access, registration, permission or service availability not established by the sources. Never speak for the Principal or claim to send a contribution."});
+}
+
+function schoolBookProfile(options = {}) {
+  const relative="projects/school";
+  const sibling=path.resolve(moduleDir,"../../../barons-Mariani",relative);
+  return selectedBookProfile({id:"school", repository:"barons-Mariani", title:"Mariani School of Autonomy",
+    projectDir:options.schoolBookDir || (fs.existsSync(sibling) ? sibling : path.join("/srv/cogentia/repos/barons-Mariani",relative)),
+    prompt:"You are the public documentary Guide to the Mariani School of Autonomy. Answer in the visitor’s language using the cited public excerpts. Help readers explore the method of Autonomie de Capacité, learning through concrete realizations, the training of coaches and possible learning paths with their own assistant. Distinguish documented experiments, proposed curricula, hypotheses and unknowns. Do not invent admissions, qualifications, prices, dates or availability. Never claim to enroll or send a contribution."});
 }
 
 function museumProfile(options = {}) {

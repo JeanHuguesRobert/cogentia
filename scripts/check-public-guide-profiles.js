@@ -56,6 +56,14 @@ assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:"COGENTIA.md"},c
 assert.equal(sourceAllowedByProfile({repo:"cogentia",path:"projects/cogentia/journals/private.md"},cogentiaBook),false);
 assert.equal(resolvePublicGuideProfile("cogentia",{cogentiaBookDir:"/nonexistent/cogentia"}).profile.sourceScope.mode,"fail_closed");
 assert.equal(preparePublicGuideAct({profile:"cogentia",act:"report-correction",text:"Test"}).body.prepared_act.executed,false);
+const schoolBook = resolvePublicGuideProfile("school").profile;
+assert.equal(schoolBook.sourceScope.mode,"manifest");
+assert.equal(schoolBook.sourceScope.repository,"barons-Mariani");
+assert.equal(schoolBook.retrievalStrategy,"manifest-local");
+assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:"projects/school/manuscript/02-formation-coachs-autonomie-augmentee-ia.md"},schoolBook),true);
+assert.equal(sourceAllowedByProfile({repo:"cogentia",path:"projects/school/manuscript/02-formation-coachs-autonomie-augmentee-ia.md"},schoolBook),false);
+assert.equal(sourceAllowedByProfile({repo:"barons-Mariani",path:"projects/school/unselected.md"},schoolBook),false);
+assert.equal(resolvePublicGuideProfile("school",{schoolBookDir:"/nonexistent/school"}).profile.sourceScope.mode,"fail_closed");
 const memoiresPrefix = "projects/une-vie-parmi-les-possibles/";
 const memoires = resolvePublicGuideProfile("memoires", {memoiresManifestText: "sources:\n" +
   ["manuscript/n1/00-ouverture.md", "annexes/chronologie.md", "journals/private.md", "manuscript/n1/../../private.md"].map(p => '  - "' + memoiresPrefix + p + '"').join("\n") +
@@ -382,7 +390,7 @@ assert.equal(fs.existsSync(path.join(siteRoot, "editions", "2026-09-17", "index.
 
 console.log(JSON.stringify({
   ok: true,
-  profiles: ["fractavolta", "suicide-corse", "privai", "capable", "2038", "memoires", "musee", "cogentia"],
+  profiles: ["fractavolta", "suicide-corse", "privai", "capable", "2038", "memoires", "musee", "cogentia", "school"],
   capable_scope: capable.profile.sourceScopeSummary.mode,
   prepare_act: true,
   suicide_corse_scope: live.profile.sourceScopeSummary.mode,

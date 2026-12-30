@@ -367,7 +367,7 @@ try {
     assert.match(preflight.headers.get("access-control-allow-headers") || "", /Content-Type/i);
     assert.match(preflight.headers.get("vary") || "", /Origin/i);
   }
-  for (const guideOrigin of ["https://2038.baronsmariani.org", "https://memoires.baronsmariani.org", "https://museum.baronsmariani.org", "https://cogentia.acorsica.org"]) {
+  for (const guideOrigin of ["https://2038.baronsmariani.org", "https://memoires.baronsmariani.org", "https://museum.baronsmariani.org", "https://cogentia.acorsica.org", "https://school.acorsica.org"]) {
     for (const route of ["/guide/chat", "/guide/prepare-act", "/mcp", "/guide/v1/chat/completions"]) {
       const pre = await fetch(mcpBase + route, {method:"OPTIONS",headers:{
         Origin:guideOrigin,"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"content-type"}});
