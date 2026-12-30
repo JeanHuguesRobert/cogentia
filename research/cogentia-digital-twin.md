@@ -6,7 +6,7 @@ canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/c
 last_stamped_at: 2026-06-01T00:00:00.000Z
 title: 'The Sovereign Digital Twin: Cogentia, Cogentigram, Cogentiscope'
 date: '2026-04-19'
-last_modified_at: '2026-12-22'
+last_modified_at: '2026-12-30'
 status: draft — auto-filled (frontmatter cleanup)
 document_role: source
 document_kind: research-paper
@@ -204,6 +204,14 @@ This is why **personal AI alignment is a first-order AI safety concern**, not me
 PrivAI does not yet exist as a formal institution. It must be created before honesty indicators are activated in any public deployment. This is a hard constraint, not a soft aspiration.
 
 ---
+
+### Fidelity and the history of the twin
+
+*Research bridge, 30 December 2026 — Principal's Memento analogy; material drafting by ChatGPT GPT-6.2.*
+
+A twin's alignment is also a historical problem. An agent may reconstruct its Principal from a memory that already contains the agent's own distortions. In Christopher Nolan's *Memento*, the protagonist's reliance on external records enables precisely this kind of steering of a future self. For a digital twin, the analogue is the durable misattribution of a fact, interpretation, mandate or decision across successive contexts.
+
+[Traceability of Acts](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/traceabilite_des_actes.md#31-quater-traçabilité-mémoire-et-fidélité) and governed append-only history provide a way to challenge that reconstruction: preserve the relevant evidence and successive corrections while allowing the current view to evolve. The twin's self-knowledge (KYS) and fidelity to its Principal depend not only on what it remembers, but on knowing where that knowledge and authority came from. This is a contribution to personal AI Safety, complementary to honesty measurement, independent model checks and the Principal's right to correct and exit. See the [Digital Twin Trust Model](digital_twin_trust_model.md#1-ter-fidelity-over-time-the-memento-problem-2026-12-30).
 
 ## Cognitive Impedance
 

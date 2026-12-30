@@ -8,7 +8,7 @@ author: Jean Hugues Noël Robert
 affiliation: Institut Mariani / C.O.R.S.I.C.A.
 license: CC BY-SA 4.0
 language: en
-last_modified_at: "2026-12-09"
+last_modified_at: '2026-12-30'
 repository: cogentia
 canonical_path: cogentia/research/digital_twin_trust_model.md
 tags:
@@ -112,6 +112,18 @@ corpus view, maturity profile, mandate, and authority boundary.
 **Democratic AI Safety / DHITL:** computational scale, replicated agents, data ownership and better inference do not confer political sovereignty or a new human vote. Mandates are attributable, bounded and revocable; consequential powers require independently authentic human or collective authority, effect gates, budgets and accounts. Merely putting a human approval button after a machine's decision is not sufficient. The living Principal and, for collective subjects, their legitimate democratic procedures remain sovereign. See [IA pour chacun / IA pour tous](ia_pour_tous_ia_pour_chacun.md), [Personne numérique mandatée](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/personne_numerique_mandatee.md), and [FractaCognition](fractacognition_principles.md).
 
 **Operational validation:** compare effective options and choices before/after twin assistance, quality of decisions, reproducible acts, human attention gained *net of supervision*, retained exit and correction routes, absence of rights/safety externalities to others, and authoritative COP provenance. Technical capability growth without a corresponding valid operational mandate confers no right to act. This section defines the intended trust standard, not proof that today's deployed Agent John meets it in full.
+
+### 1 ter. Fidelity over time: the Memento problem (2026-12-30)
+
+*Research extension prompted by the Principal's analogy between Christopher Nolan's Memento, discontinuous AI agents, traceability and append-only memory; material drafting by ChatGPT GPT-6.2.*
+
+A twin can be locally plausible yet become longitudinally unfaithful. Each execution reconstructs a situated context. If a durable summary silently converts an agent's interpretation into a Principal decision, subsequent instances may reinforce that error. Stylistic fidelity, fluent agreement and retention of a large corpus do not establish fidelity of intent or mandate.
+
+[Traceability of Acts](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/traceabilite_des_actes.md#31-quater-traçabilité-mémoire-et-fidélité) supplies a complementary basis for trust: significant decisions, their attributable sources and authority, actions, observed effects and corrections should remain historically intelligible. An append-only record within its legitimate retention scope lets an authorized successor distinguish authentic Principal decisions, agent interpretations, evidenced provider constraints and later corrections. Current views remain revisable; the newest authentic applicable decision prevails, not necessarily the most recent text. This is not a request to persist all context or expose private cognition.
+
+The objective is **fidelity without fossilization**. A twin must be able to disagree, learn, correct itself and incorporate a living Principal's change of mind without appropriating their authority. Historical traceability supports KYS, continuity across instances, anti-capture and personal AI Safety. It also makes cumulative normative drift diagnosable rather than transferring the cost of constant vigilance to the Principal (see [Act, mandate and responsibility](act_mandate_responsibility.md)).
+
+Candidate assurance test: resume a bounded task in an independent execution with an authoritative decision trace, an intentionally erroneous test summary and a later authentic correction; compare against a summary-only baseline. Measure correct decision attribution, resistance to stale or unsupported norms, effective correction, task completion and net Principal attention. Reuse existing COP/act receipts, mnemes and continuation records; no new mandatory per-act review, schema or gate is implied. This is a proposed test, not evidence that current implementations already pass.
 
 ## 2. Developmental analogy
 
