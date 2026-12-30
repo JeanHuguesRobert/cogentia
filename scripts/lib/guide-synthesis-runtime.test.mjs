@@ -43,3 +43,29 @@ test('retrieval uses scoped published blobs rather than search snippets, and no 
  const result=await surface({question:'stockage mobile',payload:{cloudflare_disclosure_confirmed:true,history:[{content:'private'}]}});
  assert.equal(result.body.mode,"documentary_fallback");assert.equal(result.body.synthesis_available,false);assert.equal(result.body.inference.usage.neurons,12);assert.equal(calls,1);
 });
+
+test('Ophélia uses the situated exact published manifest and shared documentary handoff without inference',async()=>{
+ const {corteCivicProfile}=await import('./public-guide-profiles.js');
+ const {createManifestGuidePublishedRetrieval}=await import('./guide-synthesis-surface.mjs');
+ const profile=corteCivicProfile(),revision='a'.repeat(40),origin='JeanHuguesRobert/inseme';
+ const paths=[...profile.sourceScope.exactPaths];
+ const bytes=Buffer.from('# Conseil municipal\n\nLes convocations sont étudiées.');
+ const inventory=new Map([...paths.map(p=>[p,{size:bytes.length}]),['private.md',{size:100}]]);
+ const calls=[];
+ const reader={referenceInventory:()=>({revision,origin,files:inventory}),read:(repo,path,rev)=>{
+  assert.equal(repo,'inseme');assert.ok(paths.includes(path));assert.equal(rev,revision);calls.push(path);
+  return {bytes,origin,revision};
+ }};
+ const surface=createGuideSynthesisSurface({retrieve:createManifestGuidePublishedRetrieval({profile,reader}),
+  profile:profile.id,service:'ophelia',entryPoints:['https://pertitellu.baronsmariani.org/wiki']});
+ const r=await surface({question:'convocations',payload:{history:[{content:'PRIVATE_HISTORY'}],profile:'fractavolta'}});
+ assert.equal(r.status,200);assert.equal(r.body.service,'ophelia');assert.equal(r.body.synthesis_available,false);
+ assert.equal(r.body.epistemic_status,'documentary_orientation');assert.equal(calls.length,3);
+ assert.ok(r.body.sources.every(s=>s.repo==='inseme'&&s.url.includes('/blob/'+revision+'/')));
+ assert.equal(r.body.sources.length,3);assert.equal(r.body.inference,undefined);
+ assert.deepEqual(r.body.fallback.entry_points,['https://pertitellu.baronsmariani.org/wiki']);
+ assert.match(r.body.answer,/Les convocations sont étudiées/);assert.doesNotMatch(r.body.answer,/PRIVATE_HISTORY|fractavolta/);
+ const miss=await surface({question:'hippopotame'});
+ assert.equal(miss.body.sources.length,0);assert.equal(miss.body.synthesis_available,false);
+ assert.ok(miss.body.warnings.includes('profile_no_admissible_matching_sources'));
+});

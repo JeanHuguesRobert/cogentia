@@ -77,8 +77,9 @@ import { documentaryFallback } from "./lib/guide-documentary-fallback.mjs";
 import { observeGuideResponse, captureGuideResponse, readGuideEffectiveness } from "./lib/guide-service-observation.mjs";
 import { createSemanticAnswerCache } from "./lib/semantic-answer-cache.js";
 import { createConfiguredGuideSynthesisClient } from "./lib/guide-synthesis-runtime.mjs";
-import { createGuidePublishedRetrieval, createGuideSynthesisSurface } from "./lib/guide-synthesis-surface.mjs";
+import { createGuidePublishedRetrieval, createManifestGuidePublishedRetrieval, createGuideSynthesisSurface } from "./lib/guide-synthesis-surface.mjs";
 import {
+  corteCivicProfile,
   filterRetrievalForProfile,
   preparePublicGuideAct,
   resolveProfileWebSearch,
@@ -1493,6 +1494,21 @@ async function handleGuideChat(req, res) {
   const question = String(payload.question || payload.q || "").trim();
   if (!question) return sendJson(res, 400, { ok: false, error: "missing_question" });
   if (question.length > 1200) return sendJson(res, 413, { ok: false, error: "question_too_large" });
+  // Situated civic documentary turn. Until a separately admitted synthesis
+  // client is composed, use the same Guide handoff, never the legacy global
+  // context, FractaVolta service allocation, or a John session.
+  if (payload.profile === "pertitellu-corte") {
+    const profile = corteCivicProfile();
+    const surface = createGuideSynthesisSurface({
+      retrieve: createManifestGuidePublishedRetrieval({profile, root:path.dirname(moduleDir)}),
+      profile:profile.id, service:"ophelia", entryPoints:["https://pertitellu.baronsmariani.org/wiki"],
+    });
+    const result = await surface({question,locale:normalizeLocale(payload.locale)});
+    if(guideWantsStream(req,payload)) {
+      writeSseHeaders(res);sendSse(res,"guide_answer",result.body);sendSse(res,"done",{ok:true});return res.end();
+    }
+    return sendJson(res,result.status,result.body);
+  }
   const profileResolution = resolvePublicGuideProfile(payload.profile, guideProfileOptions());
   if (!profileResolution.ok) {
     return sendJson(res, 400, { ok: false, service: "fractavolta-guide", error: profileResolution.error });

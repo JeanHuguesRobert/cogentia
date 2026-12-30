@@ -2,6 +2,8 @@
  * admitted published Git bytes. Never send indexed snippets or history.
  */
 import {readFileSync} from 'node:fs';
+import {retrieveManifestGuide,createPublishedManifestLineReader} from './guide-manifest-retrieval.js';
+import {sourceAllowedByProfile} from './public-guide-profiles.js';
 import {documentaryFallback} from './guide-documentary-fallback.mjs';
 import {createPublicResourceReader,readPublicOriginAttestation} from './corpus-file-browser.js';
 const REPO='FractaVolta',ORIGIN='JeanHuguesRobert/FractaVolta';
@@ -87,21 +89,40 @@ export function createGuidePublishedRetrieval({root,env=process.env,fetchImpl=fe
   return sources;
  };
 }
-export function createGuideSynthesisSurface({retrieve,client}={}){
- if(typeof retrieve!=='function'||typeof client!=='function')throw TypeError('guide_synthesis_surface_unconfigured');
+// The existing exact-manifest RAG can supply any situated documentary surface.
+export function createManifestGuidePublishedRetrieval({profile,root,env,reader}={}){
+ return async question=>{
+  const r=await retrieveManifestGuide(question,profile,{readLines:createPublishedManifestLineReader(profile,{root,env,reader}),allowed:sourceAllowedByProfile});
+  return {sources:r.sources.map((s,i)=>({id:'S'+(i+1),repo:s.repo,visibility:'public',url:s.url,
+    text:r.context.find(c=>c.source_id===s.source_id)?.text??''})).filter(s=>s.text),warnings:r.warnings};
+ };
+}
+export function createGuideSynthesisSurface({retrieve,client,profile='fractavolta',service='fractavolta-guide',entryPoints}={}){
+ if(typeof retrieve!=='function'||(client!==undefined&&typeof client!=='function'))throw TypeError('guide_synthesis_surface_unconfigured');
  return async ({question,locale='fr',payload={}}={})=>{
-  const error=(status,code,message,extra={})=>({status,body:{ok:false,service:'fractavolta-guide',mode:'cloudflare_resident',error:code,message,...extra}});
-  if(payload.cloudflare_disclosure_confirmed!==true)return error(400,'guide_disclosure_required',
+  let warnings=[];
+  const fallback=extra=>{
+   const result=documentaryFallback({question,locale,profile,service,entryPoints,...extra});
+   result.body.warnings=[...new Set([...result.body.warnings,...warnings])];
+   return result;
+  };
+  const error=(status,code,message,extra={})=>({status,body:{ok:false,service,mode:'cloudflare_resident',error:code,message,...extra}});
+  if(client&&payload.cloudflare_disclosure_confirmed!==true)return error(400,'guide_disclosure_required',
     locale==='fr'?'Confirmez la transmission de cette question à Cloudflare.':'Confirm sending this question to Cloudflare.');
   let sources;
-  try{sources=await retrieve(question);}catch{return documentaryFallback({question,locale,reason:'guide_public_retrieval_unavailable'});}
-  if(!sources.length)return documentaryFallback({question,locale,reason:'guide_no_public_sources'});
+  try{
+   const retrieved=await retrieve(question);
+   sources=Array.isArray(retrieved)?retrieved:retrieved.sources;
+   if(!Array.isArray(retrieved)&&Array.isArray(retrieved.warnings))warnings=retrieved.warnings;
+  }catch{return fallback({reason:'guide_public_retrieval_unavailable'});}
+  if(!sources.length)return fallback({reason:'guide_no_public_sources'});
+  if(!client)return fallback({sources,excerpts:sources,reason:'guide_synthesis_unavailable'});
   let result;
   try{result=await client({question,sources,disclosureConfirmed:true});}catch{result={ok:false,code:'guide_resident_outcome_unknown'};}
   const evidence=result.receipt_ref?{inference:{provider:result.provider,model:result.model,usage:result.usage,receipt_ref:result.receipt_ref}}:{};
-  if(!result.ok)return documentaryFallback({question,locale,sources,excerpts:sources,reason:result.code,...evidence});
-  return {status:200,body:{ok:true,service:'fractavolta-guide',mode:'cloudflare_resident',locale,
-    answer:result.answer,sources:result.sources.map(s=>({source_id:s.id,url:s.url,github_url:s.url,title:s.id,repo:REPO})),
-    warnings:['citation_shape_pass_review_required'],epistemic_status:result.epistemic_status,...evidence}};
+  if(!result.ok)return fallback({sources,excerpts:sources,reason:result.code,...evidence});
+  return {status:200,body:{ok:true,service,mode:'cloudflare_resident',locale,
+    answer:result.answer,sources:result.sources.map(s=>({source_id:s.id,url:s.url,github_url:s.url,title:s.id,repo:sources.find(x=>x.id===s.id)?.repo})),
+    warnings:[...new Set(['citation_shape_pass_review_required',...warnings])],epistemic_status:result.epistemic_status,...evidence}};
  };
 }
