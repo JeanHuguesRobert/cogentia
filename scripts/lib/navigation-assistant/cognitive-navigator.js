@@ -1,6 +1,6 @@
 /** Core-owned projection and bounded operator activation over existing bridge. */
 import {tabSiteLabel} from './tab-location.js';
-import {tabMemoryRef,tabMemoryRefs,projectDurableBrief} from './tab-memory.js';
+import {tabMemoryRef,tabMemoryRefs,projectDurableBrief,metacognitiveOpportunity} from './tab-memory.js';
 import {createHash} from 'node:crypto';
 import {isConversationUrl,readRenderedTurnBoundary} from '../../../browser-extension/conversation-markdown.js';
 
@@ -189,9 +189,10 @@ export async function syncNavigatorConversationTurn(session,inventory,exactUrl,m
  const before=memory.read(ref),previous=before.value.turn_cursor??null;
  const result=await watchNavigatorConversationTurn(session,inventory,exactUrl,{...options,previous});
  const complete=result.completed_response;
+ const current=()=>({cursor_updated:false,metacognitive_opportunity:metacognitiveOpportunity(memory.read(ref).value)});
  if(!complete||complete.conversation_ref!==ref||!complete.turn_ref)
-  return {...result,cursor_updated:false};
- if(previous?.turn_ref===complete.turn_ref)return {...result,cursor_updated:false};
+  return {...result,...current()};
+ if(previous?.turn_ref===complete.turn_ref)return {...result,...current()};
  const cursor={conversation_ref:ref,turn_ref:complete.turn_ref,state:complete.state,
    observed_at:new Date().toISOString(),previous_turn_ref:previous?.turn_ref??null,
    observation:previous?'different_completed_response':'baseline'};
@@ -199,5 +200,51 @@ export async function syncNavigatorConversationTurn(session,inventory,exactUrl,m
  // The next agent may review this response using its own current context.
  const saved=memory.patch(ref,{revision:before.revision,patch:{turn_cursor:cursor},
    declared_author:'Navigation Assistant (Turn observer)',source_ref:'turn:'+complete.turn_ref});
- return {...result,cursor_updated:true,cursor:saved.value.turn_cursor,memory_revision:saved.revision};
+ return {...result,cursor_updated:true,cursor:saved.value.turn_cursor,memory_revision:saved.revision,metacognitive_opportunity:metacognitiveOpportunity(saved.value)};
+}
+
+
+// Existing cells with an explicit turn cursor define the resident scope.
+// Round-robin, one bounded watch per cycle: do not multiply polling by the
+// number of browser tabs. No transcript collection or provider submission.
+export function createNavigatorTurnObserver({connect,memory,restMs=60000,waitMs=10000,pollMs=10000}={}){
+ if(typeof connect!=='function'||!memory||!Number.isInteger(restMs)||restMs<1000||
+    !Number.isInteger(waitMs)||waitMs<0||waitMs>30000||
+    !Number.isInteger(pollMs)||pollMs<100||pollMs>30000)throw Error('invalid_resident_turn_observer');
+ let lastRef=null,stopped=true,timer=null,running=null,session=null;
+ let status={cycles:0,eligible:0,last_outcome:'not_started',last_cycle_at:null,
+   rest_ms:restMs,wait_ms:waitMs,poll_ms:pollMs};
+ async function cycle(){
+  if(running)return running;
+  running=(async()=>{
+   try{
+    session=await connect();
+    const inventory=await observeBrowserInventory(session);
+    const candidates=inventory.flatMap(b=>b.status==='connected'?b.tabs.filter(t=>isConversationUrl(t.url)).map(t=>({b:b.browser_id,t,ref:tabMemoryRef(b.browser_id,t)})):[]);
+    const cells=memory.readMany([...new Set(candidates.map(x=>x.ref).filter(Boolean))]);
+    const targets=candidates.filter(x=>cells.get(x.ref)?.value?.turn_cursor?.conversation_ref===x.ref&&
+      candidates.filter(y=>y.ref===x.ref||y.t.url===x.t.url).length===1).sort((a,b)=>a.ref.localeCompare(b.ref));
+    status.eligible=targets.length;
+    const target=targets.find(x=>lastRef===null||x.ref>lastRef)??targets[0];
+    if(!target){status.last_outcome='no_eligible_conversation';return;}
+    lastRef=target.ref;
+    const result=await syncNavigatorConversationTurn(session,inventory,target.t.url,memory,{waitMs,pollMs,minProbeMs:Math.min(750,pollMs)});
+    status.last_outcome=result.cursor_updated?'cursor_updated':result.status==='observed'?'observed_unchanged':result.status;
+   }catch(e){status.last_outcome='unavailable';status.last_error=e.message.slice(0,180);}
+   finally{
+    session?.close();session=null;
+    status.cycles++;status.last_cycle_at=new Date().toISOString();
+    if(status.last_outcome!=='unavailable')delete status.last_error;
+   }
+  })();
+  try{await running;}finally{running=null;}
+ }
+ async function tick(){
+  if(stopped)return;
+  await cycle();
+  if(!stopped){timer=setTimeout(tick,restMs);timer.unref?.();}
+ }
+ return {cycle,start(){if(!stopped)return;stopped=false;void tick();},
+   stop(){stopped=true;clearTimeout(timer);session?.close();},
+   status(){return {...status,running:!stopped};}};
 }

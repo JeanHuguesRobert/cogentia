@@ -35,8 +35,8 @@ function initButton(t,p){
  return b;
 }
 function memoCards(p){
- const noteEdit=m=>m.recent.find(e=>Object.keys(e.patch||{}).some(k=>k!=='turn_cursor'));
- const all=p.groups.flatMap(g=>g.tabs),cells=all.filter(t=>t.memory?.revision>0&&Object.keys(t.memory.value).some(k=>k!=='turn_cursor')).sort((a,b)=>(noteEdit(b.memory)?.at||'').localeCompare(noteEdit(a.memory)?.at||''));
+ const noteEdit=m=>m.recent.find(e=>Object.keys(e.patch||{}).some(k=>!['turn_cursor','turn_reviewed_ref'].includes(k)));
+ const all=p.groups.flatMap(g=>g.tabs),cells=all.filter(t=>t.memory?.revision>0&&Object.keys(t.memory.value).some(k=>!['turn_cursor','turn_reviewed_ref'].includes(k))).sort((a,b)=>(noteEdit(b.memory)?.at||'').localeCompare(noteEdit(a.memory)?.at||''));
  const out=$('memo');out.hidden=false;out.replaceChildren(el('h2','Pense-bête'));
  out.append(el('small',cells.length+' mémoire(s) renseignée(s) sur '+all.length+' onglet(s) affiché(s). États déclarés par les contributeurs, pas une estimation de disponibilité.'));
  if(!cells.length){out.append(el('p','Aucune mémoire renseignée dans cette sélection.'));return;}

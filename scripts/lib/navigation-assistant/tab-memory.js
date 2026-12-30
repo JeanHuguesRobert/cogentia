@@ -45,6 +45,18 @@ export function briefTabMemories(rows){
 /** Join persistent contributions to current observations without assigning
  * closed cells a live tab, or merging distinct authors/conversations.
  * The stored state is a checkpoint, not a provider readiness signal. */
+// A signal is a reference for the next cognitive activation, not an
+// instruction to launch a model. Baselines and already reviewed responses
+// do not create work. Acknowledgment can accompany the ordinary note patch.
+export function metacognitiveOpportunity(value){
+ const c=value?.turn_cursor;
+ if(c?.state!=='completed_observed'||!validRef(c.turn_ref)||
+    !validRef(c.previous_turn_ref)||c.turn_ref===c.previous_turn_ref||
+    value.turn_reviewed_ref===c.turn_ref)return null;
+ return {kind:'review_observed_response',turn_ref:c.turn_ref,
+   previous_turn_ref:c.previous_turn_ref,observed_at:c.observed_at,
+   observation:c.observation};
+}
 export function projectDurableBrief(saved,live=[],{inventoryComplete=false}={}){
  const byRef=new Map();
  for(const row of live)for(const ref of row.refs||[row.ref]){
@@ -55,7 +67,8 @@ export function projectDurableBrief(saved,live=[],{inventoryComplete=false}={}){
  }
  return {...saved,inventory_complete:inventoryComplete,entries:saved.entries.map(entry=>{
   const locations=byRef.get(entry.ref)||[];
-  return {...entry,observation:locations.length?'observed':'not_observed',locations};
+  const opportunity=metacognitiveOpportunity(entry.value);
+  return {...entry,observation:locations.length?'observed':'not_observed',locations,...(opportunity?{metacognitive_opportunity:opportunity}:{})};
  })};
 }
 function privatePath(p,dir){const s=fs.lstatSync(p);if((dir?!s.isDirectory():!s.isFile())||s.isSymbolicLink()||s.uid!==process.getuid()||(s.mode&0o077)!==0)throw Error('tab_memory_not_private');}

@@ -128,3 +128,27 @@ test('scoped event wakes a bounded watcher; absence or failure of notifications 
   assert.equal(result.watch.notifications,mode==='event'?1:0);
  }
 });
+
+test('resident observation rotates only enrolled unambiguous conversations, without an extra store',async()=>{
+ const {createNavigatorTurnObserver}=await import('./cognitive-navigator.js');
+ const urls=[1,2,3].map(n=>'https://chatgpt.com/c/00000000-0000-0000-0000-00000000000'+n);
+ const tabs=urls.map((url,i)=>({id:i+1,url}));
+ const refs=tabs.map(t=>tabMemoryRef('fixture',t));
+ const cells=new Map(refs.map((ref,i)=>[ref,{revision:1,value:i<2?{turn_cursor:{conversation_ref:ref,turn_ref:'a'.repeat(64),state:'completed_observed'}}:{summary:'not enrolled'}}]));
+ const calls=[];
+ const memory={readMany(rs){return new Map(rs.map(r=>[r,cells.get(r)]));},read:r=>structuredClone(cells.get(r)),patch(r,p){const before=cells.get(r);assert.equal(p.revision,before.revision);const after={revision:before.revision+1,value:{...before.value,...p.patch}};cells.set(r,after);return after;}};
+ const connect=async()=>({async withTabLease(_b,_t,fn){return fn(this);},async call(m,a){
+  if(m==='browser.instances')return {browsers:[{registered:true,browser_instance_id:'fixture',extension_version:'1.0.32'}]};
+  if(m==='tabs.list')return {tabs};
+  assert.equal(m,'page.evaluate');calls.push(a.tabId);
+  return {tab:{id:a.tabId,url:a.expectedUrl},value:{state:'completed_observed',response_ids:['new-'+a.tabId]}};
+ },close(){}});
+ const observer=createNavigatorTurnObserver({connect,memory,waitMs:0});
+ await observer.cycle();await observer.cycle();await observer.cycle();
+ assert.equal(new Set(calls.slice(0,2)).size,2);assert.equal(calls[0],calls[2]);assert(!calls.includes(3));
+ assert.equal(observer.status().eligible,2);assert.equal(observer.status().cycles,3);
+ assert.equal(observer.status().last_outcome,'observed_unchanged');
+ assert.equal(cells.get(refs[0]).revision,2);assert.equal(cells.get(refs[1]).revision,2);
+ tabs.push({id:9,url:urls[0]});
+ await observer.cycle();assert.equal(observer.status().eligible,1);assert.equal(calls.at(-1),2);
+});

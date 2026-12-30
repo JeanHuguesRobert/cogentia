@@ -139,3 +139,22 @@ test('Navigator reads retained memory with no browser connection and never inven
  mode='reopened';p=await nav.observe();assert.equal(p.groups[0].tabs[0].memory_ref,stable);assert.equal(p.groups[0].tabs[0].memory.value.next,'Resume');assert.equal(p.durable_memory.entries.length,0);
  const named=createNavigator({browserId:'first',memory:store,connect});mode='offline';await assert.rejects(named.observe(),/fixture_gateway_offline/);
 });
+
+test('metacognitive opportunity survives synchronization until ordinary note acknowledges exact response',t=>{
+ const {store}=fixture(t);
+ const ref=tabMemoryRef('fixture',conversation);
+ const first='a'.repeat(64),second='b'.repeat(64),third='c'.repeat(64);
+ const cursor=(turn_ref,previous_turn_ref)=>({conversation_ref:ref,turn_ref,previous_turn_ref,state:'completed_observed',observed_at:'2026-12-30T00:00:00Z',observation:previous_turn_ref?'different_completed_response':'baseline'});
+ const put=patch=>store.patch(ref,{revision:store.read(ref).revision,patch,declared_author:'Fixture'});
+ const opportunity=()=>projectDurableBrief(store.brief(),[]).entries[0].metacognitive_opportunity;
+ put({turn_cursor:cursor(first,null)});
+ assert.equal(opportunity(),undefined);
+ put({turn_cursor:cursor(second,first)});
+ assert.equal(opportunity().turn_ref,second);assert.equal(opportunity().kind,'review_observed_response');
+ put({summary:'Reviewed',turn_reviewed_ref:second});
+ assert.equal(opportunity(),undefined);
+ put({turn_cursor:cursor(third,second)});
+ assert.equal(opportunity().turn_ref,third);
+ put({turn_reviewed_ref:second});
+ assert.equal(opportunity().turn_ref,third);
+});

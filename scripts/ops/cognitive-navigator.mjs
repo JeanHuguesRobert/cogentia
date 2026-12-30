@@ -6,11 +6,11 @@ import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {createGatewaySession} from '../lib/navigation-assistant/gateway-session.js';
-import {createNavigator} from '../lib/navigation-assistant/cognitive-navigator.js';
+import {createNavigator,createNavigatorTurnObserver} from '../lib/navigation-assistant/cognitive-navigator.js';
 import {createTabMemoryStore} from '../lib/navigation-assistant/tab-memory.js';
 import {readNavigatorSession,initNavigatorSession} from '../lib/navigation-assistant/navigator-session.js';
 const ui=new URL('./cognitive-navigator-ui.html',import.meta.url);
-export function createNavigatorServer({navigator,token=randomBytes(32).toString('hex'),release='development',generation=randomBytes(16).toString('hex')}={}){
+export function createNavigatorServer({navigator,token=randomBytes(32).toString('hex'),release='development',generation=randomBytes(16).toString('hex'),turnObserver=null}={}){
  if(!navigator||!/^[a-f0-9]{64}$/.test(token))throw Error('invalid_local_session');
  if(!/^[a-f0-9]{32}$/.test(generation)||!(/^(development|[a-f0-9]{40})$/).test(release))throw Error('invalid_release');
  const html=readFileSync(ui,'utf8').replace('content="__NAVIGATOR_GENERATION__"', 'content="'+generation+'"');
@@ -23,7 +23,7 @@ export function createNavigatorServer({navigator,token=randomBytes(32).toString(
    if(req.method==='GET'&&req.url==='/')return reply(200,html,'text/html; charset=utf-8');
    const auth=Buffer.from(req.headers.authorization||'');const expected=Buffer.from('Bearer '+token);
    if(auth.length!==expected.length||!timingSafeEqual(auth,expected))return reply(401,{error:'session_required'});
-   if(req.method==='GET'&&req.url==='/api/version')return reply(200,{release,generation,scope:navigator.scope??null});
+   if(req.method==='GET'&&req.url==='/api/version')return reply(200,{release,generation,scope:navigator.scope??null,...(turnObserver?{turn_observation:turnObserver.status()}:{})});
    if(req.method==='GET'&&req.url.startsWith('/api/tabs?')){
     const u=new URL(req.url,origin);return reply(200,await navigator.observe({mode:u.searchParams.get('mode')||'browsers',query:u.searchParams.get('q')||''}));
    }
@@ -50,9 +50,15 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  }else{
   if(process.argv.length>3)throw Error('usage: cognitive-navigator.mjs [all|BROWSER_INSTANCE|--managed]');
   const managed=arg==='--managed',browserId=managed?'all':arg,config=managed?readNavigatorSession():null;
-  const navigator=createNavigator({browserId,memory:createTabMemoryStore(),connect:()=>createGatewaySession('ws://127.0.0.1:8776/assistant',{timeoutMs:4000})});
+  const memory=createTabMemoryStore(),connect=()=>createGatewaySession('ws://127.0.0.1:8776/assistant',{timeoutMs:4000});
+  const navigator=createNavigator({browserId,memory,connect});
+  const turnObserver=managed?createNavigatorTurnObserver({memory,connect,
+    restMs:Number(process.env.NAVIGATOR_TURN_REST_MS??60000),
+    waitMs:Number(process.env.NAVIGATOR_TURN_WATCH_MS??10000),
+    pollMs:Number(process.env.NAVIGATOR_TURN_POLL_MS??10000)}):null;
   const release=managed?execFileSync('git',['rev-parse','HEAD'],{cwd:new URL('../../',import.meta.url),encoding:'utf8'}).trim():'development';
-  const {server,token,generation}=createNavigatorServer({navigator,release,...(config?{token:config.token}:{})});
+  const {server,token,generation}=createNavigatorServer({navigator,release,turnObserver,...(config?{token:config.token}:{})});
+  if(turnObserver){server.once('listening',()=>turnObserver.start());server.once('close',()=>turnObserver.stop());}
   server.listen(config?.port??0,'127.0.0.1',()=>console.log(managed?JSON.stringify({service:'cognitive-navigator',port:config.port,scope:browserId,release,generation}):`Navigator ${browserId}: http://127.0.0.1:${server.address().port}/\nCode de session (à saisir dans la page) : ${token}\nCtrl-C : fermer cette session.`));
  }
 }
