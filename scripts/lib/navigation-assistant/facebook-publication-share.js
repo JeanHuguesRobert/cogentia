@@ -1,5 +1,6 @@
 import {createGatewaySession} from './gateway-session.js';
 import {createHash} from 'node:crypto';
+import {compileUidStructure,projectElementTarget} from '../browser-element-target.js';
 
 const DEFAULT_FACEBOOK_CREATE='https://www.facebook.com/post/create';
 
@@ -96,17 +97,33 @@ export async function openFacebookPublicationComposer({gateway='ws://127.0.0.1:8
  finally{s.close()}
 }
 
-export async function waitForFacebookPublicationComposer({gateway='ws://127.0.0.1:8776/assistant',browserId='thinkpad-chrome',tabId,timeoutMs=10000}={}){
+// A correct URL is not sufficient: the asynchronous editor must exist and
+// have an unambiguous semantic identity. Poll only observations, never writes.
+export async function waitForFacebookPublicationComposer({gateway='ws://127.0.0.1:8776/assistant',browserId='thinkpad-chrome',tabId,timeoutMs=10000,session}={}){
  const deadline=Date.now()+timeoutMs;
- const s=await createGatewaySession(gateway,{timeoutMs:Math.min(timeoutMs,10000)});
+ const s=session??await createGatewaySession(gateway,{timeoutMs:Math.min(timeoutMs,10000)});
+ const code=compileUidStructure(DEFAULT_FACEBOOK_CREATE);
+ let reason='editor_not_observed';
  try{
   while(Date.now()<deadline){
    try{
-    const r=await s.call('page.evaluate',{browser_instance_id:browserId,tabId,expectedUrl:DEFAULT_FACEBOOK_CREATE,code:'location.href'});
-    if(r?.value===DEFAULT_FACEBOOK_CREATE)return r;
-   }catch{}
-   await new Promise(resolve=>setTimeout(resolve,250));
+    const r=await s.call('page.evaluate',{browser_instance_id:browserId,tabId,expectedUrl:DEFAULT_FACEBOOK_CREATE,code});
+    const raw=r?.value;
+    if(r?.tab?.id!==tabId||r?.tab?.url!==DEFAULT_FACEBOOK_CREATE||raw?.ok===false||
+       !Array.isArray(raw?.fields)||!Array.isArray(raw?.element_uids)||raw.fields.length!==raw.element_uids.length)
+     reason='document_not_confirmed';
+    else{
+     const indices=raw.fields.flatMap((f,i)=>f.semantic_role==='facebook.post-composer'?[i]:[]);
+     if(indices.length===1){
+      const f=raw.fields[indices[0]],target=projectElementTarget(raw,indices[0],browserId,tabId);
+      if(target&&f.contenteditable===true&&!f.disabled&&!f.readonly)
+       return {...r,value:DEFAULT_FACEBOOK_CREATE,element_target:target};
+      reason='editor_not_ready';
+     }else reason=indices.length?'editor_ambiguous':'editor_not_observed';
+    }
+   }catch(e){reason=e.message;}
+   if(Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,Math.min(250,deadline-Date.now())));
   }
-  throw Error('facebook_share_composer_timeout');
- }finally{s.close()}
+  throw Error('facebook_share_composer_timeout: '+reason);
+ }finally{if(!session)s.close();}
 }

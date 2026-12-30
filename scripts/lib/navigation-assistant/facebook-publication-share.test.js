@@ -72,3 +72,29 @@ test('verified Substack record supplies source, title, link, tags and observatio
  await assert.rejects(()=>prepareSubstackFacebookShare({...options,loadArtifact:async()=>({...artifact,source:{...artifact.source,revision:'c'.repeat(40)}})}),/artifact_mismatch/);
  await assert.rejects(()=>prepareSubstackFacebookShare({...options,render:async()=>({})}),/render_mismatch/);
 });
+
+test('waits for semantic composer, not just URL; reuses registry identity',async()=>{
+ const {waitForFacebookPublicationComposer}=await import('./facebook-publication-share.js');
+ const url='https://www.facebook.com/post/create',epoch='a'.repeat(32);
+ const raw={document_epoch:epoch,fields:[{semantic_role:'facebook.post-composer',contenteditable:true}],element_uids:[epoch+':1']};
+ const replies=[
+  {tab:{id:7,url},value:{...raw,fields:[],element_uids:[]}},
+  {tab:{id:7,url},value:{...raw,fields:[...raw.fields,...raw.fields],element_uids:[epoch+':1',epoch+':2']}},
+  {tab:{id:7,url},value:raw}
+ ];
+ let calls=0;
+ const r=await waitForFacebookPublicationComposer({browserId:'fixture',tabId:7,timeoutMs:2000,
+  session:{call:async(method,args)=>{calls++;assert.equal(method,'page.evaluate');assert.equal(args.expectedUrl,url);assert.match(args.code,/elementIdentity/);return replies.shift()}}});
+ assert.equal(calls,3);
+ assert.equal(r.value,url);
+ assert.deepEqual(r.element_target,{browser_instance_id:'fixture',tab_id:7,frame_id:'top',document_epoch:epoch,uid:epoch+':1'});
+});
+
+test('composer wait reports failed observation, never declares a bare URL ready',async()=>{
+ const {waitForFacebookPublicationComposer}=await import('./facebook-publication-share.js');
+ const url='https://www.facebook.com/post/create';
+ await assert.rejects(()=>waitForFacebookPublicationComposer({browserId:'fixture',tabId:7,timeoutMs:50,
+  session:{call:async()=>({tab:{id:7,url},value:url})}}),/document_not_confirmed/);
+ await assert.rejects(()=>waitForFacebookPublicationComposer({browserId:'fixture',tabId:7,timeoutMs:50,
+  session:{call:async()=>{throw Error('Gateway RPC timeout: page.evaluate')}}}),/Gateway RPC timeout/);
+});
