@@ -203,6 +203,14 @@ export function inspectLivingBook(targetPath) {
   const hasGuideProfile = fs.existsSync(path.join(projectDir, 'guide-profile.yml'));
   check('operational_surfaces', 'guide_profile', 'Cogentia Guide profile (guide-profile.yml)', hasGuideProfile, '⚠');
 
+  if (validation.valid && manifest.editorial?.guide === true) {
+    const { personal, situated } = inspectGuidePaths(projectDir, manifest);
+    check('operational_surfaces', 'guide_personal_agent', 'Guide and independent personal-agent paths (source inspection)',
+      personal.length === 0, '⚠', personal.length ? personal.join('; ') : 'Controls and entry points present; browser/live tests still needed');
+    check('operational_surfaces', 'guide_situated_navigation', 'Guide situated Corpus navigation (source inspection)',
+      situated.length === 0, '⚠', situated.length ? situated.join('; ') : 'Scope and links declared; public index freshness still needs a live test');
+  }
+
   const coverage = checkResourceIndexCoverage(projectDir, manifest);
   if (coverage) check('operational_surfaces', 'resource_index_coverage',
     'Reader selection covered by declared public resource indexes', coverage.length === 0, '⚠',
@@ -216,6 +224,45 @@ export function inspectLivingBook(targetPath) {
   check('operational_surfaces', 'deployment_perimeter', 'Deployment perimeter prepared without live claims', true, '✓', deployDetail);
 
   return report;
+}
+
+// Local discovery only: never infer a running service from an HTML file.
+// A different/adopted site can report incomplete evidence here and qualify its
+// own adapter. Missing optional capabilities are advisory, not publication bans.
+function inspectGuidePaths(projectDir, manifest) {
+  const read = rel => {
+    const file = path.join(projectDir, 'site', rel);
+    return fs.existsSync(file) && fs.statSync(file).isFile() ? fs.readFileSync(file, 'utf8') : '';
+  };
+  const guide = read('guide.html'), client = read('guide.js'), home = read('index.html');
+  const assistant = read('assistants.html'), llms = read('llms.txt');
+  const personal = [], situated = [];
+  const hrefs = text => [...text.matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi)].map(m => m[1]);
+  const id = (text, name) => text.includes('id="' + name + '"') || text.includes("id='" + name + "'");
+  const localLink = (text, name) => hrefs(text).some(h => [name, './'+name, '/'+name, 'https://'+manifest.book.canonical_host+'/'+name].includes(h));
+  if (!guide) personal.push('site/guide.html missing');
+  else for (const control of ['compose-agent', 'copy-agent', 'agent-prompt', 'agent-reply', 'include-agent']) {
+    if (!id(guide, control)) personal.push('Guide control missing: '+control);
+  }
+  if (!client.includes('composeAgentPrompt')) personal.push('Guide shared prompt composer not identified');
+  if (!localLink(home, 'assistants.html')) personal.push('Home does not link to independent agent entry');
+  if (!localLink(guide, 'assistants.html')) personal.push('Guide does not link to independent agent entry');
+  if (!assistant || !id(assistant, 'prompt') || !id(assistant, 'copy-prompt')) personal.push('Standalone assistants.html context/copy surface missing');
+  const base = 'https://corpus.fractavolta.com/livres-vivants/' + manifest.book.id;
+  if (![...guide.matchAll(/<a\b[^>]*>/gi)].some(([tag]) => id(tag, 'situated-corpus') && hrefs(tag).includes(base))) situated.push('Guide has no situated-corpus binding to '+base);
+  if (!hrefs(guide).includes(base+'/index')) situated.push('Guide has no analytical index link');
+  for (const route of ['/index', '/llms.txt', '/search?q=']) {
+    if (!assistant.includes(base+route)) situated.push('Standalone agent context missing '+route);
+    if (!llms.includes(base+route)) situated.push('site/llms.txt missing '+route);
+  }
+  // Reuse the current explicit public index scope, not a second registry.
+  const project = path.resolve(projectDir);
+  const repo = path.basename(path.dirname(path.dirname(project)));
+  if (path.basename(path.dirname(project)) === 'projects') {
+    const scope = jsYaml.load(fs.readFileSync(new URL('../../../research/indexing-scope.yml', import.meta.url), 'utf8'));
+    if (!scope?.books?.includes(repo+'/projects/'+path.basename(project))) situated.push('Not enrolled in research/indexing-scope.yml');
+  }
+  return { personal, situated };
 }
 
 // Resource-based indexes can intentionally differ from the integrated reader.

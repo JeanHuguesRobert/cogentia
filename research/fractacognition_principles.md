@@ -5,7 +5,7 @@ description: "Consolidating note articulating FractaCognition definition, multis
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-27"
-last_modified_at: '2026-12-28'
+last_modified_at: '2026-12-30'
 version: "0.9.11"
 status: "working-paper"
 license: "CC BY-SA 4.0"
@@ -895,6 +895,8 @@ or unsafe probe may reasonably be deferred. Compare against the existing
 This is an **operational specialization** of Metacognitive Initiative,
 reasonable agency and Fix Bugs First, not a new FractaCognition axiom or
 a verified fully autonomous runtime enforcement mechanism.
+
+**Reality Case — mobilizing an existing capability (30 December 2026).** The Museum Guide retrofit required avoidable rework because the agent reused a working component without discovering its already-known wider functional contract. The exact original request subsequently retrieved the missing design among the top candidates through an existing read-only tool. The [Factory case and reusable inspector improvement](living_book_factory.md#131-reality-case--retrofit-of-the-museum-guide-30-december-2026) distinguish retrieval availability, contract assimilation, composition, and effective validation; #261 provides the independent-handler test of actual transmission. This is an application of the existing capability-conversion and salience principles, not an additional rule or demonstrated general learning gain.
 
 ### 8.1 Promotion threshold
 

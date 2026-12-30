@@ -5,7 +5,7 @@ description: "Operational specification derived from existing Living Book Realit
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-10-04"
-last_modified_at: "2026-12-29"
+last_modified_at: "2026-12-30"
 version: "0.8"
 status: "working-paper"
 license: "CC BY-SA 4.0"
@@ -809,6 +809,26 @@ Factory evolution SHOULD apply existing FractaCognition principles.
 - **Minimum Sufficient Locality:** keep specialized state local until repeated Reality Cases justify crossing the boundary.
 - **Metacognitive Initiative:** notice reusable process lessons during object-level work and propose the smallest useful trace or Reality Test.
 - **Pattern Mining:** promote repeated experience only when reuse reduces future friction or improves rigor.
+
+### 13.1 Reality Case — retrofit of the Museum Guide, 30 December 2026
+
+Agent-authored FractaCognition review, requested by the Principal; observations and candidate improvements, not a new doctrine or an authorization. The requested outcome was to add a Guide to the existing public Museum Living Book (`baronsmariani.org` redirects to `museum.baronsmariani.org`). The first integration delivered a working Guide and reused its canonical browser client, but missed the independently accessible BYOAI entry and the situated Corpus contract already decided on 28–29 December. The Principal had to notice the gap; the second integration repaired it. This was primarily a failure of **mobilization of existing knowledge and composition of capabilities**, not an unavailable tool. The current [situated navigation design](situated_corpus_navigation.md) was already discoverable: a subsequent read-only `packet relate --text` replay of the exact terse original request ranked it fourth; adding explicit BYOAI and situated-index terms ranked it first. Retrieval opportunity is demonstrated, independent handler assimilation is not.
+
+Evidence: [first site change](https://github.com/JeanHuguesRobert/barons-Mariani/commit/3c1b8c2953a8d20375d3743ae8b46d2cff6e1d98), [first service change](https://github.com/JeanHuguesRobert/cogentia/commit/7c710199392aa905118dfc6bbd5a60f14dc7fae1), [corrected site](https://github.com/JeanHuguesRobert/barons-Mariani/commit/0f8b41f7204fb9af89e9ea55abe1d737d3d10668), [index enrollment](https://github.com/JeanHuguesRobert/cogentia/commit/6f65f97eef748402775965da66651b4a28dc59ed). The two verified full local builds of 16 books took 63.891s and 67.235s (build-worker wall time, not total work or human attention). Both releases were activated. After repair, actual HTTPS 200 on the Guide, standalone assistants page, llms.txt, situated Corpus, analytical index, situated llms.txt and search; Chromium with mocked SSE and an interrupted request proved local prompt preparation without contacting the Guide. No independent cold-handler test yet. A fully self-contained source-excerpt package for an assistant without Web access was not demonstrated; do not conflate reachable references with offline evidence.
+
+Small reusable improvement implemented in the existing `living-book inspect <project> --json`: advisory `guide_personal_agent` and `guide_situated_navigation` findings check the shared composer, controls, independent entry links, agent context, situated anchor and existing index enrollment for ordinary static sites. The regression fixture exercises missing and present paths. The actual Museum is a positive control; source presence is not runtime qualification. An adopted site with another adapter may require its own evidence. No new mandatory gate, registry, permission, daemon, or book-specific tool.
+
+Candidate capability increments, owned by existing packets (not yet implemented):
+
+| Priority / conversion factor | Reuse and acceptance |
+| --- | --- |
+| P0 — retrieve the feature contract before editing | Existing `packet relate` / context retrieval plus current CPS checkpoints. Resolve the real host, book id and repo, then expose the relevant source contract and latest decisions. Replay the exact original request with a cold handler (#261, #274); measure first-pass completeness and human interventions, not just retrieval hits. |
+| P1 — composable existing-book retrofit | Extend the existing Factory inspection/scaffold/sync paths, rather than a second generator. Read the actual book manifest, current public selection, guide-profile and publication profiles; plan the missing Guide/BYOAI links, browser assets, exact admitted documentary scope and index enrollment. Project repeated data where its source authority already exists; preserve special profiles, site ownership and frozen editions. Compare the hard-coded server profile registration, CORS origins, JS target list and managed site files; derive only what is safe and actually redundant, do not collapse distinct authorities. Test plan/no-op idempotence, disabled Guide, partial retrofit, customized site and a second real book; reuse #274/#337/#389. |
+| P1 — small end-to-end Reality Probe batch | Compose existing HTTP, Chromium, profile/manifest inspection and content/hash checks; show missing, stale, reachable and verified separately. Check home → Guide or independent agent, current question, success/degraded/unavailable, exact situated prompt, source links, served JS and independent assistant with Web disabled. No added inference for draft preparation. Reuse existing browser tests, public-web probes and receipts. |
+| P2 — close the source/build/publication chain | Reuse Operium ONA, existing owner publication broker, public index refresh and CPS. Determine readiness of dependencies once, distinguish resource deferral from absence and receipt from deployment, then reconcile only the requested target where the existing build contract supports it. Quantify avoidable whole-catalogue rebuilds before changing build granularity; use existing compute evidence and dependency closure, no rival scheduler. Operium #87. |
+| P2 — make compound shell results directly usable | Existing shell returned the failing command envelope as a connector error after earlier successful mutations (symlink-relative path mistake and stale fixture assertion). Recover by actual state inspection; prefer resolved repository paths, preflight inputs, scoped patches and structured per-step outcomes, not a transactional claim or compensating blanket rollback. Evaluate through existing host.process.run/MultiMCP composition (#292), no one-tool-per-task. |
+
+Acceptance of learning is a later Reality Test on an independent handler/book: one coherent retrofit and deployment where feasible, no Principal reminder for a known contract, no scope widening or redundant generator, and live evidence for both paths. Record elapsed build/verification time, duplicate work and Human Attention interventions when actually observed. Do not claim a general behavioral gain from the new inspection alone.
 
 ## 14. Generalization must itself face Reality
 

@@ -213,6 +213,35 @@ try {
   assert.equal(report.epistemic_surfaces.frozen_editions.status, '✓');
   assert.equal(report.epistemic_surfaces.frozen_editions.details,
     'no frozen edition declared in index (not independently verified)');
+  // Regression: a Guide profile and shared client alone did not identify
+  // the missing independent agent and situated paths in the Museum case.
+  assert.equal(report.operational_surfaces.guide_personal_agent.status, '⚠');
+  assert.match(report.operational_surfaces.guide_personal_agent.details, /Standalone assistants.html/);
+  assert.equal(report.operational_surfaces.guide_situated_navigation.status, '⚠');
+  assert.match(report.operational_surfaces.guide_situated_navigation.details, /situated-corpus binding/);
+  const siteDir = path.join(bookDir,'site');
+  const originalHome = fs.readFileSync(path.join(siteDir,'index.html'),'utf8');
+  const originalGuide = fs.readFileSync(path.join(siteDir,'guide.html'),'utf8');
+  const originalClient = fs.readFileSync(path.join(siteDir,'guide.js'),'utf8');
+  const base = 'https://corpus.fractavolta.com/livres-vivants/test-book';
+  const agentLinks = [base+'/index',base+'/llms.txt',base+'/search?q='].join('\n');
+  try {
+    fs.writeFileSync(path.join(siteDir,'index.html'),originalHome+'<a href="assistants.html">Avec votre IA</a>');
+    fs.writeFileSync(path.join(siteDir,'guide.html'),generatedGuide+'<a href="assistants.html">Avec votre IA</a><a id="situated-corpus" href="'+base+'">Corpus</a><a href="'+base+'/index">Index</a>');
+    fs.writeFileSync(path.join(siteDir,'guide.js'),generatedClient);
+    fs.writeFileSync(path.join(siteDir,'assistants.html'),'<textarea id="prompt">'+agentLinks+'</textarea><button id="copy-prompt">Copier</button>');
+    fs.writeFileSync(path.join(siteDir,'llms.txt'),agentLinks);
+    const complete = inspectLivingBook(bookDir).operational_surfaces;
+    assert.equal(complete.guide_personal_agent.status,'✓');
+    assert.equal(complete.guide_situated_navigation.status,'✓');
+    assert.match(complete.guide_situated_navigation.details,/live test/);
+  } finally {
+    fs.writeFileSync(path.join(siteDir,'index.html'),originalHome);
+    fs.writeFileSync(path.join(siteDir,'guide.html'),originalGuide);
+    fs.writeFileSync(path.join(siteDir,'guide.js'),originalClient);
+    fs.unlinkSync(path.join(siteDir,'assistants.html'));
+    fs.unlinkSync(path.join(siteDir,'llms.txt'));
+  }
   const editionIndex = path.join(bookDir, 'editions', 'index.md');
   const originalIndex = fs.readFileSync(editionIndex, 'utf8');
   try {
