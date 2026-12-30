@@ -90,11 +90,16 @@ export function createNavigator({browserId='all',connect,memory=null}){
 // Read only the explicitly selected conversation, never enumerate transcripts.
 // No new journal: callers may compare with an earlier observation or retain
 // its reference in the existing cooperative cell.
-export async function observeNavigatorConversationTurn(session,inventory,exactUrl,previous=null){
+function conversationTarget(inventory,exactUrl){
  if(!isConversationUrl(exactUrl))throw Error('exact_conversation_url_required');
  const matches=inventory.flatMap(b=>b.status==='connected'?b.tabs.filter(t=>t.url===exactUrl).map(t=>({b:b.browser_id,t})):[]);
  if(matches.length!==1)return {status:matches.length?'ambiguous':'not_observed',matches:matches.map(({b,t})=>({browser_id:b,tab_id:t.id}))};
- const {b,t}=matches[0];
+ return {status:'exact',...matches[0]};
+}
+export async function observeNavigatorConversationTurn(session,inventory,exactUrl,previous=null){
+ const target=conversationTarget(inventory,exactUrl);
+ if(target.status!=='exact')return target;
+ const {b,t}=target;
  return session.withTabLease(b,t.id,async peer=>{
   const r=await peer.call('page.evaluate',{browser_instance_id:b,tabId:t.id,expectedUrl:exactUrl,
    code:'('+readRenderedTurnBoundary.toString()+')('+JSON.stringify(exactUrl)+')'});
@@ -110,4 +115,89 @@ export async function observeNavigatorConversationTurn(session,inventory,exactUr
    observation.state==='completed_observed'?'different_completed_response':'changed_response';
   return {status:'observed',browser_id:b,tab_id:t.id,conversation_ref,turn_ref,transition,...observation};
  });
+}
+
+
+// Bounded observation on the existing gateway. Notifications only accelerate
+// the same read as repair polling. Never hold a tab lease while waiting.
+export async function watchNavigatorConversationTurn(session,inventory,exactUrl,{previous=null,waitMs=0,pollMs=3000,minProbeMs=750}={}){
+ if(!Number.isInteger(waitMs)||waitMs<0||waitMs>30000||!Number.isInteger(pollMs)||pollMs<100||pollMs>30000||
+    !Number.isInteger(minProbeMs)||minProbeMs<0||minProbeMs>pollMs)throw Error('invalid_turn_watch_bounds');
+ const target=conversationTarget(inventory,exactUrl);
+ if(target.status!=='exact')return target;
+ const {b,t}=target,deadline=Date.now()+waitMs;
+ let notified=false,wake=null,unsubscribe=null,subscribed=false,removed=false,reads=0,prior=previous,observation=null;
+ let completed=null,completionTransition=null,notificationCount=0;
+ const receipt=()=>({...observation,watch:{reads,notifications:notificationCount,subscribed,poll_ms:pollMs},
+   completed_response:completed,completion_transition:completionTransition});
+ try{
+  if(waitMs){
+   unsubscribe=session.onEvent(e=>{
+    const p=e?.params;
+    if(p?.browser_instance_id!==b||(p.tabId??p.tab?.id)!==t.id)return;
+    if(e.method==='page.tabRemoved')removed=true;
+    else if(!['page.navigationCompleted','page.activeChanged'].includes(e.method)&&
+      !(e.method==='page.event'&&['pageShown','fieldInput','observing'].includes(p.event?.type)))return;
+    notificationCount++;notified=true;wake?.();
+   });
+   try{subscribed=(await session.call('events.subscribe',{browser_instance_id:b,tabIds:[t.id],
+     methods:['page.event','page.navigationCompleted','page.activeChanged','page.tabRemoved']}))?.subscribed===true;}
+   catch{/* polling remains a valid fallback */}
+  }
+  do{
+   if(removed)return {status:'not_observed',reason:'tab_removed',watch:{reads,notifications:notificationCount,subscribed}};
+   notified=false;
+   const started=Date.now();
+   observation=await observeNavigatorConversationTurn(session,inventory,exactUrl,prior);
+   reads++;
+   if(observation.status!=='observed')return observation;
+   if(observation.state==='completed_observed'&&observation.turn_ref){
+    const earlierComplete=completed;
+    completed=observation;
+    completionTransition=observation.transition;
+    // An initial baseline is useful, but not a new completion event.
+    if(!waitMs||(previous?.turn_ref&&previous.turn_ref!==completed.turn_ref)||
+       (earlierComplete&&earlierComplete.turn_ref!==completed.turn_ref)||
+       observation.transition==='completion_observed'||
+       (prior&&prior.state!=='completed_observed'&&prior.turn_ref!==observation.turn_ref))return receipt();
+   }
+   prior=observation;
+   if(Date.now()>=deadline)break;
+   // Coalesce bursts. A notification is never treated as proof of completion.
+   await new Promise(resolve=>{
+    let timer;
+    const finish=()=>{clearTimeout(timer);wake=null;resolve();};
+    const early=()=>{clearTimeout(timer);timer=setTimeout(finish,Math.min(Math.max(0,deadline-Date.now()),Math.max(0,minProbeMs-(Date.now()-started))));};
+    wake=early;
+    timer=setTimeout(finish,Math.min(pollMs,Math.max(0,deadline-Date.now())));
+    if(notified)early();
+   });
+  }while(true);
+  return receipt();
+ }finally{
+  unsubscribe?.();
+  if(subscribed)await session.call('events.unsubscribeAll',{}).catch(()=>{});
+ }
+}
+
+// One compact cursor in the existing cooperative cell, no transcript or
+// second ledger. Read before watching; optimistic patch preserves other edits.
+export async function syncNavigatorConversationTurn(session,inventory,exactUrl,memory,options={}){
+ const target=conversationTarget(inventory,exactUrl);
+ if(target.status!=='exact')return target;
+ const ref=tabMemoryRef(target.b,target.t);
+ const before=memory.read(ref),previous=before.value.turn_cursor??null;
+ const result=await watchNavigatorConversationTurn(session,inventory,exactUrl,{...options,previous});
+ const complete=result.completed_response;
+ if(!complete||complete.conversation_ref!==ref||!complete.turn_ref)
+  return {...result,cursor_updated:false};
+ if(previous?.turn_ref===complete.turn_ref)return {...result,cursor_updated:false};
+ const cursor={conversation_ref:ref,turn_ref:complete.turn_ref,state:complete.state,
+   observed_at:new Date().toISOString(),previous_turn_ref:previous?.turn_ref??null,
+   observation:previous?'different_completed_response':'baseline'};
+ // Do not turn a changed rendered view into a chronological Turn claim.
+ // The next agent may review this response using its own current context.
+ const saved=memory.patch(ref,{revision:before.revision,patch:{turn_cursor:cursor},
+   declared_author:'Navigation Assistant (Turn observer)',source_ref:'turn:'+complete.turn_ref});
+ return {...result,cursor_updated:true,cursor:saved.value.turn_cursor,memory_revision:saved.revision};
 }

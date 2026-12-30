@@ -85,3 +85,46 @@ test('conversation turn observation is scoped and repeatable; different rendered
  assert.equal((await observeNavigatorConversationTurn(session,[...inventory,...inventory],url)).status,'ambiguous');
  assert.equal(calls,5);
 });
+
+test('turn synchronization retains one cursor, not a new journal or repeated checkpoints',async()=>{
+ const {syncNavigatorConversationTurn}=await import('./cognitive-navigator.js');
+ const url='https://chatgpt.com/c/00000000-0000-0000-0000-000000000001';
+ const inventory=[{browser_id:'fixture',status:'connected',tabs:[{id:7,url}]}];
+ let id='message-1',state='completed_observed',writes=0,cell={revision:3,value:{summary:'Existing note'}};
+ const memory={read:()=>structuredClone(cell),patch(_ref,p){assert.equal(p.revision,cell.revision);writes++;cell={revision:cell.revision+1,value:{...cell.value,...p.patch}};return structuredClone(cell);}};
+ const session={async withTabLease(_b,_t,fn){return fn(this);},async call(m){assert.equal(m,'page.evaluate');return {tab:{id:7,url},value:{state,response_ids:[id]}};}};
+ const sync=()=>syncNavigatorConversationTurn(session,inventory,url,memory);
+ const baseline=await sync();
+ assert.equal(baseline.cursor_updated,true);assert.equal(baseline.cursor.observation,'baseline');
+ assert.equal(cell.value.summary,'Existing note');
+ assert.equal((await sync()).cursor_updated,false);assert.equal(writes,1);
+ state='generating';id='message-2';
+ assert.equal((await sync()).cursor_updated,false);
+ state='completed_observed';
+ const next=await sync();assert.equal(next.cursor_updated,true);
+ assert.equal(next.cursor.previous_turn_ref,baseline.cursor.turn_ref);
+ assert.equal(next.cursor.observation,'different_completed_response');
+ assert.equal((await sync()).cursor_updated,false);assert.equal(writes,2);
+});
+test('scoped event wakes a bounded watcher; absence or failure of notifications falls back to polling',async()=>{
+ const {watchNavigatorConversationTurn}=await import('./cognitive-navigator.js');
+ const url='https://chatgpt.com/c/00000000-0000-0000-0000-000000000001';
+ const inventory=[{browser_id:'fixture',status:'connected',tabs:[{id:7,url}]}];
+ for(const mode of ['event','poll','subscription-failure']){
+  let listener,reads=0,unsubscribed=false,leases=0;
+  const session={onEvent(fn){listener=fn;return ()=>{listener=null;};},async withTabLease(_b,_t,fn){leases++;try{return await fn(this);}finally{leases--;}},
+   async call(method,args){
+    if(method==='events.subscribe'){assert.deepEqual(args.tabIds,[7]);if(mode==='subscription-failure')throw Error('offline');return {subscribed:true};}
+    if(method==='events.unsubscribeAll'){unsubscribed=true;return {};}
+    assert.equal(method,'page.evaluate');reads++;assert.equal(leases,1);
+    if(reads===1&&mode==='event')setTimeout(()=>listener?.({method:'page.event',params:{browser_instance_id:'fixture',tabId:7,event:{type:'fieldInput'}}}),20);
+    return {tab:{id:7,url},value:{state:reads===1?'generating':'completed_observed',response_ids:['message-1']}};
+   }};
+  const result=await watchNavigatorConversationTurn(session,inventory,url,{waitMs:450,pollMs:150,minProbeMs:30});
+  assert.equal(result.completed_response.state,'completed_observed');
+  assert.equal(result.completion_transition,'completion_observed');
+  assert.equal(reads,2);assert.equal(leases,0);assert.equal(listener,null);
+  assert.equal(unsubscribed,mode!=='subscription-failure');
+  assert.equal(result.watch.notifications,mode==='event'?1:0);
+ }
+});

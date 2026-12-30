@@ -2062,6 +2062,20 @@ The Memento field observation on ThinkPad tab 1784530222 found six rendered role
 
 Comparison with a prior observation distinguishes unchanged response, observed completion and different rendered response. A changed response may reflect branch selection or a changed rendered view; it is not automatically a new chronological Turn. This is a deterministic observation primitive, not yet a resident Turn event producer. A later increment should reuse existing notification/polling and common cognitive-space mechanisms to supply relevant opportunities at the next cognitive activation, without requiring the Principal to request them. Keep inference in the interpretation/generalization of those opportunities rather than in repeated boundary detection. See [FractaCognition §8.5](../research/fractacognition_principles.md#85-programmability-as-learning-by-generalization--principal-clarification-2026-12-30).
 
+#### Turn synchronization: events, repair polling and shared context
+
+`node scripts/ops/tab-memory.mjs turn-sync BROWSER EXACT_URL [WATCH_OPTIONS_JSON]` combines the existing scoped observer, gateway notification subscription and bounded repair polling. Default is a single read; optional `waitMs` (0–30000), `pollMs` (default 3000), and `minProbeMs` (default 750) are parameters. Relevant page notifications accelerate an observation, but never constitute proof of completion. The lease is released between observations; subscription failure falls back to polling. Stop on a changed completed response or the observation deadline, subject to the existing RPC timeout.
+
+Only a newly observed completed response (including the initial baseline) updates `turn_cursor` in the same private conversation cell, using its existing optimistic revision. The cursor carries references and observation state, not message content. The first baseline is not a new Turn; a different rendered response is a candidate for review, not proof of chronological progression. Identical observations do not write again. Observer-only cells are not work notes in the compact pense-bête; full memory and its attributable history remain available.
+
+For an agent that already knows its exact conversation URL, the usual common-space read can include the observation in one deterministic composition:
+
+```sh
+node scripts/ops/tab-memory.mjs brief all --conversation EXACT_URL
+```
+
+This optional parameter synchronizes only the addressed conversation and returns both the common brief and the observation receipt. The ordinary brief without that parameter remains read-only. The agent can exploit a changed response in its current cognitive activation, consistent with FractaCognition §8.5; no compulsory second inference, autonomous provider submission, transcript capture or extra scheduler. Native ChatGPT does not expose a universal turn-entry hook to this runtime: automatic invocation for every conversation remains to be connected. Live Memento qualification: one bounded watch subscribed successfully and performed four reads (no matching notification in the window); a cursor was created in revision 1, an independent identical synchronization performed no write, and the common brief returned that cursor. Event-driven early wake and lost notification fallback are covered by fixtures.
+
 ### Navigation Assistant to Cognitive Assistant — 2026-12-23 (#341)
 
 The Principal asks that the improvements of the Navigation Assistant,

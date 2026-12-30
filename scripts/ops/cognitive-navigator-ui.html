@@ -35,11 +35,12 @@ function initButton(t,p){
  return b;
 }
 function memoCards(p){
- const all=p.groups.flatMap(g=>g.tabs),cells=all.filter(t=>t.memory?.revision>0).sort((a,b)=>(b.memory.recent[0]?.at||'').localeCompare(a.memory.recent[0]?.at||''));
+ const noteEdit=m=>m.recent.find(e=>Object.keys(e.patch||{}).some(k=>k!=='turn_cursor'));
+ const all=p.groups.flatMap(g=>g.tabs),cells=all.filter(t=>t.memory?.revision>0&&Object.keys(t.memory.value).some(k=>k!=='turn_cursor')).sort((a,b)=>(noteEdit(b.memory)?.at||'').localeCompare(noteEdit(a.memory)?.at||''));
  const out=$('memo');out.hidden=false;out.replaceChildren(el('h2','Pense-bête'));
  out.append(el('small',cells.length+' mémoire(s) renseignée(s) sur '+all.length+' onglet(s) affiché(s). États déclarés par les contributeurs, pas une estimation de disponibilité.'));
  if(!cells.length){out.append(el('p','Aucune mémoire renseignée dans cette sélection.'));return;}
- for(const t of cells){const m=t.memory,v=m.value,e=m.recent[0],card=el('article','','memo-card'),head=el('header',''),title=el('strong',t.title),resume=el('button','Reprendre','resume');resume.type='button';resume.onclick=()=>activate(t.id,p.revision,t.browser_id);head.append(title,resume);card.append(head);
+ for(const t of cells){const m=t.memory,v=m.value,e=noteEdit(m),card=el('article','','memo-card'),head=el('header',''),title=el('strong',t.title),resume=el('button','Reprendre','resume');resume.type='button';resume.onclick=()=>activate(t.id,p.revision,t.browser_id);head.append(title,resume);card.append(head);
   card.append(el('small',t.browser_id+' · '+(e?.declared_author||'Auteur non renseigné')+' · '+(e?.at?new Date(e.at).toLocaleString('fr-FR'):'Date inconnue')+' · r'+m.revision));
   if(typeof v.state==='string')card.append(el('p','État : '+v.state));
   if(typeof v.summary==='string')card.append(el('p',v.summary));
