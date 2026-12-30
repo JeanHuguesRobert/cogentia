@@ -166,6 +166,12 @@ Le premier essai avait préparé le paquet sans insérer de texte. Les RPC de le
 
 Correction : `waitForFacebookPublicationComposer` ne confond plus URL atteinte et éditeur utilisable. Elle compose `compileUidStructure` et `projectElementTarget`, attend l'unique rôle éditable et retourne son identité, en conservant la valeur URL du contrat antérieur. Les observations sont rejouables, pas les écritures incertaines. En cas d'expiration, restituer la dernière cause observée ; ne pas créer mécaniquement un autre brouillon. Pas de modification d'extension, de transport ou de mandat.
 
+#### Reprise du partage après confirmation du Principal — Memento
+
+Le 30 décembre, le Principal confirme explicitement avoir publié le partage Memento : cet énoncé constitue le signal de reprise, sans inférence d'une émission à partir du seul remplissage. Le même onglet quitte `/post/create` pour `https://www.facebook.com/` et le post apparaît en tête du fil. Le permalien n'était pas exposé dans les liens de la carte. Identification par auteur, audience et incipit, menu Actions → Intégrer à un site → extraction du permalien, puis observation indépendante sur Fracta2 après timeout ThinkPad. Les deux marqueurs personnels sont présents et le texte est confirmé après expansion du lien abrégé. Le registre est réconcilié ([Ubikia f87e585](https://github.com/JeanHuguesRobert/ubikia/commit/f87e58538f1c2b6d3205d796c05d6f3199d402b7)).
+
+`recoverConfirmedFacebookSharePermalink` capitalise cette branche : sans confirmation, retourne `awaiting_confirmation` sans interaction navigateur ; à la reprise, conserve un permalien déjà connu, sinon découvre la carte du partage dans le même onglet (fil ou profil), récupère son lien direct ou utilise le dialogue d'intégration existant. Le candidat doit ensuite passer l'observateur exact et le writer Ubikia existants. La confirmation ne déclenche jamais une nouvelle publication. La suspension/reprise est utilisable par le caller ou une Continuation existante ; le raccord automatique des énoncés conversationnels au journal COP résident reste à faire. Les tests de la nouvelle composition sont sur fixture, le chemin manuel composé de primitives est celui effectivement qualifié sur Memento.
+
 ## Own-comment continuation bridge (Ubikia #45, 2026-12-21)
 
 The source adapter `scripts/lib/own-comment-continuation.js` binds a confirmed

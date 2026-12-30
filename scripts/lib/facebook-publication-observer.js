@@ -1,4 +1,5 @@
 import {observePublicationFromBrowser} from './publication-navigation-observer.js';
+import {facebookPermalinkFromEmbed,compileFacebookEmbedPermalinkRead} from './navigation-assistant/facebook-publication-share.js';
 import {validateFacebookObservationPlan,facebookCandidate,classifyFacebookObservation} from '../../../ubikia/src/publication/facebook-observer.js';
 // Observe one actual permalink. Never click share/publish, never inspect an
 // unrelated feed or extract tracking parameters. DOM projection is scoped to
@@ -120,4 +121,88 @@ export async function observeFacebookPublicationFromBrowser({session,browserId,d
    const observed=await inspectFacebookPublication({session,browserId,tabId:tabs[0].id,url,authorUrl:plan.author_url,preparedText:plan.prepared_text});
    return classifyFacebookObservation(plan,url,observed,{boundTransition:fresh&&tabs[0].id===draftTabId});
   }});
+}
+
+
+// Resume on the Principal's confirmation, not on a timer or an assumed
+// submission. The original composer may have returned to the home feed.
+// A matching card is a locator candidate, not a verified publication.
+export function compileFacebookFeedShareLookup(plan,{openMenu=false}={}){
+ validateFacebookObservationPlan(plan);
+ return `(()=>{
+ const input=${JSON.stringify({author:plan.author_url,text:plan.prepared_text,openMenu})};
+ const wait=reason=>({status:'waiting',reason});
+ const canonical=value=>{try{const u=new URL(value,location.href);return u.origin+u.pathname.replace(/\\/$/,'')}catch{return null}};
+ if(location.href!=='https://www.facebook.com/'&&canonical(location.href)!==input.author)return wait('facebook_feed_changed');
+ const norm=s=>String(s).replace(/\\s+/gu,' ').trim();
+ const expected=norm(input.text);
+ const sel='[data-ad-preview="message"],[data-ad-comet-preview="message"]';
+ const found=[...document.querySelectorAll(sel)].filter(n=>{
+  if(!n.getClientRects().length)return false;
+  const text=norm(n.innerText),prefix=text.replace(/(?:…|\\.\\.\\.)?\\s*(?:En voir plus|See more)$/i,'').trim();
+  return prefix.length>=Math.min(60,expected.length)&&expected.startsWith(prefix);
+ });
+ const matches=[];
+ for(const m of found.filter(n=>!found.some(o=>o!==n&&n.contains(o)))){
+  for(let n=m.parentElement,i=0;n&&i<12;n=n.parentElement,i++){
+   if(n.querySelectorAll(sel).length!==1)break;
+   const links=[...n.querySelectorAll('a[href]')];
+   if(!links.some(a=>canonical(a.href)===input.author))continue;
+   if(![...n.querySelectorAll('[aria-label],[title]')].some(e=>/^(Modifier l.audience\\. Cette publication est actuellement partagée avec Public\\.|Edit audience\\. This post is currently shared with Public\\.)$/i.test(e.getAttribute('aria-label')||e.title||'')))continue;
+   const urls=[...new Set(links.map(a=>canonical(a.href)).filter(u=>u&&u.startsWith(input.author+'/posts/')&&/\\/posts\\/(?:pfbid[A-Za-z0-9]+|[0-9]+)$/.test(u)))];
+   const menus=[...n.querySelectorAll('[aria-label]')].filter(e=>e.getClientRects().length&&/^(Actions pour cette publication de |Actions for this post by )/i.test(e.getAttribute('aria-label')||''));
+   if(urls.length||menus.length){matches.push({urls,menus});break;}
+  }
+ }
+ if(matches.length!==1)return wait('facebook_feed_card_ambiguous_or_missing');
+ const {urls,menus}=matches[0];
+ if(urls.length===1)return {status:'candidate',url:urls[0]};
+ if(urls.length>1||menus.length!==1)return wait('facebook_feed_locator_ambiguous');
+ if(!input.openMenu)return {status:'embed_required'};
+ menus[0].click();
+ return {status:'menu_opened'};
+ })()`;
+}
+
+// The user confirmation is an input to the continuation, not a proof of
+// the post's identity. Reuse the embed parser and exact permalink observer.
+export async function recoverConfirmedFacebookSharePermalink({session,browserId,tabId,plan,confirmed=false,waitMs=5000}={}){
+ validateFacebookObservationPlan(plan);
+ if(!confirmed)return {status:'awaiting_confirmation'};
+ if(plan.known_permalink)return {status:'candidate',url:plan.known_permalink};
+ if(!Number.isInteger(waitMs)||waitMs<0||waitMs>30000)throw Error('publication_observation_scope_invalid');
+ return session.withTabLease(browserId,tabId,async peer=>{
+  const inventory=await peer.call('tabs.list',{browser_instance_id:browserId});
+  const tab=inventory.tabs.find(t=>t.id===tabId);
+  const url=tab?.url;
+  const candidate=facebookCandidate(plan,url);
+  if(candidate)return {status:'candidate',url:candidate};
+  if(url!=='https://www.facebook.com/'&&url!==plan.author_url)return {status:'waiting',reason:'facebook_feed_changed'};
+  const evaluate=async code=>{
+   const r=await peer.call('page.evaluate',{browser_instance_id:browserId,tabId,expectedUrl:url,code});
+   if(r?.tab?.id!==tabId||r.tab.url!==url)throw Error('facebook_receipt_mismatch');
+   return r.value;
+  };
+  const lookup=await evaluate(compileFacebookFeedShareLookup(plan,{openMenu:true}));
+  if(lookup?.status==='candidate'){
+   const c=facebookCandidate(plan,lookup.url);
+   return c?{status:'candidate',url:c}:{status:'waiting',reason:'facebook_candidate_invalid'};
+  }
+  if(lookup?.status!=='menu_opened')return lookup??{status:'waiting',reason:'facebook_feed_unconfirmed'};
+  const deadline=Date.now()+waitMs;
+  // Poll read-only DOM availability; click the unique embed item at most once.
+  let clicked=false;
+  do{
+   if(!clicked){
+    clicked=await evaluate(`(()=>{const a=[...document.querySelectorAll('[role="menuitem"]')].filter(x=>x.getClientRects().length&&/^(Intégrer à un site|Embed)$/i.test(x.innerText.trim()));if(a.length!==1)return false;a[0].click();return true})()`);
+   }else{
+    const code=await evaluate(compileFacebookEmbedPermalinkRead());
+    const c=facebookPermalinkFromEmbed(code,plan.author_url);
+    if(c)return {status:'candidate',url:c};
+   }
+   if(Date.now()>=deadline)break;
+   await new Promise(resolve=>setTimeout(resolve,250));
+  }while(Date.now()<deadline);
+  return {status:'waiting',reason:clicked?'facebook_embed_unobserved':'facebook_embed_menu_unobserved'};
+ });
 }

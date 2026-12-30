@@ -29,12 +29,14 @@ export function facebookPermalinkFromEmbed(code,authorUrl){
  }catch{return null}
 }
 
+export function compileFacebookEmbedPermalinkRead(){return `(()=>{const dialogs=[...document.querySelectorAll('[role="dialog"]')].filter(e=>e.getClientRects().length&&/^(Intégrer la publication|Embed post)/i.test(e.innerText.trim()));if(dialogs.length!==1)return null;const fields=[...dialogs[0].querySelectorAll('input,textarea')].filter(e=>typeof e.value==='string'&&e.value.startsWith('<iframe '));return fields.length===1?fields[0].value:null})()`;}
+
 export async function inspectFacebookEmbedPermalink(session,{browserId,tabId,authorUrl}={}){
  if(typeof browserId!=='string'||!browserId||!Number.isSafeInteger(tabId)||tabId<1||
     !/^https:\/\/www\.facebook\.com\/[A-Za-z0-9.]+$/.test(authorUrl||''))throw Error('facebook_embed_target_invalid');
  return session.withTabLease(browserId,tabId,async peer=>{
   const reply=await peer.call('page.evaluate',{browser_instance_id:browserId,tabId,expectedUrl:authorUrl,
-   code:`(()=>{const dialogs=[...document.querySelectorAll('[role="dialog"]')].filter(e=>e.getClientRects().length&&/^(Intégrer la publication|Embed post)/i.test(e.innerText.trim()));if(dialogs.length!==1)return null;const fields=[...dialogs[0].querySelectorAll('input,textarea')].filter(e=>typeof e.value==='string'&&e.value.startsWith('<iframe '));return fields.length===1?fields[0].value:null})()`});
+   code:compileFacebookEmbedPermalinkRead()});
   if(reply?.tab?.id!==tabId||reply.tab.url!==authorUrl)return null;
   return facebookPermalinkFromEmbed(reply.value,authorUrl);
  });
