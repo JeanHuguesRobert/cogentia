@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {projectNavigator,createNavigator} from './cognitive-navigator.js';
+import {tabMemoryRef} from './tab-memory.js';
 import {createNavigatorServer} from '../../ops/cognitive-navigator.mjs';
 const issue='https://github.com/example/project/issues/42';
 const sample=[{id:1,windowId:3,title:'Example work',url:issue,active:false},{id:2,windowId:3,title:'Mail',url:'https://mail.example.test/private?token=hidden',active:true},{id:3,windowId:5,title:'Notes',url:'https://mail.example.test/other'}];
@@ -33,4 +34,33 @@ test('local UI requires bearer for data, same origin for activation and has no a
   assert.equal((await post('https://other.example')).status,403);assert.equal(calls.length,1);assert.equal((await fetch(base+'/api/activate',{method:'POST',headers:{...auth,'x-navigator-generation':'old',origin:base,'content-type':'application/json'},body:JSON.stringify({revision:1,tabId:2})})).status,409);assert.equal(calls.length,1);assert.equal((await post(base)).status,200);
   assert.equal((await fetch(base+'/api/page.evaluate',{headers:auth})).status,404);assert.equal(calls.length,2);
  }finally{await new Promise(resolve=>server.close(resolve));}
+});
+
+test('declared work participates in projection and search; direct issue provenance and conflicts stay distinct',()=>{
+ const other='https://github.com/example/project/issues/43';
+ const conversation={id:4,windowId:3,title:'Conversation',url:'https://chatgpt.com/c/00000000-0000-0000-0000-000000000001',memory:{revision:1,value:{work_ref:issue}}};
+ const direct={...sample[0],memory:{revision:1,value:{work_ref:other}}};
+ const unbound={...conversation,id:5,memory:{revision:0,value:{}}};
+ const groups=projectNavigator([conversation,direct,unbound],{mode:'works'});
+ assert.deepEqual(groups.map(g=>g.tabs.map(t=>t.id)),[[4,1],[5]]);
+ assert.equal(groups[0].tabs[0].work_ref_source,'memory');
+ assert.equal(groups[0].tabs[1].work_ref_source,'issue_url');
+ assert.equal(groups[0].tabs[1].declared_work_ref,other);
+ assert.deepEqual(projectNavigator([conversation,direct,unbound],{query:issue}).flatMap(g=>g.tabs.map(t=>t.id)),[4,1]);
+ assert.deepEqual(projectNavigator([conversation,direct,unbound],{query:other}).flatMap(g=>g.tabs.map(t=>t.id)),[1]);
+ assert.equal(projectNavigator([{...conversation,memory:{value:{work_ref:'work:example'}}}],{mode:'works'})[0].label,'Autres travaux référencés');
+});
+test('observe joins memory before filtering and retains exact inventory when memory is unavailable',async()=>{
+ const conversation={id:4,windowId:3,title:'Conversation',url:'https://chatgpt.com/c/00000000-0000-0000-0000-000000000001'};
+ const ref=tabMemoryRef('fixture',conversation);let unavailable=false;
+ const memory={readMany(){if(unavailable)throw Error('fixture_memory_unavailable');return new Map([[ref,{revision:1,value:{work_ref:issue},recent:[]}]]);}};
+ const navigator=createNavigator({browserId:'fixture',memory,connect:async()=>({async call(method){if(method==='browser.instances')return {browsers:[{registered:true,browser_instance_id:'fixture',extension_version:'1.0.31'}]};if(method==='tabs.list')return {tabs:[sample[0],conversation]};throw Error(method);},close(){}})});
+ const ready=await navigator.observe({mode:'works',query:issue});
+ assert.deepEqual(ready.groups.flatMap(g=>g.tabs.map(t=>t.id)),[1,4]);
+ assert.equal(ready.groups[0].tabs[1].memory_ref,ref);
+ unavailable=true;
+ const degraded=await navigator.observe({mode:'works',query:issue});
+ assert.equal(degraded.memory_error,'fixture_memory_unavailable');
+ assert.deepEqual(degraded.groups.flatMap(g=>g.tabs.map(t=>t.id)),[1]);
+ assert.equal(degraded.total,2);
 });
