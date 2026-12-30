@@ -3,7 +3,7 @@ title: "Assistant de Navigation — rendu Markdown d'un brouillon Substack"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: '2026-12-19'
-last_modified_at: '2026-12-23'
+last_modified_at: '2026-12-30'
 status: working-paper
 language: fr
 license: CC BY-SA 4.0
@@ -141,6 +141,20 @@ Le scénario d'une nouvelle publication (enrôlement du compositeur, transition,
 ```sh
 node --test scripts/lib/facebook-publication-observer.test.js scripts/lib/publication-observation-cop.test.js scripts/lib/publication-navigation-observer.test.js scripts/lib/continuation-event-wait.test.js
 ```
+
+### Composition déterministe d'un relais Substack (30 décembre 2026)
+
+Le Reality Test Memento (Ubikia #45) montre que le registre vérifié contient déjà le permalien, le titre, le sous-titre, le commit source et le snapshot public. `prepareSubstackFacebookShare` compose ces données avec le Renderer Substack commité (notamment ses tags), le constructeur de partage existant et le Renderer Facebook Plain d'Ubikia. Il retourne le paquet de partage, le rendu et le plan de rapprochement attendu par l'observateur. Il signale les apparitions du même auteur déjà liées dans le registre ; l'absence de reçu ne prouve toujours pas l'absence d'une publication distante.
+
+Depuis Cogentia sur Fracta2 :
+
+```sh
+node scripts/ops/prepare-facebook-share.mjs \
+  --publication substack:231646052 \
+  --author https://www.facebook.com/jeanhuguesrobert
+```
+
+Le texte par défaut est une projection déterministe du titre, du sous-titre, du lien et des tags. Pour un relais éditorial personnalisé, fournir `--commentary fichier.md` avec le texte d'accompagnement, incluant la contribution IA lorsqu'elle est substantielle ; ne pas recopier le lien ou les tags qui sont déjà dérivés. Le CLI n'effectue aucune interaction navigateur ni soumission. Le rendu peut être transmis directement à `prepareRenderedFacebookComposition` (en conservant `share.body` comme Markdown source), puis au chemin COP de formulaire existant ; après le geste de publication, transmettre `observationPlan` à l'observateur existant. Ne pas créer un second registre ou transport. L'orchestration unique de ces effets et la reprise par Continuation restent à qualifier. Les tests de composition et le rendu sur l'apparition réelle Memento sont vérifiés ; ils ne prouvent pas un remplissage ou une publication effective dans Facebook.
 
 ## Own-comment continuation bridge (Ubikia #45, 2026-12-21)
 

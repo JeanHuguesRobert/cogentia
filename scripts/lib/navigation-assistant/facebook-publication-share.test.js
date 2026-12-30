@@ -37,3 +37,38 @@ test('embed dialog extracts exactly one same-author permalink, not arbitrary ifr
  const session={withTabLease:async(b,t,fn)=>{assert.equal(b,'fixture');assert.equal(t,7);return fn({call:async(method,args)=>{calls++;assert.equal(method,'page.evaluate');assert.equal(args.expectedUrl,author);assert.doesNotMatch(args.code,/\.click\(|\.submit\(|clipboard/);return {tab:{id:7,url:author},value:embed(url)}}})}};
  assert.equal(await inspectFacebookEmbedPermalink(session,{browserId:'fixture',tabId:7,authorUrl:author}),url);assert.equal(calls,1);
 });
+
+test('verified Substack record supplies source, title, link, tags and observation plan without inference',async()=>{
+ const {prepareSubstackFacebookShare}=await import('./facebook-publication-share.js');
+ const {createHash}=await import('node:crypto');
+ const hash=x=>createHash('sha256').update(x).digest('hex');
+ const source={repository:'owner/repo',path:'publications/a.md',commit:'a'.repeat(40),source_sha256:'b'.repeat(64)};
+ const e={id:'substack:123',platform:'substack',status:'published',visibility:'public',title:'Titre public',
+  subtitle:'Sous-titre',url:'https://example.substack.com/p/a',source,published_html:'<p>Corps</p>',
+  evidence:{remote_verification:'confirmed',body_html_sha256:hash('<p>Corps</p>')}};
+ const artifact={schema:'ubikia.substack-draft/v1',publication:'not_submitted',
+  source:{repository:source.repository,path:source.path,revision:source.commit,sha256:source.source_sha256},
+  html:'<p>Corps</p>',html_sha256:hash('<p>Corps</p>'),tags:['ai safety','autonomie']};
+ let loads=0,renders=0;
+ const options={ledger:{entries:[e]},publicationId:e.id,authorUrl:'https://www.facebook.com/example',
+  loadArtifact:async s=>{loads++;assert.deepEqual(s,source);return artifact},
+  render:async (body,profile)=>{renders++;assert.equal(profile,'facebook.plain');
+   return {schema:'ubikia.facebook-plain/v1',profile,text:body,source_sha256:hash(body),text_sha256:hash(body),publication:'not_submitted'}}};
+ const result=await prepareSubstackFacebookShare(options);
+ assert.equal(result.status,'prepared');
+ assert.equal(result.share.body,'Titre public\n\nSous-titre\n\nhttps://example.substack.com/p/a\n\n#aisafety #autonomie');
+ assert.deepEqual(result.observationPlan.source,source);
+ assert.equal(result.observationPlan.linked_publication_id,e.id);
+ assert.equal(result.observationPlan.prepared_text,result.renderedArtifact.text);
+ assert.equal(result.renderedArtifact.size.utf16_units,result.renderedArtifact.text.length);
+ assert.equal(result.submitted,false);
+ const custom=await prepareSubstackFacebookShare({...options,commentary:'Une contribution assistée.',hashtags:['IA']});
+ assert.ok(custom.share.body.startsWith('Une contribution assistée.'));
+ assert.ok(custom.share.body.endsWith('#IA'));
+ const duplicate={id:'facebook:456',platform:'facebook',status:'published',url:'https://www.facebook.com/example/posts/456',product:{linked_publication_id:e.id}};
+ assert.equal((await prepareSubstackFacebookShare({...options,ledger:{entries:[e,duplicate]}})).status,'already_recorded');
+ assert.equal(loads,2);assert.equal(renders,2);
+ await assert.rejects(()=>prepareSubstackFacebookShare({...options,ledger:{entries:[{...e,published_html:'modified'}]}}),/verified_source_required/);
+ await assert.rejects(()=>prepareSubstackFacebookShare({...options,loadArtifact:async()=>({...artifact,source:{...artifact.source,revision:'c'.repeat(40)}})}),/artifact_mismatch/);
+ await assert.rejects(()=>prepareSubstackFacebookShare({...options,render:async()=>({})}),/render_mismatch/);
+});

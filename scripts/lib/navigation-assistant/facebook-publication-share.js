@@ -1,4 +1,5 @@
 import {createGatewaySession} from './gateway-session.js';
+import {createHash} from 'node:crypto';
 
 const DEFAULT_FACEBOOK_CREATE='https://www.facebook.com/post/create';
 
@@ -48,6 +49,45 @@ export function buildFacebookPublicationShare({publicationUrl,title,subtitle='',
   const normalizedHashtags=[...new Set((Array.isArray(hashtags)?hashtags:[]).map(h=>String(h).trim()).filter(Boolean).map(h=>h.startsWith('#')?h:'#'+h.replace(/\s+/g,'')))];
   if(normalizedHashtags.length) lines.push(normalizedHashtags.join(' '));
   return {kind:'publication.share.facebook/v1',destination:{site:'facebook',composerUrl:DEFAULT_FACEBOOK_CREATE},publication:{url:publicationUrl,title,subtitle},body:lines.join('\n\n'),submitted:false};
+}
+
+// Compose a share and its existing observation plan from verified Ubikia
+// records. No browser operation, new ledger, publishing decision or inference.
+// The caller supplies the existing committed-source renderer and Facebook renderer.
+export async function prepareSubstackFacebookShare({ledger,publicationId,loadArtifact,render,authorUrl,commentary,hashtags}={}){
+ const hash=x=>createHash('sha256').update(x,'utf8').digest('hex');
+ if(!Array.isArray(ledger?.entries)||!/^substack:[1-9][0-9]*$/.test(publicationId||'')||
+    !/^https:\/\/www\.facebook\.com\/[A-Za-z0-9.]+$/.test(authorUrl||'')||
+    typeof loadArtifact!=='function'||typeof render!=='function')throw Error('facebook_share_input_invalid');
+ const matches=ledger.entries.filter(e=>e.id===publicationId);
+ const e=matches.length===1?matches[0]:null;
+ if(e?.platform!=='substack'||e.status!=='published'||e.visibility!=='public'||
+    e.evidence?.remote_verification!=='confirmed'||typeof e.published_html!=='string'||
+    hash(e.published_html)!==e.evidence.body_html_sha256||
+    !/^https:\/\/[a-z0-9-]+\.substack\.com\/p\/[a-zA-Z0-9_-]+$/.test(e.url||'')||
+    !e.source?.repository||!e.source?.path||!e.source?.commit||!e.source?.source_sha256)
+   throw Error('facebook_share_verified_source_required');
+ const existing=ledger.entries.filter(x=>x.platform==='facebook'&&x.status==='published'&&x.product?.linked_publication_id===publicationId&&
+    typeof x.url==='string'&&x.url.startsWith(authorUrl+'/posts/'));
+ if(existing.length)return {status:'already_recorded',publicationId,appearances:existing.map(x=>({id:x.id,url:x.url})),submitted:false};
+ const artifact=await loadArtifact(e.source);
+ if(artifact?.schema!=='ubikia.substack-draft/v1'||artifact.publication!=='not_submitted'||
+    artifact.source?.repository!==e.source.repository||artifact.source?.path!==e.source.path||
+    artifact.source?.revision!==e.source.commit||artifact.source?.sha256!==e.source.source_sha256||
+    typeof artifact.html!=='string'||hash(artifact.html)!==artifact.html_sha256||
+    !Array.isArray(artifact.tags))throw Error('facebook_share_artifact_mismatch');
+ const share=buildFacebookPublicationShare({publicationUrl:e.url,title:e.title,
+    subtitle:e.subtitle||'',commentary:commentary??e.title,hashtags:hashtags??artifact.tags});
+ const rendered=await render(share.body,'facebook.plain');
+ if(rendered?.schema!=='ubikia.facebook-plain/v1'||rendered.profile!=='facebook.plain'||
+    rendered.publication!=='not_submitted'||rendered.source_sha256!==hash(share.body)||
+    typeof rendered.text!=='string'||!rendered.text.trim()||rendered.text_sha256!==hash(rendered.text))
+   throw Error('facebook_share_render_mismatch');
+ const renderedArtifact={...rendered,size:{utf16_units:rendered.text.length,code_points:[...rendered.text].length}};
+ const observationPlan={author_url:authorUrl,prepared_text:rendered.text,
+   source:{repository:e.source.repository,path:e.source.path,commit:e.source.commit,source_sha256:e.source.source_sha256},
+   preview_url:e.url,preview_title:e.title,linked_publication_id:publicationId};
+ return {status:'prepared',share,renderedArtifact,observationPlan,submitted:false};
 }
 
 export async function openFacebookPublicationComposer({gateway='ws://127.0.0.1:8776/assistant',browserId='thinkpad-chrome',active=false}={}){
