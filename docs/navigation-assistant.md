@@ -1824,41 +1824,42 @@ point. No extension change, new service, or new public listener.
 
 The Principal asks the handler to own Navigator restarts instead of asking
 him to relaunch the server for each increment. Apply Living Code §5.1:
-reuse systemd supervision and the same restart path for qualified updates
-and failure recovery. The user unit
-`deploy/systemd/user/cognitive-navigator.service` runs the all-browser
-Core on loopback under ubuntu, not root. Install the reviewed unit in
-`~/.config/systemd/user/`, enable it in the existing user manager, and
-initialize a private owner-only session file once:
+reuse systemd supervision for qualified updates and failure recovery.
+
+**FBF correction — 2026-12-30.** The original user unit stopped with the
+last Ubuntu login session at 19:32 UTC. The canonical deployment now uses
+[Operium's system unit](https://github.com/JeanHuguesRobert/operium/blob/main/profiles/systemd/cognitive-navigator.service)
+(commit `3b8f00842bf9a6dbd67d179e41e28ac0546140e4`), installed at
+`/etc/systemd/system/cognitive-navigator.service` and enabled under
+`multi-user.target`. The process still runs as ubuntu, not root, and
+listens only on loopback. The original user unit is disabled; its source
+and installed file are historical rollback material, not the current
+deployment path. No login lingering is needed.
+
+For a fresh deployment only, initialize a private owner-only session file once:
 
 ```sh
 node scripts/ops/cognitive-navigator.mjs --init-session PORT
 ```
 
-Use the previous foreground listener's verified port when migrating; stop
-only that exact Navigator process before starting the unit. The former
-in-memory bearer is not recovered; the new session code is available only
-from an interactive local terminal:
+The session code is available only from an interactive local terminal:
 
 ```sh
 node scripts/ops/cognitive-navigator.mjs --session-code
 ```
 
-The stable address and bearer survive subsequent service restarts in
+The stable address and bearer survive service restarts in
 `/srv/cogentia/state/navigator-session.json` (0600). The bearer is not
 printed by the managed process, passed in its command line, or committed.
-The persistent tab memory database is unchanged. The unit is enabled for
-the existing user manager; no change to system-wide units, root permissions
-or login linger is needed.
+The migration preserved the existing session file, bearer, port and memory.
 
 After qualifying and publishing a Core change, the handler performs the
-targeted restart and verifies the effective release and inventory:
+targeted restart using the existing authorized administrative route and
+verifies the effective release and inventory:
 
 ```sh
-export XDG_RUNTIME_DIR=/run/user/$(id -u)
-export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
-systemctl --user restart cognitive-navigator.service
-systemctl --user show cognitive-navigator.service -p ActiveState -p MainPID
+sudo -n systemctl restart cognitive-navigator.service
+systemctl show cognitive-navigator.service -p ActiveState -p MainPID -p User -p UnitFileState
 ```
 
 The authenticated /api/version endpoint returns release, generation and
@@ -1869,6 +1870,18 @@ bearer. Stale activation requests from previous generations fail before
 dispatch. This is controlled deployment, not automatic loading of
 unqualified working-tree edits. No new browser permission, extension update,
 remote reload endpoint or broader supervisor authority.
+
+Operational verification on 30 December: the system unit is running and
+enabled while `user@1001.service` is inactive; the installed unit matches
+the Operium source. The authenticated API returned HTTP 200 on version
+(`f916b0600b6406ababb3e5801d87e72626939cbd`) and inventory (81 tabs,
+67 ThinkPad and 14 hosted Fracta2; no memory error); unauthenticated
+version access returned 401. The listener remains `127.0.0.1:41593`.
+Deployment used the existing owner-enabled SSH administration route,
+accounted under the verified standing mandate (trace
+`hct_23f3d4d2-6362-413e-b686-da4e24ac0588`). The SSH login temporarily
+started the existing user-session Bulwark previews, which stopped again
+when the session closed; no change to their configuration or autostart.
 
 ### Cooperative working-memory pilot — 2026-12-23 (#341)
 
