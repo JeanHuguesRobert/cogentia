@@ -6,7 +6,7 @@ author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-27"
 last_modified_at: '2026-12-30'
-version: "0.9.11"
+version: "0.9.12"
 status: "working-paper"
 license: "CC BY-SA 4.0"
 language: "en"
@@ -1017,6 +1017,27 @@ concrete mandate and deadline
 **Relationship to established principles:** this rule specializes Metacognitive Initiative (§8), the third woodcutter (§8.2), Friends Before Competitors (§6), Occam (§2), and Minimum Sufficient Locality (§7). Its four-way classification already has a situated implementation in `research/living_book_factory.md`; here it becomes an explicit *general decision heuristic*, without a new universal schema or mandatory framework.
 
 **Compact test:** *What must we deliver now? What, if anything, should become reusable? Which repository owns each part? What evidence would justify extracting the reusable part?*
+
+### 8.5 Programmability as learning by generalization — Principal clarification, 2026-12-30
+
+Prefer reusable deterministic computation wherever it adequately serves the objective. When a recipe fails to find a solution deterministically, let inference recover the task using the available observations, context and capabilities. After successful recovery, use metacognition to identify what the deterministic path missed, whether that information was accessible to it, and how the successful solution could be generalized. Where useful and feasible, extend the existing recipe or its reusable primitives so that comparable future cases require less inference. Preserve inference as a fallback for genuinely novel or unresolved situations.
+
+~~~text
+deterministic recipe
+    → success: return
+    → failure: inference-based recovery
+        → success: metacognition → reusable generalization where possible
+        → unresolved: preserve the actual obstacle
+~~~
+
+Do not merely accumulate special-case instructions or replay the successful action blindly. Distinguish algorithm, parameters, contextual resolution and local accidents; generalize the mechanism rather than hard-coding the Principal's values or the particular case. A transient failure may call for recovery rather than a new rule. Before retrying an uncertain effect, observe whether it already occurred.
+
+This complements [MultiMCP programmable composition](../docs/multimcp-program-composition.md#purpose-amortize-cognitive-mobilization): batching amortizes inference within an execution; generalization amortizes it across future executions and contexts. Both are programmability. The aim is to capitalize intelligence in configurable, composable and evolving programs, not simply in larger prompts.
+
+**Memento field case:** preparing a Substack relay to Facebook used deterministic rendering, personal hashtags as profile parameters, an existing form-fill capability and a semantic readiness check. After the Principal confirmed publication, inference discovered that the original composer had returned to the feed and that the post permalink was available via its embed dialog. This recovery was capitalized in the existing observer (Cogentia commit [7dde81a7](https://github.com/JeanHuguesRobert/cogentia/commit/7dde81a727f6775e4ad5ee42500570be19686b6c)); the actual appearance was reconciled in Ubikia. The next recipe can reuse the discovery rather than reason through the UI again.
+
+The same economy applies to waiting: prefer event-driven resumption; use proportionate repair polling when events are unavailable or unreliable, without mobilizing inference for each check. See [push, polling and Sleep Cycle](agent_work_turn_metacognition.md#7-observer-les-travaux--push-polling-et-sleep-cycle). This is an application of Bifocal Design and Metacognitive Initiative, not a new orchestration framework or a requirement to conduct speculative experiments.
+
 
 ## 9. Validated Learning and Selective Propagation
 

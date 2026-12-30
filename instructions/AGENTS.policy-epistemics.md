@@ -168,6 +168,9 @@ When a task exposes a recurring cognitive failure mode, a useful reasoning patte
 4. propose the smallest useful formulation or Reality test;
 5. propagate it proportionately when it materially improves future reasoning.
 
+**Programmability through generalization (Principal clarification, 2026-12-30).** Prefer an existing configurable deterministic recipe; use inference to recover when it fails. After successful recovery, identify what the recipe missed and capitalize the solution in the existing program or reusable primitives when it can be generalized usefully. Distinguish parameters from algorithms and avoid hard-coding situated values. Do not merely add instructions for the next inference. Prefer event-driven waiting, with proportionate deterministic polling as a fallback when event delivery is unreliable. See [FractaCognition §8.5](../research/fractacognition_principles.md#85-programmability-as-learning-by-generalization--principal-clarification-2026-12-30).
+
+
 Canonical loop:
 
 ```text

@@ -2,11 +2,12 @@
 title: "Agents, travaux, Turns et observation — continuité cognitive gouvernée"
 subtitle: "Synthèse architecturale du 19 novembre 2026 : responsabilité, délégation, FractaGenesis, méta-observation et Sleep Cycle"
 author: "Jean Hugues Noël Robert, baron Mariani"
+affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 ai_assisted_by:
   - "ChatGPT GPT-6 — synthèse architecturale"
 date: "2026-11-19"
-last_modified_at: "2026-11-19"
-version: "0.1.3"
+last_modified_at: "2026-12-30"
+version: "0.1.4"
 status: "working-paper — synthesis of Principal decisions and hypotheses"
 license: "CC BY-SA 4.0"
 language: "fr"
@@ -161,6 +162,9 @@ observers(W) : zéro, un ou plusieurs
 ```
 
 L'observation peut être **réactive** (abonnement au bus d'événements) ou **périodique** (polling du journal / des sources natives). Ces mécanismes convergent vers les **mêmes faits causaux**, à condition de disposer d'un historique suffisant. Poller seulement l'état présent ne reconstruit pas les transitions intermédiaires.
+
+**Clarification du Principal, 30 décembre 2026.** Privilégier la reprise événementielle, mais ne pas opposer dogmatiquement événements et polling. Lorsque les notifications sont absentes, perdues ou insuffisamment fiables, une interrogation périodique déterministe permet de retrouver les événements ou états manqués. Choisir la fréquence selon la latence utile, la fiabilité et le coût effectif ; ralentir ou suspendre les interrogations inutiles et les arrêter lorsque l'attente est résolue. Les deux chemins alimentent la même réconciliation idempotente et la même Continuation. Une vérification périodique ne nécessite pas une Inférence à chaque interrogation. Réutiliser les mécanismes de réveil et de réconciliation existants, sans nouvel ordonnanceur. Voir [FractaCognition §8.5](fractacognition_principles.md#85-programmability-as-learning-by-generalization--principal-clarification-2026-12-30).
+
 
 Une première extension du **Corpus Sleep Cycle** peut analyser chaque nuit les travaux modifiés depuis le dernier curseur, puis leurs trajets complets utiles : interruptions, questions, réponses, délais, reprises effectives, délégations, réconciliations, coûts, échecs de méthode, résultats livrés mais non intégrés. Elle produit une **projection** destinée au dashboard et des **apprentissages candidats**, pas de nouvelles vérités automatiques.
 
