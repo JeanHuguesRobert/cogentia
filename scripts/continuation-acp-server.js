@@ -7,16 +7,17 @@
  * JSON-RPC, exactly like codex-acp / claude-agent-acp / opencode acp --
  * but instead of calling a vendor LLM SDK, resolves session/prompt by
  * emitting a cogentia.continuation.v2 object and polling until any
- * capable agent (human or AI) resolves it via
- * `cogentia continuation resolve`. Vendor-agnostic by construction: any
- * agent able to run that one CLI command can serve this node.
+ * eligible resolver (human or AI) returns the result through the
+ * applicable Cogentia continuation contract. The original CLI experiment
+ * does not establish authority to resolve modern governed work; see the
+ * current integration checkpoints in inseme#111 and cogentia#305.
  *
  * inseme#108: emits session/update progress notifications while waiting
- * on a continuation, instead of a silent black box. Falls back to plain
- * blocking behaviour (no notifications) when CONTINUATION_ACP_STREAM=0 or
- * the client's initialize params explicitly say it won't consume them --
- * "vraiment tres degrades" cases only, per jhrobert's framing, not the
- * default.
+ * on a continuation. CONTINUATION_ACP_STREAM=0 or session/new or
+ * session/load _meta.noStreaming suppresses optional progress only.
+ * The final answer notification remains mandatory for the real ACP client
+ * (inseme#107, September 26–27 correction). Progress does not itself
+ * provide durable client resumption (inseme#112, cogentia#336).
  *
  * inseme#109: structured, named error taxonomy (CONTINUATION_ERROR_INFO)
  * instead of generic messages -- paired with router.js's classifyAcpError
@@ -30,8 +31,10 @@
  * (fork, delete, additionalDirectories, any MCP serving) rather than
  * falsely advertising them.
  *
- * Still minimal on: resolver capability matching (inseme#111) --
- * separate, independently resumable sub-issue.
+ * Current residual multi-resolver qualification: inseme#111, #112 and
+ * cogentia#305. The September static declaration is not evidence that
+ * every actual resolver can process every declared modality.
+ * Documentary reconciliation: cogentia#400.
  */
 
 import { spawn } from "node:child_process";
@@ -288,17 +291,16 @@ async function dispatch(method, params) {
           sessionCapabilities: { resume: {}, list: {}, close: {} },
           mcpCapabilities: { acp: false, http: false, sse: false },
         },
-        // No auth method: continuations are resolved under local
-        // filesystem trust (whoever can run `cogentia continuation
-        // resolve`), not a per-request credential this node manages.
+        // This adapter manages no per-request ACP authentication method.
+        // Eligibility and authority to return a governed result belong to
+        // the applicable Cogentia contract, not to filesystem access alone.
         authMethods: [],
       };
     case "session/new": {
       const sessionId = `ctnacp_${randomUUID()}`;
-      // "vraiment tres degrades" opt-out: a client may declare it will not
-      // consume session/update at all via _meta.noStreaming; otherwise
-      // streaming defaults on (per-process default from
-      // CONTINUATION_ACP_STREAM, overridable per session).
+      // "vraiment tres degrades" opt-out: suppress optional progress via
+      // _meta.noStreaming; the final answer notification is still required.
+      // Progress defaults on, configurable per process or session.
       const streaming = params?._meta?.noStreaming ? false : STREAM_DEFAULT;
       sessions.set(sessionId, { cwd: params?.cwd || root, streaming, resumeContinuationId: null });
       return { sessionId };
