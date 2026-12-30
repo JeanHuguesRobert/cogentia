@@ -10,7 +10,7 @@ import http from "node:http";
 import {sendReadRepresentation} from "./lib/http-representation.mjs";
 import { verifyMcpOAuthToken } from "./lib/mcp-oauth-token.js";
 import { verifySupabaseWorkDeliveryToken } from "./lib/work-delivery-access.js";
-import { admitSupabaseMcpSession, resolveMcpOAuthRequestContext } from "./lib/mcp-oauth-admission.js";
+import { admitSupabaseMcpSession, resolveMcpOAuthRequestContext, mcpIdentityAuthFailure } from "./lib/mcp-oauth-admission.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -968,15 +968,14 @@ async function handleMcpPost(req, res) {
     if (process.env.COGENTIA_MCP_OAUTH_PROFILE === "supabase" && issuer && audience && jwksUrl) {
       const identity = resolveMcpOAuthRequestContext({token:transport.oauthIdentityToken,
         admission:transport.oauthIdentityAdmission});
-      if (!identity) {
-        const reason=transport.oauthIdentityAdmission?.reason;
-        if(reason==="oauth_admission_unavailable")
-          return sendJson(res,503,{error:reason});
-        if(reason==="oauth_session_revoked")
-          return sendJson(res,403,{error:reason});
-        const metadata = new URL("/.well-known/oauth-protected-resource/mcp", audience).href;
-        res.setHeader("WWW-Authenticate", `Bearer resource_metadata="${metadata}", scope="openid"`);
-        return sendJson(res, 401, { error: "principal_authentication_required" });
+      const failure=mcpIdentityAuthFailure({identity,reason:transport.oauthIdentityAdmission?.reason,
+        audience,message:Array.isArray(payload)?null:payload});
+      // Fixed fields only: no token, actor, client ID, arguments or result data.
+      console.info(JSON.stringify({kind:'mcp-identity-admission',credential_present:!!req.headers.authorization,
+        token_context_present:!!transport.oauthIdentityToken,admitted:!!identity,rejection_status:failure?.status??null}));
+      if(failure){
+        if(failure.challenge)res.setHeader('WWW-Authenticate',failure.challenge);
+        return sendJson(res,failure.status,failure.body);
       }
     }
   }

@@ -132,3 +132,20 @@ export function resolveMcpOAuthRequestContext({env=process.env,token,admission,n
   if(source!=='environment')return null;
   return resolveVerifiedOAuthContext(token,env.COGENTIA_MCP_OAUTH_IDENTITY_BINDINGS,nowMs);
 }
+
+// OAuth identity is deliberately not inferred from a historical JHN credential.
+// Preserve the MCP transport status and also carry the host's tool-level
+// linking challenge in the single-call JSON-RPC response (#325).
+export function mcpIdentityAuthFailure({identity,reason,audience,message}) {
+  if(identity)return null;
+  if(reason==='oauth_admission_unavailable')return {status:503,body:{error:reason}};
+  if(reason==='oauth_session_revoked')return {status:403,body:{error:reason}};
+  const challenge=`Bearer resource_metadata="${new URL('/.well-known/oauth-protected-resource/mcp',audience).href}", scope="openid"`;
+  const body=message?.jsonrpc==='2.0'&&message.method==='tools/call'&&
+    message.params?.name==='cogentia_identity'&&message.id!=null
+    ? {jsonrpc:'2.0',id:message.id,result:{isError:true,
+        content:[{type:'text',text:'OAuth authentication required.'}],
+        _meta:{'mcp/www_authenticate':[`${challenge}, error="invalid_token", error_description="OAuth authentication required"`]}}}
+    : {error:'principal_authentication_required'};
+  return {status:401,challenge,body};
+}

@@ -618,3 +618,21 @@ test('OAuth discovery mirrors securitySchemes without changing admission',async(
  const legacyList=(await legacy.handleJsonRpc({jsonrpc:'2.0',id:1,method:'tools/list',params:{}},{headers:{}})).result;
  for(const t of legacyList.tools.filter(t=>t.securitySchemes)) assert.deepEqual(t._meta.securitySchemes,t.securitySchemes);
 });
+
+
+test('identity HTTP challenge preserves refusal and adds tool-level OAuth linking metadata',async()=>{
+ const {mcpIdentityAuthFailure}=await import('./mcp-oauth-admission.js');
+ const message={jsonrpc:'2.0',id:17,method:'tools/call',params:{name:'cogentia_identity',arguments:{}}};
+ const input={audience,message};
+ const f=mcpIdentityAuthFailure(input);
+ assert.equal(f.status,401);
+ assert.equal(f.challenge,`Bearer resource_metadata="https://mcp.fixture.test/.well-known/oauth-protected-resource/mcp", scope="openid"`);
+ assert.equal(f.body.jsonrpc,'2.0');assert.equal(f.body.id,17);assert.equal(f.body.result.isError,true);
+ assert.deepEqual(f.body.result._meta['mcp/www_authenticate'],[`${f.challenge}, error="invalid_token", error_description="OAuth authentication required"`]);
+ assert.equal('structuredContent' in f.body.result,false);
+ assert.deepEqual(mcpIdentityAuthFailure({audience}).body,{error:'principal_authentication_required'});
+ assert.equal(mcpIdentityAuthFailure({...input,identity:{authenticated:true}}),null);
+ for(const [reason,status] of [['oauth_session_revoked',403],['oauth_admission_unavailable',503]]){
+   assert.deepEqual(mcpIdentityAuthFailure({...input,reason}),{status,body:{error:reason}});
+ }
+});
