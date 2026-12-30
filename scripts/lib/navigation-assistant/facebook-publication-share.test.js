@@ -98,3 +98,19 @@ test('composer wait reports failed observation, never declares a bare URL ready'
  await assert.rejects(()=>waitForFacebookPublicationComposer({browserId:'fixture',tabId:7,timeoutMs:50,
   session:{call:async()=>{throw Error('Gateway RPC timeout: page.evaluate')}}}),/Gateway RPC timeout/);
 });
+
+test('personal editorial tags retain exact spelling and deduplicate thematic equivalents',async()=>{
+ const {prepareSubstackFacebookShare}=await import('./facebook-publication-share.js');
+ const {createHash}=await import('node:crypto');
+ const hash=x=>createHash('sha256').update(x).digest('hex');
+ const source={repository:'owner/repo',path:'a.md',commit:'a'.repeat(40),source_sha256:'b'.repeat(64)};
+ const e={id:'substack:123',platform:'substack',status:'published',visibility:'public',title:'Title',url:'https://example.substack.com/p/a',source,published_html:'<p>A</p>',evidence:{remote_verification:'confirmed',body_html_sha256:hash('<p>A</p>')}};
+ const options={ledger:{entries:[e]},publicationId:e.id,authorUrl:'https://www.facebook.com/example',publicationPolicy:{socialHashtags:['#Capable','#Suvranu']},
+ loadArtifact:async()=>({schema:'ubikia.substack-draft/v1',publication:'not_submitted',source:{repository:source.repository,path:source.path,revision:source.commit,sha256:source.source_sha256},html:e.published_html,html_sha256:hash(e.published_html),tags:['capable','ia','suvranu']}),
+ render:async(body,profile)=>({schema:'ubikia.facebook-plain/v1',profile,text:body,source_sha256:hash(body),text_sha256:hash(body),publication:'not_submitted'})};
+ const r=await prepareSubstackFacebookShare(options);
+ assert.ok(r.share.body.endsWith('#Capable #Suvranu #ia'));
+ const override=await prepareSubstackFacebookShare({...options,hashtags:['autonomie']});
+ assert.ok(override.share.body.endsWith('#Capable #Suvranu #autonomie'));
+ await assert.rejects(()=>prepareSubstackFacebookShare({...options,publicationPolicy:{socialHashtags:['bad tag']}}),/personal_hashtags_invalid/);
+});

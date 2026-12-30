@@ -55,7 +55,7 @@ export function buildFacebookPublicationShare({publicationUrl,title,subtitle='',
 // Compose a share and its existing observation plan from verified Ubikia
 // records. No browser operation, new ledger, publishing decision or inference.
 // The caller supplies the existing committed-source renderer and Facebook renderer.
-export async function prepareSubstackFacebookShare({ledger,publicationId,loadArtifact,render,authorUrl,commentary,hashtags}={}){
+export async function prepareSubstackFacebookShare({ledger,publicationId,loadArtifact,render,authorUrl,commentary,hashtags,publicationPolicy}={}){
  const hash=x=>createHash('sha256').update(x,'utf8').digest('hex');
  if(!Array.isArray(ledger?.entries)||!/^substack:[1-9][0-9]*$/.test(publicationId||'')||
     !/^https:\/\/www\.facebook\.com\/[A-Za-z0-9.]+$/.test(authorUrl||'')||
@@ -77,8 +77,17 @@ export async function prepareSubstackFacebookShare({ledger,publicationId,loadArt
     artifact.source?.revision!==e.source.commit||artifact.source?.sha256!==e.source.source_sha256||
     typeof artifact.html!=='string'||hash(artifact.html)!==artifact.html_sha256||
     !Array.isArray(artifact.tags))throw Error('facebook_share_artifact_mismatch');
+ // Personal editorial markers take precedence over equivalent thematic tags.
+ const personal=publicationPolicy?.socialHashtags??[];
+ if(!Array.isArray(personal)||personal.some(t=>typeof t!=='string'||!/^#[\p{L}\p{M}\p{N}_]+$/u.test(t)))
+  throw Error('facebook_share_personal_hashtags_invalid');
+ const tags=new Map();
+ for(const t of [...personal,...(hashtags??artifact.tags)]){
+  const tag=String(t).trim().replace(/\s+/g,'').replace(/^#?/,'#');
+  if(tag.length>1&&!tags.has(tag.toLowerCase()))tags.set(tag.toLowerCase(),tag);
+ }
  const share=buildFacebookPublicationShare({publicationUrl:e.url,title:e.title,
-    subtitle:e.subtitle||'',commentary:commentary??e.title,hashtags:hashtags??artifact.tags});
+    subtitle:e.subtitle||'',commentary:commentary??e.title,hashtags:[...tags.values()]});
  const rendered=await render(share.body,'facebook.plain');
  if(rendered?.schema!=='ubikia.facebook-plain/v1'||rendered.profile!=='facebook.plain'||
     rendered.publication!=='not_submitted'||rendered.source_sha256!==hash(share.body)||

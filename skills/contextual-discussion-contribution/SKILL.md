@@ -1,7 +1,7 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.contextual-discussion-contribution
-version: 17
+version: 18
 status: experimental
 name: contextual-discussion-contribution
 title: "Contribution contextualisée au débat — assistance à la rédaction de commentaires"
@@ -15,7 +15,7 @@ description: >
   and COP form assistance. Never submit as part of this method.
 author: Institut Mariani / C.O.R.S.I.C.A.
 date: '2026-12-21'
-last_modified_at: '2026-12-26'
+last_modified_at: '2026-12-30'
 license: CC BY-SA 4.0
 language: fr
 document_role: operational
@@ -104,9 +104,7 @@ exprimant les convictions déclarées de l'auteur d'une recommandation
 politique formulée par l'assistant lui-même.
 
 Les marqueurs éditoriaux explicitement demandés ne doivent pas être
-omis sans explication. Pour JHN, notamment #Capable #Suvranu sur les
-contributions pertinentes ; vérifier leur présence avant de restituer
-le brouillon. Une subjectivité explicitée et exposée à la contradiction
+omis sans explication. Pour JHN, lire les marqueurs personnels dans le [profil éditorial Ubikia](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/.ubikia/profile.json) (`publicationPolicy.socialHashtags`) ; vérifier leur présence avant de restituer le brouillon. Cette préférence s'applique aussi aux partages et publications, indépendamment de ce Skill. Une subjectivité explicitée et exposée à la contradiction
 vaut mieux qu'un point de vue dissimulé sous une prétention à l'objectivité.
 
 ## Procédure sémantique (avant composition)
@@ -179,8 +177,7 @@ Relire après toute modification significative de la discussion.
 
 Pour une contribution pertinente aux travaux publics du Principal,
 proposer un ou deux liens vers les textes directement utiles à son
-approfondissement et les hashtags explicitement choisis #Capable #Suvranu
-lorsqu'ils correspondent au sujet. Les liens doivent être vérifiés ; les
+approfondissement et les hashtags personnels du profil éditorial et les hashtags thématiques pertinents. Les liens doivent être vérifiés ; les
 hashtags relèvent du choix éditorial, pas du profil de l'interlocuteur.
 Ne pas transformer un commentaire en publicité sans rapport avec le sujet.
 
