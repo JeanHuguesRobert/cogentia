@@ -222,8 +222,16 @@ export function createNavigatorTurnObserver({connect,memory,restMs=60000,waitMs=
     const inventory=await observeBrowserInventory(session);
     const candidates=inventory.flatMap(b=>b.status==='connected'?b.tabs.filter(t=>isConversationUrl(t.url)).map(t=>({b:b.browser_id,t,ref:tabMemoryRef(b.browser_id,t)})):[]);
     const cells=memory.readMany([...new Set(candidates.map(x=>x.ref).filter(Boolean))]);
-    const targets=candidates.filter(x=>cells.get(x.ref)?.value?.turn_cursor?.conversation_ref===x.ref&&
-      candidates.filter(y=>y.ref===x.ref||y.t.url===x.t.url).length===1).sort((a,b)=>a.ref.localeCompare(b.ref));
+    const targets=candidates.filter(x=>{
+      const value=cells.get(x.ref)?.value;
+      if(value?.turn_cursor?.conversation_ref!==x.ref)return false;
+      const same=candidates.filter(y=>y.ref===x.ref||y.t.url===x.t.url);
+      if(same.length===1)return true;
+      // Use the explicitly supplied current locator, not focus/title. If
+      // several native tabs have that exact address, remain ambiguous.
+      const preferred=same.filter(y=>y.t.url===value.conversation_url);
+      return preferred.length===1&&preferred[0]===x;
+    }).sort((a,b)=>a.ref.localeCompare(b.ref));
     status.eligible=targets.length;
     const target=targets.find(x=>lastRef===null||x.ref>lastRef)??targets[0];
     if(!target){status.last_outcome='no_eligible_conversation';return;}
@@ -261,8 +269,9 @@ export async function syncNavigatorBoundTurn(session,inventory,{browser_id,cell_
  const browser=inventory.find(b=>b.browser_id===browser_id);
  if(browser?.status!=='connected')return result('browser_unavailable');
  const matches=browser.tabs.filter(t=>tabMemoryRefs(browser_id,t).includes(cell_ref));
- if(matches.length!==1)return result(matches.length?'ambiguous':'not_observed');
- const tab=matches[0];
+ const preferred=matches.filter(t=>t.url===cell().value.conversation_url);
+ const tab=matches.length===1?matches[0]:preferred.length===1?preferred[0]:null;
+ if(!tab)return result(matches.length?'ambiguous':'not_observed');
  if(!isConversationUrl(tab.url))return result('not_conversation');
  // A legacy binding remains a readable cell, not a license to silently
  // write a new cell under another identity.

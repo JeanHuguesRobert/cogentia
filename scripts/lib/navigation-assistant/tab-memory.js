@@ -13,12 +13,19 @@ export function legacyTabMemoryRef(browserId,tab){
  if(typeof browserId!=='string'||!Number.isSafeInteger(tab.id)||typeof tab.url!=='string'||!tab.url)return null;
  return createHash('sha256').update(JSON.stringify([browserId,tab.id,tab.url])).digest('hex');
 }
+// A known history-navigation parameter changes the locator, not the
+// conversation identity. Preserve other query strings until their semantics
+// are established. The exact URL is still used for every browser operation.
+export function canonicalConversationUrl(value){
+ if(typeof value!=='string')return null;
+ const canonical=value.replace(/\?src=history_search$/,'');
+ return /^https:\/\/chatgpt\.com\/c\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(canonical)?canonical:null;
+}
 export function tabMemoryRef(browserId,tab){
  const legacy=legacyTabMemoryRef(browserId,tab);
  if(!legacy)return null;
- if(/^https:\/\/chatgpt\.com\/c\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(tab.url))
-  return createHash('sha256').update(JSON.stringify(['chatgpt-conversation:v1',tab.url])).digest('hex');
- return legacy;
+ const canonical=canonicalConversationUrl(tab.url);
+ return canonical?createHash('sha256').update(JSON.stringify(['chatgpt-conversation:v1',canonical])).digest('hex'):legacy;
 }
 export function tabMemoryRefs(browserId,tab){
  return [...new Set([tabMemoryRef(browserId,tab),legacyTabMemoryRef(browserId,tab)].filter(Boolean))];

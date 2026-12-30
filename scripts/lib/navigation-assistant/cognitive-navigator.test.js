@@ -151,6 +151,17 @@ test('resident observation rotates only enrolled unambiguous conversations, with
  assert.equal(cells.get(refs[0]).revision,2);assert.equal(cells.get(refs[1]).revision,2);
  tabs.push({id:9,url:urls[0]});
  await observer.cycle();assert.equal(observer.status().eligible,1);assert.equal(calls.at(-1),2);
+ tabs.pop();
+ const historyUrl=urls[0]+'?src=history_search';
+ tabs.push({id:9,url:historyUrl});
+ const first=cells.get(refs[0]);
+ first.value.conversation_url=historyUrl;
+ await observer.cycle();
+ assert.equal(observer.status().eligible,2);
+ await observer.cycle();
+ assert(calls.slice(-2).includes(9));
+ assert(!calls.slice(-2).includes(1));
+
 });
 
 test('existing explicit cell binding composes synchronization and targeted context, even when browser is unavailable',async()=>{

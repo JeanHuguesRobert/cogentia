@@ -2110,6 +2110,18 @@ The cell form resolves an already bound cell against its named browser's current
 
 This is a callable entry to metacognitive consumption, not a native ChatGPT lifecycle hook. A participating agent uses its current context to identify useful recovery, parameterization or generalization; it may acknowledge the exact response in its normal note after taking the opportunity into account. Agent John or another controlled runtime can call this composition programmatically at its own activation boundary. In ordinary native ChatGPT, invocation still depends on the agent following the existing shared-space instruction. Do not equate delivery of a signal with an actual metacognitive contribution.
 
+**Identity correction from the Memento conversation — 30 December 2026.**
+The Principal supplied the exact current address with `?src=history_search`.
+This known navigation parameter is not a second conversation identity.
+`canonicalConversationUrl` normalizes this specific variant to the existing
+canonical cell; other query strings retain their former native identity
+until their semantics are known. Browser operations still use the exact
+observed URL. When multiple live tabs share the same cell, the resident
+observer and bound-context read can use the unique exact address explicitly
+recorded in `conversation_url` in that cell, otherwise ambiguity remains.
+No duplicate cell or silent migration of prior native-cell history is needed.
+The exact address is private working context, not a public work reference.
+
 ### Navigation Assistant to Cognitive Assistant — 2026-12-23 (#341)
 
 The Principal asks that the improvements of the Navigation Assistant,
