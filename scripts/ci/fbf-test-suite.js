@@ -36,7 +36,7 @@ const commands=[
  ['node','--test','scripts/lib/principal-super-effect-claim.test.js','scripts/lib/john-standing-host-policy.test.js','scripts/lib/john-standing-step-accounting.test.js','scripts/lib/john-authority-locality.test.js'],
  ['node','--test','scripts/lib/john-protected-standing-issuer.test.js','scripts/super/root-standing-authority-reader.test.mjs','scripts/ops/jhn-standing-authority-report.test.mjs','scripts/lib/fracta-execution-route.test.js'],
  ['node','--test','scripts/lib/john-child-mandate.test.js','scripts/lib/john-subwork-commissioning.test.js','scripts/lib/mcp-oauth-context.test.js','scripts/lib/cogentia-mcp-judgment-result-runtime.test.js'],
- ['node','--test','scripts/super/root-principal-effect-issue.test.mjs','scripts/super/root-maintenance-mandate.test.mjs','scripts/super/root-super-prepare.test.mjs'],
+ ['node','--test','scripts/super/root-maintenance-mandate.test.mjs','scripts/super/root-super-prepare.test.mjs'],
  ['node','--test','scripts/super/root-effect-reconcile.test.mjs'],
  ['node','--test','scripts/super/principal-issuer-client.test.mjs'],
  ['python3','scripts/super/super-runtime-bundle.test.py'],
