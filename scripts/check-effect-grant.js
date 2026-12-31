@@ -12,7 +12,7 @@ import {
 import { prepareCommunicationSend } from "./lib/communication-send.js";
 import { prepareHostProcessRun } from "./lib/host-process-prepare.js";
 import { createMcpCore } from "./lib/cogentia-mcp-core.js";
-import { cmdEffectGrant } from "./lib/cogentia-effect-cli.js";
+import { cmdEffectAdmission } from "./lib/cogentia-effect-cli.js";
 
 resetEffectAdmissionStore();
 const mailPrepared = prepareCommunicationSend({
@@ -37,13 +37,13 @@ assert.throws(
   (e) => e.error_class === "invalid_prepare"
 );
 
-const grant = prepareEffectAdmission(prepared, {
+const admission = prepareEffectAdmission(prepared, {
   principal: "principal:test",
   confirm: hash,
 });
-assert.equal(grant.status, "granted");
-assert.equal(grant.payload_hash, hash);
-assert.equal(grant.packet.envelope.packet_kind, "decision");
+assert.equal(admission.status, "admissioned");
+assert.equal(admission.payload_hash, hash);
+assert.equal(admission.packet.envelope.packet_kind, "decision");
 
 resetEffectAdmissionStore();
 const core = createMcpCore({
@@ -56,10 +56,10 @@ for (const name of ["cogentia_git_prepare", "cogentia_git_write", "cogentia_gith
   assert.equal(core.tools.some(tool => tool.name === name), false, name);
 }
 await assert.rejects(
-  () => core.callTool("cogentia_side_effect_grant", { prepared, confirm: "wrong" }),
+  () => core.callTool("cogentia_side_effect_admit", { prepared, confirm: "wrong" }),
   (e) => e.error_class === "confirm_mismatch"
 );
-const viaMcp = await core.callTool("cogentia_side_effect_grant", {
+const viaMcp = await core.callTool("cogentia_side_effect_admit", {
   prepared,
   confirm: hash,
 });
@@ -73,10 +73,10 @@ const exposePath = path.join(dir, "expose.json");
 fs.writeFileSync(exposePath, JSON.stringify(prepared), "utf8");
 try {
   assert.throws(
-    () => cmdEffectGrant(["--from", exposePath, "--json"], process.env),
+    () => cmdEffectAdmission(["--from", exposePath, "--json"], process.env),
     (e) => e.error_class === "confirm_required"
   );
-  const minted = cmdEffectGrant(
+  const minted = cmdEffectAdmission(
     ["--from", exposePath, "--confirm", hash, "--json", "--principal", "principal:cli",
       "--actor", "agent:cli-test", "--mandate", "mandate:cli-test",
       "--budget-reservation", "budget:cli-test", "--account", "account:cli-test",
@@ -84,20 +84,20 @@ try {
     process.env
   );
   assert.equal(minted.ok, true);
-  assert.ok(minted.grant.authorization_id);
-  assert.equal(minted.grant.actor, "agent:cli-test");
-  assert.equal(minted.grant.mandate_ref, "mandate:cli-test");
-  assert.equal(minted.grant.budget_reservation_id, "budget:cli-test");
-  assert.equal(minted.grant.account_id, "account:cli-test");
-  assert.equal(minted.grant.treatment_id, "treatment:cli-test");
-  assert.equal(minted.grant.recovery_ref, "recovery:cli-test");
+  assert.ok(minted.admission.authorization_id);
+  assert.equal(minted.admission.actor, "agent:cli-test");
+  assert.equal(minted.admission.mandate_ref, "mandate:cli-test");
+  assert.equal(minted.admission.budget_reservation_id, "budget:cli-test");
+  assert.equal(minted.admission.account_id, "account:cli-test");
+  assert.equal(minted.admission.treatment_id, "treatment:cli-test");
+  assert.equal(minted.admission.recovery_ref, "recovery:cli-test");
 } finally {
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
 }
 
 const cogentiaJs = fileURLToPath(new URL("./cogentia.js", import.meta.url));
-const help = spawnSync(process.execPath, [cogentiaJs, "effect", "grant", "--help"], { encoding: "utf8" });
+const help = spawnSync(process.execPath, [cogentiaJs, "effect", "admission", "--help"], { encoding: "utf8" });
 assert.equal(help.status, 0);
 assert.match(help.stdout + help.stderr, /confirm/);
 
-console.log(JSON.stringify({ ok: true, test: "effect_grant" }));
+console.log(JSON.stringify({ ok: true, test: "effect_admission" }));
