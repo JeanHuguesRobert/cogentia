@@ -3,6 +3,7 @@ title: "Coding-agent privileged execution and dynamic browser extension architec
 author: "Cogentia contributors"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: 2026-11-06
+last_modified_at: 2026-12-31
 license: CC BY-SA 4.0
 language: en
 status: working-paper
@@ -346,3 +347,19 @@ and Backspace, independent multiline readback and stale-role refusal.
 fixture also passes on its unchanged DOM route. Native rich-text
 materialization is currently Chromium-only; do not claim Firefox
 native parity. The next acceptance test is the open real draft.
+
+## 31 December 2026 — recurrence and correction: conversation concurrency
+
+The Principal again identified the error: the 1.0.34 conversation concurrency
+feature added business logic to the extension despite the available dynamic
+adapter and Core resident observer. Automatic distribution reduced the
+visible friction but did not satisfy the stable-bridge decision. The
+correction is documented in
+[Navigation Assistant — repatriation](../../docs/navigation-assistant.md#fbf--repatriation-to-the-dynamic-library-31-december-2026-291--341--167).
+The reusable evidence is a real Chromium fixture running the same extension
+while the injected projection changes with the rendered conversation state.
+Existing native controls and intentional local/offline fallback are not
+classified as errors merely because they are packaged. The remaining
+cognitive UI/state and explicit export should be examined for reuse of the
+Core and shared browser library rather than proliferating specialized RPCs.
+The ongoing work belongs to #291, #341 and #167, not a new umbrella packet.

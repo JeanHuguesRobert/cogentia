@@ -84,6 +84,7 @@ Operium owns live operational deployment evidence and the service control plane.
 
 - Use Operium profiles, decisions and `operium up` / `operium invoke tool` for operational deployment work.
 - Keep Cogentia responsible for mandate, provenance, instruction governance and corpus navigation.
+- For changes in `browser-extension/`, recover the existing [stable bridge / dynamic browser library decision](research/integration/coding_super_and_navigation_extension_architecture_review_2026-11-06.md#2-the-original-extension-is-a-stable-bridge-with-dynamic-client-libraries) and the [31 December repatriation](docs/navigation-assistant.md#fbf--repatriation-to-the-dynamic-library-31-december-2026-291--341--167).
 - See `research/operium_owns_operational_deploy.md` and Operium’s `docs/magistral-coding-agent-routing.md`.
 
 ## Local validation

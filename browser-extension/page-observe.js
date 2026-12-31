@@ -1,3 +1,7 @@
+// Generic isolated-world event bridge, idempotent on reinjection.
+(()=>{
+if(globalThis.__cogentiaPageObserverInstalled)return;
+globalThis.__cogentiaPageObserverInstalled=true;
 // Isolated-world observer: does not wait for a TUI context probe or debugger.
 const MARK = "data-cogentia-observed";
 const ARIA_ATTRIBUTES = [
@@ -72,7 +76,7 @@ function emit(type, extra = {}) {
 
 function start() {
   const root = document.documentElement;
-  if (!root || root.hasAttribute(MARK)) return;
+  if (!root) return;
   root.setAttribute(MARK, "content");
 
   document.addEventListener("focusin", (event) => {
@@ -91,7 +95,7 @@ function start() {
 
   document.addEventListener("click", (event) => {
     if (typeof event.button === "number" && event.button !== 0) return;
-    emit("click", { target: elementSignature(event.target), modified: Boolean(event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) });
+    emit("click", { trusted: event.isTrusted, target: elementSignature(event.target), modified: Boolean(event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) });
   }, true);
 
   let inputTimer = 0;
@@ -129,56 +133,4 @@ if(location.origin==='http://127.0.0.1:41593'&&location.pathname==='/'&&!locatio
   });
  }
 }
-
-
-// Observe duplicate ChatGPT conversations in this browser profile only.
-// Refresh on focus and periodically while visible; no content is transmitted.
-if(['chatgpt.com','chat.openai.com'].includes(location.hostname)&&location.protocol==='https:'){
-  let banner=null,lastSignature='',checking=false;
-  function showPeers(peers){
-    const signature=JSON.stringify(peers);
-    if(signature===lastSignature&&(!peers.length||banner?.isConnected))return;
-    lastSignature=signature;
-    banner?.remove();banner=null;
-    if(!peers.length)return;
-    banner=document.createElement('div');
-    banner.setAttribute('data-cogentia-conversation-concurrency','');
-    Object.assign(banner.style,{position:'fixed',top:'64px',right:'12px',zIndex:'2147483646',maxWidth:'min(340px,90vw)'});
-    const shadow=banner.attachShadow({mode:'closed'});
-    const card=document.createElement('div');
-    Object.assign(card.style,{font:'13px/1.4 system-ui,sans-serif',padding:'8px 12px',borderRadius:'8px',border:'1px solid #b7791f',background:'#fffbeb',color:'#78350f',boxShadow:'0 2px 6px #0002'});
-    card.setAttribute('role','status');
-    const active=peers.some(p=>p.relation==='active'),different=peers.some(p=>p.relation==='different');
-    const label=document.createElement('div');
-    label.textContent=different?'Cogentia — Risque de fork : repères de messages différents.':active?'Cogentia — Activité observée dans un autre onglet.':'Cogentia — Cette conversation est ouverte dans plusieurs onglets.';
-    card.append(label);
-    peers.forEach((peer,i)=>{
-      const button=document.createElement('button');
-      button.type='button';button.textContent='Rejoindre '+(peers.length===1?'l’autre onglet':'l’onglet '+(i+1));
-      Object.assign(button.style,{display:'inline-block',margin:'4px 4px 0 0',padding:'3px 6px',border:'1px solid #b7791f',borderRadius:'4px',background:'#fff',color:'#78350f',cursor:'pointer',font:'inherit'});
-      button.addEventListener('click',async event=>{
-        if(!event.isTrusted)return;
-        try{const result=await chrome.runtime.sendMessage({type:'cogentia.conversation.activate-peer',targetId:peer.id});if(!result?.ok)void checkPeers();}
-        catch{void checkPeers();}
-      });
-      card.append(button);
-    });
-    shadow.append(card);
-    document.documentElement.append(banner);
-  }
-  async function checkPeers(){
-    if(checking||document.visibilityState!=='visible')return;
-    if(!/^\/c\/[^/]+\/?$/.test(location.pathname)){showPeers([]);return;}
-    checking=true;const url=location.href;
-    try{
-      const result=await chrome.runtime.sendMessage({type:'cogentia.conversation.peers'});
-      if(location.href===url&&result?.ok)showPeers(result.peers||[]);
-      else showPeers([]);
-    }catch{showPeers([]);}finally{checking=false;}
-  }
-  window.addEventListener('focus',checkPeers);
-  window.addEventListener('pageshow',checkPeers);
-  document.addEventListener('visibilitychange',checkPeers);
-  setInterval(checkPeers,5000);
-  void checkPeers();
-}
+})();

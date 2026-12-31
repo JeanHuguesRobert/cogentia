@@ -2,7 +2,7 @@
 import {tabSiteLabel} from './tab-location.js';
 import {tabMemoryRef,tabMemoryRefs,projectDurableBrief,metacognitiveOpportunity} from './tab-memory.js';
 import {createHash} from 'node:crypto';
-import {isConversationUrl,readRenderedTurnBoundary} from '../../../browser-extension/conversation-markdown.js';
+import {isConversationUrl,readRenderedTurnBoundary} from '../../../browser-stdlib/adapters/chatgpt-conversation.js';
 
 export const MODES=['browsers','windows','sites','works'];
 const validBrowser=id=>typeof id==='string'&&/^[A-Za-z0-9._:-]{1,128}$/.test(id);

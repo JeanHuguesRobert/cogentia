@@ -8,14 +8,24 @@ import http from 'node:http';
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
+import {createNavigationGateway} from './ops/navigation-assistant-gateway.js';
+import {createGatewaySession} from './lib/navigation-assistant/gateway-session.js';
+import {createNavigatorConcurrencyObserver} from './lib/navigation-assistant/conversation-concurrency.js';
 const stage=await fs.mkdtemp(path.join(os.tmpdir(),'cognitive-switch-fixture-'));
 const root=fileURLToPath(new URL('../browser-extension/',import.meta.url));
 const extension=path.join(stage,'extension'),profile=path.join(stage,'profile');
-let child,ws,server;
+let child,ws,server,gateway,observer,session;
 async function until(fn,label){for(let i=0;i<80;i++){const value=await fn();if(value)return value;await delay(100);}throw Error('fixture_timeout:'+label);}
 try{
  await fs.cp(root,extension,{recursive:true});
- await fs.writeFile(path.join(extension,'endpoint.json'),'{"endpoint":"ws://127.0.0.1:1/ws"}\n');
+ gateway=createNavigationGateway({instance:'concurrency-fixture'});
+ await gateway.listen(0,['127.0.0.1']);
+ const address='ws://127.0.0.1:'+gateway._bound[0].address().port;
+ const manifestPath=path.join(extension,'manifest.json'),manifest=JSON.parse(await fs.readFile(manifestPath,'utf8'));
+ manifest.host_permissions.push(address+'/*');
+ manifest.content_security_policy.extension_pages+=' '+address;
+ await fs.writeFile(manifestPath,JSON.stringify(manifest));
+ await fs.writeFile(path.join(extension,'endpoint.json'),JSON.stringify({endpoint:address+'/extension',browser_instance_id:'concurrency-fixture'}));
  server=http.createServer((req,res)=>{res.setHeader('content-type','text/html');res.end(req.url==='/work/4'?'<html><head><meta charset="utf-8"><title>Fixture InoxProlog</title></head><body><main><div><h4 data-conversation-role="user">Vous avez dit :</h4><div data-user-message-bubble>Question avec accent é</div></div><div><h4 data-conversation-role="assistant">ChatGPT a dit :</h4><div data-response-body>Réponse locale</div></div><div><h4 data-conversation-role="assistant">ChatGPT a dit :</h4><div data-response-body><div data-dil-render-failed>Impossible de charger cette réponse</div></div></div></main></body></html>':'<!doctype html><title>Fixture '+req.url+'</title><h1>Local synthetic work</h1>');});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const url=n=>`http://127.0.0.1:${server.address().port}/work/${n}`;
@@ -161,17 +171,36 @@ try{
    const r=await send('Runtime.callFunctionOn',{objectId:object.objectId,functionDeclaration:'function(){return this.innerText}',returnByValue:true},id);
    return {text:r.result.value,button:button.nodeId};
  }
+ session=await createGatewaySession(address+'/assistant',{timeoutMs:4000});
+ await until(async()=>(await session.call('browser.instances')).browsers.some(p=>p.browser_instance_id==='concurrency-fixture'&&p.extension_version==='1.0.35'),'real gateway registration');
+ observer=createNavigatorConcurrencyObserver({connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000}),pollMs:1000,ttlMs:10000});
+ observer.start();
  const warning=await until(async()=>{const v=await banner(b.id);return v?.text.includes('Risque de fork')?v:null;},'different rendered boundaries warning');
- const {model}=await send('DOM.getBoxModel',{nodeId:warning.button},b.id);
+ assert.equal(await ev(b.id,"document.querySelector('[data-cogentia-conversation-concurrency]').getAttribute('data-cogentia-conversation-concurrency')"),'core');
+ // The projected warning must evolve without a browser-extension release.
+ await ev(b.id,"document.querySelector('[data-chatgpt-search-message-ids]').setAttribute('data-chatgpt-search-message-ids','r-A');true");
+ await until(async()=>{const v=await banner(b.id);return v?.text.includes('plusieurs instances');},'same-boundary projection');
+ await ev(b.id,"document.querySelector('[data-chatgpt-search-message-ids]').setAttribute('data-chatgpt-search-message-ids','r-B');true");
+ await until(async()=>{const v=await banner(b.id);return v?.text.includes('Risque de fork');},'changed dynamic projection');
+ assert.equal((await session.call('browser.instances')).browsers[0].extension_version,'1.0.35');
+ // Reinject the generic observer twice into the already open page. The
+ // isolated-world listener must remain singular.
+ await sw(`Promise.all([1,2].map(()=>chrome.scripting.executeScript({target:{tabId:${b.tab.id},frameIds:[0]},files:["page-observe.js"]})))`);
+
+ // A programmatically generated click is not an operator gesture.
+ await ev(b.id,"document.querySelector('[data-cogentia-conversation-concurrency] button').click();true");
+ await delay(350);assert.equal((await active()).id,b.tab.id);
+ const {model}=await send('DOM.getBoxModel',{nodeId:(await banner(b.id)).button},b.id);
  const x=(model.content[0]+model.content[4])/2,y=(model.content[1]+model.content[5])/2;
  await send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1},b.id);
  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1},b.id);
  await until(async()=>(await active()).id===a.tab.id,'explicit peer activation');
  await sw(`chrome.tabs.remove(${b.tab.id})`);
  await until(async()=>!(await banner(a.id)),'warning disappears after peer closes');
- console.log('PASS: duplicate ChatGPT fixture URLs, differing response IDs, actual visible warning and trusted activation, removal after peer closes; all provider requests intercepted');
+ console.log('PASS: dynamic Core alert via actual gateway and extension, ignored synthetic click, trusted activation, cleanup; no provider requests and no extension reload');
 
 }finally{
+ observer?.stop();session?.close();
  if(ws)ws.close();if(child&&child.exitCode===null){child.kill();await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(1500)]);if(child.exitCode===null)child.kill('SIGKILL');}
- if(server)server.close();await fs.rm(stage,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+ if(gateway)await gateway.close();if(server)server.close();await fs.rm(stage,{recursive:true,force:true,maxRetries:5,retryDelay:100});
 }

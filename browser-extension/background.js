@@ -1,4 +1,3 @@
-import {inspectConversationPeers,activateConversationPeer,conversationIdentity} from './conversation-markdown.js';
 import {navigatorPanelSender,showPanel} from './side-panel-controls.js';
 import {activateHint} from './cognitive-switch.js';
 import { createOwnedChatgptTabs } from "./owned-chatgpt-tabs.js";
@@ -191,7 +190,9 @@ async function handleCommand(message) {
     }
     try {
       const tab = await chrome.tabs.get(tabId);
+      if(message.params?.expectedUrl!==undefined)ensureExpectedUrl(tab,message.params);
       if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true });
+      if(message.params?.expectedUrl!==undefined)await ensureSameDocumentTarget(tab,message.params);
       const active = await chrome.tabs.update(tabId, { active: true });
       await announceActiveTab();
       trace("info", "tab-activated", { tab: { id: active.id, title: active.title || "", url: active.url || "" } });
@@ -374,10 +375,24 @@ const endpointReady = loadEndpoint().then((config) => {
 function wakeConnection() {
   void endpointReady.then(connect);
 }
+async function restorePageObserver(tabId){
+  try{
+    const tab=await chrome.tabs.get(tabId);
+    if(!/^https?:\/\//i.test(tab.url||'')||tab.pendingUrl||tab.discarded||tab.frozen)return;
+    await chrome.scripting.executeScript({target:{tabId,frameIds:[0]},files:['page-observe.js']});
+  }catch{/* internal, unavailable or navigating document */}
+}
+async function restoreActiveObservers(){
+  const tabs=await chrome.tabs.query({active:true});
+  await Promise.all(tabs.map(t=>restorePageObserver(t.id)));
+}
+chrome.runtime.onStartup.addListener(()=>void restoreActiveObservers());
+chrome.runtime.onInstalled.addListener(()=>void restoreActiveObservers());
+void restoreActiveObservers().catch(()=>{});
 chrome.runtime.onStartup.addListener(wakeConnection);
 chrome.runtime.onInstalled.addListener(wakeConnection);
 wakeConnection();
-chrome.tabs.onActivated.addListener(({tabId}) => { ownedChatgptTabs.relinquishDocument(tabId); announceActiveTab().catch((error) => emit({ type: "bridge.error", message: error.message })); });
+chrome.tabs.onActivated.addListener(({tabId}) => { void restorePageObserver(tabId); ownedChatgptTabs.relinquishDocument(tabId); announceActiveTab().catch((error) => emit({ type: "bridge.error", message: error.message })); });
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status) notify(`page.navigation${changeInfo.status === "loading" ? "Started" : "Completed"}`, { tab: { id: tabId, title: tab.title || "", url: tab.url || "" } });
 });
@@ -433,16 +448,4 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
  if(!navigatorPanelSender(sender,chrome.runtime.id)){reply({ok:false,error:'navigator_sender_required'});return false;}
  showPanel(chrome.sidePanel,sender.tab.windowId).then(()=>reply({ok:true}),e=>reply({ok:false,error:String(e.message)}));
  return true;
-});
-
-// Local-only conversation concurrency; never emitted on the bridge.
-chrome.runtime.onMessage.addListener((message,sender,reply)=>{
-  if(!['cogentia.conversation.peers','cogentia.conversation.activate-peer'].includes(message?.type))return false;
-  if(sender.id!==chrome.runtime.id||sender.frameId!==0||sender.url!==sender.tab?.url||
-     !conversationIdentity(sender.url)){reply({ok:false});return false;}
-  const operation=message.type==='cogentia.conversation.peers'
-    ?inspectConversationPeers(chrome,sender.tab)
-    :activateConversationPeer(chrome,sender.tab,message.targetId);
-  operation.then(result=>reply({ok:true,...result}),()=>reply({ok:false}));
-  return true;
 });

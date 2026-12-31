@@ -3,7 +3,7 @@ title: "Navigation Assistant — local Brave and hosted browser operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-07"
-last_modified_at: "2026-12-27"
+last_modified_at: "2026-12-31"
 status: working-paper
 license: MIT
 language: en
@@ -2294,7 +2294,7 @@ Related regression test: `scripts/lib/browser-rendered-composition.test.js` — 
 The Navigation Assistant now includes the bounded [published-article revision recipe](substack-draft-navigation.md#réviser-un-article-déjà-publié--28-décembre-2026-ubikia-45-navigation-291). It prepares typed additive changes against the verified public baseline and the native editor snapshot; it preserves existing nodes, validates the effect independently, and leaves Update to the author. Observation of the resulting public HTML is separate from the editor effect. The existing Ubikia appearance remains the same; successive snapshots and directed editorial links are recorded idempotently. Reuse this library and the existing tab lease, not an ad hoc sequence of clicks or a second publication.
 
 
-## Local conversation concurrency warning (31 December 2026; #341 / #167)
+## Local conversation concurrency warning (31 December 2026; #341 / #167) — historical 1.0.34 implementation
 
 The 1.0.34 Chromium extension compares ChatGPT conversation identity across
 tabs in the same browser profile (ignoring URL search and fragment). A local
@@ -2322,3 +2322,59 @@ installation convergence and operation on the Principal's already-open
 provider pages are separate observations. Existing pages may need to be
 reopened or refreshed after extension reload; do not reload conversations
 with unsent work on the Principal's behalf.
+
+### FBF — repatriation to the dynamic library (31 December 2026; #291 / #341 / #167)
+
+The Principal identified the 1.0.34 increment as a recurrence of the
+[November 6 architectural drift](../research/integration/coding_super_and_navigation_extension_architecture_review_2026-11-06.md#2-the-original-extension-is-a-stable-bridge-with-dynamic-client-libraries).
+Do not conflate automatic extension distribution with dynamic extensibility.
+
+The 1.0.35 migration removes the two specialized conversation message
+handlers, the per-page concurrency poll, the site-specific turn-boundary
+observer and the comparison logic from the extension. The canonical
+ChatGPT metadata adapter and replaceable in-page renderer now live in
+`browser-stdlib/adapters/chatgpt-conversation.js`. Core's existing managed
+Navigator hosts the concurrency projection in
+`scripts/lib/navigation-assistant/conversation-concurrency.js`:
+reuse browser inventory, scoped events, existing tab leases, `page.evaluate`
+and `tabs.activate`. Group duplicate conversations across connected
+Chromium instances, independent of query/fragment; only those groups
+require DOM reads. An observation contains rendered identifiers, not
+conversation text. The Core holds temporary peer/gesture correlations,
+not a new registry or persistent transcript. The renderer is dynamically
+supplied and expires if no longer maintained. The warning can be unavailable
+when the Core or bridge is unavailable. The native Android client is still
+outside the observed inventory.
+
+A trusted click from the existing isolated event observer is matched to
+a current projection and exact source/target identities before focusing
+the selected peer. No automatic focus, submission, closing or refresh.
+The only added native substrate behavior is generic: report click trust,
+restore the idempotent isolated observer in already open/activated web
+documents, and accept the existing exact-URL guard on native activation.
+No new extension permission or RPC. This is a one-time migration of
+the native bridge, not a release requirement for future warning changes.
+
+The local panel and popup have a distinct, intentionally local role:
+native browser controls, local associations and resume cache, and explicit
+offline Markdown download. Do not remove them or their profile-local data
+under the guise of thinning the bridge. Their application logic and the
+duplicate work-state model remain candidates for convergence with the
+existing Core and dynamic library; establish actual local/offline use and
+data migration before removing their fallback. The Core page remains the
+evolving, multi-browser surface. Keep provider adapters and new cognitive
+behavior outside the extension by default. Keep the native form input,
+ownership, reload and panel capabilities where the Chromium APIs are
+actually needed.
+
+Qualification: the existing isolated Chromium fixture now uses a real
+loopback Gateway and the dynamic Core projection. Synthetic provider
+requests are intercepted. The test changes rendered response identifiers
+and observes the warning change without a new extension release, reinjects
+the generic observer into the same open document, rejects an untrusted
+click, confirms native peer activation and removal of the alert when the
+peer closes. Unit tests cover different browser IDs with overlapping native
+tab IDs, stale target, unknown observations, and no unrelated conversation
+reads. No user conversation was submitted or closed by these tests.
+Actual installation convergence and the managed service's observation
+remain distinct from fixture qualification.
