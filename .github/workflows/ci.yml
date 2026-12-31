@@ -85,6 +85,10 @@ jobs:
           import {resolveLogicalMissionAttempt} from "../inseme/packages/cop-core/src/logical-agent-mission.js";
           import {createSqliteCopEventLookup} from "../inseme/packages/cop-core/src/sqlite-cop-event-lookup.js";
           import {createSqliteCopEventStore} from "../inseme/packages/cop-core/src/sqlite-cop-event-store.js";
+          import {projectPurposeDomainAct} from "../inseme/packages/cop-core/src/purpose-domain-delegation.js";
+          import {isCloudflareFreeChatRequest} from "../inseme/packages/magistral/src/cloudflare-free-chat.js";
+          assert.equal(typeof projectPurposeDomainAct, "function");
+          assert.equal(typeof isCloudflareFreeChatRequest, "function");
           import "./scripts/lib/john-cop-existing-store.js";
           import "./scripts/lib/john-protected-standing-issuer.js";
           assert.equal(typeof readMandateEvents, "function");
