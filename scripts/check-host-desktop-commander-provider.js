@@ -19,10 +19,10 @@ import {
 } from "./lib/desktop-commander-provider.js";
 import { createHostCapabilityRouter, ensureHostCapabilityModules } from "./lib/host-capability-router.js";
 import {
-  grantSideEffectAuthorization,
-  resetAuthorizationStore,
+  recordEffectAdmission,
+  resetEffectAdmissionStore,
   buildHostFsWritePayload,
-} from "./lib/side-effect-authorization.js";
+} from "./lib/effect-admission.js";
 import { createMcpCore, PRIVATE_READ_TOOLS, MUTATE_TOOLS } from "./lib/cogentia-mcp-core.js";
 import { invokeCapability, registerModule } from "./lib/v3-modules.js";
 
@@ -243,7 +243,7 @@ await check("read-only capability works against a fixture", async () => {
 });
 
 await check("effectful capability without authorization is rejected before DC-MCP", async () => {
-  resetAuthorizationStore();
+  resetEffectAdmissionStore();
   const dir = fixtureDir();
   const callLog = path.join(dir, "calls.jsonl");
   const provider = new DesktopCommanderProvider({
@@ -293,7 +293,7 @@ await check("FBF #318: built-in Desktop Commander rejects mismatched Windows tar
 });
 
 await check("trace records semantic capability + target + provider without leaking content", async () => {
-  resetAuthorizationStore();
+  resetEffectAdmissionStore();
   const dir = fixtureDir();
   const provider = new DesktopCommanderProvider({
     spawn: fakeDesktopCommanderSpawn(),
@@ -398,14 +398,14 @@ await check("Cogentia-MCP surface does not expose raw DC tools", async () => {
   );
   assert.equal(fs.existsSync(path.join(dir, "evil.txt")), false);
 
-  resetAuthorizationStore();
+  resetEffectAdmissionStore();
   const okPath = path.join(dir, "ok.txt");
   const payload = buildHostFsWritePayload({
     path: okPath,
     content: "authorized-write",
     target: "node:test",
   });
-  const authorization = grantSideEffectAuthorization({
+  const authorization = recordEffectAdmission({
     principal: "principal:test",
     action_class: "host.fs.write",
     target: { node: "node:test", path: okPath },
@@ -425,7 +425,7 @@ await check("Cogentia-MCP surface does not expose raw DC tools", async () => {
 });
 
 await check("authorized write then replay of the same authorization fails", async () => {
-  resetAuthorizationStore();
+  resetEffectAdmissionStore();
   const dir = fixtureDir();
   const provider = new DesktopCommanderProvider({
     spawn: fakeDesktopCommanderSpawn(),
@@ -442,7 +442,7 @@ await check("authorized write then replay of the same authorization fails", asyn
     content: "once",
     target: "node:test",
   });
-  const authorization = grantSideEffectAuthorization({
+  const authorization = recordEffectAdmission({
     principal: "principal:test",
     action_class: "host.fs.write",
     target: { node: "node:test", path: targetPath },
@@ -466,7 +466,7 @@ await check("authorized write then replay of the same authorization fails", asyn
 });
 
 await check("Finding A: write authorization binds exact content digest and rejects modified content", async () => {
-  resetAuthorizationStore();
+  resetEffectAdmissionStore();
   const dir = fixtureDir();
   const provider = new DesktopCommanderProvider({
     spawn: fakeDesktopCommanderSpawn(),
@@ -483,7 +483,7 @@ await check("Finding A: write authorization binds exact content digest and rejec
     content: "content A: original safe payload",
     target: "node:test",
   });
-  const authorization = grantSideEffectAuthorization({
+  const authorization = recordEffectAdmission({
     principal: "principal:test",
     action_class: "host.fs.write",
     target: { node: "node:test", path: targetPath },
@@ -572,7 +572,7 @@ await check("Finding B: filesystem boundary rejects .. traversal and symlink esc
         content: "escape-write",
         target: "node:test",
       });
-      const authGrant = grantSideEffectAuthorization({
+      const authGrant = recordEffectAdmission({
         principal: "principal:test",
         action_class: "host.fs.write",
         target: { node: "node:test", path: escapedNewChild },
