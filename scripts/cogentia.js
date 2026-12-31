@@ -24,6 +24,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
+import { parseEnv } from "node:util";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {openJohnCompositeRuntime} from "./lib/agent-composite-runtime.js";
@@ -42,6 +43,7 @@ import { createGunzip, createGzip } from "node:zlib";
 import * as js_yaml from "js-yaml";
 import { DAEMON_PLUGINS, DAEMON_PLUGIN_ROUTES, loadDaemonPlugins, dispatchPluginRoute } from "./daemon_plugins/registry.js";
 import { buildIssueGraph, renderIssueGraph } from "./lib/issue-graph.js";
+import { createWorkGraph, normalizeWorkDeclaration } from "./lib/work-graph.js";
 import { readPublishedFileAtRevision } from "./lib/corpus-sleep-cycle/published-corpus.js";
 import { runIssuesTaxonomy } from "./ops/issues-taxonomy-cli.js";
 import {
@@ -351,6 +353,7 @@ const PUBLIC_DAEMON_GET_ROUTES = new Set([
   "/api/context/pack",
   "/api/context/pack-batch",
   "/api/issues/graph",
+  "/api/work/graph",
   "/api/issues/list",
   "/api/cli/code/search",
   "/api/views/snapshot",
@@ -394,6 +397,7 @@ const DAEMON_LOOPBACK_POST_ROUTES = new Set([
   "/api/ops/continuations/emit",
   "/api/ops/issues/sync",
   "/api/ops/concepts/init",
+  "/api/ops/work/graph",
 ]);
 /**
  * Host-local read endpoints whose metadata is not suitable for the public
@@ -1223,6 +1227,11 @@ Context Gateway:
   GET /api/context/search  Short citable retrieval over the Markdown index.
   GET /api/context/pack    Deterministic, budgeted context for agents.
   GET /api/issues/graph    Read-only issue graph over tracked GitHub work items.
+  work graph [--scope public|private] [--id ID] [--direction upstream|downstream]
+             [--detail summary|full] [--refresh] [--json]
+  work declare ID --label TEXT [--state TEXT]  Declare a potential work in its owning Issue.
+  work relate|unrelate SUBJECT PREDICATE OBJECT  Persist or retract a source-owned relation.
+  GET /api/work/graph     Resident work graph; POST /api/ops/work/graph via existing write admission.
   scripts/cogentia-mcp.js  MCP stdio adapter; corpus retrieval uses the daemon.
                            Private memory capture runs locally; no direct SQLite access.
   Docs: docs/cogentia-context-gateway.md and docs/cogentia-mcp.md
@@ -2358,6 +2367,67 @@ registerModule({
     if (!repoObj) return { ok: false, error: "unknown_repo", repo };
     return initConceptsAndIndex(repoObj);
   },
+});
+
+// Work graph (#402): resident projection; existing v3 governance on every surface.
+const residentWorkGraph = createWorkGraph();
+function workGraphContext(){
+  const local=tryLoadContext();
+  if(local)return local;
+  const file=path.join(judgmentRegistryRoot(process.env),".cogentia.json");
+  return normalizeRegistryContext(JSON.parse(fs.readFileSync(file,"utf8")),file);
+}
+// Reuse the existing host-local JHN service binding; no new credential.
+function workGraphJhnBinding(){
+  if(process.env.COGENTIA_MCP_JHN_MUTATE!==undefined||process.env.COGENTIA_MCP_JHN_TOKEN!==undefined)
+    return {COGENTIA_MCP_JHN_MUTATE:process.env.COGENTIA_MCP_JHN_MUTATE,COGENTIA_MCP_JHN_TOKEN:process.env.COGENTIA_MCP_JHN_TOKEN};
+  try{
+    const file="/srv/cogentia/secrets/jhn-mcp.env",st=fs.lstatSync(file);
+    if(!st.isFile()||st.isSymbolicLink()||st.uid!==process.getuid()||(st.mode&0o077)!==0)return {};
+    const existing=parseEnv(fs.readFileSync(file,"utf8"));
+    return {COGENTIA_MCP_JHN_MUTATE:existing.COGENTIA_MCP_JHN_MUTATE,COGENTIA_MCP_JHN_TOKEN:existing.COGENTIA_MCP_JHN_TOKEN};
+  }catch{return {};}
+}
+function workGraphCallerAuth(req,view){
+  const normal=daemonResolveAuth(req,view);
+  if(normal.auth==="jhn"||daemonHasAdminToken(req))return normal;
+  if(!daemonIsLoopback(req)||!req.headers.authorization)
+    return resolveCallerAuth({}, {headers:req.headers,view:"public"});
+  return resolveCallerAuth(workGraphJhnBinding(),{headers:req.headers,view:"public"});
+}
+function workGraphClientHeaders(url){
+  if(process.env.COGENTIA_ADMIN_TOKEN)return {Authorization:"Bearer "+process.env.COGENTIA_ADMIN_TOKEN};
+  if(!["127.0.0.1","localhost","[::1]"].includes(url.hostname))return {};
+  const b=workGraphJhnBinding();
+  return /^(1|true|yes)$/i.test(b.COGENTIA_MCP_JHN_MUTATE||"")&&b.COGENTIA_MCP_JHN_TOKEN
+    ?{Authorization:"Bearer "+b.COGENTIA_MCP_JHN_TOKEN,"X-Cogentia-Actor":"agent:jhn","X-Cogentia-Entry":"public"}:{};
+}
+function workGraphAdmission(ctx) {
+  const admitted = new Map();
+  for (const repo of ctx.repos) {
+    const visibility = repoVisibility(repo);
+    if (!["public","private"].includes(visibility)) continue;
+    if (visibility === "public" && repoPublicPresence(repo) !== "full") continue;
+    try {
+      const exact = resolveIssueRepo(ctx, repo.name).full_name;
+      if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(exact || ""))
+        admitted.set(exact.toLowerCase(), visibility);
+    } catch { /* no registered source identity */ }
+  }
+  return admitted;
+}
+registerModule({
+  id:"work.graph.read", kind:"capability_provider", provides:{capabilities:["work.graph.read"]},
+  governance:{requires:({options})=>[{locker:options?.scope==="private"?"private":"public",mode:"read"}]},
+  run:({ctx,options})=>residentWorkGraph.read(workGraphAdmission(ctx),options)
+});
+registerModule({
+  id:"work.graph.write", kind:"capability_provider", provides:{capabilities:["work.graph.write"]},
+  governance:{requires:({ctx,declaration})=>{
+    const d=normalizeWorkDeclaration(declaration),repo=d.subject.split("/").slice(3,5).join("/");
+    return [{locker:workGraphAdmission(ctx).get(repo)==="public"?"public":"private",mode:"write"}];
+  }},
+  run:({ctx,declaration})=>residentWorkGraph.write(workGraphAdmission(ctx),declaration)
 });
 
 function cmdState() {
@@ -4681,6 +4751,8 @@ async function cmdDaemon() {
     });
   });
   server.listen(port, host, () => {
+    void invokeCapability("work.graph.read",{ctx,options:{detail:"summary"}},{auth:CLI_TRUSTED_AUTH})
+      .catch(error=>daemonTrace({event:"work_graph_bootstrap_error",message:error.message}));
     console.log(`Cogentia Local daemon listening on http://${host}:${port}`);
     console.log(`Daemon traces: ${daemonLogPath()}`);
     if (withMcp) {
@@ -5233,6 +5305,35 @@ async function handleDaemonRequest(req, res) {
       view,
     });
     return daemonJson(res, result.ok ? 200 : (result.error === "repository_not_visible" ? 403 : 502), result);
+  }
+  if (req.method === "GET" && url.pathname === "/api/work/graph") {
+    const scope = url.searchParams.get("scope") || "public";
+    const caller = workGraphCallerAuth(req,view);
+    const auth = view === FULL_VIEW && daemonHasAdminToken(req) && caller.lockers.private.read !== true
+      ? {...caller,lockers:{...caller.lockers,private:{...caller.lockers.private,read:true}}} : caller;
+    const options = {scope,detail:url.searchParams.get("detail")||"summary",
+      id:url.searchParams.get("id"),direction:url.searchParams.get("direction"),
+      depth:boundedInteger(url.searchParams.get("depth"),4,0,20),
+      refresh:parseBoolean(url.searchParams.get("refresh")) && (caller.allowMutate || daemonHasAdminToken(req))};
+    try {
+      const result=await invokeCapability("work.graph.read",{ctx:ctx||loadContext(),options},{auth});
+      return daemonJson(res,result.ok?200:404,result);
+    } catch(error) {
+      return daemonJson(res,error.error_class==="tier_forbidden"?403:400,{ok:false,error:error.error_class||"work_graph_read_failed"});
+    }
+  }
+  if (req.method === "POST" && url.pathname === "/api/ops/work/graph") {
+    const auth=workGraphCallerAuth(req,view);
+    if(!auth.allowMutate || (auth.auth==="admin"&&!daemonHasAdminToken(req)))
+      return daemonJson(res,403,{ok:false,error:"tier_forbidden"});
+    try {
+      const declaration=await parseJsonBody(req);
+      const result=await invokeCapability("work.graph.write",{ctx:ctx||loadContext(),declaration},{auth});
+      return daemonJson(res,200,result);
+    }catch(error){
+      return daemonJson(res,error.error_class==="tier_forbidden"?403:400,
+        {ok:false,error:error.error_class||"work_graph_write_failed",message:error.message});
+    }
   }
   if (req.method === "GET" && url.pathname === "/api/issues/graph") {
     const effectiveCtx = ctx || loadContext();
@@ -6981,6 +7082,54 @@ function cmdDashboard(sub) {
 }
 
 async function cmdWorkObserve(sub) {
+  if(sub==="graph"){
+    const scope=valueFlag("--scope")||"public",id=valueFlag("--id")||null;
+    const direction=valueFlag("--direction")||null,depth=Number(valueFlag("--depth")??4);
+    const detail=valueFlag("--detail")||"full",refresh=takeFlag("--refresh");
+    const explicitCtx=hasFlag("--registry")?loadContext():null,local=takeFlag("--local");
+    const daemon=normalizeDaemonClientUrl(valueFlag("--daemon-url")||process.env.COGENTIA_DAEMON_URL||"http://127.0.0.1:8790");
+    if(argv.length||!["public","private"].includes(scope)||!["full","summary"].includes(detail)||!Number.isInteger(depth)||depth<0||depth>20)throw Error("Invalid work graph query");
+    let result;
+    if(!local){
+      const url=new URL("/api/work/graph",daemon);
+      for(const [k,v] of Object.entries({scope,id,direction,depth,detail,refresh:refresh?"1":null,view:"full"}))if(v!==null)url.searchParams.set(k,String(v));
+      try {
+        const response=await fetch(url,{headers:workGraphClientHeaders(url),signal:AbortSignal.timeout(60000),redirect:"error"});
+        result=await response.json();
+        if(response.status===404&&result.error==="not_found")result=undefined;
+      }catch{ /* same capability locally if daemon unavailable */ }
+    }
+    if(!result) result=await invokeCapability("work.graph.read",{ctx:explicitCtx||workGraphContext(),options:{scope,id,direction,depth,detail,refresh,autoRefresh:false}},{auth:CLI_TRUSTED_AUTH});
+    if(!result.ok)process.exitCode=1;
+    return output(result,JSON.stringify(result,null,2));
+  }
+  if(sub==="declare"||sub==="relate"||sub==="unrelate"){
+    const subject=argv.shift(),declaration=sub==="declare"
+      ? {op:sub,subject,label:valueFlag("--label"),...(argv.includes("--state")?{state:valueFlag("--state")}:{})}
+      : {op:sub,subject,predicate:argv.shift(),object:argv.shift()};
+    const explicitCtx=hasFlag("--registry")?loadContext():null,local=takeFlag("--local");
+    const daemon=normalizeDaemonClientUrl(valueFlag("--daemon-url")||process.env.COGENTIA_DAEMON_URL||"http://127.0.0.1:8790");
+    if(argv.length)throw Error("Usage: work declare ID --label TEXT [--state TEXT] | work relate|unrelate SUBJECT PREDICATE OBJECT");
+    let result;
+    const headers=workGraphClientHeaders(daemon);
+    if(!local&&headers.Authorization){
+      const url=new URL("/api/ops/work/graph",daemon);url.searchParams.set("view","full");
+      const response=await fetch(url,{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify(declaration),signal:AbortSignal.timeout(120000),redirect:"error"});
+      result=await response.json();
+    }else{
+      result=await invokeCapability("work.graph.write",{ctx:explicitCtx||workGraphContext(),declaration},{auth:CLI_TRUSTED_AUTH});
+      result.resident_refresh="pending";
+      try{
+        const d=normalizeWorkDeclaration(declaration),u=new URL("/api/work/graph",daemon);
+        for(const [k,v] of Object.entries({refresh:"1",view:"full",scope:"private",id:d.subject}))u.searchParams.set(k,v);
+        const response=await fetch(u,{headers:workGraphClientHeaders(u),signal:AbortSignal.timeout(60000),redirect:"error"});
+        if(response.ok){const observed=await response.json();if(observed.ok)result.resident_refresh="observed";}
+      }catch{}
+    }
+    if(!result.ok)process.exitCode=1;
+    return output(result,JSON.stringify(result,null,2));
+  }
+
   if(sub==='respond'){
     const principal_ref=valueFlag('--principal'),identity_ref=valueFlag('--identity')||principal_ref;
     const registryRoot=judgmentRegistryRoot(),continuationsPath=valueFlag('--continuations-store')||judgmentStorePath();

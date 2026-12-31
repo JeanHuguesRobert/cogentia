@@ -712,3 +712,38 @@ owner and reply slot, plus the particular class's fields. It returns only a
 fingerprinted proposal, with no provider execution, queue entry, COP mandate
 or inferred executable handler. Existing producers do **not** automatically
 invoke this new preparer yet; integration is intentionally incremental.
+
+## Resident work graph (#402 / #341)
+
+The operational graph is a reconstructible RAM projection of registered open
+GitHub Issues (independent of the cpkt label), prospective local work and
+source-owned relations. It starts from the committed CPS Issue archive and
+reconciles open lists and changed Issues/comments from GitHub. Coverage and
+observation dates are explicit; closed or unobserved referenced nodes are
+stubs, not proof of accomplished work. The document-oriented issues graph
+is unchanged.
+
+CLI, HTTP and MCP invoke the same v3 work.graph.read/write capabilities:
+
+```sh
+node scripts/cogentia.js work graph --detail summary --json
+node scripts/cogentia.js work graph --id owner/repo#123 --direction upstream --json
+node scripts/cogentia.js work declare owner/repo#123::local-label --label "Potential work" --state reserved --json
+node scripts/cogentia.js work relate owner/repo#123::local-label depends_on owner/repo#456 --json
+node scripts/cogentia.js work unrelate owner/repo#123::local-label depends_on owner/repo#456 --json
+```
+
+GET /api/work/graph and MCP cogentia_work_graph read a summary by default,
+or detail=full, an exact id, optional direction/depth, scope=public|private
+and refresh. POST /api/ops/work/graph and MCP cogentia_work_graph_write
+accept {op,subject,label,state?} for declare or {op,subject,predicate,object}
+for relate/unrelate. The owner Issue journal contains the small explicit
+declaration; its actual comment is re-read and its URL returned. Existing
+JHN/admin admission applies, with both endpoints filtered before exposure.
+The existing host-local JHN credential binding is reused, not duplicated.
+CLI --local selects the trusted local capability instead of the daemon.
+A potential work has a stable local label in its owning Issue; no new
+Issue is required. Relations may be withdrawn, without erasing history.
+Prose references are potential_reference, never automatically depends_on.
+Janus traverses declared dependencies. No work commissioning, authority
+grant, automatic launch or independent persistent graph store is implied.

@@ -99,6 +99,7 @@ export const MUTATE_TOOLS = new Set([
   "cogentia_continuation_result_submit",
   "cogentia_continuation_emit",
   "cogentia_issues_sync",
+  "cogentia_work_graph_write",
   "cogentia_concepts_init",
   "cogentia_host_fs_write",
   "cogentia_host_process_run",
@@ -621,6 +622,26 @@ export const TOOLS = [
       },
       additionalProperties: false,
     },
+  },
+  {
+    name:"cogentia_work_graph",
+    description:"Read the resident graph of open work, potential work and declared relations. Summary by default; exact entity or upstream/downstream dependencies by ID. Lexical references are not dependencies. Coverage and freshness are explicit.",
+    inputSchema:{type:"object",properties:{
+      scope:{type:"string",enum:["public","private"]},detail:{type:"string",enum:["summary","full"]},
+      id:{type:"string",maxLength:500},direction:{type:"string",enum:["upstream","downstream"]},
+      depth:{type:"integer",minimum:0,maximum:20},refresh:{type:"boolean"}
+    },additionalProperties:false}
+  },
+  {
+    name:"cogentia_work_graph_write",
+    _meta:{"cogentia/catalogueRole":"operator"},
+    description:"Declare a potential work or assert/retract a typed relation in its owning GitHub Issue journal. Re-read the actual source; no dispatch, task commission or grant.",
+    inputSchema:{type:"object",properties:{
+      op:{type:"string",enum:["declare","relate","unrelate"]},subject:{type:"string",maxLength:500},
+      label:{type:"string",maxLength:240},state:{type:"string",maxLength:120},
+      predicate:{type:"string",enum:["has_part","depends_on","references","derived_from","supersedes","contradicts"]},
+      object:{type:"string",maxLength:500}
+    },required:["op","subject"],additionalProperties:false}
   },
   {
     name: "cogentia_guide_resolve",
@@ -2465,6 +2486,10 @@ export function createMcpCore(env = process.env, extras = {}) {
           state: enumOptional(args.state, ["open", "closed", "all"], "state") || "open",
           limit: boundedOptional(args.limit, 1, 100) || 25,
         });
+      case "cogentia_work_graph":
+        return daemonGet("/api/work/graph",args,{auth});
+      case "cogentia_work_graph_write":
+        return daemonPost("/api/ops/work/graph",args,{auth});
       case "cogentia_guide_resolve":
         requireString(args.query, "query");
         return daemonGet("/api/context/guide-resolve", { q: args.query });
@@ -3473,6 +3498,11 @@ export function createMcpCore(env = process.env, extras = {}) {
       headers["X-Cogentia-Entry"] = "public";
     }
     if (options.privateRead === true) headers["X-Cogentia-Private-Read"] = "attested";
+    if(view!=="full" && options.auth?.auth==="jhn" && options.auth.reason==="jhn_attested"){
+      const token=String(env.COGENTIA_MCP_JHN_TOKEN||"");
+      if(token)headers.Authorization="Bearer "+token;
+      if(options.auth.actor)headers["X-Cogentia-Actor"]=options.auth.actor;
+    }
     let response;
     try {
       response = await fetch(url, { method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(requestTimeoutMs) });
