@@ -136,8 +136,7 @@
             "minLength": 1,
             "maxLength": 160,
             "description": "Canonical COP reservation for super execution; not a credential or additional authority."
-          },
-
+          }
         },
         "required": [],
         "additionalProperties": false
