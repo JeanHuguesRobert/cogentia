@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
+import {STANDING_MANDATE_REF} from '../lib/john-standing-host-policy.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 import {isProtectedFile} from './root-principal-effect-issue.mjs';
 const COP='/var/lib/cogentia-super/canonical-authority.sqlite';
@@ -14,7 +15,7 @@ const deny=error=>({ok:false,error,grants_authority:false});
 export function reconcileCompletedEffect({store,grant,logEntries,authorization_id}={}){
  if(!store?.listTopic||!store?.append||!grant||grant.authorization_id!==authorization_id||!grant.consumed_at||
   grant.authority_origin!=='principal'||grant.single_use!==true||grant.action_class!=='host.process.run'||
-  grant.principal!=='principal:jhn'||grant.actor!=='agent:jhn'||grant.mandate_ref!=='mandate:jhn:maintenance'||
+  grant.principal!=='principal:jhn'||grant.actor!=='agent:jhn'||grant.mandate_ref!==STANDING_MANDATE_REF||
   typeof grant.budget_reservation_id!=='string'||!grant.budget_reservation_id||
   typeof grant.payload_hash!=='string'||!Array.isArray(logEntries))return deny('trusted_consumed_grant_required');
  const reserved=logEntries.filter(e=>e.event==='cop_reserve'&&e.authorization_id===authorization_id&&e.payload_hash===grant.payload_hash);
