@@ -109,7 +109,7 @@ export const MUTATE_TOOLS = new Set([
   "cogentia_agent_mail_send",
   "cogentia_agent_mail_provision",
   "cogentia_side_effect_record",
-  "cogentia_side_effect_grant",
+  "cogentia_side_effect_admit",
   "operium_calendar_schedule",
   // These public-looking operational tools can write state or initiate work.
   "cogentia_agent_member_declare",
@@ -1182,7 +1182,7 @@ export const TOOLS = [
     name: "operium_calendar_schedule",
     _meta: { "cogentia/catalogueRole": "operator" },
     description: "Register a bounded one-shot wake through a configured trusted host and independently issued exact Principal grant. Does not authorize the future handler. Pilot only.",
-    inputSchema: {type:"object",properties:{node_id:{type:"string"},wake:{type:"object"},side_effect_authorization:{type:"object"}},required:["node_id","wake","side_effect_authorization"],additionalProperties:false},
+    inputSchema: {type:"object",properties:{node_id:{type:"string"},wake:{type:"object"},effect_admission:{type:"object"}},required:["node_id","wake","effect_admission"],additionalProperties:false},
   },
   {
     name: "cogentia_fracta2_shell_probe",
@@ -1260,7 +1260,7 @@ export const TOOLS = [
         target: { type: "string" },
         provider: { type: "string" },
         mandate: { type: "string" },
-        side_effect_authorization: { type: "object" },
+        effect_admission: { type: "object" },
       },
       required: ["path", "content"],
       additionalProperties: false,
@@ -1286,7 +1286,7 @@ export const TOOLS = [
   {
     name: "cogentia_host_process_run",
     _meta: { "cogentia/catalogueRole": "operator" },
-    description: "Run a bounded host command via Cogentia semantic host.process.run. Private mutate; requires a verified standing mission or an exact payload-bound effect grant. For an authenticated standing mission in normal mode, omit mandate and side_effect_authorization so the server resolves the caller mandate and canonical COP budget. Super requires its own independently authorized privileged effect. Never available anonymously.",
+    description: "Run a bounded host command via Cogentia semantic host.process.run. Private mutate; requires a verified standing mission or an exact payload-bound effect grant. For an authenticated standing mission in normal mode, omit mandate and effect_admission so the server resolves the caller mandate and canonical COP budget. Super requires its own independently authorized privileged effect. Never available anonymously.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1305,7 +1305,7 @@ export const TOOLS = [
         target: { type: "string", description: "Target host node id" },
         provider: { type: "string", description: "Provider id (e.g. unix-process)" },
         mandate: { type: "string", description: "Normally omit: the authenticated transport mandate is resolved by the server. If supplied, use the caller transport label, not the canonical COP root mandate reference." },
-        side_effect_authorization: { type: "object", description: "Omit for a verified standing mission in normal mode. Otherwise transmit the complete minted authorization object verbatim; do not reconstruct it from selected fields." },
+        effect_admission: { type: "object", description: "Omit for a verified standing mission in normal mode. Otherwise transmit the complete minted authorization object verbatim; do not reconstruct it from selected fields." },
       },
       required: [],
       additionalProperties: false,
@@ -1373,10 +1373,10 @@ export const TOOLS = [
     },
   },
   {
-    name: "cogentia_side_effect_grant",
+    name: "cogentia_side_effect_admit",
     _meta: { "cogentia/catalogueRole": "operator" },
     description:
-      "Mint a #171 side_effect_authorization after EXPOSE. Requires the prepared envelope and confirm=payload_hash (you must have seen the hash). Mutate. Utterances cannot mint.",
+      "Mint a #171 effect_admission after EXPOSE. Requires the prepared envelope and confirm=payload_hash (you must have seen the hash). Mutate. Utterances cannot mint.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1395,20 +1395,20 @@ export const TOOLS = [
     name: "cogentia_side_effect_record",
     _meta: { "cogentia/catalogueRole": "operator" },
     description:
-      "VERIFY a native write-class execute: consume the #171 grant and hop the decision packet (effect-verified). Does not send mail, write GitHub, or run git. Mutate.",
+      "Record and verify an effect execution against its technical admission and receipt. Does not create authority. Does not send mail, write GitHub, or run git. Mutate.",
     inputSchema: {
       type: "object",
       properties: {
         action_class: { type: "string", minLength: 1 },
         target: { type: "object" },
         payload: { type: "object" },
-        side_effect_authorization: { type: "object" },
+        effect_admission: { type: "object" },
         receipt: {
           type: "object",
           description: "Redacted receipt only (id, message_id, sha, transport, html_url). No mail bodies.",
         },
       },
-      required: ["action_class", "payload", "side_effect_authorization"],
+      required: ["action_class", "payload", "effect_admission"],
       additionalProperties: false,
     },
   },
@@ -1545,7 +1545,7 @@ export function createMcpCore(env = process.env, extras = {}) {
       mandate,
       target: args.target,
       provider: args.provider,
-      authorization: args.side_effect_authorization || args.authorization,
+      admission: args.effect_admission || args.authorization,
       packet_ref: workContext?.packet_ref ?? null,
     });
   }
@@ -3301,7 +3301,7 @@ export function createMcpCore(env = process.env, extras = {}) {
       case "operium_calendar_schedule": {
         const {executeCalendarSchedule}=await import("./calendar-schedule-pilot.js");
         return executeCalendarSchedule({node_id:args.node_id,wake:args.wake,
-          authorization:args.side_effect_authorization,caller:auth,schedule:extras.scheduleOperiumCalendar});
+          authorization:args.effect_admission,caller:auth,schedule:extras.scheduleOperiumCalendar});
       }
       case "cogentia_fracta2_shell_probe": {
         const token = String(env.AGENT_GATEWAY_FRACTA2_TOKEN || env.AGENT_GATEWAY_INVOKE_TOKEN || env.AGENT_GATEWAY_TOKEN || "").trim();
@@ -3420,7 +3420,7 @@ export function createMcpCore(env = process.env, extras = {}) {
       }
       case "cogentia_communication_prepare":
         return prepareCommunicationSend(args);
-      case "cogentia_side_effect_grant":
+      case "cogentia_side_effect_admit":
         if (!args.prepared || typeof args.prepared !== "object") throw new Error("prepared is required");
         requireString(args.confirm, "confirm");
         return prepareEffectAdmission(args.prepared, {
@@ -3431,7 +3431,7 @@ export function createMcpCore(env = process.env, extras = {}) {
             ? "mcp_jhn_attested_mutate"
             : auth?.auth === "admin"
               ? "mcp_admin_mutate"
-              : "in_process_effect_grant",
+              : "in_process_effect_admission",
           mandate_ref: auth?.mandate_ref || null,
           budget_reservation_id: args.budget_reservation_id || null,
           account_id: args.account_id || null,
@@ -3442,7 +3442,7 @@ export function createMcpCore(env = process.env, extras = {}) {
         requireString(args.action_class, "action_class");
         if (!args.payload || typeof args.payload !== "object") throw new Error("payload is required");
         return recordEffectExecution({
-          authorization: args.side_effect_authorization,
+          admission: args.effect_admission,
           action_class: args.action_class,
           target: args.target,
           payload: args.payload,
