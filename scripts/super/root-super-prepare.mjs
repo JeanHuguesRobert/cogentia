@@ -58,7 +58,7 @@ export function reserveProposedSuperEffect({store,command,recovery_ref,now=new D
     idempotency_key,
     expected_version:ledger.snapshot().version,
     demand:{max_steps:1},
-    forecasts:[{kind:'effect_intent',payload_hash,timeout_ms,target:operation.target,provider:operation.provider}]
+    forecasts:[{kind:'effect_intent',payload_hash,timeout_ms,target:operation.target,provider:operation.provider,mandate_ref:MANDATE,mandate_version:mandate.version,principal_ref:'principal:jhn',actor_ref:'agent:jhn'}]
   });
   if(!reserved.ok)return deny(reserved.error||'reservation_conflict');
   return {
