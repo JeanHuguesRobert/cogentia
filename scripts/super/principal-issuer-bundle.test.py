@@ -172,6 +172,8 @@ console.log('ISSUER_ARCHIVE_IMPORT_AND_COP_OK');
             for name,data in members.items():
                 path=root/pathlib.PurePosixPath(name).relative_to('issuer')
                 path.parent.mkdir(parents=True,exist_ok=True);path.parent.chmod(0o755);path.write_bytes(data);path.chmod(0o644)
+            for d in root.rglob('*'):
+                if d.is_dir(): d.chmod(0o755)
             verified={'members':members}
             self.assertTrue(install.verified_existing_stage(root,verified,owner_uid=os.getuid()))
             changed=root/'repos/cogentia/code.mjs';changed.write_bytes(b'altered')
