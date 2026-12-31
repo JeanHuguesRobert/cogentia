@@ -48,6 +48,18 @@ test('active standing mandate derives one exact single-use grant without SSHSIG'
  }finally{f.close()}
 });
 
+test('expired prior grant does not block a fresh standing grant',()=>{
+ const f=fixture();try{
+   const first=composeMandateDerivedGrant({mandate_version:'v15',reservation_id:'reservation:old',
+     payload_hash:'sha256:'+'b'.repeat(64),authorization_id:'sea_old',recovery_ref:'recovery:old',now:new Date('2026-12-31T07:00:00Z'),
+     expires_at:'2026-12-31T07:05:00Z'});
+   assert.equal(first.ok,true);
+   const second=composeMandateDerivedGrant({mandate_version:'v15',reservation_id:'reservation:new',
+     payload_hash:'sha256:'+'b'.repeat(64),authorization_id:'sea_new',recovery_ref:'recovery:new',now:new Date('2026-12-31T08:00:00Z')});
+   assert.equal(second.ok,true,JSON.stringify(second));
+ }finally{f.close()}
+});
+
 test('expired or non-administrative standing mandate refuses derivation without reservation',()=>{
  const f=fixture({expired:true});try{
    const before=f.store.replay().length;
