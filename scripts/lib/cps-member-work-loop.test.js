@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {projectMcpCgroupEvidence,runCpsMemberWorkLoop,MCP_CGROUP_OBSERVATION_ACT,MCP_CGROUP_OBSERVATION_PURPOSE,MCP_CGROUP_OBSERVATION_COMPLETION} from './cps-member-work-loop.js';
-import {canonicalPayloadHash} from './side-effect-authorization.js';
+import {canonicalPayloadHash} from './effect-admission.js';
 const packet='pkt-mcp-00000000-0000-4000-8000-000000000000';
 const data={active:true,stable:true,current_bytes:8,peak_bytes:10,limit_bytes:20,swap_bytes:0,swap_limit_bytes:4,events:{max:1,oom:0,oom_kill:0},local_events:{max:1,oom:0,oom_kill:0}};
 function effect(d=data){
