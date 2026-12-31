@@ -684,7 +684,7 @@ Six of the seven conformance requirements are moderately complex and belong in v
 2. Every Continuation in the Supabase projection corresponds 1:1 to a `cop/continuation` Artifact in the Event log (no Continuation exists in the projection without a backing Artifact).
 3. *(capability — v1)* The projector functions are pure (no time-based logic outside `createdAt` stamping, no external HTTP calls, no read of `Math.random()` or `Date.now()` in the projection path), and a `pnpm cogentia rebuild` script can drop the Supabase projection and rebuild it from the Event log to a working state. v1 does NOT require byte-identical parity with the previously-live projection.
 4. No audit-plugin Agent has direct write access to Supabase. Plugins receive a read-only `COPReadOnlyStore` (COP §4.2) plus an Event-emission endpoint; no Supabase credentials are issued to plugin code.
-5. The Commons frontend writes to Supabase only via Event emission. Each mutation is one Netlify Function call that, inside a single transaction, appends the Event and applies the pure projector. The frontend never holds Supabase write credentials.
+5. The Commons frontend writes to Supabase only via Event emission. Each mutation is one server-side function invocation that, inside a single transaction, appends the Event and applies the pure projector. The frontend never holds Supabase write credentials.
 6. The §5.6 anchor migration produces both an Event (`cogentia.anchor.migration.proposed`) and a `cop/continuation` Artifact; resolution likewise produces an Event (`cogentia.anchor.migration.resolved`).
 7. The community manifest, plugin allow-list, and federation-link state are all derivable by replay (verified manually in v1 via the rebuild script).
 
@@ -1095,7 +1095,7 @@ This is consistent with the §1.1 design principle (permissive default, accounta
 Inseme's documented architecture ([`docs/MODULAR_SYSTEM.md`](https://github.com/JeanHuguesRobert/inseme/blob/main/docs/MODULAR_SYSTEM.md)) is "a modular ecosystem of Bricks orchestrated by a central protocol" — that protocol being COP. Cogentia Commons is already a declared `COP/HITL` profile consumer (§5.7); shipping it as a brique inside inseme means:
 
 - **Reusing the COP Supabase tables** (`cop_topic`, `cop_task`, `cop_step`, `cop_event`, `cop_artifact`) that inseme already maintains. Commons-specific tables become projection tables that reference these.
-- **Reusing the cop-host runtime** that compiles `brique.config.js` manifests into Netlify entry-points and a frontend registry.
+- **Reusing the cop-host runtime** that compiles `brique.config.js` manifests into backend entry-points and a frontend registry. Netlify wrappers are a historical implementation profile, not a required deployment. Fracta2 is the current principal server; preserve portable execution through the existing FractaFunction and Compute Fabric contracts.
 - **Reusing Ophélia** as the AI mediator surface for Commons plugins, via the brique's `tools` array (OpenAI-compatible function schemas the AI invokes).
 - **Reusing the existing brique pattern** — 12 briques already follow it (brique-actes, brique-wiki, brique-blog, brique-democracy, brique-map, etc.). Adding brique-cogentia-commons is an additive change.
 
@@ -1112,7 +1112,7 @@ inseme/packages/brique-cogentia-commons/
 │   ├── pages/                # React UI: kernel view, round runner, paste bridge
 │   ├── lib/                  # api.js, hooks.js — Supabase + COP access
 │   ├── edge/                 # Edge Function handlers exposing plugins as tools
-│   └── functions/            # Netlify Functions: Event emission, projector, resolver
+│   └── functions/            # Backend functions: Event emission, projector, resolver
 ├── public/docs/              # readme, user-facing documentation
 └── tests/                    # spec tests
 ```

@@ -51,7 +51,7 @@ Three highest-leverage next moves, in order of impact-per-effort. Detailed sub-i
 ## Migration decisions
 
 - [x] *(Done 2026-05-18.)* **PlatformIndex.jsx** — deleted. Unrouted, assumed a single-deployment archi that doesn't match current Netlify split. A future `cogentia.com` front-door would deserve its own `apps/landing/`.
-- [ ] **`apps/commons/netlify.toml`** — *Blocked: unblock when the Commons Netlify site is provisioned.* Not actionable until then.
+- [x] **Historical `apps/commons/netlify.toml` provisioning task — superseded (2026-12-31).** Commons deployment is not blocked by a Netlify site. When the Commons application requires a live backend, reuse the current Fracta2/Operium path and preserve portable functions for the Compute Fabric. No Netlify site provisioned by this decision.
 - [ ] **`apps/commons/.env.example`** — *Blocked: unblock when Commons starts using a real backend.* Not actionable today (no Supabase import in Commons).
 - ~~Commit strategy~~ — *moot, the changesets are committed.*
 
