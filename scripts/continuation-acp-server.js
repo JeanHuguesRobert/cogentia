@@ -15,7 +15,7 @@
  * inseme#108: emits session/update progress notifications while waiting
  * on a continuation. CONTINUATION_ACP_STREAM=0 or session/new or
  * session/load _meta.noStreaming suppresses optional progress only.
- * The final answer notification remains mandatory for the real ACP client
+ * The work identity and final answer notifications remain mandatory for the ACP client
  * (inseme#107, September 26–27 correction). Progress does not itself
  * provide durable client resumption (inseme#112, cogentia#336).
  *
@@ -115,6 +115,10 @@ function extractEmbeddedContext(prompt) {
 async function waitForResolution(sessionId, continuationId, streaming) {
   const startedAt = Date.now();
   const deadline = startedAt + WAIT_TIMEOUT_MS;
+  // The committed work identity is a correlation receipt, not optional progress.
+  // A client losing this transport can reattach via session/load, even in
+  // noStreaming mode. This does not claim delivery or grant resolver authority.
+  notifyStatus(sessionId, { continuationId, elapsedS: 0, status: "waiting" });
   if (streaming) {
     notifyProgress(sessionId, `Waiting on continuation ${continuationId} -- resolve it with:\n` +
       `  cogentia continuation resolve ${continuationId} <result.json>`);
