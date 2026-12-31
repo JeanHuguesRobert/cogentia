@@ -146,6 +146,19 @@ merged, dropped or satisfied by another Packet. An umbrella Packet may thus
 have a partially materialized work tree. Prefer an existing relevant umbrella;
 do not create an umbrella per capture or a second global to-do database.
 
+**Revisable Plan — Super Agile (Principal clarification, 2026-12-31).**
+« Le Plan, c'est qu'il n'y en pas, car il évolue constament ;) »
+The prospective tree is a revisable working hypothesis, not a prescribed
+sequence. Describe the next useful steps at the level needed for action;
+leave more distant branches coarse until experience makes their decomposition
+useful. After each meaningful result or Reality Test, revise, reorder, merge,
+remove or add potential work as appropriate, retaining significant intentions
+and decisions at their owning locus. Preserve the entrusted finality and
+explicit commitments; do not mistake a change of means for a change of ends.
+An evolving plan and lazy packet materialization are complementary: neither
+requires speculative detailed planning or advance creation of child Packets.
+Apply the existing [Super Agile policy](../instructions/AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests).
+
 Keep the original intent and applicable temporal decision at its owning
 locus; an item can have a different urgency or state from its parent and
 siblings. A later intention can refer to an existing Packet without
