@@ -334,7 +334,7 @@ export function createHostCapabilityRouter(options = {}) {
       const isSuper = capability === "host.process.run" && argsIn.execution_mode === "super";
       if(submissionKey!==undefined&&(typeof submissionKey!=="string"||
         !/^[A-Za-z0-9_.:-]{1,128}$/.test(submissionKey)||capability!=="host.process.run"||
-        isSuper||ctx.authorization||ctx.packet_ref!=null||rawArgs.work_ref!=null))
+        isSuper||ctx.packet_ref!=null||rawArgs.work_ref!=null))
         throw Object.assign(new Error("standing_act_invalid_submission"),{error_class:"standing_act_invalid_submission"});
 
       if (isSuper && typeof options.privilegedExecutor?.invoke !== "function") {
