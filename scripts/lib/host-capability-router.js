@@ -25,12 +25,12 @@ import {
 } from "./desktop-commander-provider.js";
 import {
   isEffectfulCapability,
-  validateSideEffectAuthorization,
-  recordSideEffectExecution,
+  validateEffectAdmission,
+  recordEffectExecution,
   canonicalPayloadHash,
   buildEffectPayload,
   buildHostFsWritePayload,
-} from "./side-effect-authorization.js";
+} from "./effect-admission.js";
 
 export const HOST_CAPABILITIES = Object.keys(HOST_CAPABILITY_MAP);
 
@@ -401,7 +401,7 @@ export function createHostCapabilityRouter(options = {}) {
         effectPayload = payload;
         effectTarget = { node: target, path: payload.path || null };
         if (ctx.authorization) {
-          validateSideEffectAuthorization(ctx.authorization, { action_class: capability, target: effectTarget, payload });
+          validateEffectAdmission(ctx.authorization, { action_class: capability, target: effectTarget, payload });
         } else if (!isSuper) {
           let denialCode="authorization_missing", denialReason=null;
           missionAuthority = await resolveHostMissionAuthority(options.missionAuthorityResolver, {
@@ -534,7 +534,7 @@ export function createHostCapabilityRouter(options = {}) {
         : isSuper && result?.cop_reserved === true
         ? {ok:result.ok===true,verification:{accounting_complete:result.cop_settlement?.ok===true,cop_spend:result.cop_settlement||null}}
         : effectful
-        ? await recordSideEffectExecution({
+        ? await recordEffectExecution({
           authorization: ctx.authorization,
           action_class: capability,
           target: effectTarget,
