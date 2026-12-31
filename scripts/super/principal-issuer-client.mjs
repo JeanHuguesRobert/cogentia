@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Non-authoritative transport for the root broker. No key, sudo or grant mint. */
+/** Non-authoritative transport for the root broker. No key, sudo or admission mint. */
 import fs from 'node:fs';
 import net from 'node:net';
 const SOCKET='/run/cogentia-super/broker.sock';
@@ -11,7 +11,7 @@ export function buildIssuerRequest(argv){
    signature:fs.readFileSync(b,'utf8')};
  }
  if(op==='reconcile'){
-  if(!a||b)return null;return {op,authorization_id:a};
+  if(!a||b)return null;return {op,reservation_id:a};
  }
  if(op==='prepare'){
   if(!a||!b)return null;
@@ -22,7 +22,7 @@ export function buildIssuerRequest(argv){
   const proposal=JSON.parse(fs.readFileSync(b,'utf8'));
   const effect=proposal.effect;
   if(!effect||proposal.kind!=='cogentia.super-effect-proposal/v1')return null;
-  return {op,authorization_id:a,execution_mode:'super',script:effect.command,
+  return {op,reservation_id:a,execution_mode:'super',script:effect.command,
     actor:proposal.actor_ref,principal:proposal.principal_ref,mandate:proposal.mandate_ref,
     target:effect.target,provider:effect.provider,timeout_ms:effect.timeout_ms};
  }
