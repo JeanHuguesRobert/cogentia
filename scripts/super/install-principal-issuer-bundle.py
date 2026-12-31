@@ -151,18 +151,31 @@ def verified_existing_stage(directory,verified,owner_uid=0):
 
     This validates code; it does not enroll a Principal or grant permission.
     """
-    if not directory.is_dir() or directory.is_symlink() or directory.stat().st_uid!=owner_uid or directory.stat().st_mode&0o022:return False
+    if not directory.is_dir() or directory.is_symlink():
+        return False
+    root_stat=directory.stat()
+    if root_stat.st_uid!=owner_uid or root_stat.st_mode&0o022:
+        return False
     expected={str(pathlib.PurePosixPath(name).relative_to('issuer')):data
               for name,data in verified['members'].items()}
     actual={}
     for item in directory.rglob('*'):
-        if item.is_symlink() or item.stat().st_uid!=owner_uid or item.stat().st_mode&0o022:
+        st=item.lstat()
+        if item.is_symlink():
             return False
-        if item.is_file():actual[str(item.relative_to(directory))]=item
-        elif not item.is_dir():return False
-    return set(actual)==set(expected) and all(
-        hashlib.sha256(actual[name].read_bytes()).digest()==hashlib.sha256(data).digest()
-        for name,data in expected.items())
+        if item.is_dir():
+            if st.st_uid!=owner_uid or st.st_mode&0o022:
+                return False
+            continue
+        if not item.is_file():
+            return False
+        if st.st_uid!=owner_uid or st.st_mode&0o022:
+            return False
+        actual[str(item.relative_to(directory))]=item
+    if set(actual)!=set(expected):
+        return False
+    return all(hashlib.sha256(actual[name].read_bytes()).digest()==hashlib.sha256(data).digest()
+               for name,data in expected.items())
 
 def protected_existing_principal_key(path,expected_bytes,owner_uid=0):
     # Called ONLY after privileged access to KEY_DIR: never infer the key's
