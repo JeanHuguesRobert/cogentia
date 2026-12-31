@@ -16,7 +16,7 @@ const MANDATE=STANDING_MANDATE_REF;
 const DB='/var/lib/cogentia/cop/john-root-v1.sqlite';
 const GRANTS='/var/lib/cogentia-super/authorizations.json';
 
-function effectPayload({command,timeout_ms=15000}){
+function effectPayload({command,timeout_ms=120000}){
  return {capability:'host.process.run',target:'node:fracta2',command,args:[],timeout_ms,execution_mode:'super',provider:'unix-process'};
 }
 function effectHash(effect){
@@ -64,7 +64,7 @@ function writeGrant({file=GRANTS,grant}){
  }finally{try{fs.unlinkSync(tmp);}catch(e){if(e.code!=='ENOENT')throw e;}}
 }
 
-export function reserveProposedSuperEffect({store,command,recovery_ref,now=new Date(),grantsPath=GRANTS,timeout_ms=15000}={}){
+export function reserveProposedSuperEffect({store,command,recovery_ref,now=new Date(),grantsPath=GRANTS,timeout_ms=120000}={}){
  if(!store?.listTopic||!store?.append||typeof command!=='string'||!command.trim()||
     Buffer.byteLength(command)>32768||typeof recovery_ref!=='string'||recovery_ref.trim().length<8||
     !Number.isSafeInteger(timeout_ms)||timeout_ms<1||timeout_ms>120000)return deny('proposal_input_invalid');
