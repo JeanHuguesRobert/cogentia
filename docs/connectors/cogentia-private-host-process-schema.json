@@ -25,9 +25,8 @@
               "normal",
               "super"
             ],
-            "description": "Super requires a separately authorized privileged executor; never implied by a grant for normal."
+            "description": "Super requires the canonical COP reservation produced under the standing Mandat."
           },
-          "reservation_id": {"type":"string","description":"Canonical COP reservation for super execution; not a credential."},
           "target": {
             "type": "string",
             "minLength": 1
@@ -60,7 +59,7 @@
             "minLength": 1,
             "maxLength": 128,
             "pattern": "^[A-Za-z0-9_.:-]+$",
-            "description": "Optional stable identity for a direct normal standing act. Choose before sending; identical retry returns its restricted durable result or reconciliation status. The result is retained in the restricted COP journal. A shell judgment request is returned but not automatically emitted. Not a mandate or effect grant; incompatible with work_ref, super or individual grants."
+            "description": "Optional stable identity for a direct normal standing act. Choose before sending; identical retry returns its restricted durable result or reconciliation status. The result is retained in the restricted COP journal. A shell judgment request is returned but not automatically emitted. Not a mandate or authority; incompatible with work_ref and super."
           },
           "wait_timeout_ms": {
             "type": "integer",
@@ -131,6 +130,12 @@
           "mandate": {
             "type": "string",
             "description": "Normally omit: the authenticated transport mandate is resolved by the server. If supplied, use the caller transport label, not the canonical COP root mandate reference."
+          },
+          "reservation_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "description": "Canonical COP reservation for super execution; not a credential or additional authority."
           },
 
         },
