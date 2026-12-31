@@ -159,6 +159,21 @@ An evolving plan and lazy packet materialization are complementary: neither
 requires speculative detailed planning or advance creation of child Packets.
 Apply the existing [Super Agile policy](../instructions/AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests).
 
+**Prospective dependencies (Principal observation, 2026-12-31).** Extend
+our existing [Umbrella pattern](../research/cognitive_packets.md#umbrella-cognitive-packet--coordinating-adaptive-packet-graphs-working-pattern-2026-10-26)
+and semantic `depends_on` relations to potential work as well as constituted
+Packets. Decomposition, semantic dependencies, authority/delegation and
+preferred execution order are distinct. Only a genuinely necessary missing
+result blocks a branch; independent branches can progress, and a shared
+prerequisite can satisfy several branches. Preserve dependency intent when
+materializing or reusing a Packet, and revise provisional edges when Reality
+reveals alternative means or makes a prerequisite obsolete. Use the existing
+source-owned relations and derived dependency views (including Janus) where
+applicable; do not infer a blocking edge from a mere reference or list order.
+This is a semantic extension of the revisable plan, not a new schema or
+Scheduler. The existing Issue Graph does not yet project these potential
+nodes and edges.
+
 Keep the original intent and applicable temporal decision at its owning
 locus; an item can have a different urgency or state from its parent and
 siblings. A later intention can refer to an existing Packet without
