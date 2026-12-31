@@ -70,8 +70,8 @@ test('broker consumes a COP reservation, records one claim, executes once and re
    assert.equal(first.stdout,'COP_SUPER_OK');
    assert.equal(first.reservation_id,prepared.reservation_id);
    assert.equal(first.cop_reserved,true);
-   const audit=fs.readFileSync(audit,'utf8').trim().split('\n').map(JSON.parse);
-   const settled=reconcileCompletedEffect({store:f.store,reservation_id:prepared.reservation_id,logEntries:audit});
+   const auditEntries=fs.readFileSync(audit,'utf8').trim().split('\n').map(JSON.parse);
+   const settled=reconcileCompletedEffect({store:f.store,reservation_id:prepared.reservation_id,logEntries:auditEntries});
    assert.equal(settled.ok,true,JSON.stringify(settled));
    const second=await handle(req);
    assert.equal(second.ok,false);
