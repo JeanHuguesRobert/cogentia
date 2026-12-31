@@ -28,6 +28,7 @@ function publicSource(s,i,mandateRef){
   if(u.protocol!=='https:'||u.username||u.password||u.search)return false;
   if(mandateRef===CIVIC_SYNTHESIS_REF){
    const profile=corteCivicProfile(),m=/^\/JeanHuguesRobert\/inseme\/blob\/([a-f0-9]{40})\/(.+)$/.exec(u.pathname);
+   if(s.repo==='inseme-wiki')return u.origin===profile.wikiOrigin&&/^\/wiki\/[a-z0-9][a-z0-9-]*$/.test(u.pathname)&&!u.hash;
    return s.repo===profile.sourceScope.repository&&u.hostname==='github.com'&&!!m&&
     profile.sourceScope.exactPaths.has(decodeURIComponent(m[2]))&&/^#L[1-9]\d*-L[1-9]\d*$/.test(u.hash);
   }

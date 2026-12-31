@@ -85,3 +85,33 @@ test('Ophélia uses the situated exact published manifest and shared documentary
   assert.equal(createConfiguredGuideSynthesisClient({...legacy,COGENTIA_CIVIC_GUIDE_SYNTHESIS_PROVIDER:'off'},CIVIC_SYNTHESIS_REF),null);
  }finally{rmSync(dir,{recursive:true,force:true})}
  });
+
+test('Ophélia retrieves current unarchived Wiki revisions in the same ranking, even beyond the archive line cap',async()=>{
+ const {corteCivicProfile}=await import('./public-guide-profiles.js');
+ const {createCivicGuideRetrieval}=await import('./guide-synthesis-surface.mjs');
+ const {buildGuideSynthesisRequest}=await import('./guide-synthesis-admission.mjs');
+ const {CIVIC_SYNTHESIS_REF}=await import('./guide-service-mandate.mjs');
+ const profile=corteCivicProfile(),revision='b'.repeat(40),url=profile.wikiOrigin+'/wiki/reunion';
+ const page={slug:'reunion',title:'Réunion actuelle',revision,url,content:Array.from({length:220},()=> 'Autre paragraphe.').join('\n')+'\nLa xylophonie est discutée dans cette révision locale.'};
+ const reader={referenceInventory:()=>null}; // no GitHub sources available
+ const retrieve=createCivicGuideRetrieval({profile,reader,readWikiPages:async()=>[page]});
+ const surface=createGuideSynthesisSurface({retrieve,profile:profile.id,service:'ophelia',entryPoints:[profile.wikiOrigin+'/wiki']});
+ const result=await surface({question:'xylophonie'});
+ assert.equal(result.status,200);assert.equal(result.body.sources.length,1);
+ assert.equal(result.body.sources[0].source_kind,'wiki_current_projection');
+ assert.equal(result.body.sources[0].url,url);assert.match(result.body.sources[0].source_ref,new RegExp(revision+'#L'));
+ assert.match(result.body.answer,/xylophonie/);assert.match(result.body.answer,/page courante/);
+ assert.doesNotMatch(result.body.answer,/github.com/);
+ let calls=0;
+ const synthesis=createGuideSynthesisSurface({retrieve,profile:profile.id,service:'ophelia',client:async input=>{
+  calls++;assert.equal(input.sources.length,1);assert.deepEqual(Object.keys(input.sources[0]).sort(),['id','repo','text','url','visibility']);
+  assert.ok(buildGuideSynthesisRequest(input,CIVIC_SYNTHESIS_REF));
+  assert.throws(()=>buildGuideSynthesisRequest({...input,sources:[{...input.sources[0],url:'https://lepp.baronsmariani.org/wiki/reunion'}]},CIVIC_SYNTHESIS_REF));
+  return {ok:true,answer:'Réponse [S1]',sources:[{id:'S1',url}],epistemic_status:'candidate',receipt_ref:'cop:event:fixture'};
+ }});
+ assert.equal((await synthesis({question:'xylophonie'})).status,400);assert.equal(calls,0);
+ const out=await synthesis({question:'xylophonie',payload:{cloudflare_disclosure_confirmed:true}});
+ assert.equal(out.body.synthesis_available,true);assert.equal(calls,1);assert.equal(out.body.sources[0].source_ref,result.body.sources[0].source_ref);assert.equal(out.body.sources[0].github_url,undefined);
+ const invalid=createCivicGuideRetrieval({profile,reader,readWikiPages:async()=>[{...page,url:'https://lepp.baronsmariani.org/wiki/reunion'}]});
+ const rejected=await invalid('xylophonie');assert.equal(rejected.sources.length,0);assert.ok(rejected.warnings.includes('wiki_public_projection_unavailable'));
+});

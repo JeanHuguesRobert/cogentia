@@ -40,13 +40,23 @@ const terms=s=>[...new Set(tokens(s).filter(t=>t.length>=2&&!stop.has(t)))].slic
 export function usesManifestRetrieval(profile){
  return profile?.retrievalStrategy==='manifest-local';
 }
-export async function retrieveManifestGuide(question,profile,{readLines,allowed,limit=8,budget=4000}={}){
+// One passage/ranking primitive for published Git files and situated Wiki pages.
+export function guidePassages({repo,path,ref,title,lines,first=0,url,sourceKind,revision}){
+ const rows=[];
+ for(let i=first;i<lines.length;i+=12){
+  const end=Math.min(lines.length,i+24),text=lines.slice(i,end).join('\n');
+  if(!text.trim()||text.length>12000)continue;
+  rows.push({repo,path,ref,title,start:i+1,end,text,words:new Set(tokens(text)),titleWords:new Set(tokens(title)),url,sourceKind,revision});
+ }
+ return rows;
+}
+export async function retrieveManifestGuide(question,profile,{readLines,allowed,limit=8,budget=4000,additionalRows=[],additionalWarnings=[]}={}){
  const started=performance.now();
  const paths=[...(profile?.sourceScope?.exactPaths||[])].sort();
- const warnings=[];const rows=[];
+ const warnings=[...additionalWarnings];const rows=[...additionalRows];
  const result=(sources=[],context=[],read=0)=>({
-  strategy:'guide-manifest-local-v1',retrieval_backend:profile?.sourceScope?.publishedOrigin?'published-public-git':'local-public-librarian',
-  queries:[question],sources,context,warnings:[...new Set(warnings)],attempts:[{query:question,ok:read>0,count:sources.length,mode:'keyword',retrieval:{mode:'keyword',semantic_attempted:false}}],
+  strategy:'guide-manifest-local-v1',retrieval_backend:additionalRows.length?'situated-wiki-and-published-public-git':profile?.sourceScope?.publishedOrigin?'published-public-git':'local-public-librarian',
+  queries:[question],sources,context,warnings:[...new Set(warnings)],attempts:[{query:question,ok:read>0||additionalRows.length>0,count:sources.length,mode:'keyword',retrieval:{mode:'keyword',semantic_attempted:false}}],
   manifest:{selected:paths.length,read},timings_ms:{total:Math.round(performance.now()-started)},
   s7:{ok:false,mode:'manifest_local'},orientation:{ok:false,skipped:'manifest_local'},
  });
@@ -81,13 +91,7 @@ export async function retrieveManifestGuide(question,profile,{readLines,allowed,
   let first=0;
   if(lines[0]==='---'){const end=lines.indexOf('---',1);if(end<0){warnings.push('manifest_frontmatter_unclosed');continue}first=end+1}
   const title=lines.slice(first).find(s=>/^#\s+/.test(s))?.replace(/^#\s+/,'')||path.split('/').at(-1);
-  // Overlapping bounded passages retain exact line coordinates.
-  for(let i=first;i<lines.length;i+=12){
-   const end=Math.min(lines.length,i+24);
-   const text=lines.slice(i,end).join('\n');
-   if(!text.trim()||text.length>12000)continue;
-   rows.push({repo,path,ref:sourceRef,title,start:i+1,end,text,words:new Set(tokens(text)),titleWords:new Set(tokens(title)),url:x.github_url});
-  }
+  rows.push(...guidePassages({repo,path,ref:sourceRef,title,lines,first,url:x.github_url}));
  }
  const q=terms(question);
  const df=new Map(q.map(t=>[t,rows.filter(r=>r.words.has(t)).length]));
@@ -102,8 +106,9 @@ export async function retrieveManifestGuide(question,profile,{readLines,allowed,
   if((perPath.get(r.path)||0)>=2||used+r.text.length>maxChars)continue;
   if(sources.some(s=>s.path===r.path&&s.start_line<=r.end&&s.end_line>=r.start))continue;
   const source_id=r.ref+'#L'+r.start+'-L'+r.end;
-  const url=String(r.url||'').replace(/#L\d+-L\d+$/,'')+'#L'+r.start+'-L'+r.end;
-  sources.push({source_id,repo:r.repo,path:r.path,title:r.title,start_line:r.start,end_line:r.end,github_url:url,url});
+  const wiki=r.sourceKind==='wiki_current_projection';
+  const url=wiki?r.url:String(r.url||'').replace(/#L\d+-L\d+$/,'')+'#L'+r.start+'-L'+r.end;
+  sources.push({source_id,repo:r.repo,path:r.path,title:r.title,start_line:r.start,end_line:r.end,url,...(wiki?{source_kind:r.sourceKind,revision:r.revision}:{github_url:url})});
   context.push({source_id,text:r.text});used+=r.text.length;perPath.set(r.path,(perPath.get(r.path)||0)+1);
  }
  if(!sources.length)warnings.push('profile_no_admissible_matching_sources');

@@ -78,7 +78,7 @@ import { observeGuideResponse, captureGuideResponse, readGuideEffectiveness } fr
 import { createSemanticAnswerCache } from "./lib/semantic-answer-cache.js";
 import {CIVIC_SYNTHESIS_REF} from "./lib/guide-service-mandate.mjs";
 import { createConfiguredGuideSynthesisClient } from "./lib/guide-synthesis-runtime.mjs";
-import { createGuidePublishedRetrieval, createManifestGuidePublishedRetrieval, createGuideSynthesisSurface } from "./lib/guide-synthesis-surface.mjs";
+import { createGuidePublishedRetrieval, createCivicGuideRetrieval, createGuideSynthesisSurface } from "./lib/guide-synthesis-surface.mjs";
 import {
   corteCivicProfile,
   filterRetrievalForProfile,
@@ -1504,7 +1504,7 @@ async function handleGuideChat(req, res) {
       try{client=createConfiguredGuideSynthesisClient(process.env,CIVIC_SYNTHESIS_REF)??undefined;}catch{}
     }
     const surface = createGuideSynthesisSurface({
-      retrieve: createManifestGuidePublishedRetrieval({profile, root:path.dirname(moduleDir)}),
+      retrieve: createCivicGuideRetrieval({profile, root:path.dirname(moduleDir)}),
       profile:profile.id, service:"ophelia", client, entryPoints:["https://pertitellu.baronsmariani.org/wiki"],
     });
     const result = await surface({question,locale:normalizeLocale(payload.locale),payload:{cloudflare_disclosure_confirmed:payload.cloudflare_disclosure_confirmed===true}});

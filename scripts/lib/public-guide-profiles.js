@@ -381,6 +381,7 @@ export function corteCivicProfile() {
   return {
     id, surfaceId, bindsSurface: true, usesCanonicalCache: false, webSearch: "explicit",
     retrievalStrategy: "manifest-local",
+    wikiOrigin: "https://pertitellu.baronsmariani.org",
     sourceScope: { mode: "manifest", exactOnly: true, exactPaths, issueNumbers: [],
       repository: "inseme", publishedOrigin: "JeanHuguesRobert/inseme" },
     sourceScopeSummary: { mode: "manifest", repos: ["inseme"], manifest_path_count: exactPaths.size, issue_numbers: [] },

@@ -2,7 +2,7 @@
  * admitted published Git bytes. Never send indexed snippets or history.
  */
 import {readFileSync} from 'node:fs';
-import {retrieveManifestGuide,createPublishedManifestLineReader} from './guide-manifest-retrieval.js';
+import {retrieveManifestGuide,createPublishedManifestLineReader,guidePassages} from './guide-manifest-retrieval.js';
 import {sourceAllowedByProfile} from './public-guide-profiles.js';
 import {documentaryFallback} from './guide-documentary-fallback.mjs';
 import {createPublicResourceReader,readPublicOriginAttestation} from './corpus-file-browser.js';
@@ -90,11 +90,43 @@ export function createGuidePublishedRetrieval({root,env=process.env,fetchImpl=fe
  };
 }
 // The existing exact-manifest RAG can supply any situated documentary surface.
-export function createManifestGuidePublishedRetrieval({profile,root,env,reader}={}){
+// Resolve the same public binding and read the same public projection as the
+// situated Wiki. Never use a caller-supplied instance, private credential,
+// historical Survey DB, author metadata or GitHub archive for this branch.
+async function readSituatedWikiPages(profile){
+ const {publicCivicDatabase,readCivicBinding}=await import('../../../inseme/apps/platform/fracta/civic-platform-server.mjs');
+ const {readPublicWikiProjection}=await import('../../../inseme/packages/brique-wiki/src/lib/publicWikiProjection.js');
+ const origin=new URL(profile.wikiOrigin);
+ const binding=await readCivicBinding(origin.hostname,await publicCivicDatabase());
+ if(binding?.subdomain!==profile.id||binding.metadata.canonical_url!==origin.origin)throw Error('wiki_binding_unavailable');
+ return readPublicWikiProjection(binding);
+}
+export function createCivicGuideRetrieval({profile,root,env,reader,readWikiPages=readSituatedWikiPages}={}){
+ if(!profile?.wikiOrigin)throw Error('situated_wiki_origin_required');
+ return createManifestGuidePublishedRetrieval({profile,root,env,reader,readWikiPages});
+}
+export function createManifestGuidePublishedRetrieval({profile,root,env,reader,readWikiPages}={}){
  return async question=>{
-  const r=await retrieveManifestGuide(question,profile,{readLines:createPublishedManifestLineReader(profile,{root,env,reader}),allowed:sourceAllowedByProfile});
+  let additionalRows=[];const additionalWarnings=[];
+  if(readWikiPages){
+   try{
+    const pages=await readWikiPages(profile);
+    additionalRows=pages.flatMap(p=>{
+     if(!/^[a-z0-9][a-z0-9-]*$/.test(p.slug)||!/^[a-f0-9]{40}$/.test(p.revision)||
+       p.url!==profile.wikiOrigin+'/wiki/'+p.slug||typeof p.content!=='string')throw Error('wiki_projection_mismatch');
+     const path='pages/'+p.slug+'.md';
+     return guidePassages({repo:'inseme-wiki',path,ref:'inseme-wiki:'+profile.id+':'+path+'@'+p.revision,
+      title:p.title,lines:p.content.split(/\r?\n/),url:p.url,sourceKind:'wiki_current_projection',revision:p.revision});
+    });
+   }catch{additionalRows=[];additionalWarnings.push('wiki_public_projection_unavailable');}
+  }
+  let readLines;
+  try{readLines=createPublishedManifestLineReader(profile,{root,env,reader});}
+  catch{readLines=async()=>null;}
+  const r=await retrieveManifestGuide(question,profile,{readLines,allowed:sourceAllowedByProfile,additionalRows,additionalWarnings});
   return {sources:r.sources.map((s,i)=>({id:'S'+(i+1),repo:s.repo,visibility:'public',url:s.url,
-    text:r.context.find(c=>c.source_id===s.source_id)?.text??''})).filter(s=>s.text),warnings:r.warnings};
+    text:r.context.find(c=>c.source_id===s.source_id)?.text??'',...(s.source_kind?{
+      title:s.title+' — Wiki, révision '+s.revision.slice(0,12)+' (lien vers la page courante)',source_ref:s.source_id,source_kind:s.source_kind}: {})})).filter(s=>s.text),warnings:r.warnings};
  };
 }
 export function createGuideSynthesisSurface({retrieve,client,profile='fractavolta',service='fractavolta-guide',entryPoints}={}){
@@ -118,11 +150,15 @@ export function createGuideSynthesisSurface({retrieve,client,profile='fractavolt
   if(!sources.length)return fallback({reason:'guide_no_public_sources'});
   if(!client)return fallback({sources,excerpts:sources,reason:'guide_synthesis_unavailable'});
   let result;
-  try{result=await client({question,sources,disclosureConfirmed:true});}catch{result={ok:false,code:'guide_resident_outcome_unknown'};}
+  try{result=await client({question,sources:sources.map(({id,repo,visibility,url,text})=>({id,repo,visibility,url,text})),disclosureConfirmed:true});}catch{result={ok:false,code:'guide_resident_outcome_unknown'};}
   const evidence=result.receipt_ref?{inference:{provider:result.provider,model:result.model,usage:result.usage,receipt_ref:result.receipt_ref}}:{};
   if(!result.ok)return fallback({sources,excerpts:sources,reason:result.code,...evidence});
   return {status:200,body:{ok:true,service,mode:'cloudflare_resident',locale,synthesis_available:true,
-    answer:result.answer,sources:result.sources.map(s=>({source_id:s.id,url:s.url,github_url:s.url,title:s.id,repo:sources.find(x=>x.id===s.id)?.repo})),
+    answer:result.answer,sources:result.sources.map(s=>{
+     const source=sources.find(x=>x.id===s.id);
+     return {source_id:s.id,url:s.url,title:source?.title||s.id,repo:source?.repo,
+      ...(source?.source_kind?{source_kind:source.source_kind,source_ref:source.source_ref}:{github_url:s.url})};
+    }),
     warnings:[...new Set(['citation_shape_pass_review_required',...warnings])],epistemic_status:result.epistemic_status,...evidence}};
  };
 }

@@ -13,7 +13,7 @@ function link(s){
 export function documentaryFallback({question,locale='fr',profile='fractavolta',sources=[],excerpts=[],reason='guide_synthesis_unavailable',inference,service='fractavolta-guide',entryPoints}={}){
  reason=typeof reason==='string'&&/^[a-zA-Z0-9_.-]{1,120}$/.test(reason)?reason:'guide_synthesis_unavailable';
  const fr=locale.startsWith('fr'),id=typeof profile==='string'?profile:profile?.id||'fractavolta';
- const selected=sources.slice(0,6).map(s=>({source_id:String(s.source_id||s.id||''),title:String(s.title||s.path||s.source_id||s.id||''),url:link(s),repo:String(s.repo||'')})).filter(s=>s.source_id);
+ const selected=sources.slice(0,6).map(s=>({source_id:String(s.source_id||s.id||''),title:String(s.title||s.path||s.source_id||s.id||''),url:link(s),repo:String(s.repo||''),...(s.source_kind?{source_kind:s.source_kind,source_ref:s.source_ref}:{})})).filter(s=>s.source_id);
  const passages=selected.map(s=>{
   const e=excerpts.find(e=>String(e.source_id||e.id)===s.source_id);
   const text=typeof e?.text==='string'?e.text.trim().slice(0,900):'';
@@ -26,7 +26,7 @@ export function documentaryFallback({question,locale='fr',profile='fractavolta',
   'Contexte / context: '+id,
   'Question: '+question,
   (fr?'Points d’entrée documentaires :':'Documentary entry points:')+'\n'+links.join('\n'),
-  ...(passages.length?[(fr?'Pistes documentaires à examiner (extraits, non conclusions) :':'Documentary leads to examine (excerpts, not conclusions):'),...passages.map(p=>p.title+'\n'+(p.url||p.source_id)+(p.excerpt?'\n'+(fr?'Extrait : ':'Excerpt: ')+p.excerpt:''))]:[])
+  ...(passages.length?[(fr?'Pistes documentaires à examiner (extraits, non conclusions) :':'Documentary leads to examine (excerpts, not conclusions):'),...passages.map(p=>p.title+'\n'+(p.url||p.source_id)+(p.source_ref?'\n'+p.source_ref:'')+(p.excerpt?'\n'+(fr?'Extrait : ':'Excerpt: ')+p.excerpt:''))]:[])
  ].join('\n\n');
  const answer=[
   fr?'Le Guide ne dispose pas actuellement d’une synthèse exploitable. Vous pouvez poursuivre immédiatement avec votre propre agent conversationnel.':'The Guide does not currently have a usable synthesis. You can continue immediately with your own conversational agent.',
