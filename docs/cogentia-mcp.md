@@ -156,11 +156,7 @@ The normal Cogentia MCP catalog now declares two semantic core operations:
 `host.process.run` through the existing v3 host-capability router, selecting
 `unix-process` as a provider when explicitly requested. It is not a raw-shell
 implementation inside MCP. The prepare response includes the command, node,
-provider, timeout and canonical payload hash; the pre-existing
-`cogentia_side_effect_grant` can mint a hash-bound, single-use grant only after
-its authorization conditions are satisfied. Execution uses that grant and
-records the existing side-effect receipt. A tested standalone core path confirms
-EXPOSE → grant → native Unix execution → receipt → replay refusal.
+provider, timeout and canonical payload hash; the applicable Mandat now governs the effect directly. The effect contract binds the exact payload and the existing COP path records the observed receipt. A tested standalone super path confirms Mandat → reservation → claim → execution → receipt → settlement; there is no per-effect Grant.
 
 **Deployment and authority boundary:** this is source-level implementation
 and isolated integration testing, **not yet a successful ChatGPT call through
@@ -504,10 +500,9 @@ of independent third-party GitHub connector calls.
 | `cogentia_host_fs_list` | **P4** private-read | Bounded directory list on a selected host node (`host.fs.list`) |
 | `cogentia_host_fs_read` | **P4** private-read | Bounded file read (`host.fs.read`) |
 | `cogentia_host_fs_search` | **P4** private-read | Bounded host search (`host.fs.search`) |
-| `cogentia_host_fs_write` | **P3 Mutate** + #171 | Bounded file write; fails closed without `side_effect_authorization` |
+| `cogentia_host_fs_write` | **P3 Mutate** + #171 | Bounded file write; fails closed without a verified effective Mandat |
 | `cogentia_communication_prepare` | **P4** private-read | Read-only message preview; neither sends nor saves a draft |
-| `cogentia_side_effect_grant` | **P3 Mutate** + #171 | Mint UI: grant after EXPOSE; `confirm` must match `payload_hash` |
-| `cogentia_side_effect_record` | **P3 Mutate** + #171 | VERIFY after native execute: consume grant, hop `effect-verified`; does not send |
+| `cogentia_side_effect_record` | **P3 Mutate** + #171 | Record an observed effect receipt and COP accounting; does not issue authority |
 
 **2026-12-29 — Git and GitHub:** the four experimental prepare/write routes have been retired: their server defaults were dry-run and no operational injected transport was found. Use native Git through the existing governed host capability, or the native GitHub connector with its actual authorization and receipt. No new semantic capability or mandate is required merely to replace these simulators.
 
@@ -662,19 +657,7 @@ only**. They do **not** demonstrate an effective authenticated Principal
 mandate, durable COP reservation, correct MCP feature-flag configuration,
 or a successful `super` execution through the deployed ChatGPT MCP.
 
-The two-phase implementation exists: `cogentia_host_process_prepare`
-exposes the exact target/provider/command/mode and payload hash;
-`cogentia_side_effect_grant` or `cogentia.js effect grant` can mint a
-single-use hash-bound authorization; `cogentia_host_process_run` consumes
-it through the governed route. The CLI is the documented **mint UI**;
-no separate human-facing browser approval UI is evidenced. Hash
-confirmation alone proves agreement of payload bytes, **not independent
-human authentication**; do not manufacture a Principal-issued grant from
-chat text. A `normal` prepared payload cannot authorize `super`: a new
-EXPOSE with `execution_mode: super` is required, and the privileged
-broker must still validate and accept its authority chain. The MCP input
-schema used by the connected client must be checked for support of
-`execution_mode`, rather than assuming source-level support is live.
+The current implementation is Mandat-first: `cogentia_host_process_prepare` exposes the exact target/provider/command/mode and payload hash; `cogentia_host_process_run` resolves the effective Mandat and canonical COP budget in normal mode. `super` requires the canonical COP reservation and protected broker claim path. The retired per-effect Grant/CLI mint path is historical only. The MCP input schema used by the connected client must still be checked for support of `execution_mode`, rather than assuming source-level support is live.
 
 **Reality-test pending:** inspect MCP runtime feature enablement, trusted
 Principal/mandate evidence and broker-side verification before any
