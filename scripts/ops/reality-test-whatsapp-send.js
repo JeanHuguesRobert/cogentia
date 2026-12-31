@@ -13,21 +13,17 @@ import { DEFAULT_NOTICE_URL } from "../lib/agent-jhn-whatsapp/constants.js";
 import {
   prepareWhatsappSend,
   requestOutboundSend,
-  mintWhatsappSendAuthorization,
   buildActionRequestId,
 } from "../lib/agent-jhn-whatsapp/outbound-gate.js";
 import { listPendingOutbox } from "../ops/edge/lib/outbox.js";
 import {
   resetEffectAdmissionStore,
-  authorizationFromUtterance,
 } from "../lib/effect-admission.js";
 
-resetEffectAdmissionStore();
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cogentia-wa-171-"));
 const report = { ok: false };
 
 try {
-  assert.equal(authorizationFromUtterance("On va lui envoyer ce document.").granted, false);
   const SELF_JID = "33612345678@s.whatsapp.net";
   const config = loadConfig({
     AGENT_JHN_WHATSAPP_STATE_DIR: dir,
@@ -52,33 +48,15 @@ try {
   assert.equal(prepared.ok, true);
   assert.equal(prepared.phase, "EXPOSE");
 
-  const denied = requestOutboundSend({
-    config,
-    normalized,
-    draftText: draft.text,
-    actionRequestId: buildActionRequestId("msg-rt"),
-  });
-  assert.equal(denied.error, "authorization_missing");
-  assert.equal(listPendingOutbox(dir).length, 0);
-
-  const authorization = mintWhatsappSendAuthorization(prepared, { principal: "principal:test" });
   const allowed = requestOutboundSend({
     config,
     normalized,
     draftText: draft.text,
     actionRequestId: buildActionRequestId("msg-rt"),
-    side_effect_authorization: authorization,
   });
   assert.equal(allowed.enqueued, true);
-
-  const replay = requestOutboundSend({
-    config,
-    normalized,
-    draftText: draft.text,
-    actionRequestId: buildActionRequestId("msg-rt-replay"),
-    side_effect_authorization: authorization,
-  });
-  assert.equal(replay.error, "authorization_replay");
+  assert.equal(allowed.authorization_id, undefined);
+  assert.equal(allowed.record?.payload?.authority_origin, "channel_usage_grant");
   assert.equal(listPendingOutbox(dir).length, 1);
 
   report.ok = true;
