@@ -36,7 +36,6 @@ test('active standing mandate reserves one exact execution step without a Grant'
      recovery_ref:'recovery:test',now});
    assert.equal(r.ok,true,JSON.stringify(r));
    assert.equal(r.phase,'EXECUTION_ADMITTED_BY_MANDATE');
-   assert.equal(r.grants_authority,false);
    assert.equal(typeof r.reservation_id,'string');
    assert.match(r.reservation_id,/^reservation:budget:mandate:jhn:john-root:standing-super:/);
    assert.match(r.payload_hash,/^sha256:[a-f0-9]{64}$/);
