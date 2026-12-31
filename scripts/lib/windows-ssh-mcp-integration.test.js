@@ -2,17 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMcpCore } from './cogentia-mcp-core.js';
 import { createHostCapabilityRouter } from './host-capability-router.js';
-import { mintSideEffectGrantFromPrepared, resetAuthorizationStore } from './side-effect-authorization.js';
+import { prepareEffectAdmission, resetEffectAdmissionStore } from './effect-admission.js';
 import { prepareHostProcessRun } from './host-process-prepare.js';
 
 test('FBF #318: MCP -> COP grant -> semantic router -> Windows provider -> receipt (no live host effect)', async () => {
-  resetAuthorizationStore(); // isolated in-process authorization store, never production
+  resetEffectAdmissionStore(); // isolated in-process authorization store, never production
   const target = 'node:i7-thinkpad-jhr';
   const provider = 'windows-ssh';
   const command = '[Console]::WriteLine("FIXTURE_WINDOWS_OK")';
   const timeout_ms = 5000;
   const prepared = prepareHostProcessRun({command, target, provider, timeout_ms, execution_mode:'normal'});
-  const grant = mintSideEffectGrantFromPrepared(prepared, {
+  const grant = prepareEffectAdmission(prepared, {
     principal:'principal:test', actor:'actor:test', mandate_ref:'mandate:test', confirm:prepared.payload_hash,
   });
   let invocations = 0;
