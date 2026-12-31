@@ -1,25 +1,17 @@
 /**
- * Effect admission references for existing #171 adapters.
- * The applicable mandate supplies authority; a stored effect reference binds
- * the exact dispatch and its receipt. Reserved acts retain their approval path.
- * Shared validator for host routing, Cogentia action routes, and adapters.
- * Tool availability is never treated as authority. Utterances never mint a grant.
+ * Canonical contract for effect identities and receipts.
+ *
+ * The applicable Mandat supplies authority. This module never issues,
+ * stores, expires, or consumes an authority token for an individual effect.
+ * It canonicalizes effect payloads, attaches EXPOSE packets, classifies
+ * capabilities, and records the resulting COP accounting.
  */
+import { createHash } from "node:crypto";
+import path from "node:path";
+import { stableSerialize } from "./cop-proposal-digest.js";
 import { asExposeContinuation, isSuccessfulEffectReceipt } from "./effect-admission-packets.js";
 import { maybeRecordCopEffectSpend } from "./cop-surface-accounting.js";
 
-
-/**
- * Canonical payload builder for host.fs.write side effects (Cogentia #192 Finding A).
- * Binds:
- * - capability ("host.fs.write")
- * - target node identifier
- * - normalized canonical path
- * - write mode (e.g. "write" / "append")
- * - content_sha256 (cryptographic digest of file content)
- * - content_bytes (exact byte count)
- * - material write options
- */
 export function buildHostFsWritePayload({
   path: filePath,
   content,
@@ -46,10 +38,11 @@ export function buildHostFsWritePayload({
   return payload;
 }
 
-/**
- * Generic canonical effect payload builder.
- */
-export function buildEffectPayload(capability, args = {}, { target = "node:local", provider = null } = {}) {
+export function buildEffectPayload(
+  capability,
+  args = {},
+  { target = "node:local", provider = null } = {},
+) {
   if (capability === "host.fs.write") {
     return buildHostFsWritePayload({
       path: args.path,
@@ -78,8 +71,6 @@ export function buildEffectPayload(capability, args = {}, { target = "node:local
   };
 }
 
-/** @typedef {"read_only"|"effectful"} ActionKind */
-
 export const ACTION_CLASSES = {
   "host.fs.list": { kind: "read_only" },
   "host.fs.read": { kind: "read_only" },
@@ -99,19 +90,21 @@ export const ACTION_CLASSES = {
 
 export const EFFECTFUL_CAPABILITIES = new Set(
   Object.entries(ACTION_CLASSES)
-    .filter(([, v]) => v.kind === "effectful")
-    .map(([k]) => k)
+    .filter(([, value]) => value.kind === "effectful")
+    .map(([key]) => key),
 );
 
 export function classifyAction(actionClass) {
   const row = ACTION_CLASSES[String(actionClass || "")];
   if (row) return row.kind;
-  if (String(actionClass || "").includes(".send")
+  if (
+    String(actionClass || "").includes(".send")
     || String(actionClass || "").includes(".write")
     || String(actionClass || "").includes(".publish")
     || String(actionClass || "").includes(".commit")
     || String(actionClass || "").includes(".push")
-    || String(actionClass || "").includes(".delete")) {
+    || String(actionClass || "").includes(".delete")
+  ) {
     return "effectful";
   }
   return "read_only";
@@ -125,18 +118,82 @@ export function canonicalPayloadHash(payload) {
   return `sha256:${createHash("sha256").update(stableSerialize(payload ?? {})).digest("hex")}`;
 }
 
-export function confirmMatchesPayloadHash(confirm, payload_hash) {
-  const want = String(payload_hash || "").trim();
-  const got = String(confirm || "").trim();
-  if (!want || !got) return false;
-  if (got === want) return true;
-  const wantHex = want.replace(/^sha256:/i, "");
-  const gotHex = got.replace(/^sha256:/i, "");
-  if (gotHex.length < 12) return false;
-  return wantHex === gotHex || wantHex.startsWith(gotHex);
+export function attachExposePacket(prepared, opts = {}) {
+  if (!prepared?.payload) return prepared;
+  return asExposeContinuation(
+    {
+      ...prepared,
+      payload_hash: prepared.payload_hash || canonicalPayloadHash(prepared.payload),
+    },
+    opts,
+  );
 }
 
-/**
- * Principal mint: EXPOSE envelope + confirm of payload_hash → decision grant.
- * Utterances cannot mint. Confirm is the human/mandate "I saw this hash".
- */
+export function redactEffectReceipt(receipt) {
+  if (!receipt || typeof receipt !== "object") return null;
+  const allowed = [
+    "transport",
+    "id",
+    "message_id",
+    "sha",
+    "commit_sha",
+    "html_url",
+    "operation",
+    "ok",
+    "status",
+  ];
+  const safe = {};
+  for (const key of allowed) {
+    const value = receipt[key];
+    if (
+      value != null
+      && value !== ""
+      && ["string", "number", "boolean"].includes(typeof value)
+    ) {
+      safe[key] = value;
+    }
+  }
+  return Object.keys(safe).length ? safe : null;
+}
+
+export async function recordEffectExecution({
+  action_class,
+  target,
+  payload,
+  receipt,
+  principal = null,
+  actor = null,
+  mandate_ref = null,
+  budget_reservation_id = null,
+  account_id = null,
+  treatment_id = null,
+  recovery_ref = null,
+} = {}) {
+  const safeReceipt = redactEffectReceipt(receipt);
+  const effectVerified = isSuccessfulEffectReceipt(safeReceipt);
+  const payload_hash = canonicalPayloadHash(payload);
+  const cop_spend = await maybeRecordCopEffectSpend({
+    action_class,
+    principal,
+    actor,
+    mandate_id: mandate_ref,
+    budget_reservation_id,
+    account_id,
+    treatment_id,
+    recovery_ref,
+    payload_hash,
+    receipt: safeReceipt,
+    surface: "effect",
+  });
+  return {
+    ok: effectVerified,
+    verification: {
+      ok: effectVerified,
+      executed_at: new Date().toISOString(),
+      payload_hash,
+      cop_spend,
+      accounting_complete: cop_spend.ok === true,
+      target,
+    },
+  };
+}
