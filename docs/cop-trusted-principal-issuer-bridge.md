@@ -32,6 +32,14 @@ review:
 
 # Pont d'issuer — réalisé et restant
 
+> **Réorientation du Principal — 31 décembre 2026 (#285).** Les tranches
+> historiques ci-dessous décrivent des réalisations et des choix successifs,
+> pas une obligation de construire une nouvelle chaîne de défiance. La
+> [tranche 10](#tranche-10--confiance-et-responsabilité-des-mandataires-31-décembre-2026)
+> corrige la priorité et la méthode de reprise. Ne pas poursuivre par défaut
+> la multiplication des gardes, des identités et des contrôles de jugement.
+
+
 ## Réalisé, avec tests
 
 - `scripts/super/principal-effect-issuer.mjs` : vérifie une approbation SSHSIG indépendante sous namespace `cogentia-super-effect-v1`, la signature des octets canoniques de la proposition, Principal, acteur, validité courte, mandat/version, réservation identifiée, cible, `super`, hash de la commande exacte, récupération déclarée. Il ne crée PAS de grant.
@@ -432,3 +440,46 @@ L'installation du code seul ne résout pas cette question ; ne pas recopier
 le journal du mandataire dans un répertoire root pour simuler cette preuve.
 Conserver les conditions ratifiées et le canal indépendant existant, et ne
 pas renouveler le mandat maintenance ni demander une signature par acte.
+
+### Tranche 10 — confiance et responsabilité des Mandataires (31 décembre 2026)
+
+Le Principal conteste la présomption de défiance entre Mandataires et demande
+la correction de cette dérive. La finalité du chantier est l'exercice effectif
+du Mandat Permanent, non la construction d'une infrastructure qui rendrait
+impossible toute faute d'un Agent. Le Mandataire chargé de décider applique
+le mandat et répond de cette décision ; l'exécuteur répond de l'exécution
+conforme à la demande admise, de ses propres obligations et de son reçu.
+Un second jugement n'est pas nécessaire du seul fait qu'un autre acteur
+pourrait mal exercer son mandat. Voir la doctrine existante du 18 novembre
+et la [clarification du 31 décembre](../instructions/AGENTS.policy-authority.md#mandate-first-security-trust-observability-and-response-to-infractions-principal-decision-2026-11-18).
+
+**Genèse vérifiée.** La portée administrative v8 a été ratifiée le 26 novembre
+via Supabase ([reçu](https://github.com/JeanHuguesRobert/cogentia/issues/285#issuecomment-7199823593)).
+La proposition comprend notamment l'issuer protégé et l'admission de l'effet
+exact. Le 9 décembre, le Principal valide l'autorité canonique unique, le
+broker exécuteur et la non-répétition de la ratification. Le 23 décembre, il
+valide une organisation de garde puis conteste l'UID distinct
+([décision](https://github.com/JeanHuguesRobert/cogentia/issues/285#issuecomment-7986912423),
+[réouverture](https://github.com/JeanHuguesRobert/cogentia/issues/285#issuecomment-7987973578)).
+Il serait inexact d'attribuer toutes les conditions existantes à des choix
+spontanés et non ratifiés de l'Agent ; leur nécessité technique demeure
+révisable. L'erreur de la tranche 9 est d'avoir réinstallé la garde séparée
+comme objectif par défaut alors que son utilité devait être démontrée.
+
+**Reprise.** Partir de l'admission COP déjà utilisée pour les actes ordinaires
+et de la séparation décision/exécution déjà voulue. Examiner ce que chaque
+composant vérifie réellement, et si la vérification répond à une obligation
+propre ou duplique un jugement déjà réalisé. Rechercher la plus petite
+composition compatible avec les contrôles effectivement applicables ;
+préserver l'authentification, les limites du mandat, le budget, le lien entre
+acte admis et effet exécuté, la révocation, l'attribution et la récupération.
+Ne pas assimiler la confiance à une assertion anonyme, à une élévation de
+privilèges, ni à la suppression d'une condition ratifiée. Si une condition
+du mandat doit évoluer, distinguer la proposition de la décision normative
+et utiliser la procédure existante. Pas de second registre normatif, pas de
+signature humaine par acte ordinaire, pas de nouvelle frontière technique
+sans nécessité établie. La recette de tranche 9 reste un acquis logiciel,
+non une obligation d'installation. Le prochain résultat à qualifier est un
+acte administratif utile qui aboutit sous l'autorité effective avec reçu,
+non une nouvelle démonstration abstraite de sûreté. Aucun changement de
+mandat actif, de privilèges ou d'admission n'est effectué par cette note.
