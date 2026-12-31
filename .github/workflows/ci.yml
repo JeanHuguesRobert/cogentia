@@ -17,9 +17,9 @@ jobs:
       - name: Read pinned MCP dependency revisions
         id: mcp-lock
         run: |
-          for repo in inseme operium; do
+          for repo in Inox inseme operium; do
             revision=$(jq -er --arg repo "$repo" '.revisions[$repo] | select(type == "string" and test("^[a-f0-9]{40}$"))' mcp-release-dependencies.json)
-            printf '%s=%s\n' "$repo" "$revision" >> "$GITHUB_OUTPUT"
+            printf '%s=%s\n' "${repo,,}" "$revision" >> "$GITHUB_OUTPUT"
           done
 
       # Cogentia imports COP modules from a sibling Inseme checkout.
@@ -51,6 +51,20 @@ jobs:
         run: |
           ln -s "$GITHUB_WORKSPACE/operium" "$GITHUB_WORKSPACE/../operium"
           test -f "$GITHUB_WORKSPACE/../operium/lib/node-agent/homeostasis.js"
+
+      # Browser recipe comparison uses the already pinned Inox sibling.
+      - name: Checkout pinned Inox browser recipe dependency
+        uses: actions/checkout@v4
+        with:
+          repository: JeanHuguesRobert/Inox
+          ref: ${{ steps.mcp-lock.outputs.inox }}
+          path: Inox
+          persist-credentials: false
+
+      - name: Connect Inox sibling import path
+        run: |
+          ln -s "$GITHUB_WORKSPACE/Inox" "$GITHUB_WORKSPACE/../Inox"
+          test -f "$GITHUB_WORKSPACE/../Inox/experiments/javascript-inox/toy-runner.js"
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4

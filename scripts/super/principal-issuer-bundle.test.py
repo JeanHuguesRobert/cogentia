@@ -27,6 +27,7 @@ class BundleChecks(unittest.TestCase):
             self.assertIn('issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/fractalog.js',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/governed-dispatch.js',trusted['members'])
+            self.assertIn('issuer/repos/inseme/packages/cop-core/src/mandate-capability-scope.js',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/native-observation.js',trusted['members'])
             self.assertIn('issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',trusted['members'])
@@ -44,6 +45,7 @@ class BundleChecks(unittest.TestCase):
                 members={m.name:tar.extractfile(m).read() for m in tar if m.isfile()}
             manifest=json.loads(members['issuer/manifest.json'])
             for removed in [
+                'issuer/repos/inseme/packages/cop-core/src/mandate-capability-scope.js',
                 'issuer/repos/inseme/packages/cop-core/src/governed-dispatch.js',
                 'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',
                 'issuer/repos/inseme/packages/cop-core/src/sqlite-append-only-budget.js',
