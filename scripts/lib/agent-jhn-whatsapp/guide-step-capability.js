@@ -33,6 +33,7 @@ export function createGuideCorpusCapability(options = {}) {
           question,
           locale,
           web_search: Boolean(input.web_search),
+          ...(!input.web_search ? {synthesis_policy:"documentary_only"} : {}),
           surface: "agent-john",
         }),
         signal: AbortSignal.timeout(timeoutMs),

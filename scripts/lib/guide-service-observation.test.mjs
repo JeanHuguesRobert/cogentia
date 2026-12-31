@@ -80,3 +80,20 @@ test('trusted server policy qualifies capability facts, not visitor origin or in
  assert.equal(qualifyGuideCapabilityFact({...rows[1],policy:undefined},'resource://fracta2').expectation,'unknown');
  assert.equal(qualifyGuideCapabilityFact({...rows[1],policy:'cloudflare-resident-disabled'},'resource://fracta2').expectation,'not_expected');
 });
+
+test('requested documentary retrieval is not a failed synthesis or a positive synthesis proof',async()=>{
+ const {qualifyGuideCapabilityFact}=await import('./guide-service-observation.mjs');
+ const rows=[],res=new EventEmitter();
+ observeGuideResponse(res,{profile:'fractavolta',policy:'documentary-only',expectation:'not_expected',write:e=>rows.push(e)});
+ captureGuideResponse(res,{ok:true,mode:'documentary_retrieval',synthesis_available:false,sources:[{source_id:'public:fixture'}],fallback:{reason:'guide_documentary_requested',passages:[{excerpt:'public text'}]}});
+ res.emit('finish');
+ const f=qualifyGuideCapabilityFact(rows[1],'resource://fracta2');
+ assert.equal(f.scope.policy,'documentary-only');
+ assert.equal(f.expectation,'not_expected');
+ assert.equal(f.result,'unknown');
+ const p=projectGuideObservations(rows.map(e=>'GUIDE_OBSERVATION '+JSON.stringify(e)).join('\n'));
+ assert.equal(p.outcomes.documentary_retrieval,1);
+ assert.equal(p.outcomes.synthesis_candidate,0);
+ assert.equal(p.outcomes.documentary_leads,0);
+ assert.equal(p.assessment,'unknown');
+});

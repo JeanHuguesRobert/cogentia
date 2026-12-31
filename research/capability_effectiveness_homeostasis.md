@@ -463,3 +463,49 @@ réconciliation et un curseur ; le poll suivant reprend exactement
 à l'ancre et ne crée rien. Un test conforme, zéro épisode, zéro
 revue, aucune preuve de synthèse nominale. L'intégration en
 production doit être vérifiée séparément du test isolé.
+
+## Cinquième incrément — éviter le Judgment redondant lors du retrieval
+
+Le 31 décembre, la relecture des huit traitements terminaux retenus
+montre quatre interruptions FractaVolta entre 7978 et 7999 ms,
+trois synthèses candidates pour Musée, Cogentia et School (21,5 à
+29 secondes), et le Reality Test négatif connu. Aucun lien direct
+avec un appelant précis n'a été établi pour les interruptions.
+Deux chemins John (draft.js et guide-step-capability.js) demandent
+cependant une synthèse Guide avec une limite par défaut de 8000 ms,
+avant leur propre Judgment. C'est un défaut indépendant de la
+qualification causale des quatre interruptions.
+
+La route existante /guide/chat accepte désormais la demande explicite
+synthesis_policy=documentary_only. Elle réutilise le pack public
+keyword ou le lecteur local de manifeste et le format des pistes
+attribuées. Aucun appel de planification, embedding, chat ou
+recherche web dans ce mode. Les extraits sont aussi retournés sous
+context.excerpts, le contrat déjà consommé par John. Ce dernier
+sélectionne ce mode pour ses recherches ne demandant pas de
+vérification web actuelle ; le comportement des demandes de web
+est inchangé à ce stade. Le Guide conversationnel existant conserve
+son comportement. Le résultat documentary_retrieval est distinct
+du documentary_fallback, sans avertissement de panne du chat.
+L'observation de la politique documentary-only classe l'attente de
+synthèse not_expected ; elle ne constitue ni une panne de synthèse
+ni une preuve de rétablissement de celle-ci.
+
+Qualification : six tests d'observation, trois tests du loop Guide
+de John, neuf tests du contrat de réponse de John, suite HTTP
+complète (29 batches), avec assertion d'absence de nouveaux appels
+aux fournisseurs et au planificateur sur le nouveau chemin.
+Tests isolés, aucun nouvel appel d'inférence réel ni message
+WhatsApp. La latence en production et la causalité historique
+des interruptions ne sont pas encore qualifiées.
+
+Au 31 décembre à 18:39 UTC, l'activation d'ONA reste différée par
+source_sync_blocked sur Cogentia (brouillon concurrent
+research/sprints/weekly_digest_2026-W53.md). Il n'a pas été modifié.
+Le Mandat du pilote FractaVolta avait été vérifié effectif lors de
+l'audit de 11:30 UTC, mais le fournisseur Cloudflare résident
+restait non chargé. Ne pas refaire la ratification. Reprendre par
+convergence ONA, lecture des preuves réelles, qualification du
+nouveau chemin documentaire en production et activation sélective
+de la synthèse. Ne pas activer un mode global qui désactive les
+autres Guides.

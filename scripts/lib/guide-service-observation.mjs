@@ -9,9 +9,9 @@ const count=x=>Number.isSafeInteger(x)&&x>=0?x:null;
 const quantity=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0?x:null;
 const code=x=>typeof x==='string'&&/^[a-z][a-z0-9_.-]{0,95}$/.test(x)?x:null;
 const receipt=x=>typeof x==='string'&&/^cop:event:[a-f0-9-]{36}$/.test(x)?x:null;
-const modes=new Set(['conversational','cloudflare_resident','openrouter_free_fallback','canonical_cache','documentary_fallback','extractive_fallback']);
+const modes=new Set(['conversational','cloudflare_resident','openrouter_free_fallback','canonical_cache','documentary_retrieval','documentary_fallback','extractive_fallback']);
 const observers=new WeakMap();
-const outcomesKnown=['synthesis_candidate','cached_answer','documentary_leads','documentary_orientation','refused_or_failed','interrupted','unclassified'];
+const outcomesKnown=['synthesis_candidate','cached_answer','documentary_retrieval','documentary_leads','documentary_orientation','refused_or_failed','interrupted','unclassified'];
 // Retrospective attribution of the exact observed event, not a rewrite.
 // Source: Operium #88 CPS eac043aee90d5e8adc90; host trace
 // hct_99b24699-91f6-4734-925b-79a2fa2adbbd.
@@ -31,9 +31,9 @@ export function observeGuideResponse(res,{profile,transport,policy,expectation,w
  if(observers.has(res))return;
  const base={schema,id:randomUUID(),profile:code(profile)||'unknown',transport:transport==='sse'?'sse':'json'};
  // Derived from the selected server route, never from a visitor's claim.
- if(['cloudflare-resident','openrouter-free','legacy-guide','cloudflare-resident-disabled'].includes(policy)){
+ if(['cloudflare-resident','openrouter-free','legacy-guide','cloudflare-resident-disabled','documentary-only'].includes(policy)){
   base.policy=policy;
-  base.expectation=expectation==='nominal'&&policy!=='cloudflare-resident-disabled'?'nominal':policy==='cloudflare-resident-disabled'?'not_expected':'unknown';
+  base.expectation=policy==='cloudflare-resident-disabled'||policy==='documentary-only'?'not_expected':expectation==='nominal'?'nominal':'unknown';
  }
  // Server-generated correlation handle for subsequent trusted attribution.
  if(typeof res.setHeader==='function')res.setHeader('X-Guide-Observation-Id',base.id);
@@ -58,7 +58,7 @@ export function observeGuideResponse(res,{profile,transport,policy,expectation,w
     prompt_tokens:count(native.usage.prompt_tokens),completion_tokens:count(native.usage.completion_tokens)}:null;
   const provider=code(native?.provider)||code(body?.cost_estimate?.synthesis);
   const model=typeof (native?.model||body?.cost_estimate?.model)==='string'&&/^[a-zA-Z0-9@._:/-]{1,120}$/.test(native?.model||body?.cost_estimate?.model)?(native?.model||body?.cost_estimate?.model):null;
-  const outcome=fallback?(sources?'documentary_leads':'documentary_orientation'):
+  const outcome=mode==='documentary_retrieval'&&body?.ok===true?'documentary_retrieval':fallback?(sources?'documentary_leads':'documentary_orientation'):
     body?.ok!==true?'refused_or_failed':mode==='canonical_cache'?'cached_answer':
     ['conversational','cloudflare_resident','openrouter_free_fallback'].includes(mode)?'synthesis_candidate':'unclassified';
   result={outcome,mode,reason:code(body?.fallback?.reason)||code(body?.error)||(fallback?'guide_synthesis_unavailable':null),
@@ -76,9 +76,9 @@ export function qualifyGuideCapabilityFact(e,node){
   throw Error('invalid_guide_terminal_evidence');
  const qualified=qualifyObservation(e);
  const historical=qualified.conformance==='matched';
- const known=['cloudflare-resident','openrouter-free','legacy-guide','cloudflare-resident-disabled'].includes(e.policy);
+ const known=['cloudflare-resident','openrouter-free','legacy-guide','cloudflare-resident-disabled','documentary-only'].includes(e.policy);
  const policy=historical?'cloudflare-resident-disabled':known?e.policy:'unknown';
- const expectation=historical?'expected_degradation':policy==='cloudflare-resident-disabled'?'not_expected':
+ const expectation=historical?'expected_degradation':['cloudflare-resident-disabled','documentary-only'].includes(policy)?'not_expected':
   known&&e.expectation==='nominal'?'nominal':'unknown';
  const reason=code(e.reason);
  // No relevant public document, deliberate refusals and interrupted delivery

@@ -287,6 +287,7 @@ async function buildGuideDraft(normalized, config, options, questionAnalysis, us
         question: userText,
         locale: questionAnalysis.locale,
         web_search: questionAnalysis.needsCurrentWeb,
+        ...(!questionAnalysis.needsCurrentWeb ? {synthesis_policy:"documentary_only"} : {}),
         surface: "agent-john",
       }),
       signal: AbortSignal.timeout(guideTimeoutMs),

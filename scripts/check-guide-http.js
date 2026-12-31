@@ -724,6 +724,19 @@ try {
   assert.equal(seenBrave, braveBeforeAct);
   assert.equal(seenEntries.length, entriesBeforeAct);
 
+  // A consumer which performs its own Judgment asks only for evidence.
+  const inferenceBeforeDocumentary=[seenMagistralPayloads.length,seenChatPayloads.length,seenPlannerPayloads.length,seenOpenRouterPayloads.length,seenBrave];
+  const documentaryRequest={question:"What is FractaVolta?",locale:"en",surface:"agent-john",synthesis_policy:"documentary_only"};
+  const documentary=await postJson(mcpBase+"/guide/chat",documentaryRequest);
+  assert.equal(documentary.mode,"documentary_retrieval");
+  assert.equal(documentary.synthesis_available,false);
+  assert.ok(documentary.sources.length>0);
+  assert.ok(documentary.context.excerpts.length>0);
+  assert.ok(documentary.context.excerpts.every(e=>documentary.sources.some(s=>s.source_id===e.source_id)));
+  assert.equal(documentary.context.web_search.attempted,false);
+  assert.ok(!documentary.warnings.includes("guide_chat_backend_unavailable"));
+  assert.deepEqual([seenMagistralPayloads.length,seenChatPayloads.length,seenPlannerPayloads.length,seenOpenRouterPayloads.length,seenBrave],inferenceBeforeDocumentary);
+
   const foreignAct = await fetch(`${mcpBase}/guide/prepare-act`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -1516,11 +1516,17 @@ async function handleGuideChat(req, res) {
     return sendJson(res, 400, { ok: false, service: "fractavolta-guide", error: profileResolution.error });
   }
 
+  const documentaryOnly=payload.synthesis_policy==="documentary_only";
   const disabledPilot=!guideResidentOnly&&payload.synthesis_policy==="cloudflare_resident";
-  const observationPolicy=disabledPilot?"cloudflare-resident-disabled":guideResidentOnly?"cloudflare-resident":guideFreeOnly?"openrouter-free":"legacy-guide";
+  const observationPolicy=documentaryOnly?"documentary-only":disabledPilot?"cloudflare-resident-disabled":guideResidentOnly?"cloudflare-resident":guideFreeOnly?"openrouter-free":"legacy-guide";
   observeGuideResponse(res,{profile:profileResolution.profile?.id||"fractavolta",transport:guideWantsStream(req,payload)?"sse":"json",
-    policy:observationPolicy,expectation:disabledPilot?"not_expected":"nominal"});
+    policy:observationPolicy,expectation:disabledPilot||documentaryOnly?"not_expected":"nominal"});
   const defaultLocale = normalizeLocale(payload.locale);
+  if(documentaryOnly){
+    const result=await guideDocumentaryRetrieval(question,defaultLocale,profileResolution.profile,payload);
+    if(guideWantsStream(req,payload)){writeSseHeaders(res);sendSse(res,"guide_answer",result.body);sendSse(res,"done",{ok:true});return res.end();}
+    return sendJson(res,result.status,result.body);
+  }
   if (!guideResidentOnly && payload.synthesis_policy === "cloudflare_resident") {
     const result=await guideFallback(question,defaultLocale,{error:"guide_resident_not_enabled"},null,null,profileResolution.profile);
     if(guideWantsStream(req,payload)){writeSseHeaders(res);sendSse(res,"guide_answer",result.body);sendSse(res,"done",{ok:true});return res.end();}
@@ -3322,6 +3328,34 @@ function normalizeGuideCitations(answer, sources) {
   });
   if (sources.some(source => text.includes(`[${source.source_id}]`))) return text;
   return `${text}\n\nSources: ${sources.slice(0, 3).map(source => `[${source.source_id}]`).join(" ")}`;
+}
+
+// Explicit corpus retrieval, not a failed synthesis. Reuse the public pack
+// and manifest readers; no planner, semantic embedding, chat or web provider.
+async function guideDocumentaryRetrieval(question,locale,profile,payload){
+  let pack=null,reason="guide_documentary_requested";
+  try{
+    if(usesManifestRetrieval(profile)){
+      const retrieval=await guideRetrievalRun(question,guideHeuristicPlan(question,"documentary_only"),{profile,rawQuestion:question,locale});
+      pack=retrievalPack(question,filterRetrievalForProfile(retrieval,profile));
+    }else{
+      const raw=await core.callTool("cogentia_context_pack",{query:question,mode:"keyword",limit:Math.min(guideLimit,6),budget:Math.min(guideBudget,6000),format:"json"});
+      const excerpts=Array.isArray(raw?.context)?raw.context:raw?.context?.excerpts||[];
+      pack=filterRetrievalForProfile({...raw,context:excerpts},profile);
+    }
+    if(pack?.ok===false)reason="guide_public_retrieval_unavailable";
+  }catch{reason="guide_public_retrieval_unavailable";}
+  const excerpts=Array.isArray(pack?.context)?pack.context:pack?.context?.excerpts;
+  const result=documentaryFallback({question,locale,profile:profile||"fractavolta",
+    sources:safeSources(pack?.sources),excerpts:Array.isArray(excerpts)?excerpts:[],reason,requested:true});
+  // The consumer gets attributed excerpts, not a synthesized answer as evidence.
+  result.body.context={excerpts:result.body.fallback.passages.filter(p=>p.excerpt).map(p=>({source_id:p.source_id,text:p.excerpt})),
+    web_search:{attempted:false,ok:false,reason:"documentary_only"}};
+  result.body.warnings.push(...(Array.isArray(pack?.warnings)?pack.warnings:[]));
+  if(reason==="guide_public_retrieval_unavailable")result.body.warnings.push(reason);
+  if(payload.web_search===true)result.body.warnings.push("documentary_only_no_web_search");
+  decorateGuideProfile(result.body,profile,resolvePublicChatSurface(payload));
+  return result;
 }
 
 async function guideFallback(question, locale, routed, retrieval = null, web = null, profile = null) {
