@@ -32,7 +32,7 @@ FILES = [
     'inseme/packages/cop-core/src/resource-assessment.js',
     'inseme/packages/cop-core/src/fractalog.js',
 ]
-PREFIX = 'super/repos/'
+PREFIX = 'issuer/repos/'
 
 def build(output):
     members={}
@@ -43,10 +43,10 @@ def build(output):
         members[PREFIX + rel] = file.read_bytes()
     members[PREFIX+'cogentia/package.json']=b'{"type":"module","private":true}\n'
     members[PREFIX+'inseme/package.json']=b'{"type":"module","private":true}\n'
-    manifest={"kind":"cogentia.cogentia.super_runtime_bundle/v1",
+    manifest={"kind":"cogentia.cogentia.cogentia.super_runtime_bundle/v1",
               "purpose":"source-only, non-authorizing install candidate",
               "files":{name:hashlib.sha256(contents).hexdigest() for name,contents in sorted(members.items())}}
-    members['super/manifest.json']=(json.dumps(manifest,sort_keys=True,indent=2)+'\n').encode()
+    members['issuer/manifest.json']=(json.dumps(manifest,sort_keys=True,indent=2)+'\n').encode()
     output=pathlib.Path(output)
     with output.open('wb') as out, gzip.GzipFile(fileobj=out,mode='wb',mtime=0,filename='') as gz:
         with tarfile.open(fileobj=gz,mode='w',format=tarfile.PAX_FORMAT) as archive:
