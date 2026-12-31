@@ -27,10 +27,9 @@ test('open acknowledges only the requested destination; reads do not replay the 
  assert.equal(r.tab.url,args.url);
  assert.deepEqual(counts(),{opened:1,reads:2});
 });
-test('wrong or ambiguous destination remains unconfirmed and is not opened twice',async()=>{
+test('missing or ambiguous tab remains unconfirmed and is not opened twice',async()=>{
  for(const observations of [
   [{tabs:[{id:43,url:args.url}]}],
-  [{tabs:[{id:42,url:'https://other.example/'}]}],
   [{tabs:[{id:42,url:args.url},{id:42,url:args.url}]}]
  ]){
   const {raw,read,counts}=adapters({observations});
@@ -54,4 +53,35 @@ test('tracked opening is the same authorized operation with an additional proven
  assert.equal(result.ownership_kind,'documentary');assert.equal(result.destination_confirmed,true);assert.equal(calls,1);
  const missing=navigationOpenContract({...raw,async execute(){return {tab:{id:42}}}},read);
  await assert.rejects(missing.capability.execute(tracked),{code:'BROWSER_OPEN_RESULT_UNCONFIRMED'});
+});
+
+
+test('ordinary open reports a different observed web destination separately from exact destination confirmation',async()=>{
+ const observed='https://auth.example.org/consent';
+ const {raw,read,counts}=adapters({observations:[{tabs:[{id:42,url:observed,active:true}]}]});
+ const c=navigationOpenContract(raw,read,{attempts:2,pause:async()=>{}});
+ const r=await c.capability.execute(args);
+ assert.equal(r.ok,true);
+ assert.equal(r.tab.id,42);
+ assert.equal(r.tab.url,observed);
+ assert.equal(r.tab_created,true);
+ assert.equal(r.destination_confirmed,false);
+ assert.equal(r.navigation_status,'observed_other_destination');
+ assert.deepEqual(counts(),{opened:1,reads:2});
+});
+test('a stale observation or a non-web page cannot establish an alternative destination',async()=>{
+ for(const observations of [
+  [{tabs:[{id:42,url:'https://other.example/'}]},{tabs:[]}],
+  [{tabs:[{id:42,url:'chrome-error://chromewebdata/'}]}],
+  [{tabs:[{id:42,url:'https://other.example/'},{id:42,url:'https://other.example/'}]}]
+ ]){
+  const {raw,read,counts}=adapters({observations});
+  await assert.rejects(navigationOpenContract(raw,read,{attempts:2,pause:async()=>{}}).capability.execute(args),{code:'BROWSER_OPEN_RESULT_UNCONFIRMED'});
+  assert.deepEqual(counts(),{opened:1,reads:2});
+ }
+});
+test('owned documentary tabs still require the exact destination',async()=>{
+ const {raw,read}=adapters({observations:[{tabs:[{id:42,url:'https://other.example/',active:false}]}]});
+ const c=navigationOpenContract({...raw,async execute(){return {tab:{id:42},ownershipRef:'owned-tab:11111111-2222-4333-a444-555555555555'}}},read,{attempts:2,pause:async()=>{}});
+ await assert.rejects(c.capability.execute({...args,owned:true}),{code:'BROWSER_OPEN_RESULT_UNCONFIRMED'});
 });

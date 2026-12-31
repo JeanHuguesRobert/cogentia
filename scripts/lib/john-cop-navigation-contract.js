@@ -36,18 +36,31 @@ export function navigationOpenContract(capability,inspect,{pause=ms=>new Promise
    const id=result?.tab?.id;
    if(!Number.isSafeInteger(id)||id<1)throw fail();
    if(args.owned===true&&!/^owned-tab:[a-f0-9-]{36}$/.test(result?.ownershipRef??''))throw fail();
+   let observedOther=null;
    for(let i=0;i<attempts;i++){
+    observedOther=null;
     const inventory=await inspect.execute({action:'tabs',browser_instance_id:args.browser_instance_id,include_url:true});
     const tabs=inventory?.tabs?.filter(t=>t.id===id)||[];
     if(tabs.length===1&&tabs[0].url){
      let exact=false;
      try{exact=new URL(tabs[0].url).href===new URL(args.url).href}catch{}
      if(exact&&(args.owned!==true||tabs[0].active===false))return {ok:true,tab:tabs[0],
-       browser_instance_id:args.browser_instance_id,destination_confirmed:true,
+       browser_instance_id:args.browser_instance_id,tab_created:true,destination_confirmed:true,
+       navigation_status:'exact_destination',
        ...(args.owned===true?{ownership_ref:result.ownershipRef,ownership_kind:'documentary'}:{})};
+     // A normal open can legitimately land on another page (OAuth, redirects).
+     // Correlate the provider-created tab ID, not an arbitrary matching URL.
+     // Do not infer a redirect chain or confirm the requested destination.
+     if(args.owned!==true){
+      try{const u=new URL(tabs[0].url);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)observedOther=tabs[0]}catch{}
+     }
     }
     if(i+1<attempts)await pause(250);
    }
+   // Only the last unambiguous observation is current. Documentary ownership
+   // still requires the exact URL; no automatic replay or cleanup.
+   if(observedOther)return {ok:true,tab:observedOther,browser_instance_id:args.browser_instance_id,
+    tab_created:true,destination_confirmed:false,navigation_status:'observed_other_destination'};
    throw fail();
   }}
  };
