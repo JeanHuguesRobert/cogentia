@@ -133,6 +133,45 @@ another backlog. The pilot decision and qualification are tracked in
    `work list`, Issue state, continuations and Navigator evidence are existing
    inputs, with their actual coverage; do not introduce a parallel registry.
 
+### Lazy Packet Creation — prospective work trees (Principal clarification, 2026-12-31)
+
+An existing Packet may contain a hierarchy of intended work in its own
+journal or canonical working document. A to-do item is either a reference
+to an existing Packet, or a description of a potential work unit that has
+not yet been constituted as a separate Packet. Use ordinary nested Markdown
+lists in the GitHub Issue pilot; a potential child needs no new Issue, COP
+identity, claim, budget or continuation merely to be remembered. Not every
+leaf will ever need an independent Packet: some are local work or will be
+merged, dropped or satisfied by another Packet. An umbrella Packet may thus
+have a partially materialized work tree. Prefer an existing relevant umbrella;
+do not create an umbrella per capture or a second global to-do database.
+
+Keep the original intent and applicable temporal decision at its owning
+locus; an item can have a different urgency or state from its parent and
+siblings. A later intention can refer to an existing Packet without
+transferring responsibility. A plain checklist is not proof of dispatch or
+completion. When separate addressability is actually needed, identify the
+item within its parent (e.g. Issue/comment reference and unambiguous local
+label), preserving that identity across edits; do not use list position as
+an independent Packet identity. At activation, first check whether an
+existing Packet covers the work. Constitute a new one only when independent
+routing/continuity or responsibility really warrants it; replace or annotate
+the prospective item with the concrete Packet reference and preserve its
+origin and prior decisions. Do not copy the full subtree into a competing
+canonical registry. A delegated child is admitted and funded through
+existing COP mechanisms when applicable, not by a checkbox.
+
+The ToDoList/Work Browser is a derived, expandable view over these work
+trees, existing packet links and actual COP/CPS states. Show the portion
+that is relevant to the Principal (including potential work in reserve),
+without counting every local substep as a new personal obligation. A shared
+Packet can appear under several parents without duplicating its work.
+Distinguish parent/child decomposition from cross-links; preserve the real
+source and observed coverage. The pilot starts with human-readable lists
+and reference-based retrieval; introduce more structure only when real
+usage demonstrates a need for deterministic projection or routing. The
+first real example is the [personal Living Book offer capture in #332](https://github.com/JeanHuguesRobert/cogentia/issues/332#issuecomment-8244889404).
+
 This is a handler convention for the V0 pilot, not a deployed parser, universal
 ChatGPT turn hook, or proof of autonomous scheduling. Qualify it using real
 intentions and actual receipts before adding a UI or scheduler. A new handler
