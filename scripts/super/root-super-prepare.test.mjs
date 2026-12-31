@@ -16,7 +16,7 @@ test('signed active mandate -> one reservation -> SSHSIG effect -> one claim -> 
  try{
   const store=createSqliteCopEventStore(join(dir,'cop.sqlite'));
   try{
-   const ref='mandate:jhn:maintenance',budget_id='budget:'+ref;
+   const ref='mandate:jhn:john-root',budget_id='budget:'+ref;
    recordMandateDeclaration(store,{mandate_id:ref,version:'v1',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',valid_from:'2026-11-06T08:00:00Z',valid_until:'2026-12-07T08:00:00Z',scope:{allowed_actions:['host.process.run'],execution_mode:'super',target:'node:fracta2'}});
    recordExecutionBudgetGrant(store,{budget_id,mandate_ref:ref,principal_ref:'principal:jhn',limits:{max_steps:3}});
    const prepared=reserveProposedSuperEffect({store,command:'sudo -n systemctl restart mcp-cogentia.service && systemctl is-active mcp-cogentia.service',recovery_ref:'ssh:ThinkPad:fracta2',now});
@@ -46,7 +46,7 @@ test('expired unsigned reservation can be released; a claimed reservation cannot
  try{
   const store=createSqliteCopEventStore(join(dir,'cop.sqlite'));
   try{
-   const ref='mandate:jhn:maintenance',budget_id='budget:'+ref;
+   const ref='mandate:jhn:john-root',budget_id='budget:'+ref;
    recordMandateDeclaration(store,{mandate_id:ref,version:'v1',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',valid_until:'2027-01-01T00:00:00Z',scope:{allowed_actions:['host.process.run']}});
    recordExecutionBudgetGrant(store,{budget_id,mandate_ref:ref,principal_ref:'principal:jhn',limits:{max_steps:3}});
    const first=reserveProposedSuperEffect({store,command:'sudo -n true',recovery_ref:'ssh:ThinkPad:fracta2',now:new Date()});
@@ -67,7 +67,7 @@ test('expired legacy maintenance mandate cannot reserve or issue another effect'
  try {
   const store=createSqliteCopEventStore(join(dir,'cop.sqlite'));
   try {
-   const ref='mandate:jhn:maintenance', budget_id='budget:'+ref;
+   const ref='mandate:jhn:john-root', budget_id='budget:'+ref;
    recordMandateDeclaration(store,{mandate_id:ref,version:'v1',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',valid_from:'2026-11-06T00:00:00Z',valid_until:'2026-12-07T08:00:00Z',scope:{allowed_actions:['host.process.run'],execution_mode:'super',target:'node:fracta2'}});
    recordExecutionBudgetGrant(store,{budget_id,mandate_ref:ref,principal_ref:'principal:jhn',limits:{max_steps:3}});
    const before=store.replay();
