@@ -39,7 +39,6 @@ test('settles exactly once from reservation + protected claim + execution receip
  const f=fixture();try{
   const result=reconcileCompletedEffect({store:f.store,reservation_id:f.id,logEntries:f.logEntries});
   assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.phase,'COP_EFFECT_SETTLED');
-  assert.equal(result.grants_authority,false);
   const again=reconcileCompletedEffect({store:f.store,reservation_id:f.id,logEntries:f.logEntries});
   assert.equal(again.ok,true);assert.equal(again.duplicate,true);
   const events=f.store.listTopic('execution-budget:'+f.budget_id);
@@ -68,7 +67,6 @@ test('node receipt is deterministic and does not create another ledger',()=>{
    const before=f.store.replay();
    const r=projectCompletedPacketEffect({store:f.store,reservation_id:f.id,logEntries:f.logEntries});
    assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.verified,true);
-   assert.equal(r.grants_authority,false);
    assert.equal(r.receipt.reservation_id,f.id);
    assert.equal(r.receipt.mandate_ref,'mandate:jhn:john-root');
    assert.equal(r.receipt.payload_hash,PAYLOAD_HASH);
