@@ -22,6 +22,22 @@ function effectPayload({command,timeout_ms=15000}){
 function effectHash(effect){
  return sha(canonical(effect));
 }
+export function composeMandateDerivedGrant({mandate,reservation_id,payload_hash,authorization_id='sea_'+randomUUID(),recovery_ref,now=new Date(),expires_at=null}={}){
+ if(!mandate?.version||mandate.ref!==MANDATE||!reservation_id||!/^sha256:[a-f0-9]{64}$/.test(payload_hash||'')||typeof recovery_ref!=='string'||recovery_ref.trim().length<8)
+   return deny('derived_grant_input_invalid');
+ const expiry=expires_at??new Date(+new Date(now)+5*60000).toISOString();
+ if(Date.parse(expiry)<=+new Date(now)||Date.parse(expiry)-+new Date(now)>600000)return deny('grant_expiration_invalid');
+ return {ok:true,grant:{
+   kind:'cogentia.side_effect_authorization/v1',authorization_id,
+   principal:'principal:jhn',actor:'agent:jhn',mandate_ref:MANDATE,mandate_version:mandate.version,
+   budget_reservation_id:reservation_id,authority_origin:'verified_mission',status:'granted',
+   action_class:'host.process.run',target:{node:'node:fracta2',path:null},payload_hash,
+   single_use:true,consumed_at:null,granted_at:new Date(+new Date(now)).toISOString(),expires_at:expiry,
+   provenance:{kind:'mandate-derived-standing-administration',derived_from_mandate:MANDATE,
+     recovery_ref,payload_hash,root_policy:'no_per_act_human_signature_within_scope'}
+ }};
+}
+
 function writeGrant({file=GRANTS,grant}){
  if(!isProtectedFile(file,{mode:'private'}))throw Error('root_grant_store_unavailable');
  const original=fs.readFileSync(file);
@@ -62,18 +78,14 @@ export function reserveProposedSuperEffect({store,command,recovery_ref,now=new D
  const reserved=ledger.reserve({idempotency_key:'standing-super:'+request_id,
    expected_version:ledger.snapshot().version,demand:{max_steps:1},forecasts:[{kind:'effect_intent',request_id}]});
  if(!reserved.ok||reserved.duplicate)return deny(reserved.error||'reservation_conflict');
- const authorization_id='sea_'+randomUUID();
- const expires_at=new Date(+new Date(now)+5*60000).toISOString();
- const derived={
-   kind:'cogentia.side_effect_authorization/v1',authorization_id,
-   principal:'principal:jhn',actor:'agent:jhn',mandate_ref:MANDATE,mandate_version:grant.mandate_version,
-   budget_reservation_id:reserved.reservation.reservation_id,authority_origin:'verified_mission',
-   status:'granted',action_class:'host.process.run',target:{node:'node:fracta2',path:null},
-   payload_hash:effect.payload_hash,single_use:true,consumed_at:null,
-   granted_at:new Date(+new Date(now)).toISOString(),expires_at,
-   provenance:{kind:'mandate-derived-standing-administration',derived_from_mandate:MANDATE,
-     recovery_ref,payload_hash:effect.payload_hash,root_policy:'no_per_act_human_signature_within_scope'}
- };
+ const derivedResult=composeMandateDerivedGrant({mandate:{ref:MANDATE,version:grant.mandate_version},
+   reservation_id:reserved.reservation.reservation_id,payload_hash:effect.payload_hash,recovery_ref,now});
+ if(!derivedResult.ok){
+  try{ledger.release({reservation_id:reserved.reservation.reservation_id,expected_version:ledger.snapshot().version,
+    idempotency_key:'release-invalid-grant:'+reserved.reservation.reservation_id});}catch{}
+  return derivedResult;
+ }
+ const derived=derivedResult.grant;
  try{writeGrant({file:grantsPath,grant:derived});}
  catch(e){
   try{ledger.release({reservation_id:reserved.reservation.reservation_id,expected_version:ledger.snapshot().version,
