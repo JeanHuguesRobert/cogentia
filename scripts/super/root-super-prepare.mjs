@@ -23,7 +23,8 @@ function effectHash(effect){
  return sha(canonical(effect));
 }
 export function composeMandateDerivedGrant({mandate,reservation_id,payload_hash,authorization_id='sea_'+randomUUID(),recovery_ref,now=new Date(),expires_at=null}={}){
- if(!mandate?.version||mandate.ref!==MANDATE||!reservation_id||!/^sha256:[a-f0-9]{64}$/.test(payload_hash||'')||typeof recovery_ref!=='string'||recovery_ref.trim().length<8)
+ const mandateRef=mandate?.mandate_ref??mandate?.ref;
+ if(!mandate?.version||mandateRef!==MANDATE||!reservation_id||!/^sha256:[a-f0-9]{64}$/.test(payload_hash||'')||typeof recovery_ref!=='string'||recovery_ref.trim().length<8)
    return deny('derived_grant_input_invalid');
  const expiry=expires_at??new Date(+new Date(now)+5*60000).toISOString();
  if(Date.parse(expiry)<=+new Date(now)||Date.parse(expiry)-+new Date(now)>600000)return deny('grant_expiration_invalid');
