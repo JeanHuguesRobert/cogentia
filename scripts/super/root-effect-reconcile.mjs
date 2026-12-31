@@ -12,7 +12,7 @@ import {isProtectedFile} from './root-principal-effect-issue.mjs';
 
 const COP='/var/lib/cogentia/cop/john-root-v1.sqlite';
 const AUDIT='/var/lib/cogentia-super/audit.jsonl';
-const deny=error=>({ok:false,error,grants_authority:false});
+const deny=error=>({ok:false,error});
 const SHA=/^sha256:[a-f0-9]{64}$/;
 
 function loadAudit(reservation_id){
@@ -52,7 +52,7 @@ export function reconcileCompletedEffect({store,reservation_id,logEntries}={}){
  });
  if(!result.ok)return {...deny(result.error||'cop_settlement_failed'),budget_snapshot:result.snapshot||null};
  return {ok:true,phase:'COP_EFFECT_SETTLED',reservation_id,duplicate:!!result.duplicate,
-   executed_ok:observed.ok,grants_authority:false,
+   executed_ok:observed.ok,
    receipt_ref:'cop:node:fracta2:super:'+reservation_id+':'+hashPayload({
      reservation_id,payload_hash:forecast.payload_hash,claim_event_id:claims[0].event_id,observed_at:observed.at
    })
@@ -88,7 +88,7 @@ export function projectCompletedPacketEffect({store,reservation_id,logEntries}={
    budget_id:'budget:'+STANDING_MANDATE_REF,payload_hash:forecast.payload_hash,claim_event_id:claims[0].event_id,
    attempted:true,ok:outcome[0].ok,exit_code:outcome[0].exit_code,timeout:outcome[0].timeout,observed_at:outcome[0].at};
  receipt.receipt_ref='cop:node:fracta2:super:'+reservation_id+':'+hashPayload(receipt);
- return {ok:true,verified:true,receipt,observation:null,observation_error:null,grants_authority:false};
+ return {ok:true,verified:true,receipt,observation:null,observation_error:null,};
 }
 
 export function readRootPacketEffectReceipt({reservation_id}={}){
