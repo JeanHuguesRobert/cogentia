@@ -6,7 +6,7 @@ import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {canonical,signedEffectDigest} from './principal-effect-issuer.mjs';
+import {stableSerialize,mandateProposalHash} from '../lib/cop-proposal-digest.js';
 import {isProtectedFile} from './root-protected-file.mjs';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {createMemoryCopEventStore} from '../../../inseme/packages/cop-core/src/cop-event-spool.js';
@@ -14,7 +14,7 @@ import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/go
 import {recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 const NS='cogentia-maintenance-mandate-v1';
 const RESTART_SCOPE={allowed_actions:['service.restart'],execution_mode:'super',target:'node:fracta2',service:'mcp-cogentia.service'};
-const deny=error=>({ok:false,error,grants_authority:false});
+const deny=error=>({ok:false,error});
 export function verifySignedMaintenanceMandate({proposal:p,signature,trustedPublicKey,now=new Date()}={}){
  if(!p||typeof p!=='object'||Array.isArray(p))return deny('proposal_required');
  const fields=['actor_ref','budget_limits','kind','mandate_id','max_delegation_depth','principal_ref','reason','scope','valid_from','valid_until','version'];
@@ -37,10 +37,10 @@ export function verifySignedMaintenanceMandate({proposal:p,signature,trustedPubl
   writeFileSync(allowed,'principal:jhn '+trustedPublicKey.trim()+'\n',{mode:0o600});
   writeFileSync(sig,signature,{mode:0o600});
   const r=spawnSync('ssh-keygen',['-Y','verify','-f',allowed,'-I','principal:jhn','-n',NS,'-s',sig],
-   {input:Buffer.from(canonical(p)),timeout:5000});
+   {input:Buffer.from(stableSerialize(p)),timeout:5000});
   if(r.status!==0)return deny('signed_principal_approval_invalid');
  }finally{rmSync(tmp,{recursive:true,force:true});}
- return {ok:true,proposal_hash:signedEffectDigest(p),principal_ref:p.principal_ref,grants_authority:false};
+ return {ok:true,proposal_hash:mandateProposalHash(p),principal_ref:p.principal_ref};
 }
 export function recordVerifiedMaintenanceMandate({store,proposal,proof}={}){
  if(!proof?.ok||!proof.proposal_hash||proof.proposal_hash!==signedEffectDigest(proposal)||!store?.appendBatch||!store?.listTopic)return deny('independent_approval_required');
@@ -57,7 +57,7 @@ export function recordVerifiedMaintenanceMandate({store,proposal,proof}={}){
  const written=store.appendBatch(staged.replay(),{maxBatchSize:2});
  if(!written.ok||written.results?.some(x=>x.duplicate))return deny('canonical_maintenance_mandate_append_failed');
  return {ok:true,phase:'ROOT_MAINTENANCE_MANDATE_RECORDED',mandate_ref:proposal.mandate_id,
-   version:proposal.version,events:written.results.map(x=>x.event.event_id),grants_authority:false};
+   version:proposal.version,events:written.results.map(x=>x.event.event_id)};
 }
 export function enrollMaintenanceMandate({proposal,signature,now=new Date()}={}){
  if(process.geteuid?.()!==0)return deny('root_required');
