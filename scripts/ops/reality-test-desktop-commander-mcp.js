@@ -23,10 +23,10 @@ import {
   discoverExtractedDesktopCommander,
 } from "../lib/desktop-commander-provider.js";
 import {
-  grantSideEffectAuthorization,
-  resetAuthorizationStore,
+  recordEffectAdmission,
+  resetEffectAdmissionStore,
   buildHostFsWritePayload,
-} from "../lib/side-effect-authorization.js";
+} from "../lib/effect-admission.js";
 
 const timeoutMs = Number(process.env.COGENTIA_DC_REALITY_TIMEOUT_MS || 60_000);
 const target = process.env.COGENTIA_HOST_NODE_ID || "node:local";
@@ -120,7 +120,7 @@ try {
     throw new Error("Cogentia-MCP read did not return fixture content");
   }
 
-  resetAuthorizationStore();
+  resetEffectAdmissionStore();
   const deniedPath = path.join(dir, "should-not-exist.txt");
   try {
     await core.callTool("cogentia_host_fs_write", {
@@ -145,7 +145,7 @@ try {
     content: "authorized-live-write",
     target,
   });
-  const authorization = grantSideEffectAuthorization({
+  const authorization = recordEffectAdmission({
     principal: "principal:test",
     action_class: "host.fs.write",
     target: { node: target, path: writePath },
