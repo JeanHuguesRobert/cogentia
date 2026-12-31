@@ -24,3 +24,4 @@ magazine:
   mode: local
 projection:
   selection: projections/n1-working.yml
+  edition_identity: projections/edition-identity.json

@@ -29,7 +29,7 @@ review:
 
 - **Éditions gelées :** Aucune édition n'est encore gelée.
 - **État actif :** Numéro 1 — Noël 2026 — L’atelier ouvre ses portes, en préparation.
-- **Identité permanente et 3Code :** attribution en attente du registre Supabase générique (#353) ; aucun code provisoire ni lien d’édition canonique inventé.
+- **Identité permanente et 3Code :** n1 — 38E-WB8-09C, UUID edf4e5c5-4f20-4fd9-b264-61fabb93f9a6 (registre JHN, révision 1).
 - **Sélection de travail :** [n1-working.yml](../projections/n1-working.yml).
 - **Annonce cible :** 25 décembre 2026. Le gel conserve l’identité et le 3Code et crée un unique successeur en préparation.
 

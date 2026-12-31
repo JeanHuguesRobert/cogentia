@@ -1,0 +1,10 @@
+{
+  "schema": "living-book.edition-identity/v1",
+  "book_id": "cogentia",
+  "edition": "n1",
+  "edition_id": "edf4e5c5-4f20-4fd9-b264-61fabb93f9a6",
+  "code": "38E-WB8-09C",
+  "state": "preparing",
+  "registry_revision": 1,
+  "canonical_url": "https://cogentia.acorsica.org"
+}
