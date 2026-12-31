@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {evaluateMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
-import {isProtectedFile} from './root-principal-effect-issue.mjs';
+import {isProtectedFile} from './root-protected-file.mjs';
 
 export const RESTART_MANDATE='mandate:jhn:maintenance';
 export const RESTART_SERVICE='mcp-cogentia.service';
