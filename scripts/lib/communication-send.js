@@ -1,7 +1,7 @@
 /**
  * Read-only communication preview. No draft storage or send transport.
  */
-import { canonicalPayloadHash } from "./side-effect-authorization.js";
+import { canonicalPayloadHash } from "./effect-admission.js";
 
 export const COMMUNICATION_PREPARE_KIND = "cogentia.communication_prepare/v1";
 
