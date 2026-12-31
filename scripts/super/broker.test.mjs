@@ -32,8 +32,16 @@ function fixture(){
      administrative_policy:administrativePolicy(),
    },
  });
- recordExecutionBudgetGrant(store,{budget_id:budget,mandate_ref:mandate,principal_ref:'principal:jhn',
+ const declared=recordMandateDeclaration(store,{
+   mandate_id:mandate,version:'v15',principal_ref:'principal:jhn',
+   logical_agent_ref:'agent:jhn',valid_from:'2026-11-06T00:00:00Z',valid_until:'2027-11-06T00:00:00Z',
+   scope:{allowed_actions:['host.process.run'],forbidden_actions:[],budget_ceiling:{max_steps:12},
+     standing_operations:[{...STANDING_ADMIN_PROFILE}],administrative_policy:administrativePolicy()}
+ });
+ assert.equal(declared.ok,true,JSON.stringify(declared));
+ const resolved=recordExecutionBudgetGrant(store,{budget_id:budget,mandate_ref:mandate,principal_ref:'principal:jhn',
    limits:{max_steps:12}});
+ assert.equal(resolved.ok,true,JSON.stringify(resolved));
  return {store,mandate,budget,close:()=>store.close()};
 }
 test('broker consumes a COP reservation, records one claim, executes once and refuses replay',async()=>{
