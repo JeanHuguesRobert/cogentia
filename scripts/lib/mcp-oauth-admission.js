@@ -3,7 +3,8 @@
  * and its private instance_config. No provider credentials in returned data.
  */
 import {isSupabaseWorkDeliveryToken} from './work-delivery-access.js';
-import {resolveVerifiedOAuthContext} from './mcp-oauth-identity.js';
+import {resolveOAuthIdentity,resolveVerifiedOAuthContext} from './mcp-oauth-identity.js';
+import {isBetterAuthMcpToken,isCimdClientId} from './mcp-oauth-token.js';
 
 export const ADMISSION_KEY='mcp_oauth_admission';
 export const ADMISSION_SCHEMA='cogentia.mcp-oauth-admission/v1';
@@ -17,26 +18,26 @@ const personalStatuses=new Set(['claimed','active','autonomous']);
 
 export function validateMcpOAuthAdmissionPolicy(p){
   return p?.schema===ADMISSION_SCHEMA&&ref(p.principal,'principal:')&&ref(p.twin_root_ref,'twin:')&&
-    Array.isArray(p.client_ids)&&p.client_ids.every(uuid)&&distinct(p.client_ids)&&
+    Array.isArray(p.client_ids)&&p.client_ids.every(v=>uuid(v)||isCimdClientId(v))&&distinct(p.client_ids)&&
     Array.isArray(p.client_profiles)&&p.client_profiles.length===p.client_ids.length&&
     distinct(p.client_profiles.map(x=>x?.client_id))&&p.client_profiles.every(x=>
       p.client_ids.includes(x?.client_id)&&ref(x.client_ref,'client:')&&ref(x.logical_agent_ref,'agent:'))&&
     Array.isArray(p.revoked_session_refs)&&p.revoked_session_refs.every(sessionRef)&&distinct(p.revoked_session_refs);
 }
 
-function endpoint(env,token){
+function endpoint(env,token,{external=false}={}){
   try{
     const u=new URL(env.SUPABASE_URL||'');
     const key=env.SUPABASE_SERVICE_ROLE_KEY;
     if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash||
-      typeof key!=='string'||!key||token.issuer!==u.origin+'/auth/v1'||
+      typeof key!=='string'||!key||(!external&&token.issuer!==u.origin+'/auth/v1')||
       token.issuer!==env.COGENTIA_MCP_OAUTH_ISSUER||token.audience!==env.COGENTIA_MCP_OAUTH_RESOURCE)return null;
     return {origin:u.origin,key};
   }catch{return null;}
 }
 
 // One canonical policy lookup for request admission and asynchronous delivery.
-async function readCurrentPolicy(subject,ep,fetchFn){
+async function readCurrentPolicy(principalId,ep,fetchFn){
   const read=async(table,params)=>{
     const url=new URL('/rest/v1/'+table,ep.origin);
     url.search=new URLSearchParams(params);
@@ -50,12 +51,12 @@ async function readCurrentPolicy(subject,ep,fetchFn){
   try{
     const instances=await read('instances',{
       select:'id,principal_id,subject_root_ref,subject_kind,deployment_kind,status',
-      principal_id:'eq.'+subject,subject_kind:'eq.living_person',deployment_kind:'eq.personal',
+      principal_id:'eq.'+principalId,subject_kind:'eq.living_person',deployment_kind:'eq.personal',
       status:'in.(claimed,active,autonomous)',limit:'2'
     });
     if(instances.length!==1)return deny('oauth_personal_twin_not_unique');
     const i=instances[0];
-    if(!uuid(i.id)||i.principal_id!==subject||i.subject_kind!=='living_person'||
+    if(!uuid(i.id)||i.principal_id!==principalId||i.subject_kind!=='living_person'||
        i.deployment_kind!=='personal'||!personalStatuses.has(i.status)||!ref(i.subject_root_ref,'twin:'))
       return deny('oauth_personal_twin_invalid');
     const rows=await read('instance_config',{
@@ -74,14 +75,13 @@ async function readCurrentPolicy(subject,ep,fetchFn){
   }catch{return deny('oauth_admission_unavailable');}
 }
 
-export async function admitSupabaseMcpSession(token,{env=process.env,fetchFn=fetch,now=()=>Date.now()}={}){
-  if(!isSupabaseWorkDeliveryToken(token)||!Number.isFinite(now())||token.claims.exp*1000<=now()||
-      !uuid(token.subject)||!uuid(token.claims.session_id))return deny('oauth_session_evidence_required');
-  const ep=endpoint(env,token);
+async function admitSituatedSession(token,{env,fetchFn,now,principalId,bindingEvidence=null,external=false}){
+  const ep=endpoint(env,token,{external});
   if(!ep)return deny('oauth_admission_unavailable');
-  const lookup=await readCurrentPolicy(token.subject,ep,fetchFn);
+  const lookup=await readCurrentPolicy(principalId,ep,fetchFn);
   if(!lookup.ok)return lookup;
   const p=lookup.policy;
+  if(bindingEvidence&&(p.principal!==bindingEvidence.principal||p.twin_root_ref!==bindingEvidence.twin_root_ref))return deny('oauth_personal_twin_invalid');
   try{
     const binding={issuer:token.issuer,subject:token.subject,principal:p.principal,
       twin_root_ref:p.twin_root_ref,client_ids:p.client_ids,client_profiles:p.client_profiles};
@@ -93,6 +93,32 @@ export async function admitSupabaseMcpSession(token,{env=process.env,fetchFn=fet
       oauth_admission_version:lookup.version})});
     return result;
   }catch{return deny('oauth_admission_unavailable');}
+}
+
+export async function admitSupabaseMcpSession(token,{env=process.env,fetchFn=fetch,now=()=>Date.now()}={}){
+  if(!isSupabaseWorkDeliveryToken(token)||!Number.isFinite(now())||token.claims.exp*1000<=now()||
+      !uuid(token.subject)||!uuid(token.claims.session_id))return deny('oauth_session_evidence_required');
+  return admitSituatedSession(token,{env,fetchFn,now,principalId:token.subject});
+}
+
+// External issuer subjects are not Supabase user UUIDs. Use the existing
+// issuer/subject binding configuration as an explicit bridge to the internal
+// principal_id, then the same current personal Twin policy as Supabase.
+// No matching by email or equal UUID values; no fallback to environment-only
+// admission. The binding selects the Twin; client permissions stay in Vault.
+export async function admitBetterAuthMcpSession(token,{env=process.env,fetchFn=fetch,now=()=>Date.now()}={}){
+  if(!isBetterAuthMcpToken(token)||!Number.isFinite(now())||token.claims.exp*1000<=now()||
+      !uuid(token.subject)||!uuid(token.claims.session_id))return deny('oauth_session_evidence_required');
+  if(env.COGENTIA_MCP_OAUTH_PROFILE!=='better-auth'||env.COGENTIA_MCP_OAUTH_ADMISSION_SOURCE!=='instance_config')
+    return deny('oauth_admission_unavailable');
+  const bindings=env.COGENTIA_MCP_OAUTH_IDENTITY_BINDINGS;
+  const identity=resolveOAuthIdentity(token,bindings,now());
+  if(!identity)return deny('oauth_subject_not_bound');
+  let binding;
+  try{binding=JSON.parse(bindings).find(b=>b?.issuer===identity.issuer&&b.subject===identity.subject&&b.principal===identity.principal);}
+  catch{return deny('oauth_subject_not_bound');}
+  if(!uuid(binding?.principal_id)||!ref(binding?.twin_root_ref,'twin:'))return deny('oauth_subject_not_bound');
+  return admitSituatedSession(token,{env,fetchFn,now,principalId:binding.principal_id,bindingEvidence:binding,external:true});
 }
 
 // Private transport evidence only; never return it as an MCP tool result.
@@ -129,6 +155,7 @@ export function readAdmittedMcpOAuthContext(admission,token,nowMs=Date.now()){
 export function resolveMcpOAuthRequestContext({env=process.env,token,admission,nowMs=Date.now()}={}){
   const source=env.COGENTIA_MCP_OAUTH_ADMISSION_SOURCE||'environment';
   if(source==='instance_config')return readAdmittedMcpOAuthContext(admission,token,nowMs);
+  if(env.COGENTIA_MCP_OAUTH_PROFILE==='better-auth')return null;
   if(source!=='environment')return null;
   return resolveVerifiedOAuthContext(token,env.COGENTIA_MCP_OAUTH_IDENTITY_BINDINGS,nowMs);
 }
@@ -136,11 +163,11 @@ export function resolveMcpOAuthRequestContext({env=process.env,token,admission,n
 // OAuth identity is deliberately not inferred from a historical JHN credential.
 // Preserve the MCP transport status and also carry the host's tool-level
 // linking challenge in the single-call JSON-RPC response (#325).
-export function mcpIdentityAuthFailure({identity,reason,audience,message}) {
+export function mcpIdentityAuthFailure({identity,reason,audience,message,scopes=['openid']}) {
   if(identity)return null;
   if(reason==='oauth_admission_unavailable')return {status:503,body:{error:reason}};
   if(reason==='oauth_session_revoked')return {status:403,body:{error:reason}};
-  const challenge=`Bearer resource_metadata="${new URL('/.well-known/oauth-protected-resource/mcp',audience).href}", scope="openid"`;
+  const challenge=`Bearer resource_metadata="${new URL('/.well-known/oauth-protected-resource/mcp',audience).href}", scope="${scopes.join(" ")}"`;
   const body=message?.jsonrpc==='2.0'&&message.method==='tools/call'&&
     message.params?.name==='cogentia_identity'&&message.id!=null
     ? {jsonrpc:'2.0',id:message.id,result:{isError:true,

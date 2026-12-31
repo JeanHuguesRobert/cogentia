@@ -8,9 +8,9 @@
 import {isMcpEventRequest,mcpEventsAuthFailure,mcpEventsObservation} from './lib/mcp-events-http-discovery.mjs';
 import http from "node:http";
 import {sendReadRepresentation} from "./lib/http-representation.mjs";
-import { verifyMcpOAuthToken } from "./lib/mcp-oauth-token.js";
+import { verifyMcpOAuthToken, verifyBetterAuthMcpToken, isSituatedOAuthProfile, situatedOAuthScopes } from "./lib/mcp-oauth-token.js";
 import { verifySupabaseWorkDeliveryToken } from "./lib/work-delivery-access.js";
-import { admitSupabaseMcpSession, resolveMcpOAuthRequestContext, mcpIdentityAuthFailure } from "./lib/mcp-oauth-admission.js";
+import { admitSupabaseMcpSession, admitBetterAuthMcpSession, resolveMcpOAuthRequestContext, mcpIdentityAuthFailure } from "./lib/mcp-oauth-admission.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -519,8 +519,8 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         resource,
         authorization_servers: [issuer],
-        scopes_supported: process.env.COGENTIA_MCP_OAUTH_PROFILE === "supabase"
-          ? ["openid"] : ["cogentia.private.read"],
+        scopes_supported: isSituatedOAuthProfile(process.env.COGENTIA_MCP_OAUTH_PROFILE)
+          ? situatedOAuthScopes(process.env.COGENTIA_MCP_OAUTH_PROFILE) : ["cogentia.private.read"],
         bearer_methods_supported: ["header"],
       });
     }
@@ -908,7 +908,11 @@ async function resolveMcpHttpTransport(req,transport=transportFromHttpRequest(re
     const match = /^Bearer\s+(.+)$/i.exec(header);
     if (match) {
       try {
-        if (process.env.COGENTIA_MCP_OAUTH_PROFILE === "supabase") {
+        if (process.env.COGENTIA_MCP_OAUTH_PROFILE === "better-auth") {
+          transport.oauthIdentityToken = await verifyBetterAuthMcpToken(match[1], {issuer,audience,jwksUrl});
+          transport.oauthIdentityAdmission = await admitBetterAuthMcpSession(transport.oauthIdentityToken);
+          if(!transport.oauthIdentityAdmission.ok)delete transport.oauthIdentityToken;
+        } else if (process.env.COGENTIA_MCP_OAUTH_PROFILE === "supabase") {
           // Only identity evidence: do not enter the legacy private-read path.
           transport.oauthIdentityToken = await verifySupabaseWorkDeliveryToken(
             match[1], { issuer, audience, jwksUrl });
@@ -973,11 +977,11 @@ async function handleMcpPost(req, res) {
   }
   if (requests.some(m => m?.method === "tools/call" && m?.params?.name === "cogentia_identity")) {
     res.setHeader("Cache-Control", "no-store");
-    if (process.env.COGENTIA_MCP_OAUTH_PROFILE === "supabase" && issuer && audience && jwksUrl) {
+    if (isSituatedOAuthProfile(process.env.COGENTIA_MCP_OAUTH_PROFILE) && issuer && audience && jwksUrl) {
       const identity = resolveMcpOAuthRequestContext({token:transport.oauthIdentityToken,
         admission:transport.oauthIdentityAdmission});
       const failure=mcpIdentityAuthFailure({identity,reason:transport.oauthIdentityAdmission?.reason,
-        audience,message:Array.isArray(payload)?null:payload});
+        audience,scopes:situatedOAuthScopes(process.env.COGENTIA_MCP_OAUTH_PROFILE),message:Array.isArray(payload)?null:payload});
       // Fixed fields only: no token, actor, client ID, arguments or result data.
       console.info(JSON.stringify({kind:'mcp-identity-admission',credential_present:!!req.headers.authorization,
         token_context_present:!!transport.oauthIdentityToken,admitted:!!identity,rejection_status:failure?.status??null}));

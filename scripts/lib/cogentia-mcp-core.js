@@ -19,7 +19,7 @@ import {
 import {bindJohnTransportClaims} from "./john-transport-binding.js";
 import { resolveOAuthIdentity } from "./mcp-oauth-identity.js";
 import { resolveMcpOAuthRequestContext, readAdmittedMcpOAuthContext, readMcpEventSubscriptionEvidence } from "./mcp-oauth-admission.js";
-import { isVerifiedMcpOAuthToken } from "./mcp-oauth-token.js";
+import { isVerifiedMcpOAuthToken, isSituatedOAuthProfile, situatedOAuthScopes } from "./mcp-oauth-token.js";
 import { listAgentSkills, getAgentSkill, exportSkillAsMethodPackage, resolveRepoRoot } from "./cogentia-agent-skills.js";
 import {
   extractCorrelation,
@@ -1659,7 +1659,7 @@ export function createMcpCore(env = process.env, extras = {}) {
       ? "operator" : "usage";
   }
   function composeTools(auth) {
-    const nativeOAuth = env.COGENTIA_MCP_OAUTH_PROFILE === "supabase";
+    const nativeOAuth = isSituatedOAuthProfile(env.COGENTIA_MCP_OAUTH_PROFILE);
     const oauthDiscoveryEnabled = Boolean(String(env.COGENTIA_MCP_OAUTH_ISSUER || "").trim());
     const legacyOAuthDiscovery = oauthDiscoveryEnabled && !nativeOAuth;
     // Announce protected tools only when a real OAuth issuer is configured.
@@ -1683,7 +1683,7 @@ export function createMcpCore(env = process.env, extras = {}) {
       ...tool,
       ...(nativeOAuth && oauthDiscoveryEnabled && (tool.name === "cogentia_identity" ||
         (oauthResultConfigured && tool.name === "cogentia_continuation_result_submit"))
-        ? { securitySchemes: [{ type: "oauth2", scopes: ["openid"] }] }
+        ? { securitySchemes: [{ type: "oauth2", scopes: situatedOAuthScopes(env.COGENTIA_MCP_OAUTH_PROFILE) }] }
         : legacyOAuthDiscovery ? {
         securitySchemes: (PRIVATE_READ_TOOLS.has(tool.name) || MUTATE_TOOLS.has(tool.name))
           ? [{ type: "oauth2", scopes: MUTATE_TOOLS.has(tool.name)

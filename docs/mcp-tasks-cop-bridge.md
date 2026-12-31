@@ -966,6 +966,50 @@ principal, twin_root_ref, client_ids, client_profiles and
 revoked_session_refs. The TwinRoot must match the instance registry;
 the Principal and logical agent are not inferred from a name.
 
+#### Better Auth / CIMD identity profile (#368, 31 December 2026)
+
+The same current-policy admission now accepts an independently verified
+Better Auth access token. The opt-in profile is
+`COGENTIA_MCP_OAUTH_PROFILE=better-auth`, with the configured HTTPS
+issuer `https://id.acorsica.org/api/auth`, JWKS at `issuer + /jwks`,
+the existing MCP resource audience, and
+`COGENTIA_MCP_OAUTH_ADMISSION_SOURCE=instance_config`. It advertises
+`openid mcp.read` in protected-resource metadata and the identity tool
+challenge. These are identity/resource scopes, not COP powers.
+
+A real isolated Better Auth 1.7.30 authorization-code/PKCE exchange
+established the signed access-token shape: `typ=at+jwt`, user UUID
+`sub`, HTTPS CIMD URL `client_id` and matching `azp`, UUID `sid`,
+and audiences containing the exact MCP resource and the issuer's own
+`/oauth2/userinfo`. The common signature/issuer/expiry/JWKS verifier
+requires this profile; any other additional audience, missing scope,
+invalid session or ID token is rejected. Only the verified profile
+normalizes `sid` into the existing session correlation mechanism.
+
+A Better Auth user UUID is **not** a Supabase user UUID. The existing
+`COGENTIA_MCP_OAUTH_IDENTITY_BINDINGS` configuration selects an
+explicit issuer-qualified subject binding with `principal_id`
+(the internal UUID), `principal` and `twin_root_ref`. It is a bridge
+to the existing directory, not an authorization store. No implicit
+matching by email or equal UUIDs, no environment-only admission fallback.
+The selected directory and Vault row must agree on Principal and Twin.
+The existing policy may contain UUID registrations and exact CIMD
+HTTPS client URLs, each with its existing client/agent profile. Client
+removal and session revocation continue to use that current policy.
+
+Qualification: two synthetic subjects x two CIMD clients, removal of
+one client and revocation of a separate session, unchanged other
+relationships, denial of forged/mismatched proof, and a real isolated
+HTTP adapter with fixture JWKS/Vault. A genuine token from the
+provider's isolated OAuth flow was accepted through this verifier and
+admission with synthetic policy; its ID token was rejected. No real
+account, policy, environment or connector was changed. The profile is
+selectable in source; production activation, durable subject binding
+from verified enrollment, and actual client sign-in remain to qualify.
+The existing Supabase result delivery and MCP Events runtime remain
+Supabase-profile-specific in this increment; they are not silently
+enabled for the new profile.
+
 There is no cache of current admission, no fallback to the environment
 binding in this mode, and no authority derived from the service credential.
 The adapter passes process-local admission evidence tied to the verified

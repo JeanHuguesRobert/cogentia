@@ -40,6 +40,7 @@ export async function verifyMcpOAuthToken(token, options = {}) {
     fail("invalid_token_encoding");
   }
   if (!["RS256", "ES256"].includes(header.alg) || !header.kid) fail("unsupported_token_algorithm");
+  if (options.requiredTokenType && header.typ !== options.requiredTokenType) fail("invalid_token_type");
   const now = Math.floor((options.nowMs ?? Date.now()) / 1000);
   if (claims.iss !== issuer || !containsAudience(claims.aud, audience)) fail("invalid_token_issuer_or_audience");
   if (!Number.isSafeInteger(claims.exp) || claims.exp <= now) fail("token_expired");
@@ -92,9 +93,58 @@ export async function verifyMcpOAuthToken(token, options = {}) {
     scopes:Object.freeze([...scopes]), claims:Object.freeze({sub:claims.sub,iss:claims.iss,
       aud:Array.isArray(claims.aud)?Object.freeze([...claims.aud]):claims.aud,exp:claims.exp,
       ...(typeof claims.client_id==='string'?{client_id:claims.client_id}:{}),
+      ...(typeof claims.azp==='string'?{azp:claims.azp}:{}),
+      ...(typeof claims.sid==='string'&&claims.sid.length<=256?{sid:claims.sid}:{}),
       ...(typeof claims.session_id==='string'&&claims.session_id.length<=256?{session_id:claims.session_id}:{}),
       ...(typeof claims.role==='string'?{role:claims.role}:{}),
       ...(typeof claims.is_anonymous==='boolean'?{is_anonymous:claims.is_anonymous}:{})}) });
   verifiedTokens.add(result);
   return result;
+}
+
+
+// Better Auth CIMD access-token profile. Normalization is performed only
+// after the common cryptographic verifier and provider-specific checks.
+// The issuer-attested session is not an installation or a mandate.
+const betterAuthTokens = new WeakSet();
+const uuid = v => typeof v === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
+function httpsUrl(value) {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' && !u.username && !u.password && !u.hash && u.pathname !== '/' ? u : null;
+  } catch { return null; }
+}
+export function isCimdClientId(value) {
+  return typeof value === 'string' && value.length <= 2048 && !!httpsUrl(value);
+}
+export function isBetterAuthMcpToken(token) {
+  return !!token && typeof token === 'object' && betterAuthTokens.has(token);
+}
+export async function verifyBetterAuthMcpToken(raw, {issuer, audience, jwksUrl, fetch, nowMs} = {}) {
+  const issuerUrl = httpsUrl(issuer), resource = httpsUrl(audience);
+  if (!issuerUrl || issuerUrl.search || !issuer.endsWith('/api/auth') ||
+      !resource || resource.search || audience === issuer || audience === issuer + '/oauth2/userinfo' ||
+      jwksUrl !== issuer + '/jwks')
+    fail('better_auth_resource_not_configured');
+  const verified = await verifyMcpOAuthToken(raw, {issuer, audience, jwksUrl, fetch, nowMs,
+    requiredTokenType:'at+jwt', requiredScopes:['openid','mcp.read']});
+  const c = verified.claims;
+  // Actual Better Auth OIDC access tokens also name its own UserInfo resource.
+  // Do not accept any other additional resource, or an ID token.
+  const audiences = Array.isArray(c.aud) ? c.aud : [c.aud];
+  const userinfo = issuer + '/oauth2/userinfo';
+  if (!audiences.includes(audience) || new Set(audiences).size !== audiences.length ||
+      audiences.some(a => a !== audience && a !== userinfo) ||
+      !uuid(c.sub) || !uuid(c.sid) || !isCimdClientId(c.client_id) || c.azp !== c.client_id)
+    fail('better_auth_oauth_client_identity_required');
+  const normalized = Object.freeze({...verified, claims:Object.freeze({...c,session_id:c.sid})});
+  verifiedTokens.add(normalized);
+  betterAuthTokens.add(normalized);
+  return normalized;
+}
+export function isSituatedOAuthProfile(profile) {
+  return profile === 'supabase' || profile === 'better-auth';
+}
+export function situatedOAuthScopes(profile) {
+  return profile === 'better-auth' ? ['openid','mcp.read'] : ['openid'];
 }
