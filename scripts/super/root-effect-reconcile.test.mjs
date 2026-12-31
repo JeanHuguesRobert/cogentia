@@ -10,7 +10,7 @@ import {reconcileCompletedEffect,reconcileRootEffect,projectCompletedPacketEffec
 function fixture(){
  const dir=mkdtempSync(join(tmpdir(),'cop-receipt-'));
  const store=createSqliteCopEventStore(join(dir,'cop.sqlite'));
- const mandate_ref='mandate:jhn:maintenance',budget_id='budget:'+mandate_ref;
+ const mandate_ref='mandate:jhn:john-root',budget_id='budget:'+mandate_ref;
  recordMandateDeclaration(store,{mandate_id:mandate_ref,version:'v1',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',scope:{allowed_actions:['host.process.run']}});
  recordExecutionBudgetGrant(store,{budget_id,mandate_ref,principal_ref:'principal:jhn',limits:{max_steps:12}});
  const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id,require_authority_grant:true});
