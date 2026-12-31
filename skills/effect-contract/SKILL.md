@@ -9,6 +9,10 @@ description: >
   Authority comes from the applicable Mandat and budget; no per-effect Grant exists.
 title: "Effect contract"
 language: en
+sources:
+  - scripts/lib/effect-contract.js
+  - scripts/lib/effect-packets.js
+  - scripts/lib/cop-surface-accounting.js
 effects: prepare_only
 document_role: operational
 document_kind: documentation
