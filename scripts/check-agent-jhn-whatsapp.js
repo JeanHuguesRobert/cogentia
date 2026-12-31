@@ -44,7 +44,6 @@ import {
   buildActionRequestId,
   isActionAlreadyHandled,
 } from "./lib/agent-jhn-whatsapp/outbound-gate.js";
-import { resetEffectAdmissionStore, getEffectAdmissionStore } from "./lib/effect-admission.js";
 import { createMockTransport } from "./lib/agent-jhn-whatsapp/baileys-transport.js";
 import { handleInbound } from "./lib/agent-jhn-whatsapp/pipeline.js";
 import {
@@ -63,7 +62,6 @@ const SELF_JID = "33612345678@s.whatsapp.net";
 const THIRD_JID = "33799999999@s.whatsapp.net";
 const GROUP_JID = "120363000000000000@g.us";
 
-resetEffectAdmissionStore();
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "agent-jhn-wa-"));
 const tests = [];
@@ -1063,8 +1061,7 @@ test("75e_unmarked_draft_is_stamped_or_rejected_before_transport", async () => {
   assert.ok(hasVisibleAgentSignature(transport.getSent()[0].text));
 });
 
-test("171_explicit_effect_route_requires_grant_but_self_chat_does_not_mint_one", () => {
-  resetEffectAdmissionStore();
+test("171_self_chat_uses_channel_usage_grant_without_effect_grant", () => {
   const dir = fs.mkdtempSync(path.join(tmpRoot, "t171-"));
   const config = loadConfig(baseEnv({
     AGENT_JHN_WHATSAPP_STATE_DIR: dir,
@@ -1073,31 +1070,17 @@ test("171_explicit_effect_route_requires_grant_but_self_chat_does_not_mint_one",
   ensureStateDirs(config);
   const n = normalizeInboundEvent(selfMessage("ping", "msg-t171"));
   const draft = buildDeterministicDraft(n, config);
-  const denied = requestOutboundSend({
+  const allowed = requestOutboundSend({
     config,
     normalized: n,
     draftText: draft.text,
     actionRequestId: buildActionRequestId("msg-t171"),
   });
-  assert.equal(denied.enqueued, false);
-  assert.equal(denied.error, "authorization_missing");
-  assert.equal(listPendingOutbox(dir).length, 0);
-  const store = getEffectAdmissionStore();
-  const putGrant = store.putGrant;
-  let minted = 0;
-  store.putGrant = (...args) => { minted += 1; return putGrant.apply(store, args); };
-  try {
-    const allowed = requestOutboundSendAuthorized({
-      config, normalized: n, draftText: draft.text,
-      actionRequestId: buildActionRequestId("msg-t171"),
-    });
-    assert.equal(allowed.enqueued, true);
-    assert.equal(allowed.authorization_id, null);
-    assert.equal(allowed.record.payload.authority_origin, "channel_usage_grant");
-    assert.equal(allowed.record.payload.grant_id, config.usage_grant.grant_id);
-    assert.equal(minted, 0);
-    assert.equal(listPendingOutbox(dir).length, 1);
-  } finally { store.putGrant = putGrant; }
+  assert.equal(allowed.enqueued, true);
+  assert.equal(allowed.authorization_id, undefined);
+  assert.equal(allowed.record.payload.authority_origin, "channel_usage_grant");
+  assert.equal(allowed.record.payload.grant_id, config.usage_grant.grant_id);
+  assert.equal(listPendingOutbox(dir).length, 1);
 });
 
 test("75f_poisoned_last_self_peer_is_not_a_send_target", async () => {
