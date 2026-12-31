@@ -79,6 +79,10 @@ test('stable conversation identity survives new native tab and browser, not a di
  assert.equal(tabMemoryRef('second',history),stable);
  assert.deepEqual(tabMemoryRefs('second',history),[stable,legacyTabMemoryRef('second',history)]);
  assert.notEqual(tabMemoryRef('first',{...conversation,url:conversation.url+'?src=history_search&x=1'}),stable);
+ const tracked={...conversation,url:conversation.url+'?utm_source=chatgpt.com'};
+ assert.equal(tabMemoryRef('second',tracked),stable);
+ assert.deepEqual(tabMemoryRefs('second',tracked),[stable,legacyTabMemoryRef('second',tracked)]);
+ assert.notEqual(tabMemoryRef('first',{...conversation,url:conversation.url+'?utm_source=chatgpt.com&x=1'}),stable);
  assert.notEqual(legacyTabMemoryRef('first',conversation),stable);
  assert.deepEqual(tabMemoryRefs('first',conversation),[stable,legacyTabMemoryRef('first',conversation)]);
 });
