@@ -26,12 +26,7 @@ import { AUDIENCE, ensureOutboundDisclosure, outboundDisclosureOk } from "./disc
 import { markdownLinksToWhatsAppText } from "./format-whatsapp.js";
 import { isAllowedSelfPeer } from "./self-peer.js";
 import { recordOutboundSendEvent } from "./rate-limiter.js";
-import {
-  recordEffectAdmission,
-  validateEffectAdmission,
-  consumeEffectAdmission,
-  attachExposePacket,
-} from "../effect-admission.js";
+import { attachExposePacket } from "../effect-contract.js";
 
 const OUTBOX_KIND = "whatsapp.send";
 const OUTBOX_TARGET = "whatsapp.self_chat";
@@ -207,17 +202,8 @@ function prepareOutboundSend({
     target: { to_jid: toJid },
     payload,
     exposed_message: { to_jid: toJid, text: stamped.text },
-    note: "Preparation only. Self-chat admission uses the applicable usage grant and policy; explicit legacy effect grants remain supported.",
+    note: "Preparation only. Send uses the applicable channel usage grant and policy; no second effect authority is created.",
    };
-}
-
-export function mintWhatsappSendAuthorization(prepared, { principal } = {}) {
-  return recordEffectAdmission({
-    principal: principal || "principal:whatsapp",
-    action_class: "whatsapp.send",
-    target: prepared.target,
-    payload: prepared.payload,
-  });
 }
 
 /** Legacy explicit-effect admission; still validates its supplied grant. */
@@ -230,32 +216,11 @@ export function requestOutboundSendAuthorized(args = {}) {
   return enqueueOutbound(args, true);
 }
 
-function enqueueOutbound({ config, normalized, side_effect_authorization, ...intent } = {}, automatic) {
+function enqueueOutbound({ config, normalized, ...intent } = {}, automatic) {
   const prepared = prepareOutboundSend({ config, normalized, ...intent });
   if (!prepared.ok || prepared.idempotent_skip) return prepared;
 
-  // Self-chat authority was already checked by prepareOutboundSend. Do not
-  // manufacture a second decision packet or consume an additional grant.
-  const directSelf = automatic && prepared.audience === AUDIENCE.SELF;
-  const authorization = directSelf ? null : automatic
-    ? mintWhatsappSendAuthorization(prepared, {
-        principal: config?.agent_id || config?.mandate_id || "agent:jhn",
-      })
-    : side_effect_authorization;
-  if (!directSelf) {
-    try {
-      validateEffectAdmission(authorization, {
-        action_class: "whatsapp.send", target: prepared.target, payload: prepared.payload,
-      });
-    } catch (err) {
-      return {
-        ok: false, enqueued: false, blocked_before_outbox: true,
-        error: err.error_class || "authorization_missing", reason: err.message,
-        rule_id: "gate.side_effect_authorization", action_request_id: prepared.action_request_id,
-        prepared: attachExposePacket(prepared),
-      };
-    }
-  }
+  const directSelf = prepared.audience === AUDIENCE.SELF;
 
   const { action_request_id, isGroup, audience, policy, stamped } = prepared;
   const toJid = prepared.payload.to_jid;
@@ -274,8 +239,7 @@ function enqueueOutbound({ config, normalized, side_effect_authorization, ...int
       visible_agent_id: config.visible_agent_id,
       mandate_id: config.mandate_id,
       grant_id: config.usage_grant?.grant_id,
-      side_effect_authorization_id: authorization?.authorization_id || null,
-      authority_origin: directSelf ? "channel_usage_grant" : "effect_grant",
+      authority_origin: "channel_usage_grant",
       account_custodian_id: config.account_custodian_id,
       beneficiary_instance_id: config.usage_grant?.beneficiary_instance_id,
       audience,
@@ -311,7 +275,6 @@ function enqueueOutbound({ config, normalized, side_effect_authorization, ...int
   });
   validateWhatsappArtifact(art);
   appendTrace(config, art);
-  if (authorization) consumeEffectAdmission(authorization);
 
   return {
     ok: true,
@@ -319,7 +282,6 @@ function enqueueOutbound({ config, normalized, side_effect_authorization, ...int
     action_request_id,
     record,
     policy,
-    authorization_id: authorization?.authorization_id || null,
   };
 }
 
