@@ -96,3 +96,62 @@ export function renderConversationConcurrency(expectedUrl,peers,ttlMs=20000){
   prior.timer=setTimeout(()=>{prior.host.remove();if(window[key]===prior)delete window[key];},ttlMs);
   return {rendered:prior.host.isConnected,count:peers.length};
 }
+
+// Canonical dynamic export; local packaged fallback retains its qualified snapshot.
+export function readRenderedConversation(expectedUrl){
+  if(location.href!==expectedUrl)throw Error('tab_changed');
+  const main=document.querySelector('main')||document;
+  const headings=[...main.querySelectorAll('[data-conversation-role]')].filter(e=>['user','assistant'].includes(e.getAttribute('data-conversation-role')));
+  const legacy=headings.length===0;
+  const roots=legacy?[...main.querySelectorAll('[data-message-author-role]')].filter(e=>['user','assistant'].includes(e.getAttribute('data-message-author-role'))):headings;
+  const messages=roots.map(element=>{
+    const role=element.getAttribute(legacy?'data-message-author-role':'data-conversation-role');
+    const container=legacy?element:element.parentElement;
+    const body=legacy?(element.querySelector('.markdown, [class*="prose"]')||element):container.querySelector(role==='user'?'[data-user-message-bubble]':'[data-response-body]');
+    const text=body?.innerText?.trim()||'';
+    const renderFailed=!!container.querySelector('[data-dil-render-failed]');
+    return {role,text,renderFailed};
+  });
+  return {url:location.href,title:document.title,messages};
+}
+
+export function conversationMarkdown(snapshot,asOf=new Date().toISOString()){
+  if(!snapshot?.messages?.length)throw Error('Aucun message trouvé dans le DOM.');
+  const failed=snapshot.messages.filter(m=>m.renderFailed||!m.text).length;
+  const lines=[
+    '# '+snapshot.title,
+    'Source : '+snapshot.url,
+    'Extraction : '+asOf,
+    'Messages présents dans le DOM : '+snapshot.messages.length,
+    'Réponses ou contenus indisponibles : '+failed,
+    'Périmètre : contenu textuel rendu dans le DOM au moment de la capture ; exhaustivité non vérifiée.'
+  ];
+  snapshot.messages.forEach((m,index)=>{
+    lines.push('---','## '+(index+1)+' — '+m.role);
+    if(m.renderFailed)lines.push('[Rendu de la réponse en échec]');
+    lines.push(m.text||'[Contenu absent du DOM]');
+  });
+  const title=String(snapshot.title||'Conversation').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/[. ]+$/g,'').slice(0,160)||'Conversation';
+  const filename=(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(title)?'Conversation-'+title:title)+'.md';
+  return {markdown:lines.join('\n\n')+'\n',filename,count:snapshot.messages.length,failed};
+}
+
+export function requestMarkdownDownload(result){
+  const blob=new Blob([result.markdown],{type:'text/markdown;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;link.download=result.filename;
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+
+// Compose the same pure functions in the source page. Only the download
+// request receipt returns through the bridge; message text stays in that browser.
+export function conversationDownloadCode(expectedUrl){
+ return '('+function(expectedUrl,read,format,download){
+   const snapshot=read(expectedUrl);
+   const result=format(snapshot);
+   download(result);
+   return {requested:true,count:result.count,failed:result.failed};
+ }.toString()+')('+[JSON.stringify(expectedUrl),readRenderedConversation.toString(),conversationMarkdown.toString(),requestMarkdownDownload.toString()].join(',')+')';
+}

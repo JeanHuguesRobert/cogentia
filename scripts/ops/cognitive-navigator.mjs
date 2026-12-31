@@ -28,12 +28,12 @@ export function createNavigatorServer({navigator,token=randomBytes(32).toString(
    if(req.method==='GET'&&req.url.startsWith('/api/tabs?')){
     const u=new URL(req.url,origin);return reply(200,await navigator.observe({mode:u.searchParams.get('mode')||'browsers',query:u.searchParams.get('q')||''}));
    }
-   if(req.method==='POST'&&req.url==='/api/activate'){
+   if(req.method==='POST'&&['/api/activate','/api/conversation-download'].includes(req.url)){
     if(req.headers['x-navigator-generation']!==generation)return reply(409,{error:'stale_generation'});
     if(req.headers.origin!==origin||req.headers['content-type']!=='application/json')return reply(403,{error:'local_gesture_required'});
     let body='';for await(const chunk of req){body+=chunk;if(body.length>1024)return reply(413,{error:'request_too_large'});}
     const data=JSON.parse(body);if(!data||!['revision,tabId','browser_id,revision,tabId'].includes(Object.keys(data).sort().join(',')))return reply(400,{error:'invalid_selection'});
-    return reply(200,await navigator.activate(data));
+    return reply(200,await (req.url==='/api/activate'?navigator.activate(data):navigator.downloadConversation(data)));
    }
    return reply(404,{error:'not_found'});
   }catch(e){return reply(409,{error:['stale_selection','tab_changed','activation_unconfirmed','browser_unavailable','invalid_projection','invalid_inventory'].includes(e.message)?e.message:'operation_unconfirmed'});}

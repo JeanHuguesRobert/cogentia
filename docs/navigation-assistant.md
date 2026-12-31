@@ -2378,3 +2378,41 @@ tab IDs, stale target, unknown observations, and no unrelated conversation
 reads. No user conversation was submitted or closed by these tests.
 Actual installation convergence and the managed service's observation
 remain distinct from fixture qualification.
+
+### Dynamic Markdown export and the boundary of further repatriation (31 December 2026)
+
+The Principal asks to continue thinning the extension while the net value
+remains positive. The normal evolving ChatGPT export is now available from
+the Core's existing extended Navigator: the download control in an observed
+conversation row selects its exact browser and tab. The authenticated local
+HTTP action reuses the same generation, origin, observed selection and
+tab-lease checks as activation; it composes the canonical extractor,
+Markdown formatter and download helper in
+`browser-stdlib/adapters/chatgpt-conversation.js` into one existing
+`page.evaluate`. The source page creates the file and requests its browser's
+ordinary download. Only a count, failure count and request result are
+returned to the Core; no transcript is transmitted or stored by the
+operation. The result is a download request, not a proof of disk settlement.
+The file is on the selected browser's machine, not necessarily the machine
+displaying the extended Navigator. The existing native panel download
+remains a qualified packaged offline fallback; its provider-specific code
+is a snapshot, not the locus of future adapter development.
+
+Qualification: existing isolated Chromium fixture, with actual authenticated
+Core HTTP action, Gateway and unchanged extension 1.0.35. Foreign origin,
+missing bearer and replay of the consumed selection are rejected. The
+UTF-8 Markdown file is observed on disk, active tab is unchanged, and the
+native download and concurrency fixtures still pass. No extension runtime
+file or permission is modified in this increment.
+
+The remaining native panel's manually authored URL/work associations,
+manual readiness order and imported resume briefs have a different role
+from the Core's append-only, multi-browser cooperative cell memory.
+The panel already provides the extended-view handoff; do not make a second
+distributed store or synchronize manual readiness hints as authoritative
+agent state. Preserve existing local data and offline behavior. A later
+migration of these functions should be driven by demonstrated operator
+use and a concrete improvement, not a target line count. Keep native
+tab gestures and transport local; new site-specific behavior and cognitive
+projections belong in Core/dynamic libraries. No new native package is
+needed for this export increment.

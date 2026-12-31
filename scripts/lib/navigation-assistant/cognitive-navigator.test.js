@@ -186,3 +186,19 @@ test('existing explicit cell binding composes synchronization and targeted conte
  assert.equal(duplicate.status,'ambiguous');assert.equal(duplicate.metacognitive_opportunity.turn_ref,cell.value.turn_cursor.turn_ref);
  assert.equal(calls,1);
 });
+
+test('explicit Core Markdown download uses exact observed tab and returns only a request receipt',async()=>{
+ const url='https://chatgpt.com/c/export-fixture',t={id:7,windowId:3,url,title:'Fixture'};
+ let live=t,calls=[];
+ const n=createNavigator({browserId:'fixture',connect:async()=>({
+  async call(m,p){calls.push([m,p]);if(m==='browser.instances')return {browsers:[{registered:true,browser_instance_id:'fixture',extension_version:'1.0.35'}]};if(m==='tabs.list')return {tabs:[live]};if(m==='page.evaluate'){assert.equal(p.tabId,7);assert.equal(p.expectedUrl,url);assert.match(p.code,/requestMarkdownDownload/);return {tab:t,value:{requested:true,count:3,failed:1,filename:'Fixture.md'}};}throw Error(m);},
+  async withTabLease(_b,_id,fn){return fn(this);},close(){}
+ })});
+ const a=await n.observe();
+ assert.equal(a.groups[0].tabs[0].conversation_export,true);
+ assert.deepEqual(await n.downloadConversation({revision:a.revision,tabId:7}),{requested:true,browser_id:'fixture',count:3,failed:1});
+ await assert.rejects(n.downloadConversation({revision:a.revision,tabId:7}),/stale_selection/);
+ const b=await n.observe();live={...t,url:'https://chatgpt.com/c/other'};
+ await assert.rejects(n.downloadConversation({revision:b.revision,tabId:7}),/tab_changed/);
+ assert.equal(calls.filter(([m])=>m==='page.evaluate').length,1);
+});

@@ -10,11 +10,13 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {createNavigationGateway} from './ops/navigation-assistant-gateway.js';
 import {createGatewaySession} from './lib/navigation-assistant/gateway-session.js';
+import {createNavigator} from './lib/navigation-assistant/cognitive-navigator.js';
+import {createNavigatorServer} from './ops/cognitive-navigator.mjs';
 import {createNavigatorConcurrencyObserver} from './lib/navigation-assistant/conversation-concurrency.js';
 const stage=await fs.mkdtemp(path.join(os.tmpdir(),'cognitive-switch-fixture-'));
 const root=fileURLToPath(new URL('../browser-extension/',import.meta.url));
 const extension=path.join(stage,'extension'),profile=path.join(stage,'profile');
-let child,ws,server,gateway,observer,session;
+let child,ws,server,gateway,observer,session,coreServer;
 async function until(fn,label){for(let i=0;i<80;i++){const value=await fn();if(value)return value;await delay(100);}throw Error('fixture_timeout:'+label);}
 try{
  await fs.cp(root,extension,{recursive:true});
@@ -150,7 +152,7 @@ try{
    const target=await until(async()=>(await targets()).find(t=>t.url===initial),'fixture target '+branch);
    const id=await attach(target);
    const url='https://chatgpt.com/c/cogentia-local-fixture?branch='+branch;
-   const html='<html><body><main><div><h4 data-conversation-role="user" data-message-id="u1">Question</h4></div><div data-chatgpt-search-message-ids="r-'+branch+'"><h4 data-conversation-role="assistant">Response</h4></div><textarea id="prompt-textarea"></textarea></main></body></html>';
+   const html='<html><head><title>Dynamic fixture '+branch+'</title></head><body><main><div><h4 data-conversation-role="user" data-message-id="u1">Question</h4><div data-user-message-bubble>Question avec accent é</div></div><div data-chatgpt-search-message-ids="r-'+branch+'"><h4 data-conversation-role="assistant">Response</h4><div data-response-body>Réponse dynamique</div></div><textarea id="prompt-textarea"></textarea></main></body></html>';
    fixtures.set(id,{url,html});
    await send('Fetch.enable',{patterns:[{urlPattern:'*'}]},id);
    await send('Page.navigate',{url},id);
@@ -173,6 +175,26 @@ try{
  }
  session=await createGatewaySession(address+'/assistant',{timeoutMs:4000});
  await until(async()=>(await session.call('browser.instances')).browsers.some(p=>p.browser_instance_id==='concurrency-fixture'&&p.extension_version==='1.0.35'),'real gateway registration');
+ // The exact same loaded extension, with a new Core-side recipe.
+ const core=createNavigatorServer({navigator:createNavigator({connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000})})});
+ coreServer=core.server;await new Promise(resolve=>coreServer.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+coreServer.address().port,auth={authorization:'Bearer '+core.token,'x-navigator-generation':core.generation};
+ const view=await fetch(base+'/api/tabs?mode=browsers',{headers:auth}).then(r=>r.json());
+ const target=view.groups.flatMap(g=>g.tabs).find(t=>t.id===a.tab.id);
+ assert.equal(target.conversation_export,true);
+ const request={revision:view.revision,tabId:target.id,browser_id:target.browser_id};
+ const post=(origin,headers=auth)=>fetch(base+'/api/conversation-download',{method:'POST',headers:{...headers,origin,'content-type':'application/json'},body:JSON.stringify(request)});
+ assert.equal((await post('https://elsewhere.test')).status,403);
+ assert.equal((await post(base,{})).status,401);
+ const currentBefore=(await active()).id;
+ const response=await post(base);assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{requested:true,browser_id:'concurrency-fixture',count:2,failed:0});
+ const dynamicMarkdown=await until(async()=>{try{return await fs.readFile(path.join(downloads,'Dynamic fixture A.md'),'utf8')}catch{return null;}},'dynamic Markdown file on disk');
+ assert.match(dynamicMarkdown,/Question avec accent é[\s\S]*Réponse dynamique/);
+ assert.equal((await active()).id,currentBefore);
+ assert.equal((await post(base)).status,409);
+ assert.equal((await session.call('browser.instances')).browsers[0].extension_version,'1.0.35');
+ console.log('PASS: Core dynamic Markdown export through actual authenticated HTTP/Gateway, source-browser download on disk, no tab activation or extension reload');
  observer=createNavigatorConcurrencyObserver({connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000}),pollMs:1000,ttlMs:10000});
  observer.start();
  const warning=await until(async()=>{const v=await banner(b.id);return v?.text.includes('Risque de fork')?v:null;},'different rendered boundaries warning');
@@ -200,7 +222,7 @@ try{
  console.log('PASS: dynamic Core alert via actual gateway and extension, ignored synthetic click, trusted activation, cleanup; no provider requests and no extension reload');
 
 }finally{
- observer?.stop();session?.close();
+ observer?.stop();session?.close();if(coreServer)await new Promise(resolve=>coreServer.close(resolve));
  if(ws)ws.close();if(child&&child.exitCode===null){child.kill();await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(1500)]);if(child.exitCode===null)child.kill('SIGKILL');}
  if(gateway)await gateway.close();if(server)server.close();await fs.rm(stage,{recursive:true,force:true,maxRetries:5,retryDelay:100});
 }
