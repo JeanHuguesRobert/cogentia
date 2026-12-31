@@ -1,0 +1,40 @@
+/** Private, reconstructible ER projection of existing Navigator observations. */
+import {canonicalConversationUrl,tabMemoryRef} from './tab-memory.js';
+import {workId} from '../work-graph.js';
+const ref=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+const txt=x=>typeof x==='string'?x:null;
+// Existing documented hosted installation, not an inference from its name.
+const hosted='fracta2-hosted';
+const hostSource='https://github.com/JeanHuguesRobert/cogentia/blob/main/docs/navigation-assistant.md';
+export function projectConversationGraph(graph,inventories,memories,{observedAt=new Date().toISOString(),memoryAvailable=true}={}){
+ const nodes=new Map(graph.entities.map(n=>[n.id,n])),edges=[...graph.relations],extra=new Set(),keys=new Set();
+ const aliases=new Map(graph.entities.filter(n=>n.kind==='packet'&&n.materialization?.id).map(n=>[n.materialization.id,n.id]));
+ const add=n=>{if(!nodes.has(n.id)){nodes.set(n.id,n);extra.add(n.id);}};
+ const link=(subject,predicate,object,source,epistemic_status='observed',props={})=>{
+  const key=JSON.stringify([subject,predicate,object]);if(keys.has(key))return;keys.add(key);
+  edges.push({subject,predicate,object,source,epistemic_status,visibility:'restricted',...props});
+ };
+ for(const b of inventories){
+  if(b.status!=='connected')continue;
+  for(const t of b.tabs){
+   const url=canonicalConversationUrl(t.url),r=tabMemoryRef(b.browser_id,t);if(!url||!r)continue;
+   const m=memories.get(r),v=m?.value||{},c='conversation:'+r,tab='tab:'+b.browser_id+':'+t.id,browser='browser:'+b.browser_id;
+   const source='navigator:inventory:'+b.browser_id,memSource='navigator:memory:'+r+'@'+(m?.revision||0);
+   add({id:c,kind:'conversation',provider:'chatgpt',url,label:String(t.title||'Conversation').slice(0,240),summary:txt(v.summary),next:txt(v.next),declared_state:txt(v.state),memory_revision:m?.revision??null,source,observation:'observed',observed_at:observedAt,visibility:'restricted'});
+   add({id:tab,kind:'tab',label:String(t.title||('Onglet '+t.id)).slice(0,240),tab_id:t.id,window_id:t.windowId,active:!!t.active,source,observation:'observed',observed_at:observedAt,visibility:'restricted'});
+   add({id:browser,kind:'browser',label:b.browser_id,extension_version:b.extension_version,source,observation:'observed',observed_at:observedAt,visibility:'restricted'});
+   link(c,'open_in',tab,source);link(tab,'belongs_to',browser,source);
+   if(b.browser_id===hosted){const node='node:fracta2';add({id:node,kind:'node',label:'Fracta2',source:hostSource,visibility:'restricted'});link(browser,'runs_on',node,hostSource,'declared');}
+   let packet=null;try{const id=workId(v.work_ref);packet=nodes.get(aliases.get(id)||id);}catch{}
+   if(packet?.kind==='packet'&&m?.revision>0)link(packet.id,'worked_on_in',c,memSource,'declared',{role:'primary',asserted_work_ref:v.work_ref,memory_revision:m.revision});
+   const cursor=v.turn_cursor;
+   if(cursor?.conversation_ref===r&&ref(cursor.turn_ref)&&cursor.state==='completed_observed'){
+    const turn='turn:'+cursor.turn_ref;
+    add({id:turn,kind:'turn',label:'Dernière réponse observée',state:cursor.state,observed_at:cursor.observed_at,source:memSource,visibility:'restricted'});
+    link(c,'has_part',turn,memSource);
+   }
+  }
+ }
+ const coverage={available:true,inventory_complete:inventories.length>0&&inventories.every(b=>b.status==='connected'),memory_available:memoryAvailable,observed_at:observedAt,entities:extra.size,relations:edges.length-graph.relations.length};
+ return {...graph,entities:[...nodes.values()],relations:edges,summary:{...graph.summary,entities:nodes.size,relations:edges.length},conversation_coverage:coverage};
+}

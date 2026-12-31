@@ -153,6 +153,17 @@ Le Principal précise que cette formule est **descriptive, et non prescriptive**
 
 Le [Mode Lean](../instructions/AGENTS.policy-execution.md#lean-mode--constrained-resource-allocation-principal-decision-2026-12-12) constitue une application possible de cette observation : distinguer la richesse de la mémoire conservée de la quantité d'informations simultanément mobilisées, réduire les traitements redondants et concentrer les moyens sur le travail utile. Occam Procédural agit sur la nécessité des opérations ; la compression sémantique agit sur la représentation de ce qu'elles manipulent. Ce rapprochement ne crée aucune nouvelle règle opérationnelle.
 
+**Application au petit graphe ER — 31 décembre 2026 (#402).** Le Principal
+rapproche explicitement la maxime de `style.h` de la projection Entité–Relation
+du Travail Cognitif. Une représentation résidente et compacte, constituée
+d'identités, de relations et de références sourcées, permet de parcourir et
+réactualiser à la demande un Corpus bien plus vaste (Paquets, Conversations,
+résultats, localisations) sans charger tous ses contenus. Le pouvoir de
+mobilisation importe davantage que la quantité d'informations matérialisées
+simultanément. C'est une application de la compression sémantique, non une
+justification pour supprimer les connaissances sources. Voir le
+[Reality Test du graphe](../docs/continuations_and_cognitive_packets_for_agents.md#navigator-conversation-graph--2026-12-31-402--341).
+
 ### 7.1 Sobriété sémantique — abstraire le général à partir du particulier
 
 **Orientation du Principal, 21 décembre 2026.** Plus un système est capable d'abstraction, plus il devient possible d'exprimer de grands principes de façon concise, sans devoir entrer dans les détails. La recherche de **sobriété sémantique** consiste notamment à partir de cas particuliers pour en abstraire un cas général.

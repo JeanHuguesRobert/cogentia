@@ -806,3 +806,35 @@ Keep this local coverage distinction; do not infer missing bindings or
 publish restricted COP events merely because a source Issue is public.
 The Navigator already composes situated COP notebooks with the work graph;
 reuse that projection before adding another integration or graph store.
+
+### Navigator conversation graph — 2026-12-31 (#402 / #341)
+
+The authenticated local Navigator composes its existing work graph with the
+observed ChatGPT conversation inventory and the existing shared memory cells.
+Entity kinds are `conversation`, `tab`, `browser`, `node` and, when the
+existing cursor actually records a completed observation, `turn`. The stable
+conversation reference is the existing URL-derived memory reference; a tab
+ID is browser-scoped and is only a locator in the current inventory. Multiple
+tabs with the same canonical conversation URL share one entity. The relations
+`worked_on_in` (current declared primary work), `open_in`, `belongs_to`,
+`runs_on` (documented hosted installation) and `has_part` (observed cursor)
+are derived with provenance and traversable by the existing Janus filter.
+An exact Issue alias is resolved to the existing logical Packet identity.
+No N:M history or new Turn is inferred from the current `work_ref` or cursor.
+Unobserved tabs and missing memory do not fabricate locations or bindings;
+retained but unobserved cells remain in the existing durable-memory view.
+The host mapping is presently qualified only for the existing hosted Fracta2
+installation. Navigator coverage is separate from the work-source coverage.
+The projection remains local/restricted, read-only and reconstructible;
+no transcript scan, new credential, database, scheduler or public graph
+change. Both Navigator surfaces expose entity selection and relation traversal.
+
+This applies the [style.h maxim and semantic compression](../research/simplicite_action.md#7-la-maxime-de-styleh--compression-sémantique-et-mode-lean):
+small references and observed relationships mobilize richer knowledge at
+need, rather than copying the sources into the graph. A Reality Probe of
+the actual private projection added 23 entities and 26 relations, 17,513
+JSON bytes, to the existing 697-entity work projection. Janus reached the
+Fracta2 node from Packet #402 and back, without loading a transcript. The
+inventory was partial (one unavailable browser), and the observed read took
+about four seconds including the remote inventory timeout; this is not a
+performance benchmark of full inventory coverage.

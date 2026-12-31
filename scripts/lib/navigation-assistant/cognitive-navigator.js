@@ -1,4 +1,5 @@
 /** Core-owned projection and bounded operator activation over existing bridge. */
+import {projectConversationGraph} from './conversation-graph.js';
 import {tabSiteLabel} from './tab-location.js';
 import {tabMemoryRef,tabMemoryRefs,projectDurableBrief,metacognitiveOpportunity} from './tab-memory.js';
 import {createHash} from 'node:crypto';
@@ -56,7 +57,13 @@ export function createNavigator({browserId='all',connect,memory=null}){
   return v;
  }
  async function session(fn){const s=await connect();try{return await fn(s);}finally{s.close();}}
- return {scope:browserId,async observe(options={},viewId='default'){const v=view(viewId,true),request=++v.issued;
+ return {scope:browserId,async projectWorkGraph(graph){
+  const inventories=await session(s=>observeBrowserInventory(s,browserId));
+  const refs=[...new Set(inventories.flatMap(b=>b.tabs.map(t=>tabMemoryRef(b.browser_id,t))).filter(Boolean))];
+  let values=new Map(),memoryAvailable=!!memory;
+  if(memory)try{values=memory.readMany(refs);}catch{memoryAvailable=false;}
+  return projectConversationGraph(graph,inventories,values,{memoryAvailable});
+ },async observe(options={},viewId='default'){const v=view(viewId,true),request=++v.issued;
   let inventories=[],inventoryError=null;
   try{inventories=await session(s=>observeBrowserInventory(s,browserId));}
   catch(e){if(!memory||browserId!=='all')throw e;inventoryError=e.message;}

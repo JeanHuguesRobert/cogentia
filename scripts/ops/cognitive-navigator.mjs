@@ -42,7 +42,8 @@ export function createNavigatorServer({navigator,token=randomBytes(32).toString(
    if(req.url==='/api/work-graph'&&workGraph){
     if(req.method==='GET'){
      try{
-      const graph=await workGraph.read();
+      let graph=await workGraph.read();
+      if(navigator.projectWorkGraph)try{graph=await navigator.projectWorkGraph(graph);}catch{graph.conversation_coverage={available:false};}
       if(attentionReader)try{graph.attention=await attentionReader(graph);}catch{graph.attention_error='attention_unavailable';}
       return reply(200,graph);
      }catch{return reply(503,{error:'work_graph_unavailable'});}
