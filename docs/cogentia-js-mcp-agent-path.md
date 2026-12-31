@@ -1,6 +1,12 @@
 ---
 title: Path — make cogentia.js useful through MCP to any compliant agent
 date: '2026-08-07'
+last_modified_at: '2026-12-31'
+author: unknown
+affiliation: unknown
+license: unknown
+language: en
+status: working-paper — historical implementation path
 document_role: operational
 document_kind: design-path
 visibility: public
@@ -22,6 +28,9 @@ related_issues:
   - 'https://github.com/JeanHuguesRobert/cogentia/issues/82'
   - 'https://github.com/JeanHuguesRobert/cogentia/issues/80'
   - 'https://github.com/JeanHuguesRobert/cogentia/issues/40'
+review:
+  status: unreviewed
+  reviewed_by: []
 classification_source: "cogentia.js"
 classification_version: "1"
 classification_rule: "explicit-metadata"
@@ -29,6 +38,10 @@ classification_confidence: "medium"
 ---
 
 # Path — cogentia.js useful through MCP (any compliant agent)
+
+## Current reading contract (2026-12-31)
+
+This August implementation path records the original integration sequence, not a current deployment or authorization recipe. For the living interface use [Cogentia MCP](cogentia-mcp.md), the actual connected tool surface, `cogentia_cli_catalog` and `cogentia://capability/catalog`. The inventory is a technical description, not proof of runtime availability, mandate coverage or successful invocation. For actual authority apply the [Sufficient Mandate policy](../instructions/AGENTS.policy-authority.md#capability-mandate-and-effect-authority-are-separate-cop-invariant) and current COP admission. For deployment use [Operium #77](https://github.com/JeanHuguesRobert/operium/issues/77) and [#87](https://github.com/JeanHuguesRobert/operium/issues/87): Fracta2 supersedes the original Fracta topology. The August gaps, tool counts, example authentication settings and operator commands below are historical. Do not replay them as a remaining-work checklist.
 
 ## Goal
 
@@ -60,7 +73,7 @@ Making cogentia.js useful “to me” is therefore the same problem as making it
 
 ---
 
-## Current state (honest)
+## Historical baseline — August 2026
 
 ### What already works
 
@@ -97,7 +110,7 @@ Making cogentia.js useful “to me” is therefore the same problem as making it
 
 ---
 
-## Trust tiers
+## Original trust-tier design (historical)
 
 | Tier | Env / auth | Tools (intent) | Who |
 |------|------------|----------------|-----|
@@ -331,7 +344,7 @@ Avoid dumping the entire CLI into tools/list (context window poison). Prefer **f
 - [x] Patterns/Anti-patterns as tools + resources (`cogentia_pattern_list` / `pattern_get`).
 - [x] Live capability inventory (`cogentia_cli_catalog`, `cogentia://capability/catalog`) so gated verbs stay visible.
 - [x] **Agent JHN attested mutate**: when `COGENTIA_MCP_JHN_MUTATE=1` and `COGENTIA_MCP_JHN_TOKEN` match the request, and actor is `agent:jhn` or `agent:jhn.subagent:*` (header or `_meta`), mutate tools appear and may run. Anonymous public remains read-only.
-- [x] Skills still do not grant authority — only token + actor attestation does.
+- [x] Historical technical attestation mechanism. Skills, tokens and actor assertions do not grant authority; resolve the effective Mandate and COP admission independently. See the current reading contract above.
 - [ ] Operator: set Fracta `mcp-cogentia` drop-in with JHN token when ready (not in git).
 
 ```bash
@@ -376,7 +389,7 @@ Or JSON-RPC `_meta`:
 
 ## Deployment topology
 
-### Initial production: Fracta VPS (current)
+### Initial production: Fracta VPS (historical, superseded by Fracta2)
 
 ```text
 Internet
@@ -446,7 +459,7 @@ Track as a follow-up issue when Ophelia-style Deno edge scaffolding is reused; d
 
 ---
 
-## Immediate next actions (ordered)
+## Original next actions (historical, not a current backlog)
 
 1. **Connect Grok** — add MCP server config + ensure daemon or public URL; doctor + smoke.
 2. **Phase 1 fixes** — real continuation list/inspect + mutate gating (highest leverage for the new skill).

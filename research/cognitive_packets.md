@@ -4,6 +4,7 @@ subtitle: An Envelope and Payload Format for Human–AI and Multi-Agent Cooperat
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-05-21'
+last_modified_at: '2026-12-31'
 status: working-paper — Working paper
 version: '0.7'
 license: CC BY-SA 4.0 for text; MIT for associated schemas or code
@@ -820,6 +821,10 @@ handlers. The next grounded progression remains `packet relate` candidate
 discovery -> governed Judgment Continuation -> qualified handler return ->
 traceable deterministic assimilation; no mandatory new framework, API
 budget or speculative evaluation benchmark.
+
+**Reconciled implementation evidence (2026-12-31, [#400](https://github.com/JeanHuguesRobert/cogentia/issues/400)).** Our practical boundary is not one universal harness. The existing [Magistral Judgment/Compute capability resolution](https://github.com/JeanHuguesRobert/inseme/blob/main/packages/magistral/CAPABILITY_RESOLUTION.md) binds requirements to concrete technical means; its catalog distinguishes provider, intelligence, execution surface, delivery mode and result timing (see [README](https://github.com/JeanHuguesRobert/inseme/blob/main/packages/magistral/README.md)). A direct inference API, a coding agent with its own harness, a conversational agent reached through MCP or a voluntary BYOAI handoff, and a deterministic program are different means of resolving work. The [Cogentia–Magistral boundary](../docs/cogentia-magistral-boundary.md#discovery-and-qualification-2026-12-31) separates actual resident observations from in-process qualification and possible routes. Keep work identity, effective authority and receipt independent of the chosen means. Do not promote the dormant Super ACP server to a prerequisite for this architecture; the ACP client for coding agents is already used. Preserve its prototype and known compliance gaps in [#112](https://github.com/JeanHuguesRobert/inseme/issues/112).
+
+A useful next Reality Test compares the same bounded work through already available means, including cross-harness resumption and deterministic reuse of an acquired solution. Qualify usable result, fidelity, actual resource consumption, elapsed time, repeat context, human attention and avoided rework. Use existing COP accounting and CPS return contracts, not a second universal benchmark or registry. The 30 December [generalization after inference recovery](fractacognition_principles.md) is the complementary direction: capitalize the discovered algorithm when a reusable program can replace repeated inference. These are evaluation directions, not claims that every combination is deployed or equivalent.
 
 **Scale invariance without authority inflation:** an umbrella may itself be a child of another umbrella, but this does not grant new mandate, source sovereignty or permissions. Child results can require revisiting the parent hypothesis; the parent cannot silently rewrite a child's historically completed external acts.
 

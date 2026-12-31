@@ -69,6 +69,14 @@ Magistral is responsible for:
 
 The two components may run in separate processes or share a process through explicit library contracts. Keep ownership of their state and authority distinct.
 
+## Discovery and qualification (2026-12-31)
+
+Use the existing [Magistral capability catalog](https://github.com/JeanHuguesRobert/inseme/blob/main/packages/magistral/CAPABILITY_RESOLUTION.md) for capability resolution; its offers, ExecutionBindings and receipts are distinct from a process's `/service-info` and Cogentia's MCP/CLI catalog. A local library port or manual external agent can be useful without being advertised by the resident router. Do not infer universal absence or authority from one inventory.
+
+On 31 December the active Fracta2 Magistral instance still declared local Codex ACP and OpenAI embeddings only. The historical traffic journal records actual Codex ACP use through that day and Super ACP only during 26–27 September; the latter is an experimental server, not a current resident capability ([#112 checkpoint](https://github.com/JeanHuguesRobert/inseme/issues/112), receipt `e2d4926d4fa9ef9c2984`). The Principal returned to documentary FBF rather than pursuing speculative server protocol parity.
+
+Cloudflare native Judgment has separately measured in-process evidence ([#197](https://github.com/JeanHuguesRobert/inseme/issues/197#issuecomment-8163009686)); the resident composition and public synthesis qualification remain distinct. The latest Guide comparisons and permanent BYOAI decision are in [#330](https://github.com/JeanHuguesRobert/cogentia/issues/330#issuecomment-8192066251) and [#337](https://github.com/JeanHuguesRobert/cogentia/issues/337#issuecomment-8204472186). Documentary restitution is a candidate ordinary service path, not necessarily a failure; the Guide's best available service and the personal-agent prompt complement each other. No production V3 qualification is inferred.
+
 ## Native Cloudflare inference: resident boundary versus library reuse (2026-12-28)
 
 The Principal asks that restoration of the Guides via Cloudflare respect the
@@ -458,11 +466,7 @@ printf '%s' '{"valid_from":"2026-12-28T00:00:00.000Z","valid_until":"2027-01-11T
 
 Canonical proposal hash at that observation:
 `sha256:35dae3e09e0a41d975e56fbc74241aec3c15226dbdcd3ad971bca1a4e7513b3a`.
-The owner must ratify the exact proposal through the existing independent
-SSHSIG namespace `cogentia-guide-service-mandate-v1`; preparation and
-signature verification are not issuance. The existing `apply` path
-verifies the exact independently signed bytes, and `verify-synthesis`
-checks the separate mandate. No signature was produced or applied here.
+The initial proposal used an independent SSHSIG ratification path. This was superseded by the Principal correction below on 28 December; use the existing authenticated Principal consent workflow, not a new SSH signature. `verify-synthesis` checks the separate mandate. Preparation is not issuance.
 If the root changes before first issuance, prepare again. The dates and
 limits are a candidate chosen for this bounded experiment, not a standing
 authorization.
@@ -600,17 +604,13 @@ versioned sources for "Qu’est-ce que FractaVolta ?" and four for "Comment
 fonctionne le stockage mobile ?". This is an evidence retrieval test,
 not a real inference or general search quality guarantee.
 
-Production activation (not performed in this increment):
+Historical activation plan (not performed in this increment; reconcile with current state before reuse):
 
-1. Review and independently sign the canonical synthesis proposal with
-   the existing Principal SSH signing key, namespace
-   `cogentia-guide-service-mandate-v1`. Rechecked exact proposal SHA-256:
-   `35dae3e09e0a41d975e56fbc74241aec3c15226dbdcd3ad971bca1a4e7513b3a`;
-   1802 bytes, no trailing newline, funding root v14, validity
-   2026-12-28T00:00Z to 2027-01-11T00:00Z. If stale, prepare again.
-   Only the exact proposal and detached signature return to the host.
-   Use the existing owner-side `guide-service-mandate.mjs apply` and
-   `verify-synthesis` paths. Do not use the transport key to ratify.
+1. Resolve the current synthesis mandate and funding from the canonical COP
+   store. If an actual grant is missing, use the existing authenticated
+   `request-synthesis` consent workflow described in the Principal correction
+   below. The historical December 28 proposal and its hash above are evidence,
+   not a reusable current grant or signing instruction.
 2. Preflight published clean source inputs and existing service state.
    Use the authorized maintenance path for systemd changes, not generic
    host authority. Add only a dedicated new Magistral drop-in, preserving
