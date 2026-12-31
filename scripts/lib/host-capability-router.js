@@ -381,9 +381,9 @@ export function createHostCapabilityRouter(options = {}) {
       }
 
       // Super must use a canonical stored COP effect decision. An abstract
-      // mission verdict is not itself a spendable effect grant.
+      // mission verdict is the authority; the COP budget records the spend.
       if (isSuper && !ctx.reservation_id) {
-        const err = new Error("super_requires_cop_effect_grant");
+        const err = new Error("super_requires_cop_reservation");
         err.error_class = "reservation_missing";
         throw err;
       }
@@ -422,7 +422,7 @@ export function createHostCapabilityRouter(options = {}) {
             return {...result,duplicate:true};
           }
           if (!missionAuthority) {
-            const err = new Error(denialCode==="budget_exhausted"?"budget_exhausted: standing execution budget depleted":denialCode==="authorization_missing"?"authorization_missing: "+(denialReason||"no verified mission or effect grant"):denialCode);
+            const err = new Error(denialCode==="budget_exhausted"?"budget_exhausted: standing execution budget depleted":denialCode==="authorization_missing"?"authorization_missing: "+(denialReason||"no verified mission"):denialCode);
             err.error_class = denialCode;
             throw err;
           }
@@ -499,7 +499,7 @@ export function createHostCapabilityRouter(options = {}) {
         throw error;
       }
 
-      // The broker has already reserved the same canonical COP grant before
+      // The broker has already reserved the same canonical COP budget before
       // running the script. Never revalidate it as unused after execution.
       if (isSuper && result?.cop_reserved === true) {
         if (!ctx.reservation_id || result.reservation_id !== ctx.reservation_id
@@ -553,7 +553,7 @@ export function createHostCapabilityRouter(options = {}) {
         exit_code: result.exit_code ?? null,
         reservation_id: ctx.reservation_id || missionAuthority?.authority_id || null,
         provider_receipt: providerReceipt,
-        authority_origin: missionAuthority ? "verified_mission" : isSuper ? "verified_mission" : "effect_admission",
+        authority_origin: missionAuthority || isSuper ? "verified_mission" : null,
         verification: effectVerification
           ? {
             ok: effectVerification.ok === true,
