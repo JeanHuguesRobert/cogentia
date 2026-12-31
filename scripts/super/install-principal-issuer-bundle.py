@@ -67,6 +67,30 @@ PREVIOUS_EXPECTED=EXPECTED-{
     'issuer/repos/cogentia/scripts/super/root-bounded-mcp-restart.mjs',
     'issuer/repos/inseme/packages/cop-core/src/fractalog.js',
 }
+
+# Exact closure of the root-owned rollback tree produced by the 2026-11-07
+# pre-reconciliation installation. It predates issuer/manifest.json and
+# root-bounded-mcp-restart.mjs; do not pretend those files existed there.
+HISTORICAL_ROLLBACK_EXPECTED={
+    'issuer/repos/cogentia/package.json',
+    'issuer/repos/inseme/package.json',
+    'issuer/repos/cogentia/scripts/super/broker.mjs',
+    'issuer/repos/cogentia/scripts/super/principal-effect-issuer.mjs',
+    'issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs',
+    'issuer/repos/cogentia/scripts/super/root-maintenance-mandate.mjs',
+    'issuer/repos/cogentia/scripts/super/root-principal-effect-issue.mjs',
+    'issuer/repos/cogentia/scripts/super/root-super-prepare.mjs',
+    'issuer/repos/cogentia/scripts/lib/principal-super-effect-admission.js',
+    'issuer/repos/cogentia/scripts/lib/principal-super-effect-claim.js',
+    'issuer/repos/inseme/packages/cop-core/src/cop-event-envelope.js',
+    'issuer/repos/inseme/packages/cop-core/src/cop-event-spool.js',
+    'issuer/repos/inseme/packages/cop-core/src/execution-budget.js',
+    'issuer/repos/inseme/packages/cop-core/src/governed-act.js',
+    'issuer/repos/inseme/packages/cop-core/src/measured-risk.js',
+    'issuer/repos/inseme/packages/cop-core/src/resource-assessment.js',
+    'issuer/repos/inseme/packages/cop-core/src/sqlite-budget-projection.js',
+    'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-store.js',
+}
 def verify_bundle(filename, expected_sha, *, previous=False):
     required=PREVIOUS_EXPECTED if previous else EXPECTED
     raw=pathlib.Path(filename).read_bytes()
@@ -81,7 +105,10 @@ def verify_bundle(filename, expected_sha, *, previous=False):
                     return {'ok':False,'error':'unsafe_archive_member'}
                 members[m.name]=archive.extractfile(m).read()
     except (tarfile.TarError,EOFError,ValueError):return {'ok':False,'error':'archive_invalid'}
-    if set(members)!=required:return {'ok':False,'error':'manifest_member_mismatch'}
+    if set(members)!=required:
+        if previous and set(members)==HISTORICAL_ROLLBACK_EXPECTED:
+            return {'ok':True,'sha256':digest,'members':members,'manifest':None,'historical_rollback':True}
+        return {'ok':False,'error':'manifest_member_mismatch'}
     try:manifest=json.loads(members.pop('issuer/manifest.json'))
     except (ValueError,UnicodeError):return {'ok':False,'error':'manifest_invalid'}
     if manifest.get('kind')!='cogentia.root_principal_issuer_bundle/v1' or \
