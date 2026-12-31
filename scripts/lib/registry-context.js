@@ -3,10 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 const DEFAULT_REPO_POLICIES = {
-  inseme: {
-    default_scope: "research",
-    note: "local policy: unstable outside research",
-  },
   JeanHuguesRobert: {
     ignore_dirty: [".cogentia/**"],
     role: "registry",
