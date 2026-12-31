@@ -29,7 +29,7 @@ export function reconcileCompletedEffect({store,reservation_id,logEntries}={}){
  if(!reservationEvent)return deny('canonical_reservation_missing');
  const reservation=reservationEvent.payload.reservation;
  const forecast=reservation.forecasts?.find(f=>f?.kind==='effect_intent');
- if(reservation.status!=='reserved'||!SHA.test(forecast?.payload_hash||''))return deny('reservation_not_active');
+ if(!SHA.test(forecast?.payload_hash||''))return deny('reservation_payload_invalid');
  const claims=store.listTopic('privileged-issuer:'+reservation_id);
  if(claims.length!==1||claims[0].event_type!=='PrivilegedEffectClaim')return deny('canonical_effect_claim_missing');
  const claim=claims[0].payload||{};
@@ -50,7 +50,7 @@ export function reconcileCompletedEffect({store,reservation_id,logEntries}={}){
      result_observed_at:observed.at,ok:observed.ok,exit_code:observed.exit_code,timeout:observed.timeout,
      claim_event_id:claims[0].event_id}
  });
- if(!result.ok)return deny(result.error||'cop_settlement_failed');
+ if(!result.ok)return {...deny(result.error||'cop_settlement_failed'),budget_snapshot:result.snapshot||null};
  return {ok:true,phase:'COP_EFFECT_SETTLED',reservation_id,duplicate:!!result.duplicate,
    executed_ok:observed.ok,grants_authority:false,
    receipt_ref:'cop:node:fracta2:super:'+reservation_id+':'+hashPayload({
