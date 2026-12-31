@@ -89,7 +89,7 @@ External agents MUST NOT need to know that Desktop Commander exists. Hosted-brow
 | `host.fs.list` | `cogentia_host_fs_list` | private-read | `list_directory` |
 | `host.fs.read` | `cogentia_host_fs_read` | private-read | `read_file` |
 | `host.fs.search` | `cogentia_host_fs_search` | private-read | `start_search` |
-| `host.fs.write` | `cogentia_host_fs_write` | mutate + #171 | `write_file` |
+| `host.fs.write` | *retired from MCP catalog, 2026-12-31* | internal, governed | `write_file` |
 | `host.process.run` | *not published* | mapped only | `start_process` |
 
 Anonymous `tools/list` omits all of these. `COGENTIA_HOST_FS_ROOT` is required; paths outside that root fail closed (`path_outside_root`).
@@ -116,7 +116,7 @@ Environment for a Cogentia-MCP process that may invoke host tools:
 | Variable | Role |
 |---|---|
 | `COGENTIA_MCP_VIEW=full` (or JHN attestation) | private-read catalogue |
-| `COGENTIA_MCP_ALLOW_MUTATE=1` | required for `host.fs.write` |
+| `COGENTIA_MCP_ALLOW_MUTATE=1` | required for exposed mutating tools |
 | `COGENTIA_HOST_FS_ROOT` | bounded root (canonical filesystem boundary) |
 | `COGENTIA_HOST_NODE_ID` | target, default `node:local` |
 | `DESKTOP_COMMANDER_DISABLE_TELEMETRY=1` | set by the provider by default |

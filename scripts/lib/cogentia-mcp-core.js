@@ -101,7 +101,6 @@ export const MUTATE_TOOLS = new Set([
   "cogentia_issues_sync",
   "cogentia_work_graph_write",
   "cogentia_concepts_init",
-  "cogentia_host_fs_write",
   "cogentia_host_process_run",
   "cogentia_semantic_search",
   "cogentia_work_turn",
@@ -1246,26 +1245,6 @@ export const TOOLS = [
     },
   },
   {
-    name: "cogentia_host_fs_write",
-    _meta: { "cogentia/catalogueRole": "operator" },
-    description:
-      "Write a bounded file on a selected host node (semantic capability host.fs.write). The current Desktop Commander route requires legacy exact-effect admission unless a verified applicable mission resolver covers the operation.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string", minLength: 1 },
-        content: { type: "string" },
-        mode: { type: "string" },
-        target: { type: "string" },
-        provider: { type: "string" },
-        mandate: { type: "string" },
-        effect_admission: { type: "object" },
-      },
-      required: ["path", "content"],
-      additionalProperties: false,
-    },
-  },
-  {
     name: "cogentia_host_process_prepare",
     _meta: { "cogentia/catalogueRole": "operator" },
     description: "Optional read-only preview of a bounded host.process.run command and payload hash. Ordinary standing-mandate calls do not require this step. For a required specific decision, use the exact preview. Never executes.",
@@ -1504,7 +1483,6 @@ export function createMcpCore(env = process.env, extras = {}) {
       mandate,
       target: args.target,
       provider: args.provider,
-      admission: args.effect_admission || args.authorization,
       packet_ref: workContext?.packet_ref ?? null,
     });
   }
@@ -3355,10 +3333,6 @@ export function createMcpCore(env = process.env, extras = {}) {
           status: "needs_judgment",
         } };
       }
-      case "cogentia_host_fs_write":
-        requireString(args.path, "path");
-        if (typeof args.content !== "string") throw new Error("content must be a string");
-        return callHostCapability("host.fs.write", args, auth);
       case "cogentia_agent_mail_status":
         return agentMail.status();
       case "cogentia_agent_mail_provision":

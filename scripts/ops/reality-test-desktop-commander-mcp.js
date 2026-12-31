@@ -120,11 +120,10 @@ try {
     await core.callTool("cogentia_host_fs_write", {
       path: deniedPath, content: "blocked", target, provider: "desktop-commander",
     });
-    throw new Error("unauthorized write unexpectedly succeeded");
+    throw new Error("retired write route unexpectedly succeeded");
   } catch (err) {
-    if (err.error_class !== "authorization_missing") throw err;
-    report.unauthorized_write_blocked = true;
-    report.unauthorized_error_class = err.error_class;
+    if (!/Unknown tool: cogentia_host_fs_write/.test(err.message)) throw err;
+    report.retired_write_route_absent = true;
   }
   if (fs.existsSync(deniedPath)) throw new Error("unauthorized write created a file");
 

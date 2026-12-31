@@ -500,9 +500,10 @@ of independent third-party GitHub connector calls.
 | `cogentia_host_fs_list` | **P4** private-read | Bounded directory list on a selected host node (`host.fs.list`) |
 | `cogentia_host_fs_read` | **P4** private-read | Bounded file read (`host.fs.read`) |
 | `cogentia_host_fs_search` | **P4** private-read | Bounded host search (`host.fs.search`) |
-| `cogentia_host_fs_write` | **P3 Mutate** + #171 | Bounded file write; fails closed without a verified effective Mandat |
 | `cogentia_communication_prepare` | **P4** private-read | Read-only message preview; neither sends nor saves a draft |
 | `cogentia_side_effect_record` | **P3 Mutate** + #171 | Record an observed effect receipt and COP accounting; does not issue authority |
+
+**2026-12-31 — Host file writes:** the dedicated MCP write route is retired from the source catalog. The current canonical standing resolver has no matching file-write route profile; use existing legitimately mandated host process operations for ordinary file management. The internal semantic capability and provider implementation remain available for future genuinely useful bounded adapters. No signed scope or provider constraint is changed. Runtime convergence is a separate qualification.
 
 **2026-12-29 — Git and GitHub:** the four experimental prepare/write routes have been retired: their server defaults were dry-run and no operational injected transport was found. Use native Git through the existing governed host capability, or the native GitHub connector with its actual authorization and receipt. No new semantic capability or mandate is required merely to replace these simulators.
 

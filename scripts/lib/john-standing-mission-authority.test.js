@@ -324,7 +324,11 @@ test("direct stable act returns the same restricted result and fences conflicts/
     assert.equal(calls,1);assert.equal(f.ledger().snapshot().settled.max_steps,1);
     assert.deepEqual(f.store.replay(),history);
     await assert.rejects(call({...args,submission_key:"bad key"}),/standing_act_invalid_submission/);
-    await assert.rejects(call({...args,side_effect_authorization:{}}),/standing_act_invalid_submission/);
+    // An obsolete grant field supplies no authority and cannot trigger a new dispatch.
+    const withObsoleteGrant=await call({...args,side_effect_authorization:{}});
+    assert.equal(withObsoleteGrant.duplicate,true);
+    assert.deepEqual(f.store.replay(),history);
+    assert.equal(calls,1);
     await assert.rejects(call({...args,execution_mode:"super"}),/privileged_executor_unavailable|standing_act_invalid_submission/);
     await assert.rejects(call({...args,work_ref:"untrusted"}),/standing_act_incompatible_with_work_ref/);
     await assert.rejects(call({...args,submission_key:"new-act"}),/budget_exhausted/);

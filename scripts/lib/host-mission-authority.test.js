@@ -72,7 +72,7 @@ test('trusted budget refusal remains a refusal and reaches the router without pr
   await assert.rejects(router.invoke('host.process.run',{command:'hostname'},
    {actor:request.actor,principal:'principal:jhn',mandate:request.mandate,
     auth:{lockers:{private:{write:true}}},target:request.target,provider:'unix-process'}),
-   e=>e.error_class==='budget_exhausted'&&e.trace.authorization_id===null&&e.trace.provider_receipt==null);
+   e=>e.error_class==='budget_exhausted'&&e.trace.reservation_id===null&&e.trace.provider_receipt==null&&e.trace.effect_observation==='not_dispatched');
   assert.equal(calls,0);
  }finally{await router.stop();}
 });

@@ -320,7 +320,7 @@ await check("trace records semantic capability + target + provider without leaki
   }
 });
 
-await check("Cogentia-MCP surface does not expose raw DC tools and requires an effective Mandat for writes", async () => {
+await check("Cogentia-MCP exposes bounded filesystem reads, not redundant write tools", async () => {
   const dir = fixtureDir();
   const provider = new DesktopCommanderProvider({spawn:fakeDesktopCommanderSpawn(),timeoutMs:8_000});
   const router = createHostCapabilityRouter({fsRoot:dir,cacheKey:`mcp-${Date.now()}`,providerFactory:async()=>provider});
@@ -338,12 +338,12 @@ await check("Cogentia-MCP surface does not expose raw DC tools and requires an e
     assert.ok(privateNames.includes("cogentia_host_fs_list"));
     assert.ok(privateNames.includes("cogentia_host_fs_read"));
     assert.ok(privateNames.includes("cogentia_host_fs_search"));
-    assert.ok(privateNames.includes("cogentia_host_fs_write"));
+    assert.equal(privateNames.includes("cogentia_host_fs_write"),false);
     const read = await privateCore.callTool("cogentia_host_fs_read",{path:path.join(dir,"hello.txt"),target:"node:test"});
     assert.match(read.result_text,/hello-from-fixture/);
     await assert.rejects(() => privateCore.callTool("cogentia_host_fs_write",{
       path:path.join(dir,"evil.txt"),content:"should-not-write",target:"node:test"
-    }),e=>e.error_class==="authorization_missing");
+    }),/Unknown tool: cogentia_host_fs_write/);
     assert.equal(fs.existsSync(path.join(dir,"evil.txt")),false);
   } finally { await router.stop(); rmFixture(dir); }
 });
