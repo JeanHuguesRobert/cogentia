@@ -166,12 +166,12 @@ console.log('ISSUER_ARCHIVE_IMPORT_AND_COP_OK');
     def test_partial_verified_root_source_can_be_completed_only_if_exact(self):
         import os
         with tempfile.TemporaryDirectory() as td:
-            root=pathlib.Path(td)/'issuer';root.mkdir()
+            root=pathlib.Path(td)/'issuer';root.mkdir();root.chmod(0o755)
             members={'issuer/repos/cogentia/code.mjs':b'known',
                      'issuer/repos/inseme/module.js':b'module'}
             for name,data in members.items():
                 path=root/pathlib.PurePosixPath(name).relative_to('issuer')
-                path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
+                path.parent.mkdir(parents=True,exist_ok=True);path.parent.chmod(0o755);path.write_bytes(data);path.chmod(0o644)
             verified={'members':members}
             self.assertTrue(install.verified_existing_stage(root,verified,owner_uid=os.getuid()))
             changed=root/'repos/cogentia/code.mjs';changed.write_bytes(b'altered')
