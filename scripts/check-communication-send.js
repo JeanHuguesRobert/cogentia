@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { recordEffectAdmission, resetEffectAdmissionStore } from "./lib/effect-admission.js";
 import { prepareCommunicationSend } from "./lib/communication-send.js";
 import { createMcpCore } from "./lib/cogentia-mcp-core.js";
 
-resetEffectAdmissionStore();
 const prepared = prepareCommunicationSend({ to: ["ext@example.invalid"], subject: "Hello", body: "exact body" });
 assert.equal(prepared.phase, "EXPOSE");
 assert.equal(prepared.exposed_message.body, "exact body");
