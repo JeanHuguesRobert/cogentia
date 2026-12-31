@@ -1,10 +1,10 @@
-/** Transport only. The root broker consumes the canonical COP effect grant. */
+/** Transport only. The root broker consumes a canonical COP execution reservation. */
 import net from 'node:net';
 export function createSuperCopClient({socket='/run/cogentia-super/broker.sock'}={}){
   return {
-    invoke({command,timeout_ms,actor,principal,mandate,target,provider,authorization_id}={}){
+    invoke({command,timeout_ms,actor,principal,mandate,target,provider,reservation_id}={}){
       if(!authorization_id||!actor||!principal||!mandate||!target||!provider||typeof command!=='string')
-        throw Object.assign(new Error('cop_authorization_required'),{error_class:'authorization_missing'});
+        throw Object.assign(new Error('cop_reservation_required'),{error_class:'reservation_missing'});
       return new Promise((resolve,reject)=>{
         const conn=net.createConnection(socket);
         let response='',done=false;
