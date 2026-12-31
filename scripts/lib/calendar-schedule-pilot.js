@@ -98,21 +98,15 @@ export function createLocalOnaCalendarTransport(env=process.env,{fetchImpl=globa
   };
 }
 
-export async function executeCalendarSchedule({node_id,wake,authorization,caller,schedule}={}) {
+export async function executeCalendarSchedule({node_id,wake,caller,schedule}={}) {
   if(typeof schedule!=='function')throw fail('calendar_schedule_runtime_not_enabled');
   if(!isResolvedCallerAuth(caller)||caller.auth!=='jhn'||caller.allowMutate!==true)
     throw fail('calendar_schedule_caller_not_verified');
   const prepared=validateCalendarSchedule({node_id,wake});
-  return recordEffectExecution({
-    action_class:ACTION,target:prepared.target,payload:prepared.payload, principal: caller.principal_ref, actor: caller.actor, mandate_ref: caller.mandate_ref, receipt:async()=>{
-      // The trusted transport owns target verification and canonical storage;
-      // no credentials, arbitrary URLs or privileged shell command from caller.
-      const result=await schedule({node_id,wake:prepared.payload.wake});
-      if(result?.ok!==true||result.authorized!==false||
-        result.obligation?.id!==wake.payload.packet.payload.id||
-        result.obligation?.target_node!==node_id)
-        throw fail('calendar_schedule_receipt_unverified');
-      return {...result,id:result.obligation.id,status:'verified'};
-    }
-  });
+  const result=await schedule({node_id,wake:prepared.payload.wake});
+  if(result?.ok!==true||result.authorized!==false||
+    result.obligation?.id!==wake.payload.packet.payload.id||
+    result.obligation?.target_node!==node_id)
+    throw fail('calendar_schedule_receipt_unverified');
+  return {...result,id:result.obligation.id,status:'verified'};
 }
