@@ -230,8 +230,8 @@ importers:
         specifier: ^0.1.9
         version: 0.1.9
       ws:
-        specifier: ^8.23.0
-        version: 8.23.0
+        specifier: ^8.23.4
+        version: 8.23.4
     devDependencies:
       '@modelcontextprotocol/inspector':
         specifier: ^2.16.0
@@ -2094,8 +2094,8 @@ packages:
     resolution: {integrity: sha512-42AtmgqjV+X1VpdOfyTGOYRi0/zsoLqtXQckTmqTeybT+BDIbM/Guxo7x3pE2vtpr1ok6xRqM9OpBe+Jyoqyww==}
     engines: {node: '>=18'}
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -2684,7 +2684,7 @@ snapshots:
       lru-cache: 11.5.3
       pino: 9.14.0
       protococktail: 3.1058448691.0
-      ws: 8.23.0
+      ws: 8.23.4
     optionalDependencies:
       sharp: 0.35.5(@types/node@26.6.2)
     transitivePeerDependencies:
@@ -2704,7 +2704,7 @@ snapshots:
       tslib: 2.8.1
       twitter-api-v2: 1.29.1
       undici: 7.30.2
-      ws: 8.23.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -3020,7 +3020,7 @@ snapshots:
       type-fest: 5.10.0
       widest-line: 6.0.0
       wrap-ansi: 9.0.2
-      ws: 8.23.0
+      ws: 8.23.4
       yoga-layout: 3.2.1
     transitivePeerDependencies:
       - bufferutil
@@ -3652,7 +3652,7 @@ snapshots:
       string-width: 7.2.0
       strip-ansi: 7.2.0
 
-  ws@8.23.0: {}
+  ws@8.23.4: {}
 
   wsl-utils@1.0.1:
     dependencies:
