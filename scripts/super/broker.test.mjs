@@ -6,7 +6,7 @@ import path from 'node:path';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/execution-budget.js';
-import {administrativePolicy} from '../lib/john-standing-host-policy.js';
+import {STANDING_ADMIN_PROFILE,administrativePolicy} from '../lib/john-standing-host-policy.js';
 
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cogentia-super-cop-'));
 const cop=path.join(dir,'cop.sqlite');
@@ -23,10 +23,10 @@ function fixture(){
  const mandate='mandate:jhn:john-root',budget='budget:'+mandate;
  recordMandateDeclaration(store,{mandate_id:mandate,version:'v15',principal_ref:'principal:jhn',
    logical_agent_ref:'agent:jhn',valid_from:'2026-11-06T00:00:00Z',valid_until:'2027-11-06T00:00:00Z',
-   scope:{allowed_actions:['host.process.run'],standing_operations:[{
-     profile:'john-standing-host.v2',capability:'host.process.run',target:'node:fracta2',
-     provider:'unix-process',execution_mode:'super'
-   }],administrative_policy:administrativePolicy()}});
+   scope:{
+     allowed_actions:['host.process.run'],forbidden_actions:[],budget_ceiling:{max_steps:12},
+     standing_operations:[{...STANDING_ADMIN_PROFILE}],administrative_policy:administrativePolicy()
+   } }],administrative_policy:administrativePolicy()}});
  recordExecutionBudgetGrant(store,{budget_id:budget,mandate_ref:mandate,principal_ref:'principal:jhn',
    limits:{max_steps:12}});
  return {store,mandate,budget,close:()=>store.close()};
