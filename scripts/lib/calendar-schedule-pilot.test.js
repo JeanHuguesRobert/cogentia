@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {createMcpCore, MUTATE_TOOLS} from './cogentia-mcp-core.js';
 import {resolveCallerAuth} from './cogentia-mcp-auth.js';
-import {grantSideEffectAuthorization,resetAuthorizationStore,isEffectfulCapability} from './side-effect-authorization.js';
+import {recordEffectAdmission,resetEffectAdmissionStore,isEffectfulCapability} from './effect-admission.js';
 import {openNodeMemoryDb} from '../../../operium/lib/node-agent/db.js';
 import {tickCalendar} from '../../../operium/lib/calendar-capabilities.js';
 import {createOnaHttpServer} from '../../../operium/lib/node-agent/http-server.js';
@@ -15,7 +15,7 @@ import {getCalendarObligation} from '../../../operium/lib/node-agent/calendar-st
 import {COP_CALENDAR_KINDS,listCopEvents} from '../../../operium/lib/node-agent/cop-events.js';
 
 test('MCP prepares and registers an exact authorized one-shot wake in Operium',async()=>{
-  resetAuthorizationStore();
+  resetEffectAdmissionStore();
   const previousAccounting=process.env.COGENTIA_COP_SURFACE_ACCOUNTING;
   process.env.COGENTIA_COP_SURFACE_ACCOUNTING='0';
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'calendar-mcp-pilot-'));
@@ -62,7 +62,7 @@ test('MCP prepares and registers an exact authorized one-shot wake in Operium',a
     assert.equal(prepared.action_class,'calendar.schedule');
     assert.equal(dispatches,0);
     assert.equal(getCalendarObligation(db,id),null);
-    const grant=(origin='principal')=>grantSideEffectAuthorization({
+    const grant=(origin='principal')=>recordEffectAdmission({
       principal:caller.principal_ref,actor:caller.actor,mandate_ref:caller.mandate_ref,
       action_class:prepared.action_class,target:prepared.target,payload:prepared.payload,authority_origin:origin,
     });
@@ -104,7 +104,7 @@ test('MCP prepares and registers an exact authorized one-shot wake in Operium',a
     }finally{other.close();}
   }finally{
     await new Promise(resolve=>server.close(resolve));
-    db.close();fs.rmSync(temp,{recursive:true,force:true});resetAuthorizationStore();
+    db.close();fs.rmSync(temp,{recursive:true,force:true});resetEffectAdmissionStore();
     if(previousAccounting===undefined)delete process.env.COGENTIA_COP_SURFACE_ACCOUNTING;
     else process.env.COGENTIA_COP_SURFACE_ACCOUNTING=previousAccounting;
   }
