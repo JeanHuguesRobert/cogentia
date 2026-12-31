@@ -8,7 +8,7 @@ import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/s
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {STANDING_MANDATE_REF} from '../lib/john-standing-host-policy.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
-import {isProtectedFile} from './root-principal-effect-issue.mjs';
+import {isProtectedFile} from './root-protected-file.mjs';
 
 const COP='/var/lib/cogentia/cop/john-root-v1.sqlite';
 const AUDIT='/var/lib/cogentia-super/audit.jsonl';
