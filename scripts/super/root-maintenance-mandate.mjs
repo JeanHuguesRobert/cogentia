@@ -7,7 +7,7 @@ import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {canonical,signedEffectDigest} from './principal-effect-issuer.mjs';
-import {isProtectedFile} from './root-principal-effect-issue.mjs';
+import {isProtectedFile} from './root-protected-file.mjs';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {createMemoryCopEventStore} from '../../../inseme/packages/cop-core/src/cop-event-spool.js';
 import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
