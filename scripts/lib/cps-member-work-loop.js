@@ -5,7 +5,7 @@
  */
 import {createManualWorkMediator} from './manual-work-mediator.mjs';
 import {exactKeys} from './commissioned-work-routes.js';
-import {canonicalPayloadHash} from './effect-admission.js';
+import {canonicalPayloadHash} from './effect-contract.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
 
 // Fixed read-only observation. The Principal reviews this exact command in
