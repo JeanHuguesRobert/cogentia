@@ -2,7 +2,7 @@
  * CLI mint UI for #171: show EXPOSE, require confirm=payload_hash, emit grant.
  */
 import fs from "node:fs";
-import { canonicalPayloadHash, mintSideEffectGrantFromPrepared } from "./side-effect-authorization.js";
+import { canonicalPayloadHash, prepareEffectAdmission } from "./effect-admission.js";
 
 function readPrepared(fromPath, inlineJson) {
   if (inlineJson) return JSON.parse(inlineJson);
@@ -75,7 +75,7 @@ export function cmdEffectGrant(argv = process.argv.slice(3), env = process.env) 
     err.expose = expose;
     throw err;
   }
-  const grant = mintSideEffectGrantFromPrepared(prepared, {
+  const grant = prepareEffectAdmission(prepared, {
     principal,
     confirm,
     actor,
