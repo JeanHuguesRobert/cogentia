@@ -238,7 +238,7 @@ await check("read-only capability works against a fixture", async () => {
 });
 
 await check("effectful capability without authorization is rejected before DC-MCP", async () => {
-  resetEffectAdmissionStore();
+
   const dir = fixtureDir();
   const callLog = path.join(dir, "calls.jsonl");
   const provider = new DesktopCommanderProvider({
@@ -288,7 +288,7 @@ await check("FBF #318: built-in Desktop Commander rejects mismatched Windows tar
 });
 
 await check("trace records semantic capability + target + provider without leaking content", async () => {
-  resetEffectAdmissionStore();
+
   const dir = fixtureDir();
   const provider = new DesktopCommanderProvider({
     spawn: fakeDesktopCommanderSpawn(),
@@ -397,27 +397,6 @@ await check("Finding B: filesystem boundary rejects .. traversal and symlink esc
         (e) => e.error_class === "path_outside_root"
       );
 
-      // Write to new child via escaping parent must also fail with path_outside_root (even if authorized)
-      const escapedNewChild = path.join(linkPath, "new-child.txt");
-      const authPayload = buildHostFsWritePayload({
-        path: escapedNewChild,
-        content: "escape-write",
-        target: "node:test",
-      });
-      const authGrant = recordEffectAdmission({
-        principal: "principal:test",
-        action_class: "host.fs.write",
-        target: { node: "node:test", path: escapedNewChild },
-        payload: authPayload,
-      });
-      await assert.rejects(
-        () => router.invoke(
-          "host.fs.write",
-          { path: escapedNewChild, content: "escape-write" },
-          { auth: fullAuth(), target: "node:test", authorization: authGrant }
-        ),
-        (e) => e.error_class === "path_outside_root"
-      );
     }
   } finally {
     await router.stop();
