@@ -18,11 +18,11 @@ import {
 } from "../lib/agent-jhn-whatsapp/outbound-gate.js";
 import { listPendingOutbox } from "../ops/edge/lib/outbox.js";
 import {
-  resetAuthorizationStore,
+  resetEffectAdmissionStore,
   authorizationFromUtterance,
-} from "../lib/side-effect-authorization.js";
+} from "../lib/effect-admission.js";
 
-resetAuthorizationStore();
+resetEffectAdmissionStore();
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cogentia-wa-171-"));
 const report = { ok: false };
 
