@@ -519,8 +519,6 @@ async function main() {
       return cmdContinuation(argv.shift() || "list");
     case "work":
       return cmdWorkObserve(argv.shift() || "list");
-    case "effect":
-      return cmdEffect(argv);
     case "cop":
       return cmdCop(argv);
     case "issues":
@@ -644,23 +642,6 @@ async function cmdCop(args) {
   const result=await cmdCopConsent(args);
   if(result.ok===false)process.exitCode=1;
   return output(result,JSON.stringify(result,null,2));
-}
-
-async function cmdEffect(args) {
-  const sub = args.shift() || "help";
-  if (sub !== "grant") {
-    throw new Error("Usage: effect grant --from <expose.json> --confirm <payload_hash>");
-  }
-  const { cmdEffectGrant } = await import("./lib/cogentia-effect-cli.js");
-  const forwarded = JSON_MODE && !args.includes("--json") ? ["--json", ...args] : args;
-  try {
-    return await cmdEffectGrant(forwarded, process.env);
-  } catch (err) {
-    if (err.error_class === "confirm_required") {
-      process.exit(err.exit_code || 2);
-    }
-    throw err;
-  }
 }
 
 function cmdPossibleMatrix(subcommand) {
