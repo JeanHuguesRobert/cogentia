@@ -5,16 +5,16 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
-  resetAuthorizationStore,
-  mintSideEffectGrantFromPrepared,
+  resetEffectAdmissionStore,
+  prepareEffectAdmission,
   canonicalPayloadHash,
-} from "./lib/side-effect-authorization.js";
+} from "./lib/effect-admission.js";
 import { prepareCommunicationSend } from "./lib/communication-send.js";
 import { prepareHostProcessRun } from "./lib/host-process-prepare.js";
 import { createMcpCore } from "./lib/cogentia-mcp-core.js";
 import { cmdEffectGrant } from "./lib/cogentia-effect-cli.js";
 
-resetAuthorizationStore();
+resetEffectAdmissionStore();
 const mailPrepared = prepareCommunicationSend({
   to: ["ext@example.com"],
   subject: "Mint UI",
@@ -22,22 +22,22 @@ const mailPrepared = prepareCommunicationSend({
 });
 const prepared = prepareHostProcessRun({ command: "printf fixture", target: "node:fracta2", provider: "unix-process" });
 const hash = canonicalPayloadHash(prepared.payload);
-assert.throws(() => mintSideEffectGrantFromPrepared(mailPrepared, { principal: "principal:test", confirm: canonicalPayloadHash(mailPrepared.payload) }), (e) => e.error_class === "explicit_send_exception_required");
+assert.throws(() => prepareEffectAdmission(mailPrepared, { principal: "principal:test", confirm: canonicalPayloadHash(mailPrepared.payload) }), (e) => e.error_class === "explicit_send_exception_required");
 
 assert.throws(
-  () => mintSideEffectGrantFromPrepared(prepared, { principal: "principal:test" }),
+  () => prepareEffectAdmission(prepared, { principal: "principal:test" }),
   (e) => e.error_class === "confirm_required"
 );
 assert.throws(
-  () => mintSideEffectGrantFromPrepared(prepared, { principal: "principal:test", confirm: "nope" }),
+  () => prepareEffectAdmission(prepared, { principal: "principal:test", confirm: "nope" }),
   (e) => e.error_class === "confirm_mismatch"
 );
 assert.throws(
-  () => mintSideEffectGrantFromPrepared({ text: "Envoie-le." }, { principal: "principal:test", confirm: hash }),
+  () => prepareEffectAdmission({ text: "Envoie-le." }, { principal: "principal:test", confirm: hash }),
   (e) => e.error_class === "invalid_prepare"
 );
 
-const grant = mintSideEffectGrantFromPrepared(prepared, {
+const grant = prepareEffectAdmission(prepared, {
   principal: "principal:test",
   confirm: hash,
 });
@@ -45,7 +45,7 @@ assert.equal(grant.status, "granted");
 assert.equal(grant.payload_hash, hash);
 assert.equal(grant.packet.envelope.packet_kind, "decision");
 
-resetAuthorizationStore();
+resetEffectAdmissionStore();
 const core = createMcpCore({
   COGENTIA_MCP_VIEW: "full",
   COGENTIA_ADMIN_TOKEN: "admin-test",
