@@ -75,6 +75,39 @@ class BundleChecks(unittest.TestCase):
             old_hash=hashlib.sha256(legacy.read_bytes()).hexdigest()
             self.assertFalse(install.verify_bundle(legacy,old_hash)['ok'])
             self.assertTrue(install.verify_bundle(legacy,old_hash,previous=True)['ok'])
+            historical_names={
+                'issuer/repos/cogentia/package.json',
+                'issuer/repos/inseme/package.json',
+                'issuer/repos/cogentia/scripts/super/broker.mjs',
+                'issuer/repos/cogentia/scripts/super/principal-effect-issuer.mjs',
+                'issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs',
+                'issuer/repos/cogentia/scripts/super/root-maintenance-mandate.mjs',
+                'issuer/repos/cogentia/scripts/super/root-principal-effect-issue.mjs',
+                'issuer/repos/cogentia/scripts/super/root-super-prepare.mjs',
+                'issuer/repos/cogentia/scripts/lib/principal-super-effect-admission.js',
+                'issuer/repos/cogentia/scripts/lib/principal-super-effect-claim.js',
+                'issuer/repos/inseme/packages/cop-core/src/cop-event-envelope.js',
+                'issuer/repos/inseme/packages/cop-core/src/cop-event-spool.js',
+                'issuer/repos/inseme/packages/cop-core/src/execution-budget.js',
+                'issuer/repos/inseme/packages/cop-core/src/governed-act.js',
+                'issuer/repos/inseme/packages/cop-core/src/measured-risk.js',
+                'issuer/repos/inseme/packages/cop-core/src/resource-assessment.js',
+                'issuer/repos/inseme/packages/cop-core/src/sqlite-budget-projection.js',
+                'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-store.js',
+            }
+            historical=pathlib.Path(td)/'historical-rollback.tar.gz'
+            import tarfile,io
+            with historical.open('wb') as out, gzip.GzipFile(fileobj=out,mode='wb',mtime=0,filename='') as gz:
+                with tarfile.open(fileobj=gz,mode='w',format=tarfile.PAX_FORMAT) as target:
+                    for name in sorted(historical_names):
+                        data=members[name]
+                        item=tarfile.TarInfo(name);item.uid=0;item.gid=0
+                        item.mode=0o644;item.size=len(data);item.mtime=0
+                        target.addfile(item,io.BytesIO(data))
+            historical_hash=hashlib.sha256(historical.read_bytes()).hexdigest()
+            self.assertFalse(install.verify_bundle(historical,historical_hash)['ok'])
+            self.assertTrue(install.verify_bundle(historical,historical_hash,previous=True)['ok'])
+            self.assertTrue(install.verify_bundle(historical,historical_hash,previous=True)['historical_rollback'])
             self.assertFalse(install.verify_bundle(b,digest,previous=True)['ok'])
     def test_verified_archive_imports_and_runs_cop_store_without_checkout(self):
         # All code loaded from the verified extracted archive, as ordinary
