@@ -2,7 +2,7 @@
  * No default transport, admin-token forwarding or authority issuance.
  * A trusted host must supply the canonical schedule capability.
  */
-import {attachExposePacket, executeAuthorizedEffect} from './side-effect-authorization.js';
+import {attachExposePacket, executeAdmittedEffect} from './effect-admission.js';
 import {isResolvedCallerAuth} from './cogentia-mcp-auth.js';
 
 const ACTION = 'calendar.schedule';
@@ -109,7 +109,7 @@ export async function executeCalendarSchedule({node_id,wake,authorization,caller
     authorization.principal!==caller.principal_ref||authorization.actor!==caller.actor||
     authorization.mandate_ref!==caller.mandate_ref)
     throw fail('calendar_schedule_principal_grant_required');
-  return executeAuthorizedEffect({
+  return executeAdmittedEffect({
     action_class:ACTION,target:prepared.target,payload:prepared.payload,authorization,
     run:async()=>{
       // The trusted transport owns target verification and canonical storage;
