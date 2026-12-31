@@ -7,7 +7,8 @@ import {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,proposalHash,p
 import {issueVerifiedJohnRoot} from './john-root-issuance.js';
 import {createJhnCanonicalConsentWorkflow} from './jhn-canonical-consent-workflow.js';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
-import {resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {createProtectedStandingIssuerVerifier} from './john-protected-standing-issuer.js';
+import {resolveMandate,recordMandateControl} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {JHN_VAULT_INSTANCE_ID} from '../../../inseme/apps/platform/scripts/lib/vault-catalog.js';
 
 const ref='mandate:jhn:john-root';
@@ -105,5 +106,31 @@ test('direct Supabase Principal intent verifies the signed COP amendment without
    const mutated=structuredClone(amended);
    mutated.scope.allowed_actions.push('gmail.send');
    assert.equal(verify({mandate:mutated,mandate_ref:ref,store}).verified,false);
+
+   // #285: compose the real lineage reader with independently held test
+   // evidence. Only fixture declarations are copied to the management view;
+   // the authenticated consent evidence belongs to the source, not the view.
+   const management=createSqliteCopEventStore(':memory:');
+   try{
+     for(const event of store.listTopic('mandate:'+ref))assert.equal(management.append(event).ok,true);
+     const source={store};
+     const options={readProtectedAuthority:()=>source,verifyProtectedCustody:s=>s===source,
+       verifyProtectedIssuer:verify,now:()=>now};
+     const check=createProtectedStandingIssuerVerifier(options);
+     const request={store:management,mandate:resolveMandate(management,ref),mandate_ref:ref};
+     const before=store.replay(),viewBefore=management.replay();
+     const result=check(request);
+     assert.equal(result.verified,true,JSON.stringify(result));
+     assert.equal(result.mandate_version,'v2');assert.equal(result.grants_authority,false);
+     const incomplete={store:{...store,eventById:id=>id===evidence.event_id?null:store.eventById(id)}};
+     const missing=createProtectedStandingIssuerVerifier({...options,readProtectedAuthority:()=>incomplete,
+       verifyProtectedCustody:s=>s===incomplete});
+     assert.equal(missing(request).verified,false);
+     assert.deepEqual(store.replay(),before);assert.deepEqual(management.replay(),viewBefore);
+     assert.equal(recordMandateControl(store,{principal_ref:'principal:jhn',mandate_ref:ref,
+       action:'revoke',reason:'fixture protected revocation'}).ok,true);
+     assert.equal(check(request).verified,false);
+     assert.deepEqual(management.replay(),viewBefore);
+   }finally{management.close()}
  }finally{store.close()}
 });

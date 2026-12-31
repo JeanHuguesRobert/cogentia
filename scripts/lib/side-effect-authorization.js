@@ -7,6 +7,8 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
+import { stableSerialize } from "./cop-proposal-digest.js";
+export { stableSerialize } from "./cop-proposal-digest.js";
 import {
   getAuthorizationStore,
   setAuthorizationStore,
@@ -128,14 +130,6 @@ export function classifyAction(actionClass) {
 
 export function isEffectfulCapability(capability) {
   return classifyAction(capability) === "effectful";
-}
-
-export function stableSerialize(value) {
-  if (value === null || value === undefined) return "null";
-  if (typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(",")}]`;
-  const keys = Object.keys(value).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableSerialize(value[k])}`).join(",")}}`;
 }
 
 export function canonicalPayloadHash(payload) {

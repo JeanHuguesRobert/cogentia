@@ -3,7 +3,7 @@ title: "COP — Pont de confiance Principal, signature et émission privilégié
 author: "Institut Mariani / C.O.R.S.I.C.A."
 affiliation: "Institut Mariani / C.O.R.S.I.C.A."
 date: "2026-11-07"
-last_modified_at: "2026-12-23"
+last_modified_at: "2026-12-31"
 version: "0.8"
 status: "working-paper"
 language: "fr"
@@ -403,3 +403,32 @@ locale reste active (574192ed), ainsi que les tests d'admission, de
 révocation et d'exécution existants. Ne pas conserver une interface de
 compatibilité pour un prototype jamais déployé. Ce retrait ne modifie
 aucun contrôle actif ni aucune preuve de consentement.
+
+### Tranche 9 — fermeture de sources du lecteur permanent (31 décembre 2026)
+
+Le lecteur protégé existant est désormais inclus dans l'archive source
+vérifiée du broker avec sa fermeture d'imports. La primitive historique
+`stableSerialize` est déplacée sans modification d'octets dans le module de
+digest existant, ce qui évite d'importer les magasins et l'exécution des
+effets dans le vérificateur de signature. Le format historique des signatures
+et l'encodage des propositions COP authentifiées restent distincts et
+inchangés. La vérification de l'archive de récupération historique conserve
+exactement son ancien ensemble de membres.
+
+La recette de lignée Supabase directe compose maintenant le vrai vérificateur
+hors ligne et le lecteur de preuve indépendante sur deux journaux de test :
+source du consentement et vue de gestion. Elle vérifie la version amendée,
+l'absence de preuve de consentement, la révocation dans la source et l'absence
+de mutation par le lecteur. Le test d'archive importe le lecteur hors du
+checkout et constate son refus en contexte non privilégié. Ces essais ne
+créent aucune autorité, ne démontrent pas la garde de la production et
+n'installent pas le lecteur. Aucun nouvel endpoint du broker ni writer de
+grants n'est introduit.
+
+La prochaine question reste celle de la preuve indépendamment détenue de la
+lignée actuelle v15 et des contrôles du Principal. La revue de la base normale
+est une preuve de cohérence, non une attestation indépendante de garde.
+L'installation du code seul ne résout pas cette question ; ne pas recopier
+le journal du mandataire dans un répertoire root pour simuler cette preuve.
+Conserver les conditions ratifiées et le canal indépendant existant, et ne
+pas renouveler le mandat maintenance ni demander une signature par acte.

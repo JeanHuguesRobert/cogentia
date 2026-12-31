@@ -3,7 +3,7 @@
  * The public key must be pinned by a separately controlled authority operator.
  */
 import {createHash,createPublicKey,verify} from 'node:crypto';
-import {stableSerialize} from './side-effect-authorization.js';
+import {stableSerialize} from './cop-proposal-digest.js';
 
 export const ROOT_MANDATE_KIND='cogentia.john-root-mandate-proposal/v1';
 export const RESERVED_ACTIONS=Object.freeze([

@@ -27,3 +27,10 @@ test('payload edits, revoked expiry, delegated forbidden rights and wildcards fa
  assert.equal(checked({...proposal,budget_limits:{max_steps:Infinity}}).error,'budget_limits_invalid');
  assert.equal(checked({...proposal,valid_until:'2026-10-01T00:00:00Z'}).error,'mandate_outside_validity');
 });
+
+// Byte-for-byte regression captured before moving the pure serializer.
+test('historical signature bytes survive extraction from the effect runtime',()=>{
+ const p={z:undefined,a:[null,undefined,{z:1,a:'é'}],b:{z:true,a:false}};
+ assert.equal(canonicalProposalBytes(p).toString(),'{"a":[null,null,{"a":"é","z":1}],"b":{"a":false,"z":true},"z":null}');
+ assert.equal(proposalHash(p),'sha256:f6e5571e87058398f1964d0c9cbe1e74c461f37bdbc6735d97d2acfe8d5b62f6');
+});

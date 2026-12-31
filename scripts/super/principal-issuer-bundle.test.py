@@ -45,6 +45,15 @@ class BundleChecks(unittest.TestCase):
                 members={m.name:tar.extractfile(m).read() for m in tar if m.isfile()}
             manifest=json.loads(members['issuer/manifest.json'])
             for removed in [
+                'issuer/repos/cogentia/scripts/super/root-standing-authority-reader.mjs',
+                'issuer/repos/cogentia/scripts/lib/john-cop-existing-store.js',
+                'issuer/repos/cogentia/scripts/lib/john-offline-issuer-verifier.js',
+                'issuer/repos/cogentia/scripts/lib/john-sshsig-approval.js',
+                'issuer/repos/cogentia/scripts/lib/john-protected-standing-issuer.js',
+                'issuer/repos/cogentia/scripts/lib/john-root-mandate.js',
+                'issuer/repos/cogentia/scripts/lib/john-mandate-amendment-proof.js',
+                'issuer/repos/cogentia/scripts/lib/john-supabase-consent-lineage.js',
+                'issuer/repos/cogentia/scripts/lib/cop-proposal-digest.js',
                 'issuer/repos/inseme/packages/cop-core/src/mandate-capability-scope.js',
                 'issuer/repos/inseme/packages/cop-core/src/governed-dispatch.js',
                 'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',
@@ -93,6 +102,9 @@ for(const name of ['broker.mjs','root-principal-effect-issue.mjs',
  'root-super-prepare.mjs','root-effect-reconcile.mjs']){
  await load(issuer,name);
 }
+const {createRootStandingAuthorityReader}=await load(issuer,'root-standing-authority-reader.mjs');
+// An unprivileged archive load must not turn into an admission or effect.
+if(process.geteuid()!==0) assert.equal(createRootStandingAuthorityReader()({}).reason,'protected_root_context_required');
 const {createSqliteCopEventStore}=await load(core,'sqlite-cop-event-store.js');
 const {createFractalogActRecord}=await load(core,'fractalog.js');
 const store=createSqliteCopEventStore(':memory:',{guardBudgetHistory:true});
