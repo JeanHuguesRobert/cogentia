@@ -1371,46 +1371,6 @@ export const TOOLS = [
       additionalProperties: false,
     },
   },
-  {
-    name: "cogentia_side_effect_admit",
-    _meta: { "cogentia/catalogueRole": "operator" },
-    description:
-      "Mint a #171 effect_admission after EXPOSE. Requires the prepared envelope and confirm=payload_hash (you must have seen the hash). Mutate. Utterances cannot mint.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        prepared: { type: "object", description: "EXPOSE envelope from *_prepare" },
-        confirm: { type: "string", description: "Must match payload_hash (sha256:…)" },
-        budget_reservation_id: { type: "string" },
-        account_id: { type: "string" },
-        treatment_id: { type: "string" },
-        recovery_ref: { type: "string" },
-      },
-      required: ["prepared", "confirm"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "cogentia_side_effect_record",
-    _meta: { "cogentia/catalogueRole": "operator" },
-    description:
-      "Record and verify an effect execution against its technical admission and receipt. Does not create authority. Does not send mail, write GitHub, or run git. Mutate.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        action_class: { type: "string", minLength: 1 },
-        target: { type: "object" },
-        payload: { type: "object" },
-        effect_admission: { type: "object" },
-        receipt: {
-          type: "object",
-          description: "Redacted receipt only (id, message_id, sha, transport, html_url). No mail bodies.",
-        },
-      },
-      required: ["action_class", "payload", "effect_admission"],
-      additionalProperties: false,
-    },
-  },
 ];
 
 async function resolveResourceRead(uri, env, describeMcpSurface) {
@@ -3419,24 +3379,6 @@ export function createMcpCore(env = process.env, extras = {}) {
       }
       case "cogentia_communication_prepare":
         return prepareCommunicationSend(args);
-      case "cogentia_side_effect_admit":
-        if (!args.prepared || typeof args.prepared !== "object") throw new Error("prepared is required");
-        requireString(args.confirm, "confirm");
-        return prepareEffectAdmission(args.prepared, {
-          principal: auth?.principal_ref || (auth?.auth === "admin" ? "principal:admin" : null),
-          confirm: args.confirm,
-          actor: auth?.actor,
-          authority_origin: auth?.auth === "jhn"
-            ? "mcp_jhn_attested_mutate"
-            : auth?.auth === "admin"
-              ? "mcp_admin_mutate"
-              : "in_process_effect_admission",
-          mandate_ref: auth?.mandate_ref || null,
-          budget_reservation_id: args.budget_reservation_id || null,
-          account_id: args.account_id || null,
-          treatment_id: args.treatment_id || null,
-          recovery_ref: args.recovery_ref || null,
-        });
       case "cogentia_side_effect_record":
         requireString(args.action_class, "action_class");
         if (!args.payload || typeof args.payload !== "object") throw new Error("payload is required");
