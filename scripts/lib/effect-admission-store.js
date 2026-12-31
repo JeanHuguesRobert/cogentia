@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { withVerifiedHop } from "./side-effect-packets.js";
+import { withVerifiedHop } from "./effect-admission-packets.js";
 
 export function createMemoryStore() {
   const admissions = new Map();
