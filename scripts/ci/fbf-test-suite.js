@@ -39,7 +39,7 @@ const commands=[
  ['node','--test','scripts/super/root-principal-effect-issue.test.mjs','scripts/super/root-maintenance-mandate.test.mjs','scripts/super/root-super-prepare.test.mjs'],
  ['node','--test','scripts/super/root-effect-reconcile.test.mjs'],
  ['node','--test','scripts/super/principal-issuer-client.test.mjs'],
- ['python3','scripts/super/principal-super-runtime-bundle.test.py'],
+ ['python3','scripts/super/super-runtime-bundle.test.py'],
  ['node','scripts/check-continuation-frontier-f2a.js'],
  ['node','scripts/check-calculette-cold-orientation.js'],
  ['node','scripts/check-calculette-git-delta.js'],
