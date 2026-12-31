@@ -3,7 +3,7 @@
  * The applicable mandate supplies authority; a stored effect reference binds
  * the exact dispatch and its receipt. Reserved acts retain their approval path.
  * Shared validator for host routing, Cogentia action routes, and adapters.
- * Tool availability is never treated as authority. Utterances never mint a admission.
+ * Tool availability is never treated as authority. Utterances never mint a grant.
  */
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
@@ -14,7 +14,7 @@ import {
   setEffectAdmissionStore,
   createMemoryAdmissionStore,
 } from "./effect-admission-store.js";
-import { asDecisionAdmission, asExposeContinuation, isSuccessfulEffectReceipt } from "./effect-admission-packets.js";
+import { asDecisionGrant, asExposeContinuation, isSuccessfulEffectReceipt } from "./effect-admission-packets.js";
 import { maybeRecordCopEffectSpend } from "./cop-surface-accounting.js";
 
 export const ADMISSION_KIND = "cogentia.effect_admission/v1";
@@ -148,7 +148,7 @@ export function confirmMatchesPayloadHash(confirm, payload_hash) {
 }
 
 /**
- * Principal mint: EXPOSE envelope + confirm of payload_hash → decision admission.
+ * Principal mint: EXPOSE envelope + confirm of payload_hash → decision grant.
  * Utterances cannot mint. Confirm is the human/mandate "I saw this hash".
  */
 export function prepareEffectAdmission(prepared, {
@@ -180,7 +180,7 @@ export function prepareEffectAdmission(prepared, {
     err.exposed = prepared.exposed_message || prepared.exposed_mutation || prepared.target;
     throw err;
   }
-  return admissionEffectAdmission({
+  return recordEffectAdmission({
     principal: principal || actor || null,
     action_class: prepared.action_class,
     target: prepared.target || {},
@@ -196,7 +196,7 @@ export function prepareEffectAdmission(prepared, {
   });
 }
 
-function createStoredAdmission({
+function createStoredGrant({
   principal,
   action_class,
   target,
@@ -220,9 +220,9 @@ function createStoredAdmission({
   }
   const now = Date.now();
   const admission_id = `sea_${randomUUID()}`;
-  const admissioned_at = new Date(now).toISOString();
+  const granted_at = new Date(now).toISOString();
   const payload_hash = canonicalPayloadHash(payload);
-  const admission = {
+  const grant = {
     kind: ADMISSION_KIND,
     admission_id,
     principal: principal || null,
@@ -234,7 +234,7 @@ function createStoredAdmission({
     treatment_id: treatment_id || null,
     recovery_ref: recovery_ref || null,
     expose_packet_id: expose_packet_id || null,
-    status: "admissioned",
+    status: "admitted",
     action_class,
     target: target || {},
     payload_hash,
@@ -242,17 +242,17 @@ function createStoredAdmission({
       ...material_parameters,
       ...(direct_send_exception ? { direct_send_exception } : {}),
     },
-    admissioned_at,
+    granted_at,
     expires_at: new Date(now + expires_in_ms).toISOString(),
     single_use,
-    packet: asDecisionAdmission({
+    packet: asDecisionGrant({
       admission_id,
       principal,
       action_class,
       target: target || {},
       payload_hash,
       single_use,
-      admissioned_at,
+      granted_at,
       authority_origin,
       actor,
       mandate_ref,
@@ -263,25 +263,25 @@ function createStoredAdmission({
       expose_packet_id,
     }),
   };
-  getEffectAdmissionStore().putAdmission(admission);
-  return admission;
+  getEffectAdmissionStore().putGrant(grant);
+  return grant;
 }
 
-export function admissionEffectAdmission(args = {}) {
-  // A session-attested admission cannot be consumed by the protected super broker.
-  // Refuse before persisting a misleading "admissioned" record; keep the broker's
+export function recordEffectAdmission(args = {}) {
+  // A session-attested grant cannot be consumed by the protected super broker.
+  // Refuse before persisting a misleading "granted" record; keep the broker's
   // independent issuer and exact-payload checks unchanged.
   if (args.action_class === "host.process.run"
       && args.payload?.execution_mode === "super"
-      && ["mcp_jhn_attested_mutate", "mcp_admin_mutate", "in_process_effect_admission", "cli_principal_confirm"].includes(args.authority_origin)) {
+      && ["mcp_jhn_attested_mutate", "mcp_admin_mutate", "in_process_effect_grant", "cli_principal_confirm"].includes(args.authority_origin)) {
     throw fail("trusted_super_issuer_required",
       "This admission origin is not accepted by the protected super broker. Use an independently authorized privileged effect, or an existing owner-enabled bounded deployment capability if it covers the operation.");
   }
   if (args.authority_origin === "mandate_derived") {
     throw fail("mandate_derived_verifier_unavailable",
-      "the historical workspace admission issuer has been retired; use canonical mandate admission");
+      "the historical workspace grant issuer has been retired; use canonical mandate admission");
   }
-  return createStoredAdmission(args);
+  return createStoredGrant(args);
 }
 
 export function resetEffectAdmissionStore() {
@@ -298,14 +298,14 @@ export function validateEffectAdmission(admission, expected = {}) {
   if (!admission || typeof admission !== "object") {
     throw fail("admission_missing", "effectful capability requires effect_admission");
   }
-  if (admission.status !== "admissioned") {
-    throw fail("admission_not_admissioned", `admission status is ${admission.status || "missing"}`);
+  if (admission.status !== "admitted") {
+    throw fail("admission_not_granted", `admission status is ${admission.status || "missing"}`);
   }
   if (!admission.admission_id) {
     throw fail("admission_invalid", "admission_id required");
   }
-  // A caller-supplied envelope is not authority. Look up the minted admission.
-  const storedAdmission = getEffectAdmissionStore().getAdmission(admission.admission_id);
+  // A caller-supplied envelope is not authority. Look up the minted grant.
+  const storedAdmission = getEffectAdmissionStore().getGrant(admission.admission_id);
   if (!storedAdmission) {
     throw fail("admission_untrusted", "admission must match its stored minted record");
   }
@@ -345,7 +345,7 @@ export function validateEffectAdmission(admission, expected = {}) {
       && (admission.action_class !== "host.fs.write"
         || admission.target?.node !== "node:agent-jhn-workspace"
         || !admission.recovery_ref || !admission.budget_reservation_id)) {
-    throw fail("mandate_derived_scope_invalid", "stored mandate-derived admission is outside the workspace write scope");
+    throw fail("mandate_derived_scope_invalid", "stored mandate-derived grant is outside the workspace write scope");
   }
   if (expected.action_class && admission.action_class !== expected.action_class) {
     throw fail(
@@ -392,7 +392,7 @@ export function consumeEffectAdmission(admission, extra = {}) {
 }
 
 /**
- * Record a native execute outcome. Capacities stay; this consumes the admission
+ * Record a native execute outcome. Capacities stay; this consumes the grant
  * and hops the decision packet. Does not call Gmail/GitHub/git.
  */
 export async function recordEffectExecution({
@@ -418,7 +418,7 @@ export async function recordEffectExecution({
 }
 
 /**
- * Choke point: validate, run once, consume the admission, and return verification.
+ * Choke point: validate, run once, consume the grant, and return verification.
  * Fail closed before `run` when admission is missing or mismatched.
  */
 export async function executeAdmittedEffect({
@@ -482,7 +482,7 @@ async function finalizeEffectReceipt({ admission, action_class, payload, receipt
     account_id: admission.account_id,
     treatment_id: admission.treatment_id,
     instance_id: admission.actor,
-    admission_packet_id: admission.packet?.envelope?.id || null,
+    grant_packet_id: admission.packet?.envelope?.id || null,
     expose_packet_id: admission.expose_packet_id || admission.packet?.payload?.expose_packet_id || null,
     receipt: safeReceipt,
     surface: "effect",
@@ -492,7 +492,7 @@ async function finalizeEffectReceipt({ admission, action_class, payload, receipt
     executed_at: executedAt,
     accounting: { ...cop_spend, durable: cop_spend.ok === true },
   });
-  const stored = getEffectAdmissionStore().getAdmission(admission.admission_id);
+  const stored = getEffectAdmissionStore().getGrant(admission.admission_id);
   return { effectVerified, cop_spend, stored };
 }
 
