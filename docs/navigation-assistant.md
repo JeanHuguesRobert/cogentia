@@ -2497,3 +2497,26 @@ on request and after a confirmed write, not a second background collector.
 No automatic ranking, dispatch, or conversion of an open Issue or a declared
 dependency into a demand on the Principal is implied. Unavailable graph
 reads leave the existing tab navigation usable.
+
+### Situated attention from the resident graph and COP notebooks (#341)
+
+The shared Travaux view opens with an attention projection. It uses the
+Packet Native graph type and constitution, not a second ontology, and reads
+the four existing situated COP notebooks (judgment, orders, work, results)
+through the authenticated local MCP adapter. Commission identities are
+deduplicated across orders and work; differing observations remain explicit.
+The graph remains usable if one or more notebook sources are unavailable.
+A missing source is not an empty notebook.
+
+Explicitly addressed judgments are shown separately from work assigned to
+agents. An explicitly reserved or temporally unarbitrated packet is shown
+according to its source declaration; unclassified potential packets are
+not turned into demands on the Principal. The present textual state mapping
+is a view adapter, not a new domain type or temporal-state authority. Follow
+the shared type refinement in #402. Declared dependencies and commission
+results are inspectable independently; an agent-assessed result or an
+Issue closure is not by itself evidence that a specific prerequisite was
+satisfied. No numerical priority, new task, automatic dispatch, new
+registry, or periodic collector. Notebook scope and partial coverage
+remain explicit, including the distinction between an observed zero and
+an unavailable source.
