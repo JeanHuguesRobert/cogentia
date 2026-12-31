@@ -172,7 +172,8 @@ export async function handle(r){
     if(!settled.ok)log({event:'cop_settlement_pending',reservation_id:permit.reservation_id,error:settled.error});
   }catch(e){log({event:'cop_settlement_pending',reservation_id:permit.reservation_id,error:'issuer_unavailable'});}
   return {...result,reservation_id:permit.reservation_id,mandate:permit.mandate,
-    payload_hash:permit.payload_hash,node:hostname(),cop_reserved:true,claim_event_id:permit.claim_event_id};
+    payload_hash:permit.payload_hash,node:hostname(),cop_reserved:true,claim_event_id:permit.claim_event_id,
+    cop_settlement:settled||null};
 
 }
 async function serve(){
