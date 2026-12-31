@@ -768,3 +768,41 @@ being merged by guesswork. Relations may be withdrawn, without erasing history.
 Prose references are potential_reference, never automatically depends_on.
 Janus traverses declared dependencies. No work commissioning, authority
 grant, automatic launch or independent persistent graph store is implied.
+
+### Composition and commissioned Packet identity (#402, 2026-12-31)
+
+A source Issue is not necessarily the identity of a commissioned COP Packet.
+The existing situated work observation exposes `packet_ref` and `source_ref`
+separately. Several distinct commissioned Packets may contribute to the same
+Issue; an exact source match is a relation, not an alias or a `materializes`
+declaration. Keep their results and lifecycle independent. A real example
+is [Inseme #194](https://github.com/JeanHuguesRobert/inseme/issues/194):
+11 verified commissioned Packets in the local work journal, eight completed,
+two blocked, one unassessed (read-only observation, 2026-12-31).
+
+COP already provides `packetLineageGraph` (both parent and child indexes),
+`projectParentJoin` (ordered branch list and settlement policy), and the
+packet-local Task/Step cursor. A Join groups links by the existing
+`parent_ref` and `join_id`; it is not merely a binary dependency.
+The same topology supports different Join policies. A prospective `has_part`
+or `depends_on` is not a COP `child_linked` event and must not acquire its
+execution or cooling semantics by projection.
+
+The existing Janus traversal accepts a predicate filter and can consume
+COP lineage edges as `subject/predicate/object/source` without another
+traversal engine. Its `upstream` and `downstream` names describe dependency
+orientation: on parent-to-child lineage edges, they traverse outgoing and
+incoming links respectively, not COP's parent/child vocabulary. Preserve
+source direction. Use the existing COP Join projection for readiness,
+not Janus reachability or Issue closure.
+
+Reality probe on the existing local COP journals: 16 actual lineage links
+traversed in both directions (32 checks); 13 Join registrations with
+verified parent-topic commitments (12 completed, one waiting with parked
+parent). All observed links were one-to-one in this sample; multiple-parent
+semantics have separate COP tests. The 23 observed commissioned work Packets
+had source Issues but none shared an identity with those Join endpoints.
+Keep this local coverage distinction; do not infer missing bindings or
+publish restricted COP events merely because a source Issue is public.
+The Navigator already composes situated COP notebooks with the work graph;
+reuse that projection before adding another integration or graph store.
