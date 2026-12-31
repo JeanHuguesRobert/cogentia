@@ -1973,6 +1973,21 @@ node scripts/ops/tab-memory.mjs history all CELL_REF
 # Optional older-history cursor: history all CELL_REF BEFORE_REVISION
 ```
 
+For exact work lookup, the existing `brief all EXACT_WORK_REF` also
+returns `work_destinations`: current declared associations with observed
+ChatGPT tabs, including browser, tab, cell and revision. If the caller is
+already bound, `--cell BROWSER REF` distinguishes current work from a
+different possible destination. The projection distinguishes one observed
+tab, multiple observed tabs, retained-only memory, historical-only memory,
+no match and partial coverage (including pagination). A historic or
+legacy-only association does not select a different primary conversation.
+Use these facts for the existing conversation-routing sanity check: a
+single observed destination is not proof of readiness or of a mistaken
+request. Consider natural causal links and intentional topic changes before
+suggesting an explicit transfer. The lookup never activates a tab or
+submits a message; use the existing exact-target gesture for a chosen
+destination. No new store or required query at every turn.
+
 All examples use fictional targets. At a new turn consult the relevant
 existing shared brief; at a meaningful checkpoint include the exact
 `work_ref` when known. A new conversation starts its own cell and can

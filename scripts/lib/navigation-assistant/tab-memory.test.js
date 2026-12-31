@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,statSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {createTabMemoryStore,tabMemoryRef,legacyTabMemoryRef,tabMemoryRefs,locateTabMemory,briefTabMemories,projectDurableBrief} from './tab-memory.js';
+import {createTabMemoryStore,tabMemoryRef,legacyTabMemoryRef,tabMemoryRefs,locateTabMemory,briefTabMemories,projectDurableBrief,projectWorkDestinations} from './tab-memory.js';
 import {createNavigator} from './cognitive-navigator.js';
 const tab={id:1,windowId:3,title:'Example',url:'https://example.test/work'};
 const ref=tabMemoryRef('fixture',tab);
@@ -168,4 +168,38 @@ test('historical work projections do not revive an old metacognitive opportunity
  const cursor={state:'completed_observed',turn_ref:'b'.repeat(64),previous_turn_ref:'a'.repeat(64)};
  const saved={entries:[{ref:'c'.repeat(64),historical:true,value:{turn_cursor:cursor}}]};
  assert.equal(projectDurableBrief(saved,[]).entries[0].metacognitive_opportunity,undefined);
+});
+
+
+test('exact work destinations distinguish a live conversation, its current binding, ambiguity and retained evidence',t=>{
+ const {store}=fixture(t),key=tabMemoryRef('first',conversation),other=tabMemoryRef('second',successor);
+ const put=(ref,work_ref)=>store.patch(ref,{revision:store.read(ref).revision,patch:{work_ref,state:'declared'},declared_author:'Fixture'});
+ put(key,work);
+ const live=[{browser_id:'first',tab_id:42,title:'First',site:'chatgpt.com',ref:key,refs:[key]}];
+ const route=(rows=live,complete=true,currentRef=null,opts={})=>projectWorkDestinations(projectDurableBrief(store.brief({work_ref:work,...opts}),rows,{inventoryComplete:complete}),rows,{currentRef});
+ assert.equal(route().status,'one_observed');assert.equal(route().candidates[0].ref,key);
+ assert.equal(route(live,true,key).status,'current_work');
+ assert.equal(route([],true).status,'retained_only');
+ assert.equal(route(live,false).status,'partial_observation');
+ assert.equal(route([{...live[0],site:'github.com'}]).status,'retained_only');
+ assert.equal(route([{...live[0],tab_id:99,browser_id:'other',title:'Reopened'}]).candidates[0].tab_id,99);
+ assert.equal(route([...live,{...live[0],browser_id:'second',tab_id:99}]).status,'multiple_observed');
+ put(other,work);
+ const both=[...live,{browser_id:'second',tab_id:43,title:'Successor',site:'chatgpt.com',ref:other,refs:[other]}];
+ assert.equal(route(both).status,'multiple_observed');
+ assert.equal(route(both,true,null,{limit:1}).status,'partial_observation');
+ put(key,otherWork);
+ assert.equal(route(both).status,'one_observed');assert.equal(route(both).candidates[0].ref,other);
+ assert.equal(route(both).historical_cells,1);
+ put(other,otherWork);
+ assert.equal(route(both).status,'historical_only');assert.deepEqual(route(both).candidates,[]);
+ assert.equal(store.read(key).revision,2);assert.equal(store.read(other).revision,2);
+});
+test('a legacy association cannot choose a different primary conversation binding',()=>{
+ const old='a'.repeat(64),primary='b'.repeat(64);
+ const brief={work_ref:work,offset:0,next_offset:null,inventory_complete:true,entries:[{ref:old,value:{work_ref:work},revision:1}]};
+ const rows=[{browser_id:'first',tab_id:42,title:'Current',site:'chatgpt.com',ref:primary,refs:[primary,old]}];
+ const x=projectWorkDestinations(brief,rows);
+ assert.equal(x.status,'retained_only');assert.deepEqual(x.candidates,[]);
+ const none=projectWorkDestinations({...brief,entries:[]},rows);assert.equal(none.status,'not_found');
 });

@@ -78,6 +78,30 @@ export function projectDurableBrief(saved,live=[],{inventoryComplete=false}={}){
   return {...entry,observation:locations.length?'observed':'not_observed',locations,...(opportunity?{metacognitive_opportunity:opportunity}:{})};
  })};
 }
+/** Exact work lookup is evidence for a routing judgment, not a readiness
+ * ranking. Historical and legacy associations remain recallable without
+ * becoming suggested destinations under a different primary identity.
+ * No activation, page inspection or mutation occurs here. */
+export function projectWorkDestinations(brief,live,{currentRef=null}={}){
+ const work=brief.work_ref;
+ if(typeof work!=='string'||!work)throw Error('exact_work_ref_required');
+ const entries=brief.entries.filter(e=>!e.historical&&e.value?.work_ref===work);
+ const candidates=[];
+ for(const entry of entries){
+  for(const row of live){
+   if(row.ref!==entry.ref||row.site!=='chatgpt.com')continue;
+   candidates.push({browser_id:row.browser_id,tab_id:row.tab_id,title:row.title,ref:entry.ref,
+    revision:entry.revision,declared_state:entry.value.state??null,last_write:entry.last_write??null});
+  }
+ }
+ const complete=brief.inventory_complete===true&&brief.offset===0&&brief.next_offset===null;
+ const current=entries.some(e=>e.ref===currentRef);
+ const status=current?'current_work':!complete?'partial_observation':
+  candidates.length>1?'multiple_observed':candidates.length===1?'one_observed':
+  entries.length?'retained_only':brief.entries.length?'historical_only':'not_found';
+ return {work_ref:work,status,complete,candidates,current_ref:currentRef,
+  current_cell_matches:current,retained_cells:entries.length,historical_cells:brief.entries.filter(e=>e.historical).length};
+}
 function privatePath(p,dir){const s=fs.lstatSync(p);if((dir?!s.isDirectory():!s.isFile())||s.isSymbolicLink()||s.uid!==process.getuid()||(s.mode&0o077)!==0)throw Error('tab_memory_not_private');}
 function checkJson(x,depth=0){if(depth>12)throw Error('memory_depth');if(x===null||typeof x==='string'||typeof x==='boolean'||typeof x==='number'&&Number.isFinite(x))return;if(Array.isArray(x)){for(const v of x)checkJson(v,depth+1);return;}if(!plain(x))throw Error('memory_json_required');for(const [k,v] of Object.entries(x)){if(['__proto__','constructor','prototype'].includes(k))throw Error('memory_key_invalid');checkJson(v,depth+1);}}
 function parsePatch(p){if(!plain(p)||!Object.keys(p).length)throw Error('memory_patch_object_required');checkJson(p);if(Buffer.byteLength(JSON.stringify(p))>MAX)throw Error('memory_patch_too_large');return p;}

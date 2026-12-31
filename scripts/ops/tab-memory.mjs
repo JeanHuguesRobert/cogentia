@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Composable CLI for the existing authorized Core/MCP host-process surface. */
 import {createGatewaySession} from '../lib/navigation-assistant/gateway-session.js';
-import {createTabMemoryStore,tabMemoryRef,tabMemoryRefs,locateTabMemory,briefTabMemories,projectDurableBrief} from '../lib/navigation-assistant/tab-memory.js';
+import {createTabMemoryStore,tabMemoryRef,tabMemoryRefs,locateTabMemory,briefTabMemories,projectDurableBrief,projectWorkDestinations} from '../lib/navigation-assistant/tab-memory.js';
 import {observeBrowserInventory,observeNavigatorConversationTurn,syncNavigatorConversationTurn,syncNavigatorBoundTurn} from '../lib/navigation-assistant/cognitive-navigator.js';
 import {tabSiteLabel} from '../lib/navigation-assistant/tab-location.js';
 const [action,browserId='all',...args]=process.argv.slice(2);
@@ -43,7 +43,7 @@ try{
  }catch(e){if(!durable)throw e;inventoryError=e.message;}
  if(browserId!=='all'&&inventories[0]?.status!=='connected')throw Error('browser_unavailable');
  const live=inventories.flatMap(b=>b.tabs.map(t=>({browser_id:b.browser_id,tab_id:t.id,title:String(t.title||'').slice(0,240),site:tabSiteLabel(t.url,{showLocation:false}),ref:tabMemoryRef(b.browser_id,t),refs:tabMemoryRefs(b.browser_id,t)}))).filter(t=>t.ref);
- const store=createTabMemoryStore();let result,coverage,turnSync,boundContext;
+ const store=createTabMemoryStore();let result,coverage,turnSync,boundContext,workDestinations;
  if(durable&&conversation!==null){
   // Optional compound operation at the agent's ordinary entry to the
   // shared space. No other tab is inspected for turn content or metadata.
@@ -59,6 +59,7 @@ try{
   const saved=store.brief({work_ref:args[0]??null,offset});
   const projected=projectDurableBrief(saved,live,{inventoryComplete:!inventoryError&&inventories.length>0&&inventories.every(b=>b.status==='connected')});
   const {entries,...meta}=projected;result=entries;coverage={...meta,inventory_error:inventoryError};
+  if(saved.work_ref!==null)workDestinations=projectWorkDestinations(projected,live,{currentRef:binding?.cell_ref??turnSync?.conversation_ref??null});
  }else if(['list','brief'].includes(action)){const data=store.readMany(live.map(t=>t.ref));const rows=live.map(({refs,...t})=>({...t,memory:data.get(t.ref)}));result=action==='brief'?briefTabMemories(rows):rows;}
  else{const [ref,payload]=args;
   // A stable conversation can be open in two tabs; a named browser and the
@@ -66,7 +67,7 @@ try{
   // remain usable on their exact original observed tab.
   if(!live.some(t=>t.refs.includes(ref)))throw Error('memory_target_not_live');
   if(action==='read')result=store.read(ref);else if(action==='history')result=store.history(ref);else result=store.patch(ref,JSON.parse(payload));}
- console.log(JSON.stringify({ok:true,browser_id:browserId,browsers:inventories.map(({tabs,...b})=>b),result,...(coverage?{coverage}:{}),...(turnSync?{turn_sync:turnSync}:{}),...(boundContext?{bound_context:boundContext}:{})}));
+ console.log(JSON.stringify({ok:true,browser_id:browserId,browsers:inventories.map(({tabs,...b})=>b),result,...(coverage?{coverage}:{}),...(turnSync?{turn_sync:turnSync}:{}),...(boundContext?{bound_context:boundContext}:{}),...(workDestinations?{work_destinations:workDestinations}:{})}));
  }
 }catch(e){console.error(JSON.stringify({ok:false,error:e.message}));process.exitCode=1;}
 finally{session?.close();}
