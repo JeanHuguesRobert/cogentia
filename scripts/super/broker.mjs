@@ -154,7 +154,10 @@ async function serve(){
       if(index<0)return;answered=true;
       let response;
       try{response=await handle(JSON.parse(body.slice(0,index)));}
-      catch(e){response=fail('broker_error');log({event:'error',reason:e.code||'unexpected'});}
+      catch(e){
+        response=fail('broker_error');
+        try{log({event:'error',reason:e?.code||'unexpected',message:String(e?.message||e)})}catch{}
+      }
       conn.end(JSON.stringify(response)+'\n');
     });
     conn.on('error',()=>{});
