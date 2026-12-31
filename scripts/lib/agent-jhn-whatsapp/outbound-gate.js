@@ -206,7 +206,7 @@ function prepareOutboundSend({
    };
 }
 
-/** Legacy explicit-effect admission; still validates its supplied grant. */
+/** Outbound send remains governed by the existing channel usage grant and policy. */
 export function requestOutboundSend(args = {}) {
   return enqueueOutbound(args, false);
 }
@@ -286,7 +286,7 @@ function enqueueOutbound({ config, normalized, ...intent } = {}, automatic) {
 }
 
 /**
- * Drain outbox: re-verify policy + grant, then optionally call transport.sendText.
+ * Drain outbox: re-verify policy + channel usage grant, then optionally call transport.sendText.
  * When dryRun or no transport, does not send.
  *
  * @param {object} config
