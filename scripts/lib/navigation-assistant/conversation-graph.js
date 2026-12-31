@@ -1,5 +1,5 @@
 /** Private, reconstructible ER projection of existing Navigator observations. */
-import {canonicalConversationUrl,tabMemoryRef} from './tab-memory.js';
+import {canonicalConversationUrl,tabMemoryRef,metacognitiveOpportunity} from './tab-memory.js';
 import {workId} from '../work-graph.js';
 const ref=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const txt=x=>typeof x==='string'?x:null;
@@ -29,9 +29,26 @@ export function projectConversationGraph(graph,inventories,memories,{observedAt=
    if(packet?.kind==='packet'&&m?.revision>0)link(packet.id,'worked_on_in',c,memSource,'declared',{role:'primary',asserted_work_ref:v.work_ref,memory_revision:m.revision});
    const cursor=v.turn_cursor;
    if(cursor?.conversation_ref===r&&ref(cursor.turn_ref)&&cursor.state==='completed_observed'){
-    const turn='turn:'+cursor.turn_ref;
-    add({id:turn,kind:'turn',label:'Dernière réponse observée',state:cursor.state,observed_at:cursor.observed_at,source:memSource,visibility:'restricted',public_visibility:'no'});
-    link(c,'has_part',turn,memSource);
+    const turn='turn:'+cursor.turn_ref,previous=cursor.previous_turn_ref;
+    const cursorEvent=m.recent?.find(e=>e.patch?.turn_cursor?.conversation_ref===r&&e.patch.turn_cursor.turn_ref===cursor.turn_ref&&e.patch.turn_cursor.observed_at===cursor.observed_at);
+    const turnSource=cursorEvent?'navigator:memory:'+r+'@'+cursorEvent.revision:memSource;
+    const opportunity=metacognitiveOpportunity(v);
+    const reviewed=v.turn_reviewed_ref===cursor.turn_ref;
+    const reviewEvent=reviewed?m.recent?.find(e=>e.patch?.turn_reviewed_ref===cursor.turn_ref):null;
+    const reviewState=reviewed?'acknowledged':opportunity?'candidate':'not_requested';
+    const attrs={kind:'turn',state:'completed_observed',visibility:'restricted',public_visibility:'no'};
+    add({id:turn,...attrs,label:'Dernière réponse observée',observed_at:cursor.observed_at,observation_kind:cursor.observation??null,review_state:reviewState,review_source:reviewed?(reviewEvent?'navigator:memory:'+r+'@'+reviewEvent.revision:memSource):null,source:turnSource});
+    link(c,'has_part',turn,turnSource);
+    // The cursor records successive observations, not transcript order. A
+    // branch switch can revisit an earlier response. Keep only the frontier.
+    if(ref(previous)&&previous!==cursor.turn_ref){
+     const prev='turn:'+previous;
+     const event=m.recent?.find(e=>e.patch?.turn_cursor?.conversation_ref===r&&e.patch.turn_cursor.turn_ref===previous&&e.patch.turn_cursor.state==='completed_observed');
+     const prevSource=event?'navigator:memory:'+r+'@'+event.revision:turnSource;
+     add({id:prev,...attrs,label:'Réponse précédemment observée',observed_at:event?.patch.turn_cursor.observed_at??null,observation_kind:'previous_observation',source:prevSource});
+     link(c,'has_part',prev,prevSource);
+     link(turn,'observed_after',prev,turnSource,'observed',{observed_at:cursor.observed_at});
+    }
    }
   }
  }

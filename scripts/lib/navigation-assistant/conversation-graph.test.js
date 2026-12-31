@@ -39,3 +39,17 @@ test('partial observation does not fabricate locations, work bindings or new tur
  const bad=new Map([[r,{revision:1,value:{work_ref:'https://github.com/owner/repo/issues/99',turn_cursor:{conversation_ref:'b'.repeat(64),turn_ref:'a'.repeat(64),state:'completed_observed'}}}]]);
  const h=projectConversationGraph(graph,inventory,bad);assert(!h.relations.some(e=>e.predicate==='worked_on_in'||e.predicate==='has_part'));
 });
+test('Turn frontier uses exact observed predecessor and review acknowledgment, not chronological succession',()=>{
+ const previous='b'.repeat(64),current='a'.repeat(64),cursor={conversation_ref:r,turn_ref:current,previous_turn_ref:previous,state:'completed_observed',observed_at:'now',observation:'different_completed_response'};
+ const entry={revision:8,value:{work_ref:issue,turn_cursor:cursor},recent:[{revision:8,patch:{summary:'unrelated edit'}},{revision:7,patch:{turn_cursor:cursor}},{revision:6,patch:{turn_cursor:{conversation_ref:r,turn_ref:previous,state:'completed_observed',observed_at:'earlier'}}}]};
+ const g=projectConversationGraph(graph,inventory,new Map([[r,entry]]));const n=g.entities.find(n=>n.id==='turn:'+current),p=g.entities.find(n=>n.id==='turn:'+previous);
+ assert.equal(n.review_state,'candidate');assert.equal(n.source,'navigator:memory:'+r+'@7');assert.equal(p.observed_at,'earlier');assert.equal(p.source,'navigator:memory:'+r+'@6');
+ assert.equal(g.relations.filter(e=>e.predicate==='observed_after').length,1);assert(!g.relations.some(e=>['follows','contributes_to','reviews'].includes(e.predicate)));
+ assert.equal(upstream(g.relations,n.id,{predicates:['observed_after']}).entries[0].id,p.id);
+ assert.equal(downstream(g.relations,p.id,{predicates:['observed_after']}).entries[0].id,n.id);
+ const stale={...entry,value:{...entry.value,turn_reviewed_ref:previous}};assert.equal(projectConversationGraph(graph,inventory,new Map([[r,stale]])).entities.find(x=>x.id===n.id).review_state,'candidate');
+ const acknowledged={...entry,revision:9,value:{...entry.value,turn_reviewed_ref:current},recent:[{revision:9,patch:{turn_reviewed_ref:current}},...entry.recent]};
+ const h=projectConversationGraph(graph,inventory,new Map([[r,acknowledged]]));assert.equal(h.entities.find(x=>x.id===n.id).review_state,'acknowledged');assert.equal(h.entities.find(x=>x.id===n.id).review_source,'navigator:memory:'+r+'@9');
+ const compact={...entry,recent:[]};assert.equal(projectConversationGraph(graph,inventory,new Map([[r,compact]])).entities.find(x=>x.id===p.id).observed_at,null);
+ assert.equal(g.entities.filter(x=>x.kind==='turn').length,2);
+});

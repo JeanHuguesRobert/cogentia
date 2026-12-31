@@ -824,7 +824,24 @@ No N:M history or new Turn is inferred from the current `work_ref` or cursor.
 Unobserved tabs and missing memory do not fabricate locations or bindings;
 retained but unobserved cells remain in the existing durable-memory view.
 The host mapping is presently qualified only for the existing hosted Fracta2
-installation. Navigator coverage is separate from the work-source coverage.
+installation.
+
+**Turn frontier (31 December).** Retain at most the current completed
+response and its explicitly referenced previous observation per observed
+conversation. `observed_after` relates the two observations, not the
+chronological transcript: revisiting a branch can yield an older response.
+Use the exact existing memory revision for provenance and the previous
+observation date when available in the bounded recent journal; otherwise
+leave that date unknown. `review_state` (`candidate`, `acknowledged`,
+`not_requested`) reuses the existing metacognitive opportunity and exact
+acknowledgment, not a new workflow or proof of substantive review. An
+acknowledgment of another response cannot consume the current opportunity.
+Both Navigator surfaces expose this state. No inferred contribution, causal
+link, automatic review, full history or transcript duplication. A real
+projection on 31 December returned one candidate, its previous observation
+and one `observed_after` edge, traversed in both directions by Janus; the
+two nodes and edge occupied 1,276 JSON bytes.
+ Navigator coverage is separate from the work-source coverage.
 The projection remains local/restricted, read-only and reconstructible;
 no transcript scan, new credential, database, scheduler or public graph
 change. Both Navigator surfaces expose entity selection and relation traversal.
