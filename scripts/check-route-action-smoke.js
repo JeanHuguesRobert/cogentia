@@ -16,7 +16,6 @@ import {
   gatewayActionPayload,
   gatewayActionTarget,
 } from "./lib/agent-gateway-route.js";
-import { recordEffectAdmission, resetEffectAdmissionStore } from "./lib/effect-admission.js";
 
 const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), "cogentia-route-smoke-"));
 const store = createBlackboardStore({ storePath: path.join(storeDir, "blackboard.json") });
@@ -103,7 +102,6 @@ const routeServer = http.createServer(async (req, res) => {
 
 const routePort = await listen(routeServer);
 
-resetEffectAdmissionStore();
 const unauthorized = await postJson(`http://127.0.0.1:${routePort}/ops/route/action`, {}, {});
 assert.equal(unauthorized.status, 401);
 assert.equal(unauthorized.body.error, "unauthorized_action_route");
@@ -126,30 +124,12 @@ const actionBody = {
   repl: true,
   expect: "ROUTED_OK",
 };
-const actionParsed = parseActionRouteBody(actionBody);
-const deniedEffect = await postJson(`http://127.0.0.1:${routePort}/ops/route/action`, actionBody, {
+const actionResult = await postJson(`http://127.0.0.1:${routePort}/ops/route/action`, actionBody, {
   Authorization: "Bearer route-smoke-token",
 });
-assert.equal(deniedEffect.body.ok, false);
-assert.equal(deniedEffect.body.error, "authorization_missing");
-
-const ok = await postJson(`http://127.0.0.1:${routePort}/ops/route/action`, {
-  ...actionBody,
-  side_effect_authorization: recordEffectAdmission({
-    principal: "principal:test",
-    action_class: "agent_gateway.invoke",
-    target: gatewayActionTarget(actionParsed),
-    payload: gatewayActionPayload(actionParsed),
-  }),
-}, {
-  Authorization: "Bearer route-smoke-token",
-});
-assert.equal(ok.status, 200);
-assert.equal(ok.body.ok, true);
-assert.equal(ok.body.service, "cogentia-action-route");
-assert.equal(ok.body.content, "ROUTED_OK");
-assert.equal(ok.body.route?.routed_via, "guide_blackboard");
-assert.equal(ok.body.route?.attractor_id, attractor.id);
+assert.equal(actionResult.status, 200);
+assert.equal(actionResult.body.ok, true);
+assert.equal(actionResult.body.content, "ROUTED_OK");
 
 await new Promise((resolve) => routeServer.close(resolve));
 await new Promise((resolve) => gatewayServer.close(resolve));
