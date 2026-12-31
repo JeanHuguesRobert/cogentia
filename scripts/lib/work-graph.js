@@ -49,13 +49,13 @@ export function projectIssue({repository,issue,comments},observedAt){
  const id=workId(issue.html_url||issue.url),repo=String(repository).toLowerCase();
  if(repoOf(id)!==repo||issue.pull_request||!Array.isArray(comments))throw Error('invalid_issue_observation');
  const url=issue.html_url||issue.url;
- const node={id,url,kind:'issue',label:String(issue.title||'').slice(0,240),state:String(issue.state||'').toLowerCase(),
+ const node={id,url,kind:'packet',constitution:'constituted',observation:'observed',label:String(issue.title||'').slice(0,240),state:String(issue.state||'').toLowerCase(),
   repository:repo,updated_at:issue.updated_at||issue.updatedAt||null,observed_at:observedAt,source:url};
  const locals=new Map(),edges=new Map(),candidates=new Map();
  function observe(body,source){
   const d=parseDeclaration(body,id);
   if(d){
-   if(d.op==='declare')locals.set(d.subject,{id:d.subject,kind:'potential_work',label:d.label,declared_state:d.state??null,
+   if(d.op==='declare')locals.set(d.subject,{id:d.subject,kind:'packet',constitution:'potential',observation:'observed',label:d.label,declared_state:d.state??null,
       repository:repo,owner_ref:id,source,observed_at:observedAt});
    else{
     const key=relationKey(d.subject,d.predicate,d.object);
@@ -145,7 +145,7 @@ export function projectWorkGraph(rows,coverage,admitted,{scope='public',id=null,
   // Do not infer the existence/closure of a target absent from this snapshot.
   // Explicit declared references to a non-observed target remain inspectable.
   if(!nodes.has(edge.object)&&edge.epistemic_status==='declared'){
-   nodes.set(edge.object,{id:edge.object,kind:'reference',repository:repoOf(edge.object),state:'not_observed'});
+   nodes.set(edge.object,{id:edge.object,kind:null,constitution:null,observation:'not_observed',repository:repoOf(edge.object),state:null});
   }
   if(nodes.has(edge.object))relations.push(edge);
  }
@@ -160,9 +160,9 @@ export function projectWorkGraph(rows,coverage,admitted,{scope='public',id=null,
  for(const [issue,edges] of byIssue){
   if(edges.length!==1)continue;
   const edge=edges[0],local=nodes.get(edge.object),actual=nodes.get(issue);
-  if(byWork.get(edge.object).length!==1||local?.kind!=='potential_work'||actual?.kind!=='issue')continue;
+  if(byWork.get(edge.object).length!==1||local?.kind!=='packet'||local.constitution!=='potential'||actual?.kind!=='packet'||actual.constitution!=='constituted')continue;
   aliases.set(issue,local.id);
-  nodes.set(local.id,{...local,kind:'materialized_work',state:actual.state,materialization:{id:issue,url:actual.url,source:edge.source,observed_at:actual.observed_at}});
+  nodes.set(local.id,{...local,constitution:'constituted',url:actual.url,state:actual.state,materialization:{id:issue,url:actual.url,source:edge.source,observed_at:actual.observed_at}});
   nodes.delete(issue);
  }
  const canonical=x=>aliases.get(x)||x;

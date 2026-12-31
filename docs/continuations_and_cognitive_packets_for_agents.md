@@ -715,6 +715,20 @@ invoke this new preparer yet; integration is intentionally incremental.
 
 ## Resident work graph (#402 / #341)
 
+**Packet Native correction — Principal decision, 2026-12-31.** Entity and
+relation types remain code-defined for now. Use `kind: packet` for cognitive
+work in this projection, not separate Issue/potential/materialized entity
+types. `constitution: potential | constituted` distinguishes a prospective
+local packet from one with an independent Issue representation here; this
+is a projection convention, not proof of CPS participation, closure or COP
+admission. `observation: observed | not_observed` is separate from work
+state. An unresolved reference has `kind`, `constitution` and `state` null;
+its target nature is not inferred. `url`, `owner_ref` and `materialization`
+locate the existing GitHub representations and preserve provenance.
+Materializing a potential Packet changes its constitution, not its type
+or logical identity. No declaration-journal migration is needed. See
+[Packet identity independent of storage](../research/cognitive_packet_closure_and_packet_native_semantics.md#6-packet-identity-is-independent-of-storage).
+
 The operational graph is a reconstructible RAM projection of registered open
 GitHub Issues (independent of the cpkt label), prospective local work and
 source-owned relations. It starts from the committed CPS Issue archive and
