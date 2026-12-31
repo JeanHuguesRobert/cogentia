@@ -1290,7 +1290,7 @@ export const TOOLS = [
       type: "object",
       properties: {
         work_ref: { type: "string", description: "Exact reference to an already commissioned work; host resolves its existing packet and funding." },
-        submission_key: {type:"string",minLength:1,maxLength:128,pattern:"^[A-Za-z0-9_.:-]+$",description:"Optional stable identity for a direct normal standing act. Choose before sending; identical retry returns its restricted durable result or reconciliation status. The result is retained in the restricted COP journal. A shell judgment request is returned but not automatically emitted. Not a mandate or effect admission; incompatible with work_ref, super or individual grants."},
+        submission_key: {type:"string",minLength:1,maxLength:128,pattern:"^[A-Za-z0-9_.:-]+$",description:"Optional stable identity for a direct normal standing act. Choose before sending; identical retry returns its restricted durable result or reconciliation status. The result is retained in the restricted COP journal. A shell judgment request is returned but not automatically emitted. Not a mandate or authority; incompatible with work_ref and super."},
         wait_timeout_ms: { type: "integer", minimum: 1, maximum: 120000, description: "Optional wait after durable admission of a commissioned act. Does not change its execution timeout or identity; retry the same turn to recover its receipt." },
         work_turn: { type: "object", description: "For a commissioned multi-turn work only. Unique turn ids; acts are agent-selected within the commissioned route. A finish reports judgment without a command.", properties: {
           id: { type: "string", minLength: 1, maxLength: 128 },
@@ -1300,7 +1300,7 @@ export const TOOLS = [
         }, required: ["id", "kind"], additionalProperties: false },
         command: { type: "string", minLength: 1, maxLength: 32768 },
         timeout_ms: { type: "integer", minimum: 1, maximum: 120000 },
-        execution_mode: { type: "string", enum: ["normal", "super"], description: "Super requires a separately authorized privileged executor; never implied by a grant for normal." },
+        execution_mode: { type: "string", enum: ["normal", "super"], description: "Super requires the canonical COP reservation produced under the standing Mandat." },
         target: { type: "string", description: "Target host node id" },
         provider: { type: "string", description: "Provider id (e.g. unix-process)" },
         mandate: { type: "string", description: "Normally omit: the authenticated transport mandate is resolved by the server. If supplied, use the caller transport label, not the canonical COP root mandate reference." },
