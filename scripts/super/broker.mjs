@@ -166,9 +166,10 @@ export async function handle(r){
   const result=await execute(r.script,r.timeout_ms??120000);
   log({event:'effect_result',reservation_id:permit.reservation_id,payload_hash:permit.payload_hash,
     ok:result.ok,exit_code:result.exit_code,timeout:result.timeout});
+  let settled=null;
   try{
     const {reconcileRootEffect}=await import('file:///usr/local/libexec/cogentia-super/issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs');
-    const settled=reconcileRootEffect({reservation_id:permit.reservation_id});
+    settled=reconcileRootEffect({reservation_id:permit.reservation_id});
     if(!settled.ok)log({event:'cop_settlement_pending',reservation_id:permit.reservation_id,error:settled.error});
   }catch(e){log({event:'cop_settlement_pending',reservation_id:permit.reservation_id,error:'issuer_unavailable'});}
   return {...result,reservation_id:permit.reservation_id,mandate:permit.mandate,
