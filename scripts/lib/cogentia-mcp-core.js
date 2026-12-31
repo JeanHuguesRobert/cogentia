@@ -1286,12 +1286,12 @@ export const TOOLS = [
   {
     name: "cogentia_host_process_run",
     _meta: { "cogentia/catalogueRole": "operator" },
-    description: "Run a bounded host command via Cogentia semantic host.process.run. Private mutate; requires a verified standing mission or an exact payload-bound effect grant. For an authenticated standing mission in normal mode, omit mandate and effect_admission so the server resolves the caller mandate and canonical COP budget. Super requires its own independently authorized privileged effect. Never available anonymously.",
+    description: "Run a bounded host command via Cogentia semantic host.process.run. Private mutate; requires a verified standing mission or an exact payload-bound effect admission. For an authenticated standing mission in normal mode, omit mandate and effect_admission so the server resolves the caller mandate and canonical COP budget. Super requires its own independently authorized privileged effect. Never available anonymously.",
     inputSchema: {
       type: "object",
       properties: {
         work_ref: { type: "string", description: "Exact reference to an already commissioned work; host resolves its existing packet and funding." },
-        submission_key: {type:"string",minLength:1,maxLength:128,pattern:"^[A-Za-z0-9_.:-]+$",description:"Optional stable identity for a direct normal standing act. Choose before sending; identical retry returns its restricted durable result or reconciliation status. The result is retained in the restricted COP journal. A shell judgment request is returned but not automatically emitted. Not a mandate or effect grant; incompatible with work_ref, super or individual grants."},
+        submission_key: {type:"string",minLength:1,maxLength:128,pattern:"^[A-Za-z0-9_.:-]+$",description:"Optional stable identity for a direct normal standing act. Choose before sending; identical retry returns its restricted durable result or reconciliation status. The result is retained in the restricted COP journal. A shell judgment request is returned but not automatically emitted. Not a mandate or effect admission; incompatible with work_ref, super or individual grants."},
         wait_timeout_ms: { type: "integer", minimum: 1, maximum: 120000, description: "Optional wait after durable admission of a commissioned act. Does not change its execution timeout or identity; retry the same turn to recover its receipt." },
         work_turn: { type: "object", description: "For a commissioned multi-turn work only. Unique turn ids; acts are agent-selected within the commissioned route. A finish reports judgment without a command.", properties: {
           id: { type: "string", minLength: 1, maxLength: 128 },
@@ -1313,7 +1313,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_mandate_delegate",
-    description: "Issue one attenuated child mandate under John's independently verified existing depth-one delegation. Authenticated John only; exact version-pinned COP proposal. No new Principal approval, credential, budget or effect grant. Private mutate.",
+    description: "Issue one attenuated child mandate under John's independently verified existing depth-one delegation. Authenticated John only; exact version-pinned COP proposal. No new Principal approval, credential, budget or effect admission. Private mutate.",
     inputSchema:{type:"object",properties:{proposal:{type:"object",description:"Exact COP child delegation proposal (prepare with john-child-mandate.mjs prepare). No caller-supplied proof or auth."}},required:["proposal"],additionalProperties:false},
   },
   {
