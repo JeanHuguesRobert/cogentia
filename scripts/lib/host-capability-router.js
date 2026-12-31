@@ -383,9 +383,9 @@ export function createHostCapabilityRouter(options = {}) {
 
       // Super must use a canonical stored COP effect decision. An abstract
       // mission verdict is not itself a spendable effect grant.
-      if (isSuper && !ctx.authorization) {
+      if (isSuper && !ctx.reservation_id) {
         const err = new Error("super_requires_cop_effect_grant");
-        err.error_class = "authorization_missing";
+        err.error_class = "reservation_missing";
         throw err;
       }
       if (!fsRoot && capability.startsWith("host.fs.")) {
@@ -402,7 +402,7 @@ export function createHostCapabilityRouter(options = {}) {
         effectTarget = { node: target, path: payload.path || null };
         if (ctx.authorization) {
           validateSideEffectAuthorization(ctx.authorization, { action_class: capability, target: effectTarget, payload });
-        } else {
+        } else if (!isSuper) {
           let denialCode="authorization_missing", denialReason=null;
           missionAuthority = await resolveHostMissionAuthority(options.missionAuthorityResolver, {
             actor, principal, mandate, capability, target, provider: providerName,
@@ -438,7 +438,7 @@ export function createHostCapabilityRouter(options = {}) {
       if (providerName === "windows-ssh") args.target = target;
       if (args.command && effectful && !ctx.allowProcess) {
         // Process execution is never implicit merely because DC exposes it.
-        if (capability === "host.process.run" && !ctx.authorization && !missionAuthority) {
+        if (capability === "host.process.run" && !ctx.authorization && !missionAuthority && !isSuper) {
           const err = new Error("host.process.run requires authorization");
           err.error_class = "authorization_missing";
           throw err;
@@ -459,7 +459,7 @@ export function createHostCapabilityRouter(options = {}) {
             target, actor, principal, mandate,
             payload_hash: canonicalPayloadHash(effectPayload),
             provider: providerName,
-            authorization_id: ctx.authorization?.authorization_id,
+            reservation_id: ctx.reservation_id,
           }) }
         : admittedRecipe || ctx.providerInstance || await resolveProvider(providerName);
       if (missionAuthority?.beforeDispatch) {
@@ -506,7 +506,7 @@ export function createHostCapabilityRouter(options = {}) {
       // The broker has already reserved the same canonical COP grant before
       // running the script. Never revalidate it as unused after execution.
       if (isSuper && result?.cop_reserved === true) {
-        if (!ctx.authorization || result.authority_id !== ctx.authorization.authorization_id
+        if (!ctx.reservation_id || result.reservation_id !== ctx.reservation_id
             || result.payload_hash !== canonicalPayloadHash(effectPayload)) {
           throw Object.assign(new Error("invalid_broker_cop_receipt"),
             {error_class:"invalid_broker_cop_receipt"});
@@ -532,17 +532,7 @@ export function createHostCapabilityRouter(options = {}) {
             } };
           })()
         : isSuper && result?.cop_reserved === true
-        ? await (async () => {
-            const cop_spend = await maybeRecordCopEffectSpend({
-              action_class:capability,authorization_id:ctx.authorization.authorization_id,
-              authority_origin:ctx.authorization.authority_origin,principal,actor,
-              mandate_id:mandate,payload_hash:canonicalPayloadHash(effectPayload),
-              receipt:{transport:providerName,operation:capability,ok:result.ok===true,
-                status:result.ok===true?"success":"failed"},
-            });
-            return {ok:result.ok===true,authorization_id:ctx.authorization.authorization_id,
-              verification:{accounting_complete:cop_spend.ok===true,cop_spend}};
-          })()
+        ? {ok:result.ok===true,verification:{accounting_complete:result.cop_settlement?.ok===true,cop_spend:result.cop_settlement||null}}
         : effectful
         ? await recordSideEffectExecution({
           authorization: ctx.authorization,
@@ -566,9 +556,9 @@ export function createHostCapabilityRouter(options = {}) {
         observed_host: result.identity?.hostname || null,
         observed_os: result.identity?.os || null,
         exit_code: result.exit_code ?? null,
-        authorization_id: ctx.authorization?.authorization_id || missionAuthority?.authority_id || null,
+        reservation_id: ctx.reservation_id || missionAuthority?.authority_id || null,
         provider_receipt: providerReceipt,
-        authority_origin: missionAuthority ? "verified_mission" : "effect_grant",
+        authority_origin: missionAuthority ? "verified_mission" : isSuper ? "verified_mission" : "effect_admission",
         verification: effectVerification
           ? {
             ok: effectVerification.ok === true,
@@ -608,7 +598,7 @@ export function createHostCapabilityRouter(options = {}) {
         ...(providerDiagnostic ? {provider_diagnostic:providerDiagnostic} : {}),
         error_class: err.error_class || "host_capability_error",
         error: err.message,
-        authorization_id: ctx.authorization?.authorization_id || missionAuthority?.authority_id || null,
+        reservation_id: ctx.reservation_id || missionAuthority?.authority_id || null,
         provider_receipt: providerReceipt,
         verification: { ok: false, accounting_complete: missionFinalized,
           ...(err.canonical_accounting_error ? {accounting_error:err.canonical_accounting_error} : {}) },
