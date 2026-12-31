@@ -99,7 +99,7 @@ Anonymous `tools/list` omits all of these. `COGENTIA_HOST_FS_ROOT` is required; 
 Deterministic (fake DC-MCP, no network):
 
 ```bash
-node scripts/check-side-effect-authorization.js
+node scripts/check-effect-contract.js
 node scripts/check-host-desktop-commander-provider.js
 ```
 
@@ -123,14 +123,14 @@ Environment for a Cogentia-MCP process that may invoke host tools:
 
 Writes also require a `side_effect_authorization` object (`cogentia.side_effect_authorization/v1`). Absence → `authorization_missing` before DC is called. Consumed tokens cannot be replayed.
 
-The same module (`scripts/lib/side-effect-authorization.js`) is the #171 choke point. Grants persist as Cognitive Packets (decision + hops) in `~/.cogentia/side-effect-authorization.json` (cross-process). Mapping: [cop_side_effect_packets.md](../research/cop_side_effect_packets.md). The gate is tracing, mandate, and budget — not removing tools. `POST /ops/route/action` requires a matching grant only when the invoke is a mutation (`repl: true` or a write-class capability). Ordinary model asks are ungated. Cogentia `*_prepare` / execute adapters exist for Gmail, GitHub writes, git, and WhatsApp enqueue. Native provider tools remain available; they are not authority. WhatsApp `requestOutboundSend` still requires a payload-bound grant (unique send frontier). In-mandate, Agent JHN mints that grant itself; Principal mint is not a second chatbot.
+The #171 choke point is now the non-authorizing effect contract: exact payload identity, EXPOSE representation, provider receipt and COP accounting. Authority comes from the effective Mandat and existing channel controls; there is no cross-process per-effect Grant registry. `POST /ops/route/action` uses its authenticated gateway route and does not create an effect authority object.
 
 ## Hardening and governance (#192)
 
 Following [cogentia#192](https://github.com/JeanHuguesRobert/cogentia/issues/192), four core governance controls harden `host.fs.*` execution before reaching any provider:
 
 1. **Exact write payload binding (Finding A)**:
-   Write authorizations (`cogentia.side_effect_authorization/v1`) are cryptographically bound to the exact material write payload via `buildHostFsWritePayload`. The grant binds `capability: "host.fs.write"`, target node, normalized canonical path, write mode (`write` / `append`), `content_sha256`, `content_bytes`, and material options. Any substitution of file content, mode, or target fails closed with `authorization_payload_mismatch` before provider invocation.
+   The exact material write payload is cryptographically bound via `buildHostFsWritePayload` and `canonicalPayloadHash`: capability, target node, normalized canonical path, write mode, content digest/byte count and material options. Any substitution changes the canonical hash before provider invocation; the Mandat/mission resolver remains the authority.
 2. **Canonical filesystem containment (Finding B)**:
    The security boundary is accurately described as a **bounded root / filesystem boundary** (not an operating-system-level sandbox). Lexical prefix checks are replaced with canonical filesystem resolution (`pathInsideRoot`):
    - The root is canonicalized with `fs.realpathSync.native` / `fs.realpathSync`.
@@ -186,7 +186,7 @@ Commits on `main`: `a87116d`, `1c1fdd5`, `fdc9d1b`, `64b995e`, plus this documen
 | `scripts/lib/mcp-stdio-client.js` | NDJSON (and Content-Length) MCP stdio client |
 | `scripts/lib/desktop-commander-provider.js` | Provider adapter + extracted-binary discovery |
 | `scripts/lib/host-capability-router.js` | Target/provider routing, filesystem boundary, traces |
-| `scripts/lib/side-effect-authorization.js` | #171 prepare/expose/authorize/execute/verify |
+| `scripts/lib/effect-contract.js` | #171 exact payload / EXPOSE / receipt / COP accounting |
 | `scripts/lib/v3-modules.js` | `provider` / `moduleId` selection |
 | `scripts/lib/cogentia-mcp-core.js` | `cogentia_host_fs_*` tools |
 | `scripts/fixtures/fake-dc-mcp.js` | Deterministic DC stand-in |
