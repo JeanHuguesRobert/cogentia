@@ -10,7 +10,7 @@ import {STANDING_MANDATE_REF,STANDING_BUDGET_ID,STANDING_TRANSPORT_LABEL} from '
 import {createCloudflareWorkerJudgmentHost,verifyRejectedCloudflareProposal} from './cloudflare-worker-judgment-host.mjs';
 import {createTwinCompositeRuntime} from './agent-composite-runtime.js';
 import {runCpsMemberWorkLoop,MCP_CGROUP_OBSERVATION_ACT,MCP_CGROUP_OBSERVATION_PURPOSE,MCP_CGROUP_OBSERVATION_COMPLETION} from './cps-member-work-loop.js';
-import {canonicalPayloadHash} from './effect-admission.js';
+import {canonicalPayloadHash} from './effect-contract.js';
 
 for(const policy of [JOHN_NATIVE_RESOURCE_POLICY,JOHN_NATIVE_OBSERVATION_POLICY])
 for(const variant of ['accepted','output_limit','finish_reason_conflict','multiple_calls','missing_call','repeated_output_limit'])
