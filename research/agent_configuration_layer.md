@@ -1,10 +1,10 @@
 ---
 title: Agent Configuration Layer
 subtitle: From AGENTS.md to governed corpus projections
-version: '0.4'
+version: '0.5'
 status: working-paper — method note
 date: '2026-06-13'
-last_modified_at: '2026-11-20'
+last_modified_at: '2026-12-31'
 author: Jean Hugues Noël Robert
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 license: CC BY-SA 4.0
@@ -70,7 +70,7 @@ update_policy: UP-DEFAULT-REVIEWED
 
 ## From AGENTS.md to governed corpus projections
 
-**Version 0.4 — 2026-11-18**
+**Version 0.5 — 2026-12-31** (alignment with the December mandate decisions)
 **Repository:** `JeanHuguesRobert/cogentia`  
 **Path:** `research/agent_configuration_layer.md`
 
@@ -112,7 +112,7 @@ As of 2026-06-13, the distinction is important:
 
 - `AGENTS.md` should be treated as an emerging cross-tool convention for repository-local agent instructions.
 - `.agents/` should be treated as a promising but still experimental directory convention.
-- Neither replaces the corpus, Git history, Issues, Pull Requests, or explicit human authorization.
+- Neither replaces the corpus, Git history, Issues, Pull Requests, or the effective Principal mandate.
 
 External reference points:
 
@@ -144,7 +144,7 @@ It is meant to remain evaluable beyond one tool, one prompt, one model, or one m
 
 An **agent configuration** is not a source document.
 
-It is a short operational mandate telling an agent how to act in a bounded context:
+It is a short operational projection telling an agent how to act in a bounded context under the effective mandate:
 
 ```text
 repository
@@ -157,7 +157,7 @@ repository
 → references
 ```
 
-It is a projection of the corpus into action constraints.
+It is a projection of the corpus into situated operating instructions, not a second source of delegated authority. See the [Sufficient Mandate rule](../instructions/AGENTS.policy-authority.md#capability-mandate-and-effect-authority-are-separate-cop-invariant) and [Management mandate](mandate_reasonable_agency.md#management-mandate--one-normative-scope-multiple-technical-means-2026-12-29). A valid effective mandate that covers an act is sufficient when its conditions are met. Do not require another normative authorization for every act; technical admission and receipts apply the mandate, they do not grant new powers. A configuration cannot extend the mandate or invent additional restrictions from its silence. The ongoing representation and integration work belongs to [#285](https://github.com/JeanHuguesRobert/cogentia/issues/285); this clarification does not change any effective mandate.
 
 ### 3.3 Derived products / produits déclinés
 
@@ -276,7 +276,7 @@ Too much configuration    → agent obeys an opaque pseudo-corpus.
 The target is:
 
 ```text
-short mandate
+short situated configuration
 + explicit references
 + traceable action
 + reversible stabilization
@@ -292,7 +292,7 @@ Minimum useful sections:
 
 1. **Repository role** — what this repository is in the corpus ecosystem.
 2. **Core instruction** — the one rule that agents must apply first.
-3. **Boundaries** — what agents must not do without explicit authorization.
+3. **Boundaries** — the actual applicable mandate, prohibitions, conditions and independent boundaries; no redundant approval rituals.
 4. **Routing discipline** — issue, branch, document, prompt, source, derived product.
 5. **Validation** — tests, factual checks, uncertainty, review requirements.
 6. **References** — documents that outrank the instruction file.
@@ -323,7 +323,7 @@ Use the smallest sufficient container.
 Distinguish source document, derived product, issue, prompt, script, and temporary trace.
 Distinguish public corpus, private register, and derived publication layer.
 Do not invent facts, references, commitments, partners, legal positions, or institutional mandates.
-Do not stabilize anything without explicit scoped authorization.
+Apply the effective mandate to stabilization; require a new authorization only when authority or an applicable condition requires it.
 Report uncertainty instead of hiding it.
 Prefer reversible, traceable changes.
 Do not imply that a tool operation succeeded when it was blocked.
@@ -447,10 +447,10 @@ Recommended initial posture:
 ```text
 AGENTS.md = adopted convention.
 .agents/ = experimental container.
-Corpus = authority.
+Corpus = durable knowledge and decision evidence.
 Private register = governed sensitive memory, not default public corpus.
 Ubikia = governed derivation and publication layer.
-Human mandate = final authorization.
+Effective Principal mandate = delegated authority.
 ```
 
 ---
@@ -589,7 +589,7 @@ Before acting in any structural repository, an agent should answer:
 11. Is the material public, private, sensitive, or intended for posthumous transmission?
 ```
 
-If the agent cannot answer, it should prepare a proposal rather than act.
+Resolve material uncertainties using existing sources and tools; escalate only a genuine boundary requiring the competent authority. Continue independent admissible work.
 
 ---
 
@@ -598,7 +598,7 @@ If the agent cannot answer, it should prepare a proposal rather than act.
 Reusable prompt:
 
 ```text
-Respect the Cogentia Agent Configuration Layer. Treat AGENTS.md as a bounded operational mandate, not as the corpus itself. Use the smallest sufficient container. Distinguish source document, derived product, issue, prompt, script, private register entry, and temporary trace. Do not stabilize anything without explicit scoped authorization. Do not leak private register material into public corpus outputs. Report uncertainty, validation, known risks, and the next reversible step.
+Respect the Cogentia Agent Configuration Layer. Treat AGENTS.md as a bounded operational projection of the Corpus and effective mandate, not an independent authority. Use the smallest sufficient container. Distinguish source document, derived product, issue, prompt, script, private register entry, and temporary trace. Apply the effective mandate to stabilization; require a new authorization only when authority or an applicable condition requires it. Do not leak private register material into public corpus outputs. Report uncertainty, validation, known risks, and the next reversible step.
 If a tool, connector, permission, policy check, API limit, repository access problem, or GitHub operation blocks the work, report the blockage explicitly, preserve partial work, and ask whether manual intervention is desired when it could unblock the operation.
 ```
 
@@ -606,7 +606,7 @@ If a tool, connector, permission, policy check, API limit, repository access pro
 
 ## 14. Conclusion
 
-`AGENTS.md` can become the local mandate of the agent.
+`AGENTS.md` is a local operational projection of the effective mandate and Corpus.
 
 `.agents/` can become the agent's tool bag.
 

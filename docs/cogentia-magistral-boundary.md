@@ -8,12 +8,16 @@ classification_rule: "documentation"
 classification_confidence: "medium"
 title: Cogentia and Magistral Boundary
 created: 2026-06-28T00:00:00.000Z
-last_modified_at: 2026-08-23T00:00:00.000Z
+last_modified_at: 2026-12-31T00:00:00.000Z
 role: operational
 visibility: public
 public_presence: full
 trace_level: standard
 author: unknown
+affiliation: unknown
+license: unknown
+language: en
+status: working-paper — active operational documentation
 date: "2026-06-28"
 provenance:
   origin_type: unknown
@@ -29,14 +33,13 @@ update_policy: UP-DEFAULT-REVIEWED
 
 # Cogentia and Magistral Boundary
 
-Cogentia and Magistral should cooperate through a small HTTP contract, not by
-sharing process internals or SQLite tables.
+Cogentia and Magistral cooperate through explicit capability contracts, not by sharing private process internals or SQLite tables. The small HTTP router contract below is one implementation slice. The canonical [Magistral capability-resolution boundary](https://github.com/JeanHuguesRobert/inseme/blob/main/packages/magistral/CAPABILITY_RESOLUTION.md) and [Judgment and Compute Fabrics](https://github.com/JeanHuguesRobert/inseme/blob/main/packages/magistral/README.md) describe the broader contract. Distinguish the resident service, in-process library bindings, and deferred/agent surfaces; use [Operium's scoped routing evidence](https://github.com/JeanHuguesRobert/operium/blob/main/docs/magistral-coding-agent-routing.md) for deployment state.
 
 Short form:
 
 ```text
 Cogentia owns the corpus, cognitive memory, mandates and CPS decisions.
-Magistral supplies substitutable capabilities: inference and byte custody.
+Magistral resolves and presents substitutable work capabilities (Judgment, Compute, byte custody).
 The boundaries are explicit, minimal contracts; standards are optional facades.
 ```
 
@@ -64,8 +67,7 @@ Magistral is responsible for:
 - provider-neutral custody of immutable, content-addressed bytes, without
   deciding what an agent should remember, forget, infer, or materialize.
 
-The two services may run on the same machine. They should still keep separate
-stores and talk through explicit APIs.
+The two components may run in separate processes or share a process through explicit library contracts. Keep ownership of their state and authority distinct.
 
 ## Native Cloudflare inference: resident boundary versus library reuse (2026-12-28)
 
@@ -135,15 +137,13 @@ network service or an S3 server.
 - Object choice, retention, provenance, epistemic assessment, CPS
   continuations, reconciliation, and control-plane authority belong to
   Cogentia/COP. Magistral's technical fallback never replaces these acts.
-- S3, Google Drive, Dropbox, and recipe-based materialization remain
-  potential optional adapters, deliberately not claimed as implemented.
-  Unsupported portions of an external standard must be advertised as such.
+- This was the initial local scope. Later experimental adapters include [Oracle Object Storage](https://github.com/JeanHuguesRobert/inseme/blob/main/packages/magistral/docs/oci-object-memory-v0.md) and [SSH peers](https://github.com/JeanHuguesRobert/inseme/blob/main/packages/magistral/docs/ssh-object-memory-v0.md), with different admission and qualification states. Consult their actual receipts and the Magistral README; the local v0 scope is not an exhaustive provider inventory. Unsupported portions of external standards remain explicitly identified.
 
 This increment does not rewrite historic Git objects or alter existing
 COP artifact schemas. Existing content_ref and TraceRef identifiers are
 sufficient for future integration.
 
-## AI Router Contract
+## AI Router Contract (model-like compatibility surface)
 
 Cogentia expects an AI router to expose this minimum surface:
 
@@ -352,11 +352,9 @@ question
 -> cited sources preserved
 ```
 
-If no capable model is available, Cogentia should degrade to an extractive
-answer from context packs. A weak local model is better than a hard failure only
-when the answer remains visibly grounded in retrieved sources.
+If no suitable synthesis capacity is available, the extractive context-pack response remains useful. The Guide now also offers a complementary BYOAI continuation to a personal agent, independently of local synthesis availability; see [#330, December 29 evidence](https://github.com/JeanHuguesRobert/cogentia/issues/330#issuecomment-8192691922). Do not confuse a handoff, a grounded extractive answer and a completed local Judgment. Follow #330 and the current Guide owners for qualification.
 
-## First Implementation Slice
+## Historical first implementation slice
 
 The first shared base is:
 
@@ -373,10 +371,7 @@ The first conversational slice adds:
 - OpenAI-style JSON and SSE streaming responses;
 - `cogentia_context` metadata with source ids and pack hashes.
 
-After that, Cogentia can add:
-
-- remote Streamable HTTP MCP;
-- a compact public web UI.
+The subsequent remote Streamable HTTP MCP and public web surfaces now exist; this is the historical implementation sequence, not a remaining-work list.
 
 ### Resident native port qualification — 2026-12-28 (#197)
 
