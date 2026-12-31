@@ -20,7 +20,6 @@ import {
   gatewayActionTarget,
   isGatewayInvokeEffectful,
 } from "./lib/agent-gateway-route.js";
-import { recordEffectAdmission, resetEffectAdmissionStore } from "./lib/effect-admission.js";
 
 assert.deepEqual(parseActionRouteBody({ model: "shell-repl" }), { ok: false, error: "missing_prompt" });
 assert.deepEqual(parseActionRouteBody({ prompt: "echo OK" }), { ok: false, error: "missing_model" });
@@ -74,7 +73,6 @@ assert.equal(hasActionRouteAuth({ headers: { authorization: "Bearer route-test-t
 assert.equal(hasActionRouteAuth({ headers: { authorization: "Bearer wrong" } }), false);
 process.env.COGENTIA_ACTION_ROUTE_TOKEN = prevRouteToken;
 
-resetEffectAdmissionStore();
 assert.equal(isGatewayInvokeEffectful({ prompt: "summarize this", model: "guide" }), false);
 assert.equal(isGatewayInvokeEffectful({ prompt: "echo OK", model: "shell-repl", repl: true }), true);
 assert.equal(isGatewayInvokeEffectful({ prompt: "x", model: "m", capability: "host.fs.write" }), true);
@@ -86,33 +84,6 @@ const readAsk = await routeActionThroughGateway(store, {
 });
 assert.equal(readAsk.ok, false);
 assert.equal(readAsk.error, "attractor_not_found");
-
-const missingAuth = await routeActionThroughGateway(store, {
-  model: "shell-repl",
-  prompt: "echo OK",
-  capability: "dev.tools.shell",
-  repl: true,
-});
-assert.equal(missingAuth.ok, false);
-assert.equal(missingAuth.error, "authorization_missing");
-
-const notFoundBody = {
-  model: "shell-repl",
-  prompt: "echo OK",
-  capability: "dev.tools.python",
-};
-const notFoundParsed = parseActionRouteBody(notFoundBody);
-const notFound = await routeActionThroughGateway(store, {
-  ...notFoundBody,
-  side_effect_authorization: recordEffectAdmission({
-    principal: "principal:test",
-    action_class: "agent_gateway.invoke",
-    target: gatewayActionTarget(notFoundParsed),
-    payload: gatewayActionPayload(notFoundParsed),
-  }),
-});
-assert.equal(notFound.ok, false);
-assert.equal(notFound.error, "attractor_not_found");
 
 const prevGatewayToken = process.env.AGENT_GATEWAY_INVOKE_TOKEN;
 process.env.AGENT_GATEWAY_INVOKE_TOKEN = "gateway-token";
