@@ -1,3 +1,7 @@
+## 2026-12-31 — Current model
+
+The former per-effect Grant/authorization store is retired. Host effects are governed by the effective Mandat and existing COP budget/mission machinery; the effect contract canonicalizes the exact payload and records the observed receipt. The old Grant references below are historical evidence, not current runtime requirements.
+
 ---
 title: Host filesystem capabilities behind Cogentia-MCP
 subtitle: Reality Test #184 — Desktop Commander as a replaceable local provider
