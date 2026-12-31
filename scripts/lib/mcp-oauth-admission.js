@@ -167,7 +167,7 @@ export function mcpIdentityAuthFailure({identity,reason,audience,message,scopes=
   if(identity)return null;
   if(reason==='oauth_admission_unavailable')return {status:503,body:{error:reason}};
   if(reason==='oauth_session_revoked')return {status:403,body:{error:reason}};
-  const challenge=`Bearer resource_metadata="${new URL('/.well-known/oauth-protected-resource/mcp',audience).href}", scope="${scopes.join(" ")}"`;
+  const challenge=`Bearer resource_metadata="${new URL('/.well-known/oauth-protected-resource'+new URL(audience).pathname,audience).href}", scope="${scopes.join(" ")}"`;
   const body=message?.jsonrpc==='2.0'&&message.method==='tools/call'&&
     message.params?.name==='cogentia_identity'&&message.id!=null
     ? {jsonrpc:'2.0',id:message.id,result:{isError:true,

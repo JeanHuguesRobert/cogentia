@@ -114,7 +114,7 @@ test('no implicit UUID/email binding, no copied proof, no conflicting Twin, no l
  assert.equal(challenge.status,401);assert.match(challenge.challenge,/scope="openid mcp.read"/);
 });
 
-test('actual isolated HTTP MCP adapter advertises Better Auth and enforces situated admission',async()=>{
+for(const dual of [false,true]) test(dual?'one HTTP listener keeps Supabase and CIMD resources distinct':'actual isolated HTTP MCP adapter advertises Better Auth and enforces situated admission',async()=>{
  const {spawn}=await import('node:child_process');
  const {createServer}=await import('node:net');
  const {once}=await import('node:events');
@@ -127,6 +127,9 @@ test('actual isolated HTTP MCP adapter advertises Better Auth and enforces situa
  const portServer=createServer();portServer.listen(0,'127.0.0.1');await once(portServer,'listening');
  const port=portServer.address().port;await new Promise(r=>portServer.close(r));
  const f=fixture(),policyFile=join(dir,'policies.json'),preloadFile=join(dir,'preload.mjs');
+ const supIssuer=env.SUPABASE_URL+'/auth/v1',supClient='99999999-9999-4999-8999-999999999999';
+ const route=dual?'/mcp/cimd':'/mcp',resource=dual?audience+'/cimd':audience;
+ if(dual){f.policies[0].client_ids.push(supClient);f.policies[0].client_profiles.push({client_id:supClient,client_ref:'client:legacy',logical_agent_ref:'agent:fixture0:legacy'});}
  const sync=()=>writeFileSync(policyFile,JSON.stringify(f.policies));
  sync();
  writeFileSync(preloadFile,`
@@ -134,7 +137,7 @@ import {readFileSync} from 'node:fs';
 const ids=${JSON.stringify(principalIds)},instances=${JSON.stringify(instanceIds)},bindings=${JSON.stringify(bindings)};
 globalThis.fetch=async (input,opts)=>{
  const u=new URL(String(input));
- if(u.href===${JSON.stringify(options.jwksUrl)})return Response.json({keys:[${JSON.stringify(jwk)}]});
+ if(u.href===${JSON.stringify(options.jwksUrl)}||u.href===${JSON.stringify(supIssuer+'/.well-known/jwks.json')})return Response.json({keys:[${JSON.stringify(jwk)}]});
  if(u.origin!=='https://store.fixture.test'||opts.headers.Authorization!=='Bearer fixture-server-only')throw Error('unexpected fixture fetch');
  if(u.pathname==='/rest/v1/instances'){
   const i=ids.findIndex(x=>u.searchParams.get('principal_id')==='eq.'+x);
@@ -148,26 +151,41 @@ globalThis.fetch=async (input,opts)=>{
 };
 `);
  const child=spawn(process.execPath,['--import',preloadFile,'scripts/cogentia-mcp-http.js'],{cwd:root,
-  env:{PATH:process.env.PATH,HOME:dir,LANG:'C.UTF-8',...env,PORT:String(port),COGENTIA_MCP_HOST:'127.0.0.1',
+  env:{PATH:process.env.PATH,HOME:dir,LANG:'C.UTF-8',...env,...(dual?{COGENTIA_MCP_OAUTH_PROFILE:'supabase',COGENTIA_MCP_OAUTH_ISSUER:supIssuer,COGENTIA_MCP_OAUTH_JWKS_URL:supIssuer+'/.well-known/jwks.json',COGENTIA_MCP_CIMD_ISSUER:issuer}:{}),PORT:String(port),COGENTIA_MCP_HOST:'127.0.0.1',
    COGENTIA_DAEMON_URL:'http://127.0.0.1:1',COGENTIA_BLACKBOARD_STORE:join(dir,'blackboard.json')},stdio:['ignore','pipe','pipe']});
  let diagnostics='';child.stderr.on('data',b=>{diagnostics=(diagnostics+b).slice(-6000)});child.stdout.resume();
  const exit=once(child,'exit'),base='http://127.0.0.1:'+port;
- const call=(raw,name='cogentia_identity')=>fetch(base+'/mcp',{method:'POST',headers:{'content-type':'application/json',...(raw?{authorization:'Bearer '+raw}:{})},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:{}}}),signal:AbortSignal.timeout(5000)});
+ const call=(raw,name='cogentia_identity',path=route)=>fetch(base+path,{method:'POST',headers:{'content-type':'application/json',...(raw?{authorization:'Bearer '+raw}:{})},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:{}}}),signal:AbortSignal.timeout(5000)});
  try{
   let meta;
   for(let i=0;i<80;i++){
    if(child.exitCode!==null)throw Error(diagnostics);
-   try{const r=await fetch(base+'/.well-known/oauth-protected-resource/mcp',{signal:AbortSignal.timeout(500)});if(r.ok){meta=await r.json();break;}}catch{}
+   try{const r=await fetch(base+'/.well-known/oauth-protected-resource'+route,{signal:AbortSignal.timeout(500)});if(r.ok){meta=await r.json();break;}}catch{}
    await new Promise(r=>setTimeout(r,100));
   }
-  assert.deepEqual(meta,{resource:audience,authorization_servers:[issuer],scopes_supported:['openid','mcp.read'],bearer_methods_supported:['header']});
+  assert.deepEqual(meta,{resource,authorization_servers:[issuer],scopes_supported:['openid','mcp.read'],bearer_methods_supported:['header']});
   let r=await call();assert.equal(r.status,401);assert.match(r.headers.get('www-authenticate'),/scope="openid mcp.read"/);
-  const a=jwt(),b=jwt({client_id:clientB,azp:clientB});
+  assert.ok(r.headers.get('www-authenticate').includes('/.well-known/oauth-protected-resource'+route));
+  const routeJwt=(changes={},headerChanges={})=>jwt({aud:[resource,issuer+'/oauth2/userinfo'],...changes},headerChanges);
+  const a=routeJwt(),b=routeJwt({client_id:clientB,azp:clientB});
+  const old=jwt({iss:supIssuer,aud:audience,sub:principalIds[0],client_id:supClient,session_id:sid,role:'authenticated',is_anonymous:false,scope:'openid'});
+  if(dual){
+   const oldMeta=await(await fetch(base+'/.well-known/oauth-protected-resource/mcp')).json();
+   assert.deepEqual(oldMeta,{resource:audience,authorization_servers:[supIssuer],scopes_supported:['openid'],bearer_methods_supported:['header']});
+   let legacy=await call(old,'cogentia_identity','/mcp');assert.equal(legacy.status,200);assert.equal((await legacy.json()).result.structuredContent.data.principal_ref,bindings[0].principal);
+   assert.equal((await call(a,'cogentia_identity','/mcp')).status,401);
+   assert.equal((await call(old)).status,401);
+   assert.equal((await call(jwt())).status,401);
+  }else assert.equal((await fetch(base+'/.well-known/oauth-protected-resource/mcp/cimd')).status,404);
+  const catalogue=await(await fetch(base+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/list'})})).json();
+  assert.deepEqual(catalogue.result.tools.find(t=>t.name==='cogentia_identity').securitySchemes,[{type:'oauth2',scopes:['openid','mcp.read']}]);
+  assert.equal(catalogue.result.tools.some(t=>t.name==='cogentia_host_process_run'),false);
   r=await call(a);assert.equal(r.status,200);assert.equal((await r.json()).result.structuredContent.data.principal_ref,bindings[0].principal);
-  r=await call(jwt({},{typ:'JWT'}));assert.equal(r.status,401);
-  f.policies[0].client_ids=[clientB];f.policies[0].client_profiles=f.policies[0].client_profiles.slice(1);sync();
+  r=await call(routeJwt({},{typ:'JWT'}));assert.equal(r.status,401);
+  f.policies[0].client_ids=f.policies[0].client_ids.filter(id=>id!==clientA);f.policies[0].client_profiles=f.policies[0].client_profiles.filter(p=>p.client_id!==clientA);sync();
   r=await call(a);assert.equal(r.status,401);
   r=await call(b);assert.equal(r.status,200);assert.equal((await r.json()).result.structuredContent.data.grants_authority,false);
-  r=await call(jwt({sub:users[1]}));assert.equal(r.status,200);assert.equal((await r.json()).result.structuredContent.data.principal_ref,bindings[1].principal);
+  r=await call(routeJwt({sub:users[1]}));assert.equal(r.status,200);assert.equal((await r.json()).result.structuredContent.data.principal_ref,bindings[1].principal);
+  if(dual)assert.equal((await call(old,'cogentia_identity','/mcp')).status,200);
  }finally{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGTERM');await exit;rmSync(dir,{recursive:true,force:true});}
 });

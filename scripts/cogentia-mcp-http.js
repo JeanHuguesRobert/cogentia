@@ -141,7 +141,7 @@ const taskAdapters = [
 ].filter(Boolean);
 const scheduleOperiumCalendar=createLocalOnaCalendarTransport(process.env);
 const mcpEventsRuntime=createMcpEventsRuntime(process.env);
-core = createRegistryAwareMcpCore(process.env, {
+const mcpExtras = {
   ...(scheduleOperiumCalendar?{scheduleOperiumCalendar}:{}),
   ...mcpTasksRuntime.extras,
   ...mcpEventsRuntime.extras,
@@ -166,7 +166,35 @@ core = createRegistryAwareMcpCore(process.env, {
     }
     return result.body;
   },
-});
+};
+core = createRegistryAwareMcpCore(process.env, mcpExtras);
+// #368 transitional, opt-in OAuth resource for CIMD-capable clients.
+// One listener, same Core implementation, same directory and Vault. Keep
+// the historical /mcp OAuth metadata and existing connections unchanged.
+const cimdIssuer = String(process.env.COGENTIA_MCP_CIMD_ISSUER || "").trim();
+const cimdPath = "/mcp/cimd";
+const cimdMetadataPath = "/.well-known/oauth-protected-resource" + cimdPath;
+let cimdEnv = null, cimdCore = null;
+if (cimdIssuer) {
+  const issuerUrl = new URL(cimdIssuer);
+  const primaryResource = new URL(process.env.COGENTIA_MCP_OAUTH_RESOURCE);
+  if (issuerUrl.protocol !== "https:" || issuerUrl.username || issuerUrl.password ||
+      issuerUrl.search || issuerUrl.hash || !cimdIssuer.endsWith("/api/auth") ||
+      primaryResource.protocol !== "https:" || primaryResource.username || primaryResource.password ||
+      primaryResource.pathname !== "/mcp" || primaryResource.search || primaryResource.hash ||
+      process.env.COGENTIA_MCP_OAUTH_ADMISSION_SOURCE !== "instance_config")
+    throw Error("invalid_cimd_qualification_configuration");
+  cimdEnv = {...process.env,
+    COGENTIA_MCP_VIEW:"public", COGENTIA_ADMIN_TOKEN:"",
+    COGENTIA_MCP_ALLOW_MUTATE:"0", COGENTIA_MCP_JHN_MUTATE:"0", COGENTIA_MCP_JHN_TOKEN:"",
+    COGENTIA_MCP_OAUTH_PROFILE:"better-auth", COGENTIA_MCP_OAUTH_ISSUER:cimdIssuer,
+    COGENTIA_MCP_OAUTH_RESOURCE:primaryResource.origin+cimdPath,
+    COGENTIA_MCP_OAUTH_JWKS_URL:cimdIssuer+"/jwks"};
+  // Supabase-specific Events and COP return composition remain on /mcp.
+  // This is a second projection of the same Core, not a second store.
+  const {mcpEventsAdapter, ...commonExtras} = mcpExtras;
+  cimdCore = createRegistryAwareMcpCore(cimdEnv,commonExtras);
+}
 const providerCircuitBreaker = createProviderCircuitBreaker();
 const semanticAnswerCache = createSemanticAnswerCache();
 const port = boundedInteger(process.env.PORT || process.env.COGENTIA_MCP_PORT, 8791, 1, 65535);
@@ -501,8 +529,8 @@ const server = http.createServer(async (req, res) => {
     const headRequest = req.method === "HEAD";
     const pathOnly = String(req.url || "").split("?")[0];
     if (headRequest) suppressResponseBody(res);
-    if (headRequest && (pathOnly === "/sse" || pathOnly === "/mcp")) {
-      res.setHeader("Allow", pathOnly === "/mcp" ? "GET, POST" : "GET");
+    if (headRequest && (pathOnly === "/sse" || pathOnly === "/mcp" || (cimdCore && pathOnly === cimdPath))) {
+      res.setHeader("Allow", pathOnly === "/sse" ? "GET" : "GET, POST");
       return sendJson(res, 405, { error: "head_not_supported_for_stream" });
     }
     const method = headRequest ? "GET" : req.method;
@@ -512,15 +540,17 @@ const server = http.createServer(async (req, res) => {
     }
     if (method === "OPTIONS") return sendNoContent(res, 204);
     if (method === "GET" && ["/.well-known/oauth-protected-resource",
-        "/.well-known/oauth-protected-resource/mcp"].includes(pathOnly)) {
-      const issuer = String(process.env.COGENTIA_MCP_OAUTH_ISSUER || "").trim();
-      const resource = String(process.env.COGENTIA_MCP_OAUTH_RESOURCE || "").trim();
+        "/.well-known/oauth-protected-resource/mcp",cimdMetadataPath].includes(pathOnly)) {
+      const routeEnv = pathOnly === cimdMetadataPath ? cimdEnv : process.env;
+      if (!routeEnv) return sendJson(res,404,{error:"oauth_not_configured"});
+      const issuer = String(routeEnv.COGENTIA_MCP_OAUTH_ISSUER || "").trim();
+      const resource = String(routeEnv.COGENTIA_MCP_OAUTH_RESOURCE || "").trim();
       if (!issuer || !resource) return sendJson(res, 404, { error: "oauth_not_configured" });
       return sendJson(res, 200, {
         resource,
         authorization_servers: [issuer],
-        scopes_supported: isSituatedOAuthProfile(process.env.COGENTIA_MCP_OAUTH_PROFILE)
-          ? situatedOAuthScopes(process.env.COGENTIA_MCP_OAUTH_PROFILE) : ["cogentia.private.read"],
+        scopes_supported: isSituatedOAuthProfile(routeEnv.COGENTIA_MCP_OAUTH_PROFILE)
+          ? situatedOAuthScopes(routeEnv.COGENTIA_MCP_OAUTH_PROFILE) : ["cogentia.private.read"],
         bearer_methods_supported: ["header"],
       });
     }
@@ -574,6 +604,8 @@ const server = http.createServer(async (req, res) => {
     if (method === "GET" && pathOnly === "/sse") return sendSseInfo(req, res);
     if (method === "GET" && pathOnly === "/mcp") return sendSseInfo(req, res);
     if (method === "POST" && req.url === "/mcp") return handleMcpPost(req, res);
+    if (cimdCore && method === "GET" && pathOnly === cimdPath) return sendSseInfo(req,res,cimdCore,cimdPath);
+    if (cimdCore && method === "POST" && req.url === cimdPath) return handleMcpPost(req,res,cimdCore,cimdEnv);
     if (method === "POST" && req.url?.startsWith("/tools/")) return handleToolPost(req, res);
     return sendJson(res, 404, { error: "not_found" });
   } catch (error) {
@@ -899,25 +931,25 @@ async function handleBlackboardUpsert(req, res) {
 }
 
 // All authenticated HTTP projections share the MCP credential verification.
-async function resolveMcpHttpTransport(req,transport=transportFromHttpRequest(req)){
-  const issuer = String(process.env.COGENTIA_MCP_OAUTH_ISSUER || "").trim();
-  const audience = String(process.env.COGENTIA_MCP_OAUTH_RESOURCE || "").trim();
-  const jwksUrl = String(process.env.COGENTIA_MCP_OAUTH_JWKS_URL || "").trim();
+async function resolveMcpHttpTransport(req,transport=transportFromHttpRequest(req),routeEnv=process.env){
+  const issuer = String(routeEnv.COGENTIA_MCP_OAUTH_ISSUER || "").trim();
+  const audience = String(routeEnv.COGENTIA_MCP_OAUTH_RESOURCE || "").trim();
+  const jwksUrl = String(routeEnv.COGENTIA_MCP_OAUTH_JWKS_URL || "").trim();
   if (issuer && audience && jwksUrl) {
     const header = String(req.headers.authorization || "");
     const match = /^Bearer\s+(.+)$/i.exec(header);
     if (match) {
       try {
-        if (process.env.COGENTIA_MCP_OAUTH_PROFILE === "better-auth") {
+        if (routeEnv.COGENTIA_MCP_OAUTH_PROFILE === "better-auth") {
           transport.oauthIdentityToken = await verifyBetterAuthMcpToken(match[1], {issuer,audience,jwksUrl});
-          transport.oauthIdentityAdmission = await admitBetterAuthMcpSession(transport.oauthIdentityToken);
+          transport.oauthIdentityAdmission = await admitBetterAuthMcpSession(transport.oauthIdentityToken,{env:routeEnv});
           if(!transport.oauthIdentityAdmission.ok)delete transport.oauthIdentityToken;
-        } else if (process.env.COGENTIA_MCP_OAUTH_PROFILE === "supabase") {
+        } else if (routeEnv.COGENTIA_MCP_OAUTH_PROFILE === "supabase") {
           // Only identity evidence: do not enter the legacy private-read path.
           transport.oauthIdentityToken = await verifySupabaseWorkDeliveryToken(
             match[1], { issuer, audience, jwksUrl });
-          if(process.env.COGENTIA_MCP_OAUTH_ADMISSION_SOURCE==="instance_config"){
-            transport.oauthIdentityAdmission=await admitSupabaseMcpSession(transport.oauthIdentityToken);
+          if(routeEnv.COGENTIA_MCP_OAUTH_ADMISSION_SOURCE==="instance_config"){
+            transport.oauthIdentityAdmission=await admitSupabaseMcpSession(transport.oauthIdentityToken,{env:routeEnv});
             if(!transport.oauthIdentityAdmission.ok)delete transport.oauthIdentityToken;
           }
         } else {
@@ -934,7 +966,7 @@ async function resolveMcpHttpTransport(req,transport=transportFromHttpRequest(re
   return {issuer,audience,jwksUrl,transport};
 }
 
-async function handleMcpPost(req, res) {
+async function handleMcpPost(req, res,routeCore=core,routeEnv=process.env) {
   let payload;
   try {
     payload = JSON.parse(await readBody(req));
@@ -958,16 +990,16 @@ async function handleMcpPost(req, res) {
       return jsonRpcError(message?.id ?? null, -32020, "MCP HTTP headers missing or inconsistent");
     return null;
   };
-  const {issuer,audience,jwksUrl}=await resolveMcpHttpTransport(req,transport);
+  const {issuer,audience,jwksUrl}=await resolveMcpHttpTransport(req,transport,routeEnv);
   const requests = Array.isArray(payload) ? payload : [payload];
   if(requests.some(m=>String(m?.method||"").startsWith("events/")))res.setHeader("Cache-Control","no-store");
-  const eventIdentity=resolveMcpOAuthRequestContext({token:transport.oauthIdentityToken,admission:transport.oauthIdentityAdmission});
+  const eventIdentity=resolveMcpOAuthRequestContext({env:routeEnv,token:transport.oauthIdentityToken,admission:transport.oauthIdentityAdmission});
   const observeEvents=(message,response,status)=>{
-    const observation=mcpEventsObservation({enabled:mcpEventsRuntime.enabled,message,response,identity:eventIdentity,status,
+    const observation=mcpEventsObservation({enabled:routeCore===core&&mcpEventsRuntime.enabled,message,response,identity:eventIdentity,status,
       credentialPresent:!!req.headers.authorization});
     if(observation)console.info(JSON.stringify(observation));
   };
-  if(mcpEventsRuntime.enabled && requests.some(isMcpEventRequest) && process.env.COGENTIA_MCP_OAUTH_PROFILE==='supabase' && issuer && audience && jwksUrl){
+  if(routeCore===core && mcpEventsRuntime.enabled && requests.some(isMcpEventRequest) && routeEnv.COGENTIA_MCP_OAUTH_PROFILE==='supabase' && issuer && audience && jwksUrl){
     const failure=mcpEventsAuthFailure({enabled:true,requests,identity:eventIdentity,reason:transport.oauthIdentityAdmission?.reason,audience});
     if(failure){
       if(failure.challenge)res.setHeader('WWW-Authenticate',failure.challenge);
@@ -977,11 +1009,11 @@ async function handleMcpPost(req, res) {
   }
   if (requests.some(m => m?.method === "tools/call" && m?.params?.name === "cogentia_identity")) {
     res.setHeader("Cache-Control", "no-store");
-    if (isSituatedOAuthProfile(process.env.COGENTIA_MCP_OAUTH_PROFILE) && issuer && audience && jwksUrl) {
-      const identity = resolveMcpOAuthRequestContext({token:transport.oauthIdentityToken,
+    if (isSituatedOAuthProfile(routeEnv.COGENTIA_MCP_OAUTH_PROFILE) && issuer && audience && jwksUrl) {
+      const identity = resolveMcpOAuthRequestContext({env:routeEnv,token:transport.oauthIdentityToken,
         admission:transport.oauthIdentityAdmission});
       const failure=mcpIdentityAuthFailure({identity,reason:transport.oauthIdentityAdmission?.reason,
-        audience,scopes:situatedOAuthScopes(process.env.COGENTIA_MCP_OAUTH_PROFILE),message:Array.isArray(payload)?null:payload});
+        audience,scopes:situatedOAuthScopes(routeEnv.COGENTIA_MCP_OAUTH_PROFILE),message:Array.isArray(payload)?null:payload});
       // Fixed fields only: no token, actor, client ID, arguments or result data.
       console.info(JSON.stringify({kind:'mcp-identity-admission',credential_present:!!req.headers.authorization,
         token_context_present:!!transport.oauthIdentityToken,admitted:!!identity,rejection_status:failure?.status??null}));
@@ -997,14 +1029,14 @@ async function handleMcpPost(req, res) {
   }
   if (Array.isArray(payload)) {
     const responses = (await Promise.all(payload.map(async message => {
-      const response=modernHeaderError(message) || await core.handleJsonRpc(message, transport);
+      const response=modernHeaderError(message) || await routeCore.handleJsonRpc(message, transport);
       observeEvents(message,response,200);
       return response;
     }))).filter(Boolean);
     if (!responses.length) return sendNoContent(res, 202);
     return sendJson(res, 200, responses);
   }
-  const response = modernHeaderError(payload) || await core.handleJsonRpc(payload, transport);
+  const response = modernHeaderError(payload) || await routeCore.handleJsonRpc(payload, transport);
   observeEvents(payload,response,response?.error?.code===-32020?400:response?200:202);
   if (!response) return sendNoContent(res, 202);
   const version = response?.result?._meta?.["io.modelcontextprotocol/protocolVersion"]
@@ -3947,14 +3979,14 @@ function truncateGuideText(text, budget) {
   return `${slice.slice(0, lastBreak > 256 ? lastBreak + 1 : maxChars).trim()}...`;
 }
 
-function sendSseInfo(req, res) {
+function sendSseInfo(req, res,routeCore=core,postPath="/mcp") {
   writeSseHeaders(res);
   sendSse(res, "endpoint", {
-    protocolVersion: core.initialize({}).protocolVersion,
+    protocolVersion: routeCore.initialize({}).protocolVersion,
     capabilities: { tools: { listChanged: false } },
     serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
-    instructions: core.initialize({}).instructions,
-    post: "/mcp",
+    instructions: routeCore.initialize({}).instructions,
+    post: postPath,
   });
   const keepAlive = setInterval(() => sendSse(res, "keepalive", {}), 30000);
   req.on("close", () => clearInterval(keepAlive));

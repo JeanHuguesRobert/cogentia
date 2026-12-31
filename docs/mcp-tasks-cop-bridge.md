@@ -1010,6 +1010,38 @@ The existing Supabase result delivery and MCP Events runtime remain
 Supabase-profile-specific in this increment; they are not silently
 enabled for the new profile.
 
+#### Transitional parallel discovery on the same HTTP listener
+
+The existing `/mcp` resource keeps its issuer, resource audience, scopes
+and all established clients. Different clients negotiate different OAuth
+profiles; a single discovery response cannot reliably select two issuers
+and two scope sets for clients which select only one authorization server.
+The #368 qualification resource is therefore `/mcp/cimd`, enabled by
+`COGENTIA_MCP_CIMD_ISSUER=https://id.acorsica.org/api/auth` in the
+existing MCP service. It has its own RFC 9728 metadata at
+`/.well-known/oauth-protected-resource/mcp/cimd` and exact resource
+audience, with the same HTTP dispatcher, Core implementation, existing
+personal Twin directory and current per-instance admission policy.
+No second runtime service, database, or authority registry is introduced.
+The Normal projection uses the Better Auth profile, not the historical
+JHN administration credential. The Supabase-specific Events and COP
+result/offer features remain on their established profile until their
+admission is generalized. The provider must list the new exact resource.
+With the flag absent, both the new MCP route and its metadata return 404.
+
+The parallel HTTP regression test exercises both profiles in a single
+listener, authenticates the historical Supabase token, authenticates a
+CIMD token on the new resource, rejects cross-resource tokens and checks
+selective CIMD client revocation without affecting the Supabase session.
+Owner: #368. Activation criterion: provider and edge configured,
+live independent discovery and challenge checks plus preservation of
+historical discovery. Exit criterion: after actual client and enrollment
+qualification, reconcile the canonical Normal endpoint and remove the
+transitional resource/flag when no longer necessary, or document its
+continued purpose explicitly. Do not silently migrate an established
+client or remove its working issuer.
+
+
 There is no cache of current admission, no fallback to the environment
 binding in this mode, and no authority derived from the service credential.
 The adapter passes process-local admission evidence tied to the verified
