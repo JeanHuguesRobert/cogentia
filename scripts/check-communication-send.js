@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
-import { grantSideEffectAuthorization, resetAuthorizationStore } from "./lib/side-effect-authorization.js";
+import { recordEffectAdmission, resetEffectAdmissionStore } from "./lib/effect-admission.js";
 import { prepareCommunicationSend } from "./lib/communication-send.js";
 import { createMcpCore } from "./lib/cogentia-mcp-core.js";
 
-resetAuthorizationStore();
+resetEffectAdmissionStore();
 const prepared = prepareCommunicationSend({ to: ["ext@example.invalid"], subject: "Hello", body: "exact body" });
 assert.equal(prepared.phase, "EXPOSE");
 assert.equal(prepared.exposed_message.body, "exact body");
 assert.match(prepared.note, /no message sent or draft saved/);
 assert.equal(prepared.packet, undefined, "preview must not emit a continuation asking for a grant");
 assert.match(prepared.payload_hash, /^sha256:[a-f0-9]{64}$/);
-assert.throws(() => grantSideEffectAuthorization({
+assert.throws(() => recordEffectAdmission({
   principal: "principal:test", action_class: "gmail.send", target: prepared.target, payload: prepared.payload,
   direct_send_exception: { approved_by_principal: true, payload_hash: prepared.payload_hash, justification: "caller claim", approval_reference: "caller claim" },
 }), (e) => e.error_class === "explicit_send_exception_required");
