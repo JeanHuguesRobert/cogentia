@@ -123,6 +123,54 @@ try{
  console.log('PASS: real legacy hide/reopen; fixed extractor in inactive synthetic tab; normal UTF-8 Markdown download on disk; failed render preserved; active tab unchanged');
 
 
+ // Local synthetic provider navigation: intercept every request in the two
+ // fixture targets. No real ChatGPT account, network or user conversation.
+ const fixtures=new Map();
+ ws.addEventListener('message',e=>{
+   const x=JSON.parse(e.data);if(x.method!=='Fetch.requestPaused'||!fixtures.has(x.sessionId))return;
+   const f=fixtures.get(x.sessionId),p=x.params;
+   const response=p.request.url===f.url
+     ?send('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'}],body:Buffer.from(f.html).toString('base64')},x.sessionId)
+     :send('Fetch.failRequest',{requestId:p.requestId,errorReason:'BlockedByClient'},x.sessionId);
+   response.catch(()=>{});
+ });
+ async function conversationFixture(branch){
+   const initial='data:text/html,concurrency-'+branch;
+   const tab=await sw(`chrome.tabs.create({url:${JSON.stringify(initial)},active:true})`);
+   const target=await until(async()=>(await targets()).find(t=>t.url===initial),'fixture target '+branch);
+   const id=await attach(target);
+   const url='https://chatgpt.com/c/cogentia-local-fixture?branch='+branch;
+   const html='<html><body><main><div><h4 data-conversation-role="user" data-message-id="u1">Question</h4></div><div data-chatgpt-search-message-ids="r-'+branch+'"><h4 data-conversation-role="assistant">Response</h4></div><textarea id="prompt-textarea"></textarea></main></body></html>';
+   fixtures.set(id,{url,html});
+   await send('Fetch.enable',{patterns:[{urlPattern:'*'}]},id);
+   await send('Page.navigate',{url},id);
+   await until(async()=>await ev(id,'location.href==='+JSON.stringify(url)+'&&!!document.querySelector("#prompt-textarea")'),'fixture loaded '+branch);
+   return {id,tab};
+ }
+ const a=await conversationFixture('A');
+ const b=await conversationFixture('B');
+ async function banner(id){
+   const {root}=await send('DOM.getDocument',{depth:-1,pierce:true},id);
+   const walk=(n,fn)=>fn(n)?n:[...(n.children||[]),...(n.shadowRoots||[])].map(c=>walk(c,fn)).find(Boolean);
+   const host=walk(root,n=>n.attributes?.includes('data-cogentia-conversation-concurrency'));
+   if(!host)return null;
+   const card=walk(host,n=>n.attributes?.includes('status'));
+   const button=walk(host,n=>n.nodeName==='BUTTON');
+   if(!card||!button)return null;
+   const {object}=await send('DOM.resolveNode',{nodeId:card.nodeId},id);
+   const r=await send('Runtime.callFunctionOn',{objectId:object.objectId,functionDeclaration:'function(){return this.innerText}',returnByValue:true},id);
+   return {text:r.result.value,button:button.nodeId};
+ }
+ const warning=await until(async()=>{const v=await banner(b.id);return v?.text.includes('Risque de fork')?v:null;},'different rendered boundaries warning');
+ const {model}=await send('DOM.getBoxModel',{nodeId:warning.button},b.id);
+ const x=(model.content[0]+model.content[4])/2,y=(model.content[1]+model.content[5])/2;
+ await send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1},b.id);
+ await send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1},b.id);
+ await until(async()=>(await active()).id===a.tab.id,'explicit peer activation');
+ await sw(`chrome.tabs.remove(${b.tab.id})`);
+ await until(async()=>!(await banner(a.id)),'warning disappears after peer closes');
+ console.log('PASS: duplicate ChatGPT fixture URLs, differing response IDs, actual visible warning and trusted activation, removal after peer closes; all provider requests intercepted');
+
 }finally{
  if(ws)ws.close();if(child&&child.exitCode===null){child.kill();await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(1500)]);if(child.exitCode===null)child.kill('SIGKILL');}
  if(server)server.close();await fs.rm(stage,{recursive:true,force:true,maxRetries:5,retryDelay:100});

@@ -1,3 +1,4 @@
+import {inspectConversationPeers,activateConversationPeer,conversationIdentity} from './conversation-markdown.js';
 import {navigatorPanelSender,showPanel} from './side-panel-controls.js';
 import {activateHint} from './cognitive-switch.js';
 import { createOwnedChatgptTabs } from "./owned-chatgpt-tabs.js";
@@ -432,4 +433,16 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
  if(!navigatorPanelSender(sender,chrome.runtime.id)){reply({ok:false,error:'navigator_sender_required'});return false;}
  showPanel(chrome.sidePanel,sender.tab.windowId).then(()=>reply({ok:true}),e=>reply({ok:false,error:String(e.message)}));
  return true;
+});
+
+// Local-only conversation concurrency; never emitted on the bridge.
+chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+  if(!['cogentia.conversation.peers','cogentia.conversation.activate-peer'].includes(message?.type))return false;
+  if(sender.id!==chrome.runtime.id||sender.frameId!==0||sender.url!==sender.tab?.url||
+     !conversationIdentity(sender.url)){reply({ok:false});return false;}
+  const operation=message.type==='cogentia.conversation.peers'
+    ?inspectConversationPeers(chrome,sender.tab)
+    :activateConversationPeer(chrome,sender.tab,message.targetId);
+  operation.then(result=>reply({ok:true,...result}),()=>reply({ok:false}));
+  return true;
 });

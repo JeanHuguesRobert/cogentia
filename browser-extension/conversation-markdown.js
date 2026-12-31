@@ -59,6 +59,63 @@ export function readRenderedTurnBoundary(expectedUrl){
     composer_present:composer,generating,busy,final,render_failed:renderFailed};
 }
 
+// A conversation identity is independent of URL search parameters or fragment.
+export function conversationIdentity(value){
+  if(!isConversationUrl(value))return null;
+  return new URL(value).pathname.split('/')[2];
+}
+
+// Compare only observed rendered boundary metadata, never message text.
+// Different boundaries imply a risk of stale continuation, not a proven server fork.
+export function compareConversationBoundaries(local,peer){
+  if(peer?.state==='generating'||peer?.state==='user_message_observed')return 'active';
+  const idle=x=>['completed_observed','idle_observed'].includes(x?.state);
+  if(!idle(local)||!idle(peer))return 'unknown';
+  if(local.user_key&&peer.user_key&&local.user_key!==peer.user_key)return 'different';
+  if(local.response_ids?.length&&peer.response_ids?.length){
+    const same=JSON.stringify([...new Set(local.response_ids)].sort())===JSON.stringify([...new Set(peer.response_ids)].sort());
+    return same?'same':'different';
+  }
+  return 'unknown';
+}
+
+export async function inspectConversationPeers(browser,source){
+  const key=conversationIdentity(source?.url);
+  if(!key||!Number.isSafeInteger(source.id)||source.pendingUrl)return {peers:[]};
+  const peers=(await browser.tabs.query({})).filter(t=>t.id!==source.id&&conversationIdentity(t.url)===key&&!t.pendingUrl);
+  if(!peers.length)return {peers:[]};
+  const read=async t=>{
+    if(t.discarded||t.frozen)return null;
+    let timer;
+    try{
+      // An unavailable or sleeping peer must not suppress the duplicate warning.
+      const result=await Promise.race([
+        browser.scripting.executeScript({target:{tabId:t.id,frameIds:[0]},func:readRenderedTurnBoundary,args:[t.url]}),
+        new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2000);})
+      ]);
+      const current=await browser.tabs.get(t.id);
+      if(current.url===t.url&&!current.pendingUrl)return result?.[0]?.result;
+    }catch{}finally{clearTimeout(timer);}
+    return null;
+  };
+  const [local,...observed]=await Promise.all([source,...peers].map(read));
+  const current=await browser.tabs.get(source.id);
+  if(current.url!==source.url||current.pendingUrl)return {peers:[]};
+  const live=await browser.tabs.query({});
+  return {peers:peers.flatMap((t,i)=>live.some(n=>n.id===t.id&&n.url===t.url&&!n.pendingUrl)
+    ?[{id:t.id,windowId:t.windowId,relation:compareConversationBoundaries(local,observed[i])}]:[])};
+}
+
+// The explicit user gesture may only activate another tab of this conversation.
+export async function activateConversationPeer(browser,source,targetId){
+  const key=conversationIdentity(source?.url);
+  if(!key||!Number.isSafeInteger(targetId)||targetId===source.id)throw Error('invalid_peer');
+  const current=await browser.tabs.get(source.id),target=await browser.tabs.get(targetId);
+  if(current.url!==source.url||current.pendingUrl||target.pendingUrl||conversationIdentity(target.url)!==key)throw Error('peer_changed');
+  await browser.tabs.update(target.id,{active:true});
+  await browser.windows.update(target.windowId,{focused:true});
+}
+
 export function conversationMarkdown(snapshot,asOf=new Date().toISOString()){
   if(!snapshot?.messages?.length)throw Error('Aucun message trouvé dans le DOM.');
   const failed=snapshot.messages.filter(m=>m.renderFailed||!m.text).length;

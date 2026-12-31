@@ -2292,3 +2292,33 @@ Related regression test: `scripts/lib/browser-rendered-composition.test.js` — 
 ### Semantic revision of an existing Substack article (2026-12-28, #291 / Ubikia #45)
 
 The Navigation Assistant now includes the bounded [published-article revision recipe](substack-draft-navigation.md#réviser-un-article-déjà-publié--28-décembre-2026-ubikia-45-navigation-291). It prepares typed additive changes against the verified public baseline and the native editor snapshot; it preserves existing nodes, validates the effect independently, and leaves Update to the author. Observation of the resulting public HTML is separate from the editor effect. The existing Ubikia appearance remains the same; successive snapshots and directed editorial links are recorded idempotently. Reuse this library and the existing tab lease, not an ad hoc sequence of clicks or a second publication.
+
+
+## Local conversation concurrency warning (31 December 2026; #341 / #167)
+
+The 1.0.34 Chromium extension compares ChatGPT conversation identity across
+tabs in the same browser profile (ignoring URL search and fragment). A local
+banner appears for a duplicate and lets the operator explicitly activate
+a peer, with its conversation identity revalidated. For duplicate tabs only,
+it reuses the rendered turn-boundary observer to distinguish another tab's
+observed activity or differing message identifiers. Missing/unfinished or
+unavailable observations remain unknown; differences are evidence of
+different visible boundaries, not proof of a server-side fork or which
+branch is authoritative. The banner refreshes on focus and every five
+seconds while visible; it is advisory, not a send lock. No tab is closed,
+refreshed, or message submitted automatically. No message content, peer
+identifiers or results are sent to the gateway by this feature; no new
+permission, registry, inference or service is required. Separate browser
+profiles, other devices and the native Android client are not covered by
+this increment.
+
+Qualification: extension unit tests, including identity normalization,
+different and unknown boundaries, active peer and target revalidation;
+the isolated Chromium fixture in
+`scripts/check-cognitive-switch-browser.js` intercepts every request in two
+synthetic ChatGPT targets, checks the visible divergence banner, actual
+trusted peer activation and removal when the peer closes. Publication,
+installation convergence and operation on the Principal's already-open
+provider pages are separate observations. Existing pages may need to be
+reopened or refreshed after extension reload; do not reload conversations
+with unsent work on the Principal's behalf.

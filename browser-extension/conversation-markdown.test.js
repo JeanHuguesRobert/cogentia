@@ -81,3 +81,26 @@ test('turn boundary uses rendered roles and final response identity without read
  const old=element({'data-message-author-role':'assistant','data-message-id':'legacy-1'},{closest:()=>null});
  assert.equal(run({nodes:[],legacy:[old]}).state,'idle_observed');
 });
+
+test('conversation concurrency compares identities and observable boundaries only',async()=>{
+ const {conversationIdentity,compareConversationBoundaries,inspectConversationPeers,activateConversationPeer}=await import('./conversation-markdown.js');
+ const a={id:1,windowId:1,url:'https://chatgpt.com/c/abc?src=history'},b={id:2,windowId:2,url:'https://chatgpt.com/c/abc#other'},c={id:3,windowId:1,url:'https://chatgpt.com/c/xyz'};
+ assert.equal(conversationIdentity(a.url),conversationIdentity(b.url));
+ assert.notEqual(conversationIdentity(a.url),conversationIdentity(c.url));
+ assert.equal(conversationIdentity('https://example.com/c/abc'),null);
+ const idle=(u,r)=>({state:'completed_observed',user_key:u,response_ids:r});
+ assert.equal(compareConversationBoundaries(idle('u',['r']),idle('u',['r'])),'same');
+ assert.equal(compareConversationBoundaries(idle('u',['r']),idle('u',['s'])),'different');
+ assert.equal(compareConversationBoundaries(idle('u',['r']),idle('v',[])),'different');
+ assert.equal(compareConversationBoundaries(idle('u',[]),idle('u',[])),'unknown');
+ assert.equal(compareConversationBoundaries(idle('u',['r']),{state:'generating'}),'active');
+ assert.equal(compareConversationBoundaries(idle('u',['r']),null),'unknown');
+ let tabs=[a,b,c],calls=[];
+ const browser={tabs:{query:async()=>tabs,get:async id=>tabs.find(t=>t.id===id),update:async(id,v)=>calls.push([id,v])},windows:{update:async(id,v)=>calls.push([id,v])},scripting:{executeScript:async({target})=>[{result:idle('u',[String(target.tabId)])}]}};
+ assert.deepEqual(await inspectConversationPeers(browser,a),{peers:[{id:2,windowId:2,relation:'different'}]});
+ await activateConversationPeer(browser,a,2);
+ assert.deepEqual(calls,[[2,{active:true}],[2,{focused:true}]]);
+ await assert.rejects(activateConversationPeer(browser,a,3),/peer_changed/);
+ tabs=[a,{...b,discarded:true},c];assert.deepEqual(await inspectConversationPeers(browser,a),{peers:[{id:2,windowId:2,relation:'unknown'}]});
+ tabs=[a,c];assert.deepEqual(await inspectConversationPeers(browser,a),{peers:[]});
+});
