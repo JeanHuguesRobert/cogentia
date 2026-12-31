@@ -90,7 +90,13 @@ export function withVerifiedHop(row, at = nowIso(), extra = {}) {
   if (!row || typeof row !== "object") return row;
   const packet = row.packet && typeof row.packet === "object"
     ? structuredClone(row.packet)
-    : asDecisionAdmission(row);
+    : (asExposeContinuation({
+        ok: true,
+        action_class: row.action_class || "external-effect",
+        target: row.target || null,
+        payload_hash: row.payload_hash || null,
+        payload: row.payload || {},
+      }).packet);
   packet.envelope = packet.envelope || {};
   packet.envelope.status = "completed";
   packet.envelope.hops = Array.isArray(packet.envelope.hops) ? packet.envelope.hops : [];
