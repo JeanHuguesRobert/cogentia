@@ -21,7 +21,7 @@ export function executionArguments(script,euid=process.getuid?.()){
 }
 export function effectHash(r){
   return sha(stable({capability:'host.process.run',target:r.target,command:r.script,
-    args:[],timeout_ms:r.timeout_ms??null,execution_mode:'super',provider:r.provider}));
+    args:[],timeout_ms:r.timeout_ms??120000,execution_mode:'super',provider:r.provider}));
 }
 /** Never trust a root execution admission writable by the unprivileged script actor.
  * The root-owned state directory is an issuer boundary, not a second mandate.
