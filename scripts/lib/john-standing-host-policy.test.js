@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {STANDING_ADMIN_PROFILE,STANDING_GENERAL_HOST_PROFILE,STANDING_DIAGNOSTIC_PROFILE,
  administrativePolicy,matchesStandingOperation,matchesStandingAdministrativePolicy,ADMIN_EFFECT_CLASSES,isNormalHostPair} from './john-standing-host-policy.js';
 import {validNormalWorkRoute,routeInSignedScope} from './commissioned-work-routes.js';
+import {projectPurposeDomainAct,PURPOSE_DOMAIN_DELEGATION_KIND} from '../../../inseme/packages/cop-core/src/purpose-domain-delegation.js';
 const normal={profile:STANDING_GENERAL_HOST_PROFILE,capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'};
 const superRoute={...STANDING_ADMIN_PROFILE,mandate_version:'v10'};
 const mandate=()=>({version:'v10',scope:{standing_operations:[normal,{...STANDING_ADMIN_PROFILE}],administrative_policy:administrativePolicy()}});
@@ -56,4 +57,38 @@ test('shared normal route compatibility never substitutes for the signed scope',
  const browser={capability:'browser.navigation.instances',target:'node:fracta2',provider:'navigation-gateway',execution_mode:'normal'};
  assert.equal(routeInSignedScope({allowed_actions:[browser.capability]},browser),true);
  assert.equal(routeInSignedScope({allowed_actions:[]},browser),false);
+});
+
+// #285: compare the proposed semantic management model with the existing
+// ratified administrative policy. These are situated synthetic descriptions,
+// not a shell classifier, issuance, permission or provider-dispatch path.
+test('KYS case: one management purpose across means, with signed controls still binding',()=>{
+ const m=mandate(), policy=m.scope.administrative_policy;
+ const domain='domain:fracta2-managed-infrastructure',purpose='purpose:technical-administration';
+ const draft={kind:PURPOSE_DOMAIN_DELEGATION_KIND,entrusted:[{domain_ref:domain,purpose_ref:purpose}],
+  prohibited:policy.excluded_classes,reserved:[]};
+ const act={capability:'host.process.run',domain_refs:[domain],purpose_ref:purpose,
+  effect_classes:['service_installation_configuration_and_deployment']};
+ for(const capability of [act.capability,'fixture.new.deployment.instrument']){
+  const projected=projectPurposeDomainAct(draft,{...act,capability});
+  assert.equal(projected.decision,'ordinary_candidate');
+  assert.equal(projected.grants_authority,false);assert.equal(projected.executes,false);
+ }
+ assert.equal(projectPurposeDomainAct(draft,{...act,domain_refs:['domain:unrelated-node']}).decision,'outside_domain');
+ assert.equal(projectPurposeDomainAct(draft,{...act,purpose_ref:'purpose:unrelated'}).decision,'outside_domain');
+ for(const excluded of policy.excluded_classes){
+  const result=projectPurposeDomainAct(draft,{...act,effect_classes:[...act.effect_classes,excluded]});
+  assert.equal(result.decision,'prohibited',excluded);assert.equal(result.grants_authority,false);
+ }
+ // An ordinary candidate must not be interpreted as permission to use an
+ // unratified adapter or target. The current signed conditions are independent.
+ assert.equal(matchesStandingAdministrativePolicy(m,superRoute),true);
+ assert.equal(matchesStandingAdministrativePolicy(m,{...superRoute,provider:'fixture-new-provider'}),false);
+ assert.equal(matchesStandingAdministrativePolicy(m,{...superRoute,target:'node:other'}),false);
+ // The experimental projection does not express a closed list of special
+ // powers. This concrete mismatch prevents claiming an equivalent migration.
+ const novel='fixture_unclassified_administrative_effect';
+ assert.equal(ADMIN_EFFECT_CLASSES.includes(novel),false);
+ const candidate=projectPurposeDomainAct(draft,{...act,effect_classes:[novel]});
+ assert.equal(candidate.decision,'ordinary_candidate');assert.equal(candidate.grants_authority,false);
 });
