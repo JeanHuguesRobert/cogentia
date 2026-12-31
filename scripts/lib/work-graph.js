@@ -6,7 +6,7 @@ import {promisify} from 'node:util';
 import {openCpsArchive} from './cps-artifact-source.js';
 import {upstream,downstream} from './dependency-janus.js';
 const exec=promisify(execFile), marker='<!-- cogentia:work-graph -->';
-const predicates=new Set(['has_part','depends_on','references','derived_from','supersedes','contradicts']);
+const predicates=new Set(['has_part','depends_on','references','derived_from','supersedes','contradicts','materializes']);
 const issuePattern=/^https:\/\/github\.com\/([a-z0-9_.-]+\/[a-z0-9_.-]+)\/issues\/([1-9]\d*)(?:::([a-z0-9][a-z0-9_-]{0,79}))?$/i;
 export function workId(raw){
  const s=String(raw||'').trim().replace(/^([\w.-]+\/[\w.-]+)#([1-9]\d*)(?=::|$)/,'https://github.com/$1/issues/$2');
@@ -27,6 +27,7 @@ export function normalizeWorkDeclaration(raw){
  if(!['relate','unrelate'].includes(op)||!predicates.has(raw.predicate)||Object.keys(raw).some(k=>!['op','subject','predicate','object'].includes(k)))throw Error('invalid_relation');
  const object=workId(raw.object);
  if(subject===object)throw Error('self_relation');
+ if(raw.predicate==='materializes'&&(subject.includes('::')||!object.includes('::')||owner(object)===subject))throw Error('invalid_materialization');
  return {op,subject,predicate:raw.predicate,object};
 }
 export function declarationBody(raw){return marker+'\n~~~json\n'+JSON.stringify(normalizeWorkDeclaration(raw))+'\n~~~';}
@@ -125,12 +126,19 @@ export async function archiveWorkRows({archive,admitted}={}){
 function allowedRepo(repo,admitted,scope){const p=admitted.get(repo);return p==='public'||(scope==='private'&&p==='private');}
 export function projectWorkGraph(rows,coverage,admitted,{scope='public',id=null,direction=null,depth=4,detail='full'}={}){
  if(!['public','private'].includes(scope)||!['summary','full'].includes(detail))throw Error('invalid_graph_view');
- const nodes=new Map(),relations=[];
+ const nodes=new Map();let relations=[];
  const visible=id=>allowedRepo(repoOf(id),admitted,scope);
  for(const row of rows.values()){
   if(!visible(row.node.id)||row.node.state!=='open')continue;
   nodes.set(row.node.id,row.node);
   for(const n of row.locals)nodes.set(n.id,n);
+ }
+ // A materialized work can outlive its original owning Issue. Include only
+ // the explicitly referenced local work from a retained historical observation.
+ for(const row of rows.values())if(nodes.has(row.node.id))for(const e of row.edges){
+  if(e.predicate!=='materializes'||!visible(e.object)||nodes.has(e.object))continue;
+  const local=rows.get(owner(e.object))?.locals.find(n=>n.id===e.object);
+  if(local)nodes.set(local.id,local);
  }
  for(const row of rows.values())for(const edge of [...row.edges,...row.candidates]){
   if(!nodes.has(edge.subject)||!visible(edge.object))continue;
@@ -141,15 +149,37 @@ export function projectWorkGraph(rows,coverage,admitted,{scope='public',id=null,
   }
   if(nodes.has(edge.object))relations.push(edge);
  }
+ // Resolve an explicit, unambiguous incarnation without copying its source
+ // description or dependency declarations. Conflicts stay as inspectable
+ // relations; never choose an incarnation by arrival order.
+ const byIssue=new Map(),byWork=new Map(),aliases=new Map();
+ for(const edge of relations)if(edge.predicate==='materializes'){
+  const a=byIssue.get(edge.subject)||[],b=byWork.get(edge.object)||[];
+  a.push(edge);b.push(edge);byIssue.set(edge.subject,a);byWork.set(edge.object,b);
+ }
+ for(const [issue,edges] of byIssue){
+  if(edges.length!==1)continue;
+  const edge=edges[0],local=nodes.get(edge.object),actual=nodes.get(issue);
+  if(byWork.get(edge.object).length!==1||local?.kind!=='potential_work'||actual?.kind!=='issue')continue;
+  aliases.set(issue,local.id);
+  nodes.set(local.id,{...local,kind:'materialized_work',state:actual.state,materialization:{id:issue,url:actual.url,source:edge.source,observed_at:actual.observed_at}});
+  nodes.delete(issue);
+ }
+ const canonical=x=>aliases.get(x)||x;
+ relations=relations.filter(e=>!(e.predicate==='materializes'&&aliases.get(e.subject)===e.object)).map(e=>{
+  const subject=canonical(e.subject),object=canonical(e.object);
+  return subject===e.subject&&object===e.object?e:{...e,subject,object,asserted_subject:e.subject,asserted_object:e.object};
+ });
  const meta=[...admitted].filter(([r])=>allowedRepo(r,admitted,scope)).map(([r])=>coverage.get(r)||{repository:r,status:'not_observed',observed_at:null});
  const report={ok:true,coverage:meta,complete:meta.length>0&&meta.every(x=>x.status==='live'),summary:{entities:nodes.size,relations:relations.length},
   entities:[...nodes.values()],relations};
  if(id!==null){
-  id=workId(id);
+  const requested=workId(id);id=canonical(requested);
+  const lookup=requested===id?{}:{requested_id:requested};
   if(!nodes.has(id))return {ok:false,error:'not_observed'};
   if(direction&&!['upstream','downstream'].includes(direction))throw Error('invalid_direction');
-  if(direction)return {ok:true,entity:nodes.get(id),...((direction==='upstream'?upstream:downstream)(relations,id,{depth})),coverage:meta,complete:report.complete};
-  return {ok:true,entity:nodes.get(id),incoming:relations.filter(r=>r.object===id),outgoing:relations.filter(r=>r.subject===id),coverage:meta,complete:report.complete};
+  if(direction)return {ok:true,...lookup,entity:nodes.get(id),...((direction==='upstream'?upstream:downstream)(relations,id,{depth})),coverage:meta,complete:report.complete};
+  return {ok:true,...lookup,entity:nodes.get(id),incoming:relations.filter(r=>r.object===id),outgoing:relations.filter(r=>r.subject===id),coverage:meta,complete:report.complete};
  }
  if(detail==='summary'){delete report.entities;delete report.relations;}
  return report;
@@ -160,6 +190,18 @@ export function createWorkGraph({source=githubWorkSource,loadArchive=archiveWork
  async function initialize(admitted){
   if(!boot)boot=loadArchive({admitted}).then(x=>{rows=x.rows;coverage=x.coverage;}).catch(()=>{});
   await boot;
+ }
+ // Retrieve an explicitly referenced historical owner only when absent from
+ // the open projection. No broad historical scan and no hidden endpoint read.
+ async function hydrateMaterializations(admitted,scope){
+  const needed=new Set();
+  for(const row of rows.values())if(row.node.state==='open'&&allowedRepo(row.node.repository,admitted,scope))
+   for(const e of row.edges)if(e.predicate==='materializes'&&allowedRepo(repoOf(e.object),admitted,scope)&&!rows.has(owner(e.object)))needed.add(owner(e.object));
+  if(!needed.size)return;
+  await serial(async()=>{for(const id of needed){
+   if(rows.has(id))continue;
+   try{const row=projectIssue(await source.issue(id),now().toISOString());if(row.node.id===id)rows.set(id,row);}catch{/* unresolved remains explicit */}
+  }});
  }
  async function refresh(admitted){
   await initialize(admitted);
@@ -204,6 +246,7 @@ export function createWorkGraph({source=githubWorkSource,loadArchive=archiveWork
     });
    }else if(options.refresh||rows.size===0)await refresh(admitted);
    else if(options.autoRefresh!==false&&now().getTime()-lastRefresh>=refreshMs&&!inflight)void refresh(admitted).catch(()=>{});
+   await hydrateMaterializations(admitted,options.scope||'public');
    return projectWorkGraph(rows,coverage,admitted,options);
   },
   async write(admitted,raw){

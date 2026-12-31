@@ -743,7 +743,14 @@ JHN/admin admission applies, with both endpoints filtered before exposure.
 The existing host-local JHN credential binding is reused, not duplicated.
 CLI --local selects the trusted local capability instead of the daemon.
 A potential work has a stable local label in its owning Issue; no new
-Issue is required. Relations may be withdrawn, without erasing history.
+Issue is required. When a new Issue embodies an existing local work, declare
+`work relate NEW_ISSUE materializes OWNER_ISSUE::local-label`. The local work
+keeps its logical identity and original description; the Issue is its
+materialization. An unambiguous admitted declaration resolves both identifiers
+to the same work, with the original relation sources and materialization
+comment retained. A closed owner is retrieved only when explicitly referenced
+and needed. Conflicting or unobserved incarnations remain distinct rather than
+being merged by guesswork. Relations may be withdrawn, without erasing history.
 Prose references are potential_reference, never automatically depends_on.
 Janus traverses declared dependencies. No work commissioning, authority
 grant, automatic launch or independent persistent graph store is implied.

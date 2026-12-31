@@ -639,7 +639,7 @@ export const TOOLS = [
     inputSchema:{type:"object",properties:{
       op:{type:"string",enum:["declare","relate","unrelate"]},subject:{type:"string",maxLength:500},
       label:{type:"string",maxLength:240},state:{type:"string",maxLength:120},
-      predicate:{type:"string",enum:["has_part","depends_on","references","derived_from","supersedes","contradicts"]},
+      predicate:{type:"string",enum:["has_part","depends_on","references","derived_from","supersedes","contradicts","materializes"]},
       object:{type:"string",maxLength:500}
     },required:["op","subject"],additionalProperties:false}
   },

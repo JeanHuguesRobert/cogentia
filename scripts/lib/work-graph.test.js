@@ -75,3 +75,29 @@ test('archive fallback remains labelled as such; refresh only changed issues; fa
  await g.read(admitted,{refresh:true});assert.equal(f.counts().reads,2);
  fail=true;const b=await g.read(admitted,{refresh:true});assert.equal(b.complete,false);assert.equal(b.summary.entities,2);assert.equal(b.coverage[0].status,'unavailable');
 });
+test('materialization retains one logical work and both sources, including after parent closes',async()=>{
+ const f=fixture(),g=f.graph(),local=p(1)+'::future';
+ await g.write(admitted,{op:'declare',subject:local,label:'Original description',state:'reserved'});
+ const incarnation=await g.write(admitted,{op:'relate',subject:p(2),predicate:'materializes',object:local});
+ const prior=await g.write(admitted,{op:'relate',subject:local,predicate:'depends_on',object:p(4)});
+ let result=await g.read(admitted,{refresh:true,id:p(2),direction:'upstream'});
+ assert.equal(result.requested_id,p(2));assert.equal(result.entity.id,local);assert.equal(result.entity.label,'Original description');
+ assert.equal(result.entity.materialization.source,incarnation.source);assert.equal(result.entries[0].id,p(4));assert.equal(result.entries[0].via[0].source,prior.source);
+ let full=await g.read(admitted);assert(!full.entities.some(n=>n.id===p(2)));assert.equal(full.entities.filter(n=>n.id===local).length,1);
+ f.data.get(p(1)).issue.state='closed';
+ const rebuilt=f.graph();result=await rebuilt.read(admitted,{refresh:true,id:p(2),direction:'upstream'});
+ assert.equal(result.entity.id,local);assert.equal(result.entries[0].via[0].source,prior.source);
+ assert.equal((await rebuilt.read(admitted,{id:p(4),direction:'downstream'})).entries[0].id,local);
+ full=await rebuilt.read(admitted);assert(!full.entities.some(n=>n.id===p(1)));
+ assert.throws(()=>normalizeWorkDeclaration({op:'relate',subject:local,predicate:'materializes',object:p(2)}),/invalid_materialization/);
+});
+test('conflicting incarnations remain distinct; private materialization cannot change public identity',async()=>{
+ const f=fixture(),g=f.graph(),local=p(1)+'::future';
+ await g.write(admitted,{op:'declare',subject:local,label:'Future'});
+ await g.write(admitted,{op:'relate',subject:q(3),predicate:'materializes',object:local});
+ let pub=await g.read(admitted,{refresh:true});assert.equal(pub.entities.find(n=>n.id===local).kind,'potential_work');assert(!JSON.stringify(pub).includes('owner/private'));
+ await g.write(admitted,{op:'relate',subject:p(2),predicate:'materializes',object:local});
+ pub=await g.read(admitted,{refresh:true});assert.equal(pub.entities.find(n=>n.id===local).kind,'materialized_work');
+ const priv=await g.read(admitted,{scope:'private'});assert.equal(priv.entities.find(n=>n.id===local).kind,'potential_work');
+ assert.equal(priv.relations.filter(e=>e.predicate==='materializes').length,2);
+});
