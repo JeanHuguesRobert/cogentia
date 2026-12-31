@@ -343,6 +343,7 @@ export async function runJohnRequest(request, options = {}) {
   ) {
     const registry = options.registry || createCapabilityRegistry(options.capabilities || []);
     let reasoner = options.reasoner;
+    let admittedDeterministicAct = false;
 
     if (!reasoner) {
       if (request.handler.kind === "capability_once" || request.handler.kind === "capability_once_bounded") {
@@ -373,6 +374,7 @@ export async function runJohnRequest(request, options = {}) {
             : bounded ? "canonical_bounded_capability_required" : "read_only_capability_required";
           reasoner = { nextStep: async () => ({ kind: "stop", reason }) };
         } else {
+          admittedDeterministicAct = approved;
           reasoner = { nextStep: async (state) => {
             const prior = state.observations.find(item => item.type === "capability_result" && item.capability === selected.name);
             const denied = state.observations.find(item => item.type === "capability_denied" && item.capability === selected.name);
@@ -409,11 +411,12 @@ export async function runJohnRequest(request, options = {}) {
       reasoner,
       reviewer: options.reviewer,
       requiredEventHandlers: options.requiredEventHandlers,
-      // Pass through the explicit required-event policy. The bounded
-      // browser ChatGPT recipe already supplies requiredEvents:false; if
-      // ignored, its literal prompt text may spuriously demand
-      // orientation.required without a configured handler.
-      requiredEvents: options.requiredEvents,
+      // For a trusted, already-admitted exact Act, the descriptive prompt
+      // labels the operation; it is not a new cognitive task. The lexical
+      // reasoning policy must not interpret that label as an orientation
+      // request. Explicit required-event policies still apply. Admission,
+      // argument validation, effect limits and accounting are unchanged.
+      requiredEvents: options.requiredEvents ?? (admittedDeterministicAct ? false : undefined),
       clock: options.clock || Date.now,
     });
 

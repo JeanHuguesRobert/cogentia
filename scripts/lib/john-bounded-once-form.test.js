@@ -58,3 +58,22 @@ test('bounded deterministic dispatch is capability-neutral, never an authority g
  assert.equal(failed.some(x=>x.type==='john.run.completed'),false);
  assert.equal(failed.find(x=>x.type==='john.accounting.settled').data.internal_effects,1);
 });
+
+
+test('admitted deterministic form dispatch does not classify the descriptive prompt as a new reasoning task',async()=>{
+ let calls=0;
+ const operation={...cap,async execute(args){calls++;assert.deepEqual(args,input);return {ok:true,submitted:false}}};
+ const request={...req,request_id:'bounded-form-cps-label',input:{...req.input,
+  prompt:'Insérer uniquement la consigne de reprise du CPS #402 dans le nouveau champ de rédaction ChatGPT identifié. Ne pas soumettre le message.'}};
+ const opts={capabilities:[operation],allowedCapabilities:[cap.name],maxInternalEffects:1,approvedBoundedOnceCapability:cap.name};
+ const result=await runJohnRequest(request,opts);
+ assert.equal(calls,1,JSON.stringify(result.filter(e=>e.type==='john.run.failed').map(e=>e.data?.data?.code)));
+ assert.ok(result.some(e=>e.type==='john.run.completed'));
+ assert.equal(result.find(e=>e.type==='john.accounting.settled').data.internal_effects,1);
+ // The caller cannot obtain this execution path without the existing trusted admission.
+ const denied=await runJohnRequest(request,{...opts,approvedBoundedOnceCapability:undefined});
+ assert.equal(calls,1);assert.ok(!denied.some(e=>e.type==='john.run.completed'));
+ // A deliberately supplied required-event policy remains effective.
+ const explicit=await runJohnRequest(request,{...opts,requiredEvents:['orientation.required']});
+ assert.equal(calls,1);assert.equal(explicit.find(e=>e.type==='john.run.failed')?.data?.data?.code,'required_event_handler_missing');
+});
