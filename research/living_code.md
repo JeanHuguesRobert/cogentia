@@ -4,8 +4,8 @@ subtitle: "De la livraison de versions à la convergence opérationnelle de main
 author: Jean Hugues Noël Robert, baron Mariani
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: '2026-12-22'
-last_modified_at: '2026-12-26'
-version: '0.3'
+last_modified_at: '2026-12-31'
+version: '0.4'
 status: "working-paper — décision de principe adoptée ; migration à qualifier"
 license: CC BY-SA 4.0
 language: fr
@@ -69,6 +69,18 @@ d'Operium.
   reproductibles, les redémarrages et reconstructions sans effet utile.
 - Préserver les données uniques, les preuves, les travaux en cours et les
   frontières d'autorité effectivement nécessaires.
+
+**Clarification du Principal, 31 décembre 2026.** Aucune nouvelle branche
+non canonique sur GitHub en Mode Super Agile. Les Feature Flags sont le moyen
+privilégié de remonter tôt sur main des fonctionnalités incomplètes ou
+expérimentales sans les activer nécessairement. Une branche exceptionnellement
+nécessaire reste locale à Fracta2, sans push ni exposition publique ; après
+réussite des tests pertinents pour l'intégration, intégrer dans main, publier
+main, converger et retirer la branche devenue inutile. Les branches distantes
+préexistantes sont à réconcilier sans perdre leurs acquis uniques. La
+[politique Engineering](../instructions/AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests)
+porte la règle opérationnelle ; ni nouveau système de flags ni cycle de
+livraison indépendant.
 
 La branche main désigne la source désirée, non une promesse que tous les
 processus distribués changent simultanément. Une divergence observée est une

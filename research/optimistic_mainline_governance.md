@@ -309,24 +309,19 @@ The point is not to mechanically choose the most conservative container. Choose 
 
 ## 6. When to use a branch or PR
 
-Branches and PRs should remain available for cases where isolation or formal review has real value.
+**Current rule under Super Agile (Principal decision, 2026-12-31).**
+The [Engineering policy](../instructions/AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests)
+supersedes earlier branch/PR guidance in this historical method note.
+Never create a new noncanonical GitHub branch. Prefer direct main integration
+with Feature Flags for incomplete or experimental features. An exceptional
+branch requires the existing specific approval and stays private on Fracta2:
+no push and no public serving. Integrate once relevant tests pass, publish
+main, and retire the branch after preserving unique work. Review does not
+require a remote branch; use existing issues and inspectable diffs. Reconcile
+existing remote branches without losing unique contributions.
 
-Use a branch or PR when:
-
-```text
-- Jean Hugues Robert explicitly requests one;
-- external collaboration requires review before integration;
-- repository protection rules prevent direct commits;
-- the change has materially higher Exposure or uncertain propagation;
-- the change touches several subsystems at once;
-- the agent cannot confidently keep the diff inspectable;
-- the change affects public doctrine, legal position, security model, hard-to-recover data migration or major naming;
-- the work is experimental and isolation materially improves the Reality Test or recovery path.
-```
-
-Otherwise, prefer small direct commits to `main`.
-
-A branch is not inherently safer: a large opaque branch can have higher eventual integration risk than a sequence of small visible mainline commits.
+A branch is not inherently safer: a large opaque branch can have higher
+eventual integration risk than a sequence of small visible mainline commits.
 
 ---
 
@@ -437,7 +432,7 @@ This report is not ceremony. It is the operational trace that makes optimistic m
 Reusable instruction:
 
 ```text
-Work directly on the default branch unless I explicitly ask for a branch or PR, or unless isolation materially improves the measured consequence/recovery profile. Apply Optimistic Mainline Governance and Measured Risk: use small inspectable acts, bound Exposure, preserve mandate and source history, validate when available, keep a credible correction/recovery path, and report files changed, expected value, validation, known risks/Exposure, recovery path, residue and next step. Do not minimize risk as an objective in itself: take the smallest sufficient risk needed for useful progress, while respecting hard authority, rights, privacy and third-party boundaries. If an act has high or poorly bounded Exposure, uncertain propagation, hard-to-repair consequences, legal/institutional commitment, protected information, or important OptionLoss, reduce scope or route through stronger review/human validation.
+Work directly on the canonical mainline. Under Super Agile, never create a new noncanonical GitHub branch; prefer Feature Flags, and keep specifically approved exceptional branches private and local to Fracta2 until relevant integration tests pass. Apply Optimistic Mainline Governance and Measured Risk: use small inspectable acts, bound Exposure, preserve mandate and source history, validate when available, keep a credible correction/recovery path, and report files changed, expected value, validation, known risks/Exposure, recovery path, residue and next step. Do not minimize risk as an objective in itself: take the smallest sufficient risk needed for useful progress, while respecting hard authority, rights, privacy and third-party boundaries. If an act has high or poorly bounded Exposure, uncertain propagation, hard-to-repair consequences, legal/institutional commitment, protected information, or important OptionLoss, reduce scope or route through stronger review/human validation.
 If a tool, connector, permission, policy check, API limit, repository rule, file conflict, safety control, or GitHub operation blocks the work, diagnose the exact boundary and perform any still-authorized recovery and integration work first. Preserve partial work; seek a single human judgment only when no proportionate authorized continuation exists. Never bypass a provider refusal or forge COP authority.
 ```
 
@@ -475,7 +470,8 @@ The method is optimistic, not blind.
 Agents may work on main.
 They must not work carelessly on main.
 
-Branches and PRs are exception tools.
+Under Super Agile, exceptional branches stay local to Fracta2.
+Feature Flags enable early integration on main.
 Small direct commits are the normal learning path.
 
 The guardrails are:
