@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import net from 'node:net';
 const socket=process.env.COGENTIA_SUPER_SOCKET||'/run/cogentia-super/broker.sock';
-const [authorization_id,scriptPath,actor,principal,mandate,target='node:fracta2',provider='unix-process']=process.argv.slice(2);
-if(!authorization_id||!scriptPath||!actor||!principal||!mandate){
-  console.error('usage: client.mjs COP_AUTH_ID SCRIPT_FILE ACTOR PRINCIPAL MANDATE [TARGET PROVIDER]');
+const [reservation_id,scriptPath,actor,principal,mandate,target='node:fracta2',provider='unix-process']=process.argv.slice(2);
+if(!reservation_id||!scriptPath||!actor||!principal||!mandate){
+  console.error('usage: client.mjs RESERVATION_ID SCRIPT_FILE ACTOR PRINCIPAL MANDATE [TARGET PROVIDER]');
   process.exit(2);
 }
-const request={op:'run',execution_mode:'super',authorization_id,actor,principal,mandate,target,provider,
+const request={op:'run',execution_mode:'super',reservation_id,actor,principal,mandate,target,provider,
   script:fs.readFileSync(scriptPath,'utf8')};
 const connection=net.createConnection(socket);
 let response='';
