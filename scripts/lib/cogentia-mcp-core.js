@@ -44,7 +44,7 @@ import {HOST_PROCESS,BROWSER_INSTANCES} from "./commissioned-work-routes.js";
 import {executeCommissionedNavigation} from "./commissioned-navigation-executor.js";
 import { createSuperCopClient } from "./super-cop-client.js";
 import { prepareHostProcessRun } from "./host-process-prepare.js";
-import { recordSideEffectExecution, mintSideEffectGrantFromPrepared } from "./side-effect-authorization.js";
+import { recordEffectExecution, prepareEffectAdmission } from "./effect-admission.js";
 import { prepareCommunicationSend } from "./communication-send.js";
 import { createAgentMail } from "./agent-mail.js";
 import { bindAgentMailCaller } from "./agent-mail-auth-binding.js";
@@ -3423,7 +3423,7 @@ export function createMcpCore(env = process.env, extras = {}) {
       case "cogentia_side_effect_grant":
         if (!args.prepared || typeof args.prepared !== "object") throw new Error("prepared is required");
         requireString(args.confirm, "confirm");
-        return mintSideEffectGrantFromPrepared(args.prepared, {
+        return prepareEffectAdmission(args.prepared, {
           principal: auth?.principal_ref || (auth?.auth === "admin" ? "principal:admin" : null),
           confirm: args.confirm,
           actor: auth?.actor,
@@ -3441,7 +3441,7 @@ export function createMcpCore(env = process.env, extras = {}) {
       case "cogentia_side_effect_record":
         requireString(args.action_class, "action_class");
         if (!args.payload || typeof args.payload !== "object") throw new Error("payload is required");
-        return recordSideEffectExecution({
+        return recordEffectExecution({
           authorization: args.side_effect_authorization,
           action_class: args.action_class,
           target: args.target,
