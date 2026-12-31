@@ -13,7 +13,7 @@ import {createHash} from 'node:crypto';
 const sha=s=> 'sha256:'+createHash('sha256').update(s).digest('hex');
 const deny=error=>({ok:false,error,grants_authority:false});
 const MANDATE=STANDING_MANDATE_REF;
-const DB='/var/lib/cogentia-super/canonical-authority.sqlite';
+const DB='/var/lib/cogentia/cop/john-root-v1.sqlite';
 const GRANTS='/var/lib/cogentia-super/authorizations.json';
 
 function effectPayload({command,timeout_ms=15000}){
@@ -108,8 +108,11 @@ export function reserveProposedSuperEffect({store,command,recovery_ref,now=new D
 
 export function prepareRootSuper({command,recovery_ref,now=new Date()}={}){
  if(process.geteuid?.()!==0)return deny('root_required');
- if(!isProtectedFile(fileURLToPath(import.meta.url))||!isProtectedFile(DB,{mode:'private'}))
-   return deny('root_authority_unavailable');
+ if(!isProtectedFile(fileURLToPath(import.meta.url)))return deny('root_authority_unavailable');
+ try{
+  const s=fs.lstatSync(DB);
+  if(!s.isFile()||s.isSymbolicLink()||(s.mode&0o077)!==0)return deny('canonical_authority_store_unavailable');
+ }catch{return deny('canonical_authority_store_unavailable');}
  let store;
  try{store=createSqliteCopEventStore(DB);return reserveProposedSuperEffect({store,command,recovery_ref,now});}
  catch{return deny('root_reservation_failed');}
