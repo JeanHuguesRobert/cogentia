@@ -33,7 +33,7 @@ function fixture({version='v15',expired=false}={}){
 test('active standing mandate derives one exact single-use grant without SSHSIG',()=>{
  const f=fixture();try{
    const mandate=resolveMandate(f.store,f.ref);
-   const pure=composeMandateDerivedGrant({mandate,reservation_id:'reservation:fixture',
+   const pure=composeMandateDerivedGrant({mandate_version:mandate.version,reservation_id:'reservation:fixture',
      payload_hash:'sha256:'+'a'.repeat(64),authorization_id:'sea_fixture',
      recovery_ref:'recovery:test',now});
    assert.equal(pure.ok,true,JSON.stringify(pure));
