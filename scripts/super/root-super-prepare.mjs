@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {canonical} from './principal-effect-issuer.mjs';
 import {isProtectedFile} from './root-principal-effect-issue.mjs';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
-import {evaluateMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
+import {evaluateMandate,resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {STANDING_MANDATE_REF,matchesStandingOperation,matchesStandingAdministrativePolicy,STANDING_ADMIN_PROFILE} from '../lib/john-standing-host-policy.js';
 import {createHash} from 'node:crypto';
@@ -61,14 +61,15 @@ export function reserveProposedSuperEffect({store,command,recovery_ref,now=new D
  if(!store?.listTopic||!store?.append||typeof command!=='string'||!command.trim()||
     Buffer.byteLength(command)>32768||typeof recovery_ref!=='string'||recovery_ref.trim().length<8||
     !Number.isSafeInteger(timeout_ms)||timeout_ms<1||timeout_ms>120000)return deny('proposal_input_invalid');
+ const mandate=resolveMandate(store,MANDATE);
  const grant=evaluateMandate(store,{mandate_ref:MANDATE,expected_principal_ref:'principal:jhn',
    expected_actor_ref:'agent:jhn',capability:'host.process.run',at_time:now});
- if(!grant.granted)return deny(grant.error||'standing_mandate_denied');
+ if(!grant.granted||!mandate)return deny(grant.error||'standing_mandate_denied');
  const operation={...STANDING_ADMIN_PROFILE,capability:'host.process.run',target:'node:fracta2',
    provider:'unix-process',execution_mode:'super'};
- const request={...operation,mandate_version:grant.mandate_version,command};
- if(!matchesStandingOperation(grant.scope,STANDING_ADMIN_PROFILE,request) ||
-    !matchesStandingAdministrativePolicy({...grant,version:grant.mandate_version},request))
+ const request={...operation,mandate_version:mandate.version,command};
+ if(!matchesStandingOperation(mandate.scope,STANDING_ADMIN_PROFILE,request) ||
+    !matchesStandingAdministrativePolicy(mandate,request))
    return deny('administrative_scope_not_ratified');
  const budget_id='budget:'+MANDATE;
  const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id,require_authority_grant:true});
