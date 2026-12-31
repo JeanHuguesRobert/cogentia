@@ -1,3 +1,7 @@
+## 2026-12-31 — Grant d’effet retiré
+
+Le Grant d’effet individuel (`cogentia_side_effect_grant`, registre `authorizations.json`, mint/consume/replay et chaîne d’issuer root) est retiré. L’autorité d’un effet provient désormais du Mandat applicable ; l’identité technique de l’acte est liée au payload canonique et, pour `super`, à la réservation COP. `cogentia_side_effect_record` est conservé comme mécanisme de traçabilité et de règlement d’un reçu observé. Les occurrences historiques ci-dessous décrivent donc des versions antérieures et ne sont plus une spécification du runtime actuel.
+
 ---
 title: Cogentia MCP adapter
 author: unknown
