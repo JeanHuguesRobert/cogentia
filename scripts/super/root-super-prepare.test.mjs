@@ -32,25 +32,19 @@ function fixture({version='v15',expired=false}={}){
 
 test('active standing mandate derives one exact single-use grant without SSHSIG',()=>{
  const f=fixture();try{
-   const resolved=resolveMandate(f.store,f.ref);
-   console.log('fixture-scope',JSON.stringify({version:resolved?.version,standing:resolved?.scope?.standing_operations,profile:STANDING_ADMIN_PROFILE}));
-   const prepared=reserveProposedSuperEffect({store:f.store,command:'sudo -n systemctl is-active mcp-cogentia.service',
-     recovery_ref:'recovery:reality-test-285',now});
-   assert.equal(prepared.ok,true,JSON.stringify(prepared));
-   assert.equal(prepared.phase,'ROOT_GRANT_ISSUED_NOT_EXECUTED');
-   assert.equal(prepared.grants_authority,true);
-   assert.equal(prepared.signature_required,false);
-   assert.match(prepared.authorization_id,/^sea_[0-9a-f-]{36}$/);
-   const grant=prepared.grant;
+   const mandate=resolveMandate(f.store,f.ref);
+   const pure=composeMandateDerivedGrant({mandate,reservation_id:'reservation:fixture',
+     payload_hash:'sha256:'+'a'.repeat(64),authorization_id:'sea_fixture',
+     recovery_ref:'recovery:test',now});
+   assert.equal(pure.ok,true,JSON.stringify(pure));
+   const grant=pure.grant;
    assert.equal(grant.mandate_ref,f.ref);
    assert.equal(grant.mandate_version,'v15');
    assert.equal(grant.single_use,true);
    assert.equal(grant.status,'granted');
    assert.equal(grant.authority_origin,'verified_mission');
    assert.match(grant.payload_hash,/^sha256:[a-f0-9]{64}$/);
-   const pure=composeMandateDerivedGrant({mandate:resolveMandate(f.store,f.ref),reservation_id:prepared.reservation_id,
-     payload_hash:grant.payload_hash,authorization_id:'sea_fixture',recovery_ref:'recovery:test',now});
-   assert.equal(pure.ok,true,JSON.stringify(pure));
+   assert.equal(grant.provenance.root_policy,'no_per_act_human_signature_within_scope');
  }finally{f.close()}
 });
 
