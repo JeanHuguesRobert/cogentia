@@ -52,6 +52,19 @@ test('broker consumes a COP reservation, records one claim, executes once and re
    const req={op:'run',execution_mode:'super',reservation_id:prepared.reservation_id,
      script:'printf COP_SUPER_OK',actor:'agent:jhn',principal:'principal:jhn',
      mandate:f.mandate,target:'node:fracta2',provider:'unix-process'};
+   const budgetEvents=f.store.listTopic('execution-budget:'+f.budget);
+   const reservationEvent=budgetEvents.find(e=>e.event_type==='ExecutionBudgetReservation' &&
+     e.payload?.reservation?.reservation_id===prepared.reservation_id);
+   const reservation=reservationEvent?.payload?.reservation;
+   const forecast=reservation?.forecasts?.find(x=>x.kind==='effect_intent');
+   assert.equal(reservation?.status,'reserved',JSON.stringify(reservation));
+   assert.equal(forecast?.target,req.target,JSON.stringify(forecast));
+   assert.equal(forecast?.provider,req.provider,JSON.stringify(forecast));
+   assert.equal(forecast?.mandate_ref,f.mandate,JSON.stringify(forecast));
+   assert.equal(forecast?.principal_ref,'principal:jhn',JSON.stringify(forecast));
+   assert.equal(forecast?.actor_ref,'agent:jhn',JSON.stringify(forecast));
+   const {effectHash}=await import('./broker.mjs');
+   assert.equal(forecast?.payload_hash,effectHash(req),JSON.stringify({forecast,req,hash:effectHash(req)}));
    const first=await handle(req);
    assert.equal(first.ok,true,JSON.stringify(first));
    assert.equal(first.stdout,'COP_SUPER_OK');
