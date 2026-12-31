@@ -13,7 +13,7 @@ import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/
 import {STANDING_MANDATE_REF,STANDING_ADMIN_PROFILE} from '../lib/john-standing-host-policy.js';
 
 const sha=s=>'sha256:'+createHash('sha256').update(s).digest('hex');
-const deny=error=>({ok:false,error,grants_authority:false});
+const deny=error=>({ok:false,error});
 const MANDATE=STANDING_MANDATE_REF;
 const DB='/var/lib/cogentia/cop/john-root-v1.sqlite';
 
@@ -77,7 +77,6 @@ export function reserveProposedSuperEffect({store,command,recovery_ref,now=new D
     timeout_ms,
     payload_hash,
     recovery_ref,
-    grants_authority:false
   };
 }
 
