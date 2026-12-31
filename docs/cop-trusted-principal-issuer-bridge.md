@@ -1,3 +1,7 @@
+> **État au 31 décembre 2026 : dispositif retiré.**
+>
+> La chaîne `Principal issuer → Grant root → registre d'autorisations` décrite par ce document a été supprimée. Le runtime actuel utilise directement le Mandat effectif et la réservation COP ; le broker crée le `PrivilegedEffectClaim`, exécute, puis règle la réservation sur le reçu observé. Ce document est conservé comme trace historique du dispositif abandonné.
+
 ---
 title: "COP — Pont de confiance Principal, signature et émission privilégiée"
 author: "Institut Mariani / C.O.R.S.I.C.A."
