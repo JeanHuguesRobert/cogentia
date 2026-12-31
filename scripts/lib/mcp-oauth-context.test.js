@@ -669,3 +669,19 @@ test('functional catalogue uses existing attestation and never changes dispatch 
  const denied=(await req('tools/call',{name:'cogentia_host_process_run',arguments:{command:'false'}})).result;
  assert.equal(denied.isError,true);assert.equal(denied.structuredContent.error_class,'tier_forbidden');
 });
+
+
+test('ordinary usage instructions start with the actual public task rather than operator setup',async()=>{
+ const fixture=createMcpCore(env);
+ const init=fixture.initialize({});
+ const discovery=fixture.discover();
+ assert.equal(init.instructions,discovery.instructions);
+ assert.match(init.instructions,/^Start with the user's actual goal/);
+ assert.match(init.instructions,/No Cogentia account, Twin or OAuth identity is needed for public reads/);
+ assert.match(init.instructions,/For development, supervision or resuming durable work/);
+ const skill=await fixture.callTool('cogentia_skill_get',{id:'cogentia-mcp'});
+ assert.equal(skill.ok,true);
+ assert.match(skill.body_markdown,/Choose the shortest useful path/);
+ assert.match(skill.body_markdown,/https:\/\/cogentia\.acorsica\.org\/assistants\.html/);
+ assert.match(skill.body_markdown,/None of these paths/);
+});

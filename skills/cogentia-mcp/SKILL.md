@@ -1,12 +1,12 @@
 ---
 schema: cogentia.agent_skill/v1
 id: cogentia.cogentia-mcp
-version: 5
+version: 6
 status: "working-paper — experimental"
 author: unknown
 affiliation: unknown
 date: 2026-12-21
-last_modified_at: 2026-12-25
+last_modified_at: 2026-12-31
 license: CC BY-SA 4.0
 language: en
 update_policy: UP-DEFAULT-REVIEWED
@@ -53,7 +53,25 @@ sources:
 
 This Skill is a method, not a mandate. Use the Cogentia server selected for this task; do not silently substitute another connector or private route. A qualification-only task stays read-only.
 
-1. Inspect the tools actually available in this client. Start with `cogentia_agent_start({})` or `cogentia_views_snapshot({limit:1,include_remote:false,no_store_probe:true})` if available. Do not dump private context. A successful public call is not proof of OAuth, private access, or authority.
+## Choose the shortest useful path
+
+For ordinary usage (including a new reader without an account or a Twin), start
+with the person's actual question or task. Use the existing public search,
+orientation and source-reading capabilities directly; do not make a developer
+bootstrap, full catalogue inspection or OAuth identity probe a prerequisite for
+public reads. Retrieve only the context needed, read relevant passages, answer
+in the user's language and cite the sources. Explain an unavailable source
+rather than silently replacing it. For users without a connected MCP, the
+existing [Avec votre IA](https://cogentia.acorsica.org/assistants.html) page gives
+a copyable public context, and the [Guide](https://cogentia.acorsica.org/guide.html)
+is available in the browser. The public Corpus navigation and source links are
+also usable independently of these assistant surfaces. None of these paths
+establishes a personal identity or creates a Twin.
+
+For development, supervision, qualification, or resuming durable work, use the
+following existing playbook as needed:
+
+1. Inspect the tools actually available in this client. Use `cogentia_agent_start({})` or `cogentia_views_snapshot({limit:1,include_remote:false,no_store_probe:true})` when the operational situation matters. Do not dump private context. A successful public call is not proof of OAuth, private access, or authority.
 2. Read the current [shared constitution](https://github.com/JeanHuguesRobert/cogentia/blob/main/instructions/AGENTS.shared.md), local instructions and applicable policies. Use `cogentia_skill_list` and `cogentia_skill_get` to load only methods needed. If MCP is unavailable, use an authorized public read of the canonical Corpus; never infer private access or pretend a tool ran.
 3. When authenticated identity is relevant, use `cogentia_identity` if exposed and the user wishes to authenticate. Distinguish authenticated Principal, client registration, logical agent, Twin, destination context, effective mandate and budget. A client name, OAuth scope, Skill or tool listing does not grant authority. Do not request tokens or invent a missing identity. Report any unknown or missing evidence.
 4. For a continuation, load `continuation-handling` and inspect the durable work reference, eligibility, assignment, mandate, budget and claim. Use the actual exposed signatures. Prepare a candidate result without claiming authority. Only an admitted, explicitly commissioned worker submits a result through the existing claim-fenced path; a receipt proves observation, not acceptance, resolution or delivery. Do not emit, claim, resolve, delegate or execute an act during a read-only qualification.

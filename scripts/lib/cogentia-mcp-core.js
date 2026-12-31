@@ -1530,7 +1530,8 @@ export function createMcpCore(env = process.env, extras = {}) {
   }
 
   const instructions =
-    "Playbook: (1) cogentia_agent_start and/or cogentia_views_snapshot — situation and load.mode_recommendation. " +
+    "Start with the user's actual goal. For ordinary public questions, use cogentia_search, cogentia_context_pack or cogentia_orient and read the relevant source lines; answer in the user's language with sources. No Cogentia account, Twin or OAuth identity is needed for public reads. Do not require a developer diagnostic or identity probe before an ordinary public task. " +
+    "For development, supervision or resuming durable work, use the existing playbook: (1) cogentia_agent_start and/or cogentia_views_snapshot — situation and load.mode_recommendation. " +
     "(2) cogentia_skill_list then cogentia_skill_get id=continuation-handling when work may suspend or resume. " +
     "(3) for a Cogentia/CPS/Fractanet prior-art or novelty question, cogentia_orient BEFORE claiming a new doctrine; then cogentia_context_pack or cogentia_search for evidence; cogentia_get_lines before asserting a passage; always cite source_id. " +
     "(4) cogentia_continuation_schema if preparing a step_result; list → inspect → prepare; resolve/emit only if mutate tools are listed and mandate allows. " +

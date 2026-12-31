@@ -407,6 +407,29 @@ catalogue; source, served and client-visible inventories are distinct.
 
 [Functional audit and decisions](https://github.com/JeanHuguesRobert/cogentia/issues/325#issuecomment-8248017562).
 
+### First useful task for a new user
+
+Start with a genuine question, not a mandatory account setup or technical
+qualification exercise. For example, ask: « En quoi un jumeau numérique peut-il
+m’aider à organiser mes connaissances ? Donnez-moi un exemple et deux sources. »
+Use `cogentia_search` or `cogentia_orient` followed by `cogentia_get_lines` on
+the returned public references. A user with a supported MCP client may connect
+to `https://cogentia.fractavolta.com/mcp` for public consultation without
+credentials. Actual installation eligibility depends on the client. A private
+personal ChatGPT plugin is not a distributable public listing.
+
+If the user cannot install a connector, reuse the existing public routes:
+[Guide](https://cogentia.acorsica.org/guide.html),
+[Avec votre IA](https://cogentia.acorsica.org/assistants.html) and the
+[situated Corpus](https://corpus.fractavolta.com/livres-vivants/cogentia).
+Do not require enrollment on the separate pilot waiting list to read the public
+Corpus. The account-free route does not create a personal Twin. Personal work,
+private data and durable identity remain the responsibility of #327/#368/#342.
+Record actual user feedback through the existing #359 onboarding work, with
+no new signup form or tracking system. A transport test under the operator's
+account is not evidence that an alpha user's account has connected.
+
+
 ## 3. Trust Tiers & Tool Reference
 
 Tools are registered in `scripts/lib/cogentia-mcp-core.js`. They are categorized into 5 Trust Tiers:
