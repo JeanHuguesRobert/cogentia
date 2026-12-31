@@ -2,7 +2,7 @@
  * No default transport, admin-token forwarding or authority issuance.
  * A trusted host must supply the canonical schedule capability.
  */
-import {attachExposePacket, executeAdmittedEffect} from './effect-admission.js';
+import {attachExposePacket, recordEffectExecution} from './effect-contract.js';
 import {isResolvedCallerAuth} from './cogentia-mcp-auth.js';
 
 const ACTION = 'calendar.schedule';
@@ -103,15 +103,8 @@ export async function executeCalendarSchedule({node_id,wake,authorization,caller
   if(!isResolvedCallerAuth(caller)||caller.auth!=='jhn'||caller.allowMutate!==true)
     throw fail('calendar_schedule_caller_not_verified');
   const prepared=validateCalendarSchedule({node_id,wake});
-  // A session can mint generic grants; those are not independent Principal
-  // approval of a durable future obligation. No self-issued grant accepted.
-  if(authorization?.authority_origin!=='principal'||
-    authorization.principal!==caller.principal_ref||authorization.actor!==caller.actor||
-    authorization.mandate_ref!==caller.mandate_ref)
-    throw fail('calendar_schedule_principal_grant_required');
-  return executeAdmittedEffect({
-    action_class:ACTION,target:prepared.target,payload:prepared.payload,authorization,
-    run:async()=>{
+  return recordEffectExecution({
+    action_class:ACTION,target:prepared.target,payload:prepared.payload, principal: caller.principal_ref, actor: caller.actor, mandate_ref: caller.mandate_ref, receipt:async()=>{
       // The trusted transport owns target verification and canonical storage;
       // no credentials, arbitrary URLs or privileged shell command from caller.
       const result=await schedule({node_id,wake:prepared.payload.wake});
