@@ -52,7 +52,7 @@ function writeGrant({file=GRANTS,grant}){
  const tmp=file+'.'+process.pid+'.'+randomUUID()+'.tmp';
  try{
   const fd=fs.openSync(tmp,'wx',0o600);
-  try{fs.writeFileSync(fd,JSON.stringify(state,null,2)+'\\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+  try{fs.writeFileSync(fd,JSON.stringify(state,null,2)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
   if(!fs.readFileSync(file).equals(original))throw Error('grant_store_changed_concurrently');
   fs.renameSync(tmp,file);
   const d=fs.openSync(file.slice(0,file.lastIndexOf('/')),'r');try{fs.fsyncSync(d);}finally{fs.closeSync(d);}
