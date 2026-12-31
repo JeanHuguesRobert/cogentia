@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { waitlistSupabase as supabase } from '../supabaseClient'
+import { getAttribution, getWaitlistContext } from '../lib/waitlist-context.js'
 
 const CONSENT_VERSION = '2026-10-28-v2'
 const STORAGE_KEY = 'cogentia.waitlist.recovery.v1'
@@ -34,18 +35,6 @@ async function hashRecoverySecret(secret) {
   return hex(new Uint8Array(digest))
 }
 
-function getAttribution(search) {
-  const params = new URLSearchParams(search)
-  const clean = (value) => {
-    const candidate = value?.trim()
-    return candidate && /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(candidate) ? candidate : null
-  }
-  return {
-    source: clean(params.get('source') || params.get('utm_source')) || 'direct',
-    campaign: clean(params.get('utm_campaign')),
-  }
-}
-
 function RightsContact() {
   return (
     <span>
@@ -57,10 +46,17 @@ function RightsContact() {
 
 export default function Waitlist() {
   const location = useLocation()
+  const { contextual, content } = getWaitlistContext(location.search)
   const [email, setEmail] = useState('')
   const [consented, setConsented] = useState(false)
   const [position, setPosition] = useState(null)
   const [status, setStatus] = useState('idle')
+
+  useEffect(() => {
+    const previous = document.title
+    document.title = `${content.title} — Cogentia`
+    return () => { document.title = previous }
+  }, [content.title])
 
   const handleWithdrawal = async () => {
     const secret = localStorage.getItem(STORAGE_KEY)
@@ -126,32 +122,38 @@ export default function Waitlist() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-14 md:py-20 animate-slide-up space-y-8">
+    <div className="max-w-3xl mx-auto px-4 py-6 md:py-10 animate-slide-up space-y-5">
       <header className="space-y-4">
         <p className="font-mono text-signal text-xs tracking-widest uppercase">Cogentia · liste d’attente</p>
-        <h1 className="font-display text-3xl md:text-5xl font-bold text-bright">Être informé de l’ouverture du pilote</h1>
-        <p className="font-body text-lg text-dim leading-relaxed">Laissez une adresse email pour demander une place dans la file et recevoir un message lorsque le pilote Cogentia Personal ouvrira. Une seule adresse est nécessaire. Nous ne vérifions pas qu’elle fonctionne et nous n’envoyons pas de message de confirmation.</p>
+        <h1 className="font-display text-3xl md:text-5xl font-bold text-bright">{content.title}</h1>
+        {content.subtitle && <p className="font-display text-xl text-bright">{content.subtitle}</p>}
+        <p className="font-body text-base text-dim leading-relaxed">{content.description}</p>
+        {content.example && <a className="text-sm text-signal underline" href={content.example.url} target="_blank" rel="noreferrer">{content.example.label}</a>}
+        {contextual && <p className="text-sm text-dim">Préinscription à la liste commune de Cogentia Personal, gratuite et sans engagement.</p>}
       </header>
 
       {READY ? (
         <section className="card space-y-5" aria-labelledby="waitlist-form-title">
-          <h2 id="waitlist-form-title" className="font-display text-xl font-semibold text-bright">Demander mon inscription</h2>
+          <h2 id="waitlist-form-title" className="font-display text-xl font-semibold text-bright">{contextual ? "Votre préinscription" : "Demander votre inscription"}</h2>
           {status === 'success' || status === 'known' ? (
             <div role="status" className="space-y-2">
               <p className="text-bright">Votre rang chronologique actuel est <strong>#{position}</strong>.</p>
               <p className="text-sm text-dim">Ce rang est conservé sur cet appareil. Si vous effacez ses données ou changez d’appareil, nous ne pourrons pas le retrouver sans vérifier l’adresse email — vérification que nous ne faisons pas. Le rang peut évoluer si des inscriptions sont retirées.</p>
               <p className="text-sm text-dim">Aucun paiement ni mécanisme de contribution n’est proposé à ce stade. La file suit l’ordre chronologique des inscriptions.</p>
-              <button type="button" className="text-sm text-signal underline" onClick={handleWithdrawal} disabled={status === 'loading'}>Retirer mon inscription depuis cet appareil</button>
+              <button type="button" className="text-sm text-signal underline" onClick={handleWithdrawal} disabled={status === 'loading'}>Retirer votre inscription depuis cet appareil</button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <label className="block space-y-2">
                 <span className="text-sm text-bright">Adresse email</span>
                 <input className="input w-full" type="email" autoComplete="email" maxLength={320} required value={email} onChange={event => setEmail(event.target.value)} placeholder="vous@exemple.fr" />
-                <span className="block text-xs text-muted">Seule la syntaxe est vérifiée. Une erreur de saisie peut empêcher de vous joindre à l’ouverture.</span>
+                <span className="block text-xs text-muted">Une seule adresse suffit. Vérifiez votre saisie : aucun email de confirmation n’est envoyé.</span>
               </label>
 
-              <div className="rounded border border-slate-700 p-4 text-sm text-dim space-y-2" aria-label="Information sur les données personnelles">
+              <p className="text-xs text-dim">C.O.R.S.I.C.A. utilise votre adresse pour gérer votre inscription, mesurer sa provenance et l’activité de la liste, et vous informer de l’ouverture du pilote. Vous pouvez retirer votre accord à tout moment. Aucune autre offre ni lettre d’information.</p>
+              <details className="rounded border border-slate-700 p-3 text-sm text-dim" aria-label="Information sur les données personnelles">
+                <summary className="cursor-pointer text-bright font-medium">Informations détaillées sur vos données personnelles</summary>
+                <div className="space-y-2 mt-3">
                 <p><strong className="text-bright">Responsable :</strong> {CONTROLLER}</p>
                 <p><strong className="text-bright">Utilisation :</strong> gérer la liste, comprendre par quelle source ou campagne les inscriptions arrivent, mesurer les consultations de rang et vous envoyer un message d’information sur l’ouverture du pilote. Pas de lettre d’information ni d’autres offres.</p>
                 <p><strong className="text-bright">Base :</strong> votre consentement, retirable à tout moment auprès de <RightsContact />.</p>
@@ -160,7 +162,8 @@ export default function Waitlist() {
                 <p><strong className="text-bright">Données utilisées :</strong> adresse email, date et version de votre accord, date d’inscription, source et campagne si indiquées dans le lien, consultations du rang, et dates/états des emails envoyés ou reçus. Le contenu des messages n’est pas enregistré ici. L’empreinte du secret de rang est conservée; le secret lui-même reste sur cet appareil.</p>
                 <p>Vous pouvez demander l’accès, la rectification, l’effacement, la limitation ou la portabilité de vos données auprès de <RightsContact />. Vous pouvez aussi retirer votre accord à tout moment. Le rang affiché est consultable sur cet appareil grâce à un secret local.</p>
                 <p>Cette adresse et votre accord sont nécessaires pour rejoindre la liste; sans eux, aucune inscription ni notification d’ouverture n’est possible. Vous pouvez aussi déposer une réclamation auprès de la <a className="text-signal underline" href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noreferrer">CNIL</a>.</p>
-              </div>
+                </div>
+              </details>
 
               <label className="flex gap-3 items-start text-sm text-dim">
                 <input className="mt-1 accent-signal" type="checkbox" checked={consented} onChange={event => setConsented(event.target.checked)} required />
@@ -168,7 +171,7 @@ export default function Waitlist() {
               </label>
 
               <button className="btn-primary disabled:opacity-50" type="submit" disabled={!consented || status === 'loading'}>
-                {status === 'loading' ? 'Inscription…' : 'Rejoindre la file d’attente'}
+                {status === 'loading' ? 'Inscription…' : contextual ? 'Vous préinscrire gratuitement' : 'Rejoindre la file d’attente'}
               </button>
               {status === 'duplicate' && <p role="status" className="text-sm text-dim">La demande n’a pas créé une nouvelle inscription. Pour protéger les adresses déjà enregistrées, le rang n’est pas communiqué dans ce cas.</p>}
               {status === 'error' && <p role="alert" className="text-sm text-red-300">L’inscription n’a pas abouti. Vous pouvez réessayer depuis cet appareil.</p>}
@@ -184,7 +187,7 @@ export default function Waitlist() {
 
       <section className="space-y-3 text-sm text-dim">
         <h2 className="font-display text-xl font-semibold text-bright">Comment le rang est calculé</h2>
-        <p>Le rang correspond à l’ordre chronologique des demandes enregistrées. Il n’est pas une promesse d’accès garanti. Une éventuelle campagne de financement participatif et ses effets sur les invitations restent à définir; aucune contribution ne modifie la file aujourd’hui.</p>
+        <p>Le rang correspond à l’ordre chronologique des demandes enregistrées. Il n’est pas une promesse d’accès garanti. Aucun paiement ni contribution ne modifie la file aujourd’hui.</p>
       </section>
       <Link className="text-sm text-signal hover:text-bright" to="/more">Comprendre le projet et ses objectifs →</Link>
       {status === 'withdrawn' && <p role="status" className="text-sm text-dim">Votre inscription a été supprimée.</p>}

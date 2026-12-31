@@ -1,4 +1,4 @@
-import { BrowserRouter, HashRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom'
+import { BrowserRouter, HashRouter, Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom'
 import Home from './pages/Home'
 import Snapshot from './pages/Snapshot'
 import LearnedContextMirror from './pages/LearnedContextMirror'
@@ -11,10 +11,13 @@ import History from './pages/History'
 import Docs from './pages/Docs'
 import Auth from './pages/Auth'
 import Waitlist from './pages/Waitlist'
+import { getWaitlistContext } from './lib/waitlist-context.js'
 import Rights from './pages/Rights'
 import Services from './pages/Services'
 
 function Layout({ children }) {
+  const location = useLocation()
+  const focused = location.pathname === "/waitlist" && getWaitlistContext(location.search).contextual
   const links = [
     { to: '/', label: 'Accueil' },
     { to: '/services', label: 'KYS Services' },
@@ -31,8 +34,8 @@ function Layout({ children }) {
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="border-b border-slate-800 bg-slate-900/90">
         <div className="max-w-6xl mx-auto px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <NavLink to="/" className="font-display font-semibold text-bright">KYS — miroir agentique</NavLink>
-          <nav aria-label="Navigation principale" className="flex flex-wrap gap-4 text-sm">
+          <NavLink to="/" className="font-display font-semibold text-bright">{focused ? "Cogentia" : "KYS — miroir agentique"}</NavLink>
+          {!focused && <nav aria-label="Navigation principale" className="flex flex-wrap gap-4 text-sm">
             {links.map((link) => (
               <NavLink
                 key={link.to}
@@ -42,7 +45,7 @@ function Layout({ children }) {
                 {link.label}
               </NavLink>
             ))}
-          </nav>
+          </nav>}
         </div>
       </header>
       <main className="max-w-6xl mx-auto p-4">{children}</main>
