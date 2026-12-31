@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import {
-  grantSideEffectAuthorization,
-  resetAuthorizationStore,
-  executeAuthorizedEffect,
-  recordSideEffectExecution,
-  getAuthorizationStore,
+  recordEffectAdmission,
+  resetEffectAdmissionStore,
+  executeAdmittedEffect,
+  recordEffectExecution,
+  getEffectAdmissionStore,
   attachExposePacket,
-} from "./lib/side-effect-authorization.js";
+} from "./lib/effect-admission.js";
 import { createMcpCore } from "./lib/cogentia-mcp-core.js";
 import { resolvePacketById } from "./lib/cop-surface-accounting.js";
 
-resetAuthorizationStore();
+resetEffectAdmissionStore();
 
 const prepared = attachExposePacket({
   action_class: "git.commit",
@@ -24,7 +24,7 @@ assert.equal(prepared.packet.envelope.hops[0].route_reason, "effect-exposed");
 assert.ok(prepared.packet.envelope.traces.some((t) => t.type === "payload_hash"));
 assert.equal(JSON.stringify(prepared.packet).includes("COP trace test"), false);
 
-const auth = grantSideEffectAuthorization({
+const auth = recordEffectAdmission({
   principal: "principal:test",
   action_class: "git.commit",
   target: prepared.target,
@@ -46,7 +46,7 @@ assert.equal(auth.packet.envelope.provenance.principal, "principal:test");
 assert.equal(auth.packet.payload.decision, "grant");
 assert.equal(auth.packet.envelope.hops[0].route_reason, "effect-authorized");
 
-const executed = await executeAuthorizedEffect({
+const executed = await executeAdmittedEffect({
   action_class: "git.commit",
   target: prepared.target,
   payload: prepared.payload,
@@ -58,7 +58,7 @@ assert.ok(executed.verification.cop_spend);
 assert.equal(executed.verification.cop_spend.ok, true);
 assert.equal(executed.verification.packet.envelope.status, "completed");
 assert.ok(executed.verification.packet.envelope.hops.some((h) => h.route_reason === "effect-verified"));
-const stored = getAuthorizationStore().getGrant(auth.authorization_id);
+const stored = getEffectAdmissionStore().getGrant(auth.authorization_id);
 assert.ok(stored.consumed_at);
 assert.equal(stored.packet.envelope.status, "completed");
 const executeHopIndex = stored.packet.envelope.hops.findIndex((h) => h.route_reason === "effect-executed");
@@ -85,8 +85,8 @@ assert.equal(effectPacket.payload.receipt.sha, "sha-test-1");
 const wrapped = attachExposePacket({ action_class: "git.commit", payload: { message: "x" }, target: {} });
 assert.equal(wrapped.packet.envelope.packet_kind, "continuation");
 
-resetAuthorizationStore();
-const provenanceAuth = grantSideEffectAuthorization({
+resetEffectAdmissionStore();
+const provenanceAuth = recordEffectAdmission({
   principal: "principal:test",
   action_class: "git.commit",
   target: { branch: "test" },
@@ -96,7 +96,7 @@ const provenanceAuth = grantSideEffectAuthorization({
 const alteredAuth = structuredClone(provenanceAuth);
 alteredAuth.packet.payload.authority.mandate_ref = "mandate:substituted";
 let alteredCalls = 0;
-await assert.rejects(() => executeAuthorizedEffect({
+await assert.rejects(() => executeAdmittedEffect({
   action_class: "git.commit",
   target: provenanceAuth.target,
   payload: provenanceAuth.payload,
@@ -106,7 +106,7 @@ await assert.rejects(() => executeAuthorizedEffect({
 assert.equal(alteredCalls, 0);
 const reusableForgery = structuredClone(provenanceAuth);
 reusableForgery.single_use = false;
-await assert.rejects(() => executeAuthorizedEffect({
+await assert.rejects(() => executeAdmittedEffect({
   action_class: "git.commit",
   target: provenanceAuth.target,
   payload: provenanceAuth.payload,
@@ -115,25 +115,25 @@ await assert.rejects(() => executeAuthorizedEffect({
 }), (e) => e.error_class === "authorization_untrusted");
 assert.equal(alteredCalls, 0);
 
-resetAuthorizationStore();
-const uncertainAuth = grantSideEffectAuthorization({
+resetEffectAdmissionStore();
+const uncertainAuth = recordEffectAdmission({
   principal: "principal:test",
   action_class: "git.commit",
   target: { branch: "test" },
   payload: { message: "ambiguous" },
   mandate_ref: "mandate:test-uncertain",
 });
-await assert.rejects(() => executeAuthorizedEffect({
+await assert.rejects(() => executeAdmittedEffect({
   action_class: "git.commit",
   target: uncertainAuth.target,
   payload: { message: "ambiguous" },
   authorization: uncertainAuth,
   run: async () => { throw new Error("transport disconnected after dispatch"); },
 }), /transport disconnected after dispatch/);
-const uncertainStored = getAuthorizationStore().getGrant(uncertainAuth.authorization_id);
+const uncertainStored = getEffectAdmissionStore().getGrant(uncertainAuth.authorization_id);
 assert.ok(uncertainStored.consumed_at);
 assert.equal(uncertainStored.packet.envelope.hops.at(-1).route_reason, "effect-verification-incomplete");
-await assert.rejects(() => executeAuthorizedEffect({
+await assert.rejects(() => executeAdmittedEffect({
   action_class: "git.commit",
   target: uncertainAuth.target,
   payload: { message: "ambiguous" },
@@ -141,20 +141,20 @@ await assert.rejects(() => executeAuthorizedEffect({
   run: async () => ({ ok: true, sha: "should-not-replay" }),
 }), (e) => e.error_class === "authorization_replay");
 
-resetAuthorizationStore();
+resetEffectAdmissionStore();
 const nativePrep = attachExposePacket({
   action_class: "github.write",
   target: { repo: "test/repo" },
   payload: { update: "safe fixture", secret: "secret-body-must-not-trace" },
 });
-const nativeAuth = grantSideEffectAuthorization({
+const nativeAuth = recordEffectAdmission({
   principal: "principal:test",
   action_class: "github.write",
   target: nativePrep.target,
   payload: nativePrep.payload,
   mandate_ref: "mandate:test-native",
 });
-const recorded = await recordSideEffectExecution({
+const recorded = await recordEffectExecution({
   authorization: nativeAuth,
   action_class: "github.write",
   target: nativePrep.target,
@@ -170,7 +170,7 @@ assert.equal(recorded.verification.packet.envelope.hops.find((h) => h.route_reas
 assert.equal(recorded.verification.packet.envelope.hops.find((h) => h.route_reason === "effect-executed").receipt.body, undefined);
 assert.equal(JSON.stringify(recorded.verification.packet).includes("secret-body-must-not-trace"), false);
 await assert.rejects(
-  () => recordSideEffectExecution({
+  () => recordEffectExecution({
     authorization: nativeAuth,
     action_class: "github.write",
     target: nativePrep.target,
@@ -179,7 +179,7 @@ await assert.rejects(
   (e) => e.error_class === "authorization_replay"
 );
 
-resetAuthorizationStore();
+resetEffectAdmissionStore();
 const core = createMcpCore({
   COGENTIA_MCP_VIEW: "full",
   COGENTIA_ADMIN_TOKEN: "admin-test",
@@ -190,7 +190,7 @@ const p2 = attachExposePacket({
   target: { repo: "test/mcp" },
   payload: { update: "record" },
 });
-const a2 = grantSideEffectAuthorization({
+const a2 = recordEffectAdmission({
   principal: "principal:test",
   action_class: "github.write",
   target: p2.target,
