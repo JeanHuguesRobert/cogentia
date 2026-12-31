@@ -14,38 +14,21 @@ EXPECTED={
     'issuer/repos/cogentia/package.json',
     'issuer/repos/inseme/package.json',
     'issuer/repos/cogentia/scripts/super/broker.mjs',
-    'issuer/repos/cogentia/scripts/super/root-principal-effect-issue.mjs',
-    'issuer/repos/cogentia/scripts/super/principal-effect-issuer.mjs',
-    'issuer/repos/cogentia/scripts/super/root-maintenance-mandate.mjs',
-    'issuer/repos/cogentia/scripts/super/root-bounded-mcp-restart.mjs',
     'issuer/repos/cogentia/scripts/super/root-super-prepare.mjs',
-    'issuer/repos/cogentia/scripts/super/root-standing-authority-reader.mjs',
-    'issuer/repos/cogentia/scripts/lib/john-cop-existing-store.js',
-    'issuer/repos/cogentia/scripts/lib/john-offline-issuer-verifier.js',
-    'issuer/repos/cogentia/scripts/lib/john-sshsig-approval.js',
-    'issuer/repos/cogentia/scripts/lib/john-protected-standing-issuer.js',
-    'issuer/repos/cogentia/scripts/lib/john-root-mandate.js',
-    'issuer/repos/cogentia/scripts/lib/john-mandate-amendment-proof.js',
-    'issuer/repos/cogentia/scripts/lib/john-supabase-consent-lineage.js',
-    'issuer/repos/cogentia/scripts/lib/cop-proposal-digest.js',
     'issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs',
+    'issuer/repos/cogentia/scripts/super/root-protected-file.mjs',
+    'issuer/repos/cogentia/scripts/super/service-deploy.mjs',
     'issuer/repos/cogentia/scripts/lib/john-standing-host-policy.js',
-    'issuer/repos/cogentia/scripts/lib/principal-super-effect-admission.js',
-    'issuer/repos/cogentia/scripts/lib/principal-super-effect-claim.js',
     'issuer/repos/inseme/packages/cop-core/src/cop-event-envelope.js',
     'issuer/repos/inseme/packages/cop-core/src/cop-event-spool.js',
     'issuer/repos/inseme/packages/cop-core/src/execution-budget.js',
-    'issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',
-    'issuer/repos/inseme/packages/cop-core/src/native-observation.js',
     'issuer/repos/inseme/packages/cop-core/src/governed-act.js',
-    'issuer/repos/inseme/packages/cop-core/src/mandate-capability-scope.js',
-    'issuer/repos/inseme/packages/cop-core/src/governed-dispatch.js',
     'issuer/repos/inseme/packages/cop-core/src/measured-risk.js',
     'issuer/repos/inseme/packages/cop-core/src/resource-assessment.js',
     'issuer/repos/inseme/packages/cop-core/src/sqlite-budget-projection.js',
     'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-store.js',
-    'issuer/repos/inseme/packages/cop-core/src/sqlite-cop-event-lookup.js',
-    'issuer/repos/inseme/packages/cop-core/src/sqlite-append-only-budget.js',
+    'issuer/repos/inseme/packages/cop-core/src/native-budget-dimension.js',
+    'issuer/repos/inseme/packages/cop-core/src/native-observation.js',
     'issuer/repos/inseme/packages/cop-core/src/fractalog.js',
 }
 # Preserve the exact historical initial-install recovery archive shape.
@@ -112,7 +95,7 @@ def verify_bundle(filename, expected_sha, *, previous=False):
         return {'ok':False,'error':'manifest_member_mismatch'}
     try:manifest=json.loads(members.pop('issuer/manifest.json'))
     except (ValueError,UnicodeError):return {'ok':False,'error':'manifest_invalid'}
-    if manifest.get('kind')!='cogentia.root_principal_issuer_bundle/v1' or \
+    if manifest.get('kind')!='cogentia.super_runtime_bundle/v1' or \
        manifest.get('files')!={name:hashlib.sha256(data).hexdigest() for name,data in sorted(members.items())}:
         return {'ok':False,'error':'manifest_hash_mismatch'}
     return {'ok':True,'sha256':digest,'members':members,'manifest':manifest}
@@ -281,8 +264,6 @@ def upgrade(verified):
     if os.geteuid()!=0:return {'ok':False,'error':'root_required'}
     if not protected_dir(BASE) or not protected_dir(STATE) or not protected_dir(BUNDLE_DIR):
         return {'ok':False,'error':'root_directories_not_protected'}
-    if not protected_dir(KEY_DIR) or not KEY.is_file() or KEY.is_symlink() or KEY.stat().st_uid!=0:
-        return {'ok':False,'error':'trusted_principal_key_missing'}
     if not BROKER.is_file() or BROKER.is_symlink() or BROKER.stat().st_uid!=0 or not BACKUP.is_file():
         return {'ok':False,'error':'broker_rollback_missing'}
     if not COP.is_file() or COP.is_symlink() or COP.stat().st_uid!=0 or COP.stat().st_mode&0o077:
