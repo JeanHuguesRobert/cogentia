@@ -26,19 +26,36 @@ export async function openCpsArchive(root=defaultCpsArchiveRoot(),{readOnly=true
 }
 function read(store,r){if(!refPattern.test(r))throw Error('invalid_artifact_ref');const a=store.get(r);if(!a)throw Error('missing_cps_artifact');return JSON.parse(a.body.toString('utf8'));}
 function newest(a){return a.sort((x,y)=>Date.parse(y.value.completed_at)-Date.parse(x.value.completed_at)||x.ref.localeCompare(y.ref))[0];}
-export function resolveCpsArtifactSource(archive,rawRef){
-  const target=parseIssueRef(rawRef),sameRepo=r=>String(r||'').toLowerCase()===target.repo.toLowerCase();
-  const entries=archive.listRefs().map(r=>({ref:r,value:read(archive.refs,r)}));
+// The same committed provider source is used for individual resume and discovery.
+function providerSnapshot(archive,repository,entries){
+  const sameRepo=r=>String(r||'').toLowerCase()===repository.toLowerCase();
   const manifests=entries.filter(e=>e.value.schema==='cop.github-issue-observation-manifest/v1'&&sameRepo(e.value.repository));
   if(!manifests.length||manifests.some(e=>!Number.isFinite(Date.parse(e.value.completed_at))))throw Error('cps_provider_observation_unavailable');
   const latest=newest(manifests);
-  // Require a completed, referenced repository observation, not an orphan manifest.
   const sweeps=entries.filter(e=>e.value.schema==='cop.github-issue-backup-sweep/v1'&&e.value.repositories?.some(r=>sameRepo(r.repository)&&ref(r.manifest)===latest.ref));
   if(!sweeps.length||sweeps.some(e=>!Number.isFinite(Date.parse(e.value.completed_at))))throw Error('cps_latest_observation_not_committed');
-  const sweep=newest(sweeps),items=latest.value.issues.filter(i=>i.number===target.number);
+  return {latest,sweep:newest(sweeps),sameRepo};
+}
+function providerIssue(archive,snapshot,item){
+  if(!hex.test(item.sha256))throw Error('cps_issue_observation_invalid');
+  const sourceRef=ref(item.sha256),source=read(archive.objects,sourceRef);
+  if(!snapshot.sameRepo(source.repository)||source.issue.number!==item.number||source.issue.id!==item.id||source.issue.state!==item.state||source.comments.length!==item.comments)throw Error('cps_observation_identity_mismatch');
+  return {source,sourceRef};
+}
+// Caller supplies an admitted repository; only observed provider content, not
+// private local checkpoints or invented provider comments, enters discovery.
+export function readCpsProviderIssues(archive,repository){
+  const entries=archive.listRefs().map(r=>({ref:r,value:read(archive.refs,r)}));
+  const snapshot=providerSnapshot(archive,repository,entries);
+  return {repository,observed_at:snapshot.latest.value.completed_at,manifest_ref:snapshot.latest.ref,
+    issues:snapshot.latest.value.issues.map(item=>providerIssue(archive,snapshot,item))};
+}
+export function resolveCpsArtifactSource(archive,rawRef){
+  const target=parseIssueRef(rawRef),entries=archive.listRefs().map(r=>({ref:r,value:read(archive.refs,r)}));
+  const snapshot=providerSnapshot(archive,target.repo,entries),{latest,sweep,sameRepo}=snapshot;
+  const items=latest.value.issues.filter(i=>i.number===target.number);
   if(items.length!==1||!hex.test(items[0].sha256))throw Error('cps_issue_not_in_latest_observation');
-  const item=items[0],sourceRef=ref(item.sha256),source=read(archive.objects,sourceRef);
-  if(!sameRepo(source.repository)||source.issue.number!==target.number||source.issue.id!==item.id||source.issue.state!==item.state||source.comments.length!==item.comments)throw Error('cps_observation_identity_mismatch');
+  const {source,sourceRef}=providerIssue(archive,snapshot,items[0]);
   const local=entries.filter(e=>e.value.schema===CPS_ARTIFACT_BINDING&&e.value.packet_ref===target.url);
   const byRef=new Map(local.map(e=>[e.ref,e]));const children=new Map();
   for(const e of local){const v=e.value;if(!refPattern.test(v.source_observation)||!refPattern.test(v.source_manifest)||!refPattern.test(v.source_sweep)||typeof v.checkpoint_body!=='string'||!Number.isFinite(Date.parse(v.recorded_at)))throw Error('invalid_local_cps_checkpoint');

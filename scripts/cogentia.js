@@ -2128,7 +2128,7 @@ registerModule({
   },
 });
 
-function cmdPacketRelateOrCapsule() {
+async function cmdPacketRelateOrCapsule() {
   const sub = argv[0] || 'help';
   if (['park', 'handoff', 'resume'].includes(sub)) return cmdPacketWorkControl();
   if (sub !== 'relate') return cmdPacket(null, argv);
@@ -2147,12 +2147,25 @@ function cmdPacketRelateOrCapsule() {
   const limit = limitRaw ? Number(limitRaw) : 6;
   if (!Number.isInteger(limit)||limit<1||limit>25)throw new Error('--limit must be an integer 1..25');
   const roots = root ? [path.resolve(root)] : [process.cwd()];
-  const report=relatePacket({text:input,roots,limit,source});
+  const issueObservations=new Map();
+  const ctx=tryLoadContext();
+  // Reuse the registry's public admission and the existing committed backup.
+  const selected=ctx?.repos.filter(r=>roots.some(root=>path.resolve(root)===path.resolve(r.path))&&repoVisibility(r)==='public'&&repoPublicPresence(r)==='full')||[];
+  if(selected.length){
+    try{
+      const {openCpsArchive,readCpsProviderIssues}=await import('./lib/cps-artifact-source.js');
+      const archive=await openCpsArchive();
+      for(const repo of selected){
+        try{issueObservations.set(path.resolve(repo.path),readCpsProviderIssues(archive,resolveIssueRepo(ctx,repo.name).full_name));}catch{/* fallback is explicitly marked in report */}
+      }
+    }catch{/* archive unavailable; local fallback is explicitly marked */}
+  }
+  const report=relatePacket({text:input,roots,limit,source,issueObservations});
   if (emit || preview) {
     if (!report.candidates.length) return output({ok:true,created:false,reason:'no_candidates',discovery:report},'No candidate: no judgment continuation emitted.');
     const request=packetRelateJudgmentRequest(report,{input,source,returnTo});
     if (preview) return output({ok:true,read_only:true,created:false,request,discovery:report},'Judgment continuation preview only. Use --emit-continuation to create it.');
-    const result=emitContinuation(loadContext(),request);
+    const result=emitContinuation(ctx||loadContext(),request);
     return output({ok:result.ok,created:result.created,path:result.path,continuation_id:result.continuation?.id,dedupe_key:request.dedupe_key,discovery:report},`Judgment continuation ${result.created?'created':'reused'}: ${result.continuation?.id}. No packet attachment performed.`);
   }
   return output(report, [
@@ -6885,9 +6898,9 @@ function resumableAuditFileExists(root) {
 }
 
 function tryLoadContext() {
-  const { configPath } = findConfig();
-  if (!configPath || !fs.existsSync(configPath)) return null;
-  return loadContext();
+  const located = findConfig();
+  if (!located.configPath || !fs.existsSync(located.configPath)) return null;
+  return loadContext(located);
 }
 
 function cmdIssuesList(ctx) {
@@ -12939,8 +12952,8 @@ function gitStatusPath(line) {
   return unquote(renamed).replace(/\\/g, "/");
 }
 
-function loadContext() {
-  const { configPath, triedPaths } = findConfig();
+function loadContext(located = findConfig()) {
+  const { configPath, triedPaths } = located;
   if (!configPath) {
     const message = [
       `No ${CONFIG_FILE} found.`,

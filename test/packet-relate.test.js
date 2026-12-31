@@ -117,3 +117,28 @@ test('generic emit and resolve leave result in return slot without false deliver
   assert.equal(after.resolution.return_state.result_available,true);
   assert.equal(after.resolution.return_state.delivered,false);
 }));
+
+
+import {cpsWorkControl} from '../scripts/lib/cps-work-control.js';
+test('provider checkpoint discovers a packet absent from the stale issue cache and carries exact provenance',()=>fixture(root=>{
+  const ref='https://github.com/fixture/repo/issues/400',commentRef=ref+'#issuecomment-42';
+  const issue={number:400,id:400,title:'Model and harness',state:'open',html_url:ref,body:'Earlier work about architecture'};
+  let body;
+  cpsWorkControl({op:'handoff',ref,issue:{...issue,url:ref,comments:[]},acquired:'The Principal asks to explore Pi for Lean Mode.',next:'Qualify the real inference path.',writeComment:(_target,value)=>{body=value;return true;}});
+  const snapshot={repository:'fixture/repo',observed_at:'2026-12-31T08:36:05Z',issues:[{sourceRef:'artifact:file:sha256:'+'1'.repeat(64),source:{repository:'fixture/repo',issue,comments:[{html_url:commentRef,body}]}}]};
+  write(root,'.cogentia/issues/issues/issue-00001.md','---\ntitle: Stale Pi Lean Mode\n---\nPi Lean Mode.');
+  write(root,'research/aaa.md','---\ntitle: unrelated\n---\ncompatible notre mode');
+  const query='compatible notre Pi Lean Mode';
+  const report=relatePacket({text:query,roots:[root],issueObservations:new Map([[root,snapshot]])});
+  assert.equal(report.candidates[0].reference,ref);
+  assert.deepEqual(report.candidates[0].named_terms,['pi','lean','mode']);
+  assert.equal(report.candidates[0].evidence[0].ref,commentRef);
+  assert.match(report.candidates[0].evidence[0].excerpt,/Pi for Lean Mode/);
+  assert.ok(report.candidates[0].evidence[0].receipt_id);
+  assert.equal(report.candidates.some(c=>c.title==='Stale Pi Lean Mode'),false);
+  assert.ok(report.notices.some(n=>n.includes('last observed only')));
+  const request=packetRelateJudgmentRequest(report,{input:query});
+  assert.equal(request.context.discovery.candidates[0].evidence[0].ref,commentRef);
+  assert.equal(request.context.discovery.candidates[0].reference,ref);
+  assert.ok(!fs.existsSync(path.join(root,'fixture.sqlite')));
+}));

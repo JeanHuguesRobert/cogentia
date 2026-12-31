@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {resolvePublicCpsContext,reconcilePublicCpsBaseline} from './lib/cps-public-context.js';
 import {createHash} from 'node:crypto';
-import {offlineCpsWorkControl,resolveCpsArtifactSource,CPS_ARTIFACT_BINDING} from './lib/cps-artifact-source.js';
+import {offlineCpsWorkControl,resolveCpsArtifactSource,readCpsProviderIssues,CPS_ARTIFACT_BINDING} from './lib/cps-artifact-source.js';
 const target='fixture/repo#82',url='https://github.com/fixture/repo/issues/82';
 const store=()=>{const m=new Map();return {put(body){const artifact_ref='artifact:file:sha256:'+createHash('sha256').update(body).digest('hex');m.set(artifact_ref,Buffer.from(body));return {artifact_ref};},get(r){return m.has(r)?{body:m.get(r)}:null;},keys:()=>[...m.keys()]};};
 const refs=store(),objects=store(),archive={refs,objects,listRefs:refs.keys};const put=(s,v)=>s.put(Buffer.from(JSON.stringify(v))).artifact_ref;const hash=r=>r.split(':').at(-1);
@@ -10,6 +10,10 @@ const source=capture('work','2026-12-22T00:00:00Z'),evidence=put(objects,{observ
 const args={op:'handoff',ref:target,acquired:'Measured actual state',next:'Next local task',evidenceRef:evidence};
 const first=offlineCpsWorkControl(archive,args);assert(first.ok&&first.persisted&&first.local_checkpoint);assert.equal(first.source_observation,source);const n=refs.keys().length;assert.equal(offlineCpsWorkControl(archive,args).deduplicated,true);assert.equal(refs.keys().length,n);
 const resume=offlineCpsWorkControl(archive,{op:'resume',ref:target});assert.equal(resume.next_action,args.next);assert.equal(resume.local_checkpoint,first.local_checkpoint);assert.deepEqual(resume.evidence_refs,[evidence]);assert.equal(resume.github_mutation,false);assert.equal(resume.authority_granted,false);assert.equal(refs.keys().length,n);
+const provider=readCpsProviderIssues(archive,'fixture/repo');
+assert.equal(provider.issues.length,1);assert.equal(provider.issues[0].sourceRef,source);
+assert.equal(provider.issues[0].source.comments.length,0); // local checkpoint is never a provider comment
+assert(!JSON.stringify(provider).includes(args.acquired));assert.equal(refs.keys().length,n);
 const packetRef='packet:'+url;
 assert.throws(()=>resolvePublicCpsContext(archive,packetRef),/explicit_public_checkpoint_projection_required/);
 const publicSource=put(objects,{schema:'cogentia.public-github-comment-observation/v1',access:'unauthenticated',observed_at:'2026-12-22T00:01:00Z',comment:{html_url:'https://github.com/fixture/repo/issues/1#issuecomment-2',body:'Public next task.'}});
