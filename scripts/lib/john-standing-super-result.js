@@ -8,7 +8,7 @@ import {finishStandingStep} from './john-standing-step-accounting.js';
 import {createFractalogActRecord,validateFractalogActRecord} from '../../../inseme/packages/cop-core/src/fractalog.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
-const deny=error=>({ok:false,error,grants_authority:false});
+const deny=error=>({ok:false,error,});
 const hash=/^sha256:[a-f0-9]{64}$/;
 const id=/^[-\w:.]{1,120}$/;
 const str=(v,max=512)=>typeof v==='string'&&v.trim().length>0&&v.length<=max;
@@ -50,7 +50,7 @@ export function recordStandingSuperResult({resolvePacketContext,verifyBrokerRece
     r.mandate_ref!==p.governed_chain.mandate_ref||r.mandate_version!==p.governed_chain.mandate_version||
     r.budget_reservation_id!==p.authority.budget_reservation_id||
     r.before_state_hash!==p.effect.before_state_hash||
-    !/^sea_[0-9a-f-]{36}$/.test(r.authorization_id||'')||
+    !/^sea_[0-9a-f-]{36}$/.test(r.reservation_id||'')||
     !str(r.receipt_ref)||
     r.attempted!==true||typeof r.ok!=='boolean'||typeof r.timeout!=='boolean'||
     !(r.exit_code===null||Number.isInteger(r.exit_code))||
@@ -59,7 +59,7 @@ export function recordStandingSuperResult({resolvePacketContext,verifyBrokerRece
    return deny('protected_broker_receipt_unverified');
  // Explicit fields only: execution accounting never depends on observing
  // the resource state. State evidence is a separate causal event.
- const evidence={receipt_ref:r.receipt_ref,authorization_id:r.authorization_id,
+ const evidence={receipt_ref:r.receipt_ref,reservation_id:r.reservation_id,
    packet_claim_event_id,payload_hash:r.payload_hash,
    attempted:true,ok:r.ok,exit_code:r.exit_code,timeout:r.timeout,observed_at:r.observed_at};
  const digest=hashPayload(evidence),key='standing-super-result:'+packet_claim_event_id;
@@ -90,7 +90,7 @@ export function recordStandingSuperResult({resolvePacketContext,verifyBrokerRece
        act_phase:r.ok?'observed':'failed',owner_instance_ref:p.owner_instance_ref,
        governed_chain:p.governed_chain,visibility:'restricted',
        trace:{packet_ref,primary_store_id:c.primary_store_id,parent_event_ids:parents},
-       authority:{...p.authority,authorization_id:r.authorization_id},
+       authority:{...p.authority,reservation_id:r.reservation_id},
        effect:{target:r.target,execution_mode:'super',payload_hash:r.payload_hash,
          before_state_hash:r.before_state_hash,recovery_ref:p.effect.recovery_ref,
          receipt_ref:r.receipt_ref,receipt_hash:digest,attempted:true,ok:r.ok,
@@ -126,7 +126,7 @@ export function recordStandingSuperResult({resolvePacketContext,verifyBrokerRece
      act_phase:'observed',owner_instance_ref:p.owner_instance_ref,
      governed_chain:p.governed_chain,visibility:'restricted',
      trace:{packet_ref,primary_store_id:c.primary_store_id,parent_event_ids:parents},
-     authority:{...p.authority,authorization_id:r.authorization_id},
+     authority:{...p.authority,reservation_id:r.reservation_id},
      effect:{target:r.target,payload_hash:r.payload_hash,before_state_hash:r.before_state_hash,
        recovery_ref:p.effect.recovery_ref,...observation,observation_hash:obsDigest,
        postcondition_status:'unassessed'},
