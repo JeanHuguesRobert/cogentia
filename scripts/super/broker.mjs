@@ -124,7 +124,7 @@ export async function handle(r){
   if(!Number.isInteger(r.timeout_ms??120000)||(r.timeout_ms??120000)<1||(r.timeout_ms??120000)>120000)return fail('invalid_timeout');
   if(!r.authorization_id||!r.actor||!r.principal||!r.mandate||!r.target||!r.provider)return fail('cop_context_required');
   let permit;
-  try{permit=reserveCopAuthorization(r);}catch(e){log({event:'cop_error',reason:e.code||'store_error'});return fail('cop_store_unavailable');}
+  try{permit=reserveCopAuthorization(r);}catch(e){log({event:'cop_error',reason:e.code||'store_error',message:String(e?.message||e)});return fail('cop_store_unavailable');}
   if(!permit){log({event:'cop_denied',authorization_id:r.authorization_id});return fail('cop_authorization_denied');}
   const result=await execute(r.script,r.timeout_ms??120000);
   log({event:'effect_result',authorization_id:permit.authorization_id,
