@@ -43,7 +43,7 @@ export function verifySignedMaintenanceMandate({proposal:p,signature,trustedPubl
  return {ok:true,proposal_hash:mandateProposalHash(p),principal_ref:p.principal_ref};
 }
 export function recordVerifiedMaintenanceMandate({store,proposal,proof}={}){
- if(!proof?.ok||!proof.proposal_hash||proof.proposal_hash!==signedEffectDigest(proposal)||!store?.appendBatch||!store?.listTopic)return deny('independent_approval_required');
+ if(!proof?.ok||!proof.proposal_hash||proof.proposal_hash!==mandateProposalHash(proposal)||!store?.appendBatch||!store?.listTopic)return deny('independent_approval_required');
  if(store.listTopic(`mandate:${proposal.mandate_id}`).length || store.listTopic(`execution-budget:budget:${proposal.mandate_id}`).length)return deny('maintenance_mandate_already_exists');
  const staged=createMemoryCopEventStore();
  recordMandateDeclaration(staged,{mandate_id:proposal.mandate_id,version:proposal.version,
