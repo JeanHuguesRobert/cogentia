@@ -6,6 +6,7 @@ import path from 'node:path';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/execution-budget.js';
+import {administrativePolicy} from '../lib/john-standing-host-policy.js';
 
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cogentia-super-cop-'));
 const cop=path.join(dir,'cop.sqlite');
