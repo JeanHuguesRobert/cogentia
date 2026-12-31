@@ -29,6 +29,7 @@ EXPECTED={
     'issuer/repos/cogentia/scripts/lib/john-supabase-consent-lineage.js',
     'issuer/repos/cogentia/scripts/lib/cop-proposal-digest.js',
     'issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs',
+    'issuer/repos/cogentia/scripts/lib/john-standing-host-policy.js',
     'issuer/repos/cogentia/scripts/lib/principal-super-effect-admission.js',
     'issuer/repos/cogentia/scripts/lib/principal-super-effect-claim.js',
     'issuer/repos/inseme/packages/cop-core/src/cop-event-envelope.js',
