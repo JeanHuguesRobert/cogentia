@@ -25,12 +25,11 @@ import {
 } from "./desktop-commander-provider.js";
 import {
   isEffectfulCapability,
-  validateEffectAdmission,
   recordEffectExecution,
   canonicalPayloadHash,
   buildEffectPayload,
   buildHostFsWritePayload,
-} from "./effect-admission.js";
+} from "./effect-contract.js";
 
 export const HOST_CAPABILITIES = Object.keys(HOST_CAPABILITY_MAP);
 
@@ -400,9 +399,7 @@ export function createHostCapabilityRouter(options = {}) {
         const payload = buildEffectPayload(capability, argsIn, { target, provider: providerName });
         effectPayload = payload;
         effectTarget = { node: target, path: payload.path || null };
-        if (ctx.authorization) {
-          validateEffectAdmission(ctx.authorization, { action_class: capability, target: effectTarget, payload });
-        } else if (!isSuper) {
+        if (!isSuper) {
           let denialCode="authorization_missing", denialReason=null;
           missionAuthority = await resolveHostMissionAuthority(options.missionAuthorityResolver, {
             actor, principal, mandate, capability, target, provider: providerName,
@@ -437,9 +434,8 @@ export function createHostCapabilityRouter(options = {}) {
 
       if (providerName === "windows-ssh") args.target = target;
       if (args.command && effectful && !ctx.allowProcess) {
-        // Process execution is never implicit merely because DC exposes it.
-        if (capability === "host.process.run" && !ctx.authorization && !missionAuthority && !isSuper) {
-          const err = new Error("host.process.run requires authorization");
+        if (capability === "host.process.run" && !missionAuthority && !isSuper) {
+          const err = new Error("host.process.run requires a verified mission");
           err.error_class = "authorization_missing";
           throw err;
         }
@@ -535,7 +531,6 @@ export function createHostCapabilityRouter(options = {}) {
         ? {ok:result.ok===true,verification:{accounting_complete:result.cop_settlement?.ok===true,cop_spend:result.cop_settlement||null}}
         : effectful
         ? await recordEffectExecution({
-          authorization: ctx.authorization,
           action_class: capability,
           target: effectTarget,
           payload: effectPayload,
