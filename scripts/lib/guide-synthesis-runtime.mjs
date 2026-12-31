@@ -33,7 +33,7 @@ export function createConfiguredGuideSynthesisClient(env=process.env,mandateRef=
  // that deliberately selected it, including an explicit civic override.
  const provider=mandateRef===CIVIC_SYNTHESIS_REF
   ?env.COGENTIA_CIVIC_GUIDE_SYNTHESIS_PROVIDER??env.COGENTIA_GUIDE_SYNTHESIS_PROVIDER
-  :env.COGENTIA_GUIDE_SYNTHESIS_PROVIDER;
+  :env.COGENTIA_FRACTAVOLTA_GUIDE_SYNTHESIS_PROVIDER??env.COGENTIA_GUIDE_SYNTHESIS_PROVIDER;
  if(String(provider||'').trim().toLowerCase()!=='cloudflare_resident')return null;
  return createGuideSynthesisClient({baseUrl:env.COGENTIA_GUIDE_MAGISTRAL_URL,
   apiKey:env.COGENTIA_GUIDE_MAGISTRAL_API_KEY||env.MAGISTRAL_API_KEY,

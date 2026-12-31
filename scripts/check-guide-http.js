@@ -866,11 +866,15 @@ try {
       choices:[{finish_reason:"tool_calls",message:{tool_calls:[{function:{name:"propose_guide_answer",arguments:JSON.stringify({answer:"Fixture answer [S1]"})}}]}}]});
   });
   await listen(nativeServer,nativePort);
+  try { for(const selective of [false,true]){
   const residentPort=await freePort(),residentBase="http://127.0.0.1:"+residentPort;
   const resident=spawn(process.execPath,["scripts/cogentia-mcp-http.js"],{cwd:root,
     env:{...process.env,PORT:String(residentPort),COGENTIA_MCP_HOST:"127.0.0.1",COGENTIA_MCP_VIEW:"public",
       COGENTIA_MCP_STANDING_MISSION_ENABLED:"0",COGENTIA_CPS_DURABLE_ACTIONS_ENABLED:"0",COGENTIA_DAEMON_URL:daemonBase,
-      COGENTIA_GUIDE_SYNTHESIS_PROVIDER:"cloudflare_resident",COGENTIA_GUIDE_MAGISTRAL_URL:"http://127.0.0.1:"+nativePort,
+      COGENTIA_GUIDE_SYNTHESIS_PROVIDER:selective?"openrouter_free":"cloudflare_resident",
+      ...(selective?{COGENTIA_FRACTAVOLTA_GUIDE_SYNTHESIS_PROVIDER:"cloudflare_resident"}:{}),
+      COGENTIA_GUIDE_OPENROUTER_FREE_FALLBACK:"1",COGENTIA_GUIDE_OPENROUTER_FREE_MODEL:"liquid/lfm-2.5-2.6b:free",
+      COGENTIA_GUIDE_MAGISTRAL_URL:"http://127.0.0.1:"+nativePort,
       MAGISTRAL_API_KEY:"fixture",COGENTIA_GUIDE_TRANSPORT_KEY_FILE:transport,
       CORPUS_PUBLIC_ORIGINS_FILE:origins,CORPUS_REGISTRY:registry,
       COGENTIA_GUIDE_AGENT_GATEWAY:"1",COGENTIA_GUIDE_PLANNER:"1",COGENTIA_GUIDE_WEB_SEARCH:"1",
@@ -883,32 +887,51 @@ try {
       try{const r=await fetch(residentBase+"/guide/health");if(r.ok){health=await r.json();break}}catch{}
       await new Promise(r=>setTimeout(r,100));
     }
-    assert.ok(health,residentErr);assert.equal(health.context.chat.inference_policy,"cloudflare_resident_only");
+    assert.ok(health,residentErr);
+    assert.equal(health.context.chat.inference_policy,selective?"openrouter_free_only":"cloudflare_resident_only");
+    assert.equal(health.context.fractavolta_resident.selection,selective?"explicit_request":"global");
+    assert.equal(health.context.fractavolta_resident.configured,true);
+    const initialNative=nativeCalls;
     const old=[seenMagistralPayloads.length,seenChatPayloads.length,seenPlannerPayloads.length,seenOpenRouterPayloads.length,seenBrave];
-    const q={question:"Qu’est-ce que FractaVolta ?",locale:"fr",profile:"fractavolta",history:[{role:"user",content:"PRIVATE_HISTORY_SENTINEL"}]};
+    const q={question:"Qu’est-ce que FractaVolta ?",locale:"fr",profile:"fractavolta",...(selective?{synthesis_policy:"cloudflare_resident"}:{}),history:[{role:"user",content:"PRIVATE_HISTORY_SENTINEL"}]};
     const noConsent=await fetch(residentBase+"/guide/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(q)});
     assert.equal(noConsent.status,400);assert.equal((await noConsent.json()).error,"guide_disclosure_required");
     const wrongProfile=await fetch(residentBase+"/guide/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...q,profile:"privai",cloudflare_disclosure_confirmed:true})});
-    assert.equal(wrongProfile.status,403);assert.equal(nativeCalls,0);
+    assert.equal(wrongProfile.status,403);assert.equal(nativeCalls,initialNative);
     const answer=await postJson(residentBase+"/guide/chat",{...q,cloudflare_disclosure_confirmed:true});
     assert.equal(answer.answer,"Fixture answer [S1]");assert.equal(answer.inference.usage.neurons,12);assert.equal(answer.mode,"cloudflare_resident");
     const streamed=await postSse(residentBase+"/guide/chat",{...q,cloudflare_disclosure_confirmed:true,stream:true});
     assert.equal(streamed.find(x=>x.name==="guide_answer")?.data.answer,answer.answer);
-    assert.equal(nativeCalls,2);
+    assert.equal(nativeCalls,initialNative+2);
     assert.deepEqual([seenMagistralPayloads.length,seenChatPayloads.length,seenPlannerPayloads.length,seenOpenRouterPayloads.length,seenBrave],old);
+    if(selective){
+      const defaultRequest={question:"Lean Mode qualification FractaVolta sources zebra",locale:"en",force_refresh:true};
+      const defaultAnswer=await postJson(residentBase+"/guide/chat",defaultRequest);
+      assert.equal(defaultAnswer.mode,"openrouter_free_fallback");
+      assert.equal(nativeCalls,initialNative+2);
+      assert.equal(seenOpenRouterPayloads.length,old[3]+1);
+      const other=await fetch(residentBase+"/guide/chat",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({...defaultRequest,profile:"privai"})});
+      assert.equal(other.status,200);
+      const otherBody=await other.json();
+      assert.notEqual(otherBody.mode,"cloudflare_resident");
+      assert.equal(nativeCalls,initialNative+2);
+    }
     const notEnabled=await fetch(mcpBase+"/guide/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...q,synthesis_policy:"cloudflare_resident",cloudflare_disclosure_confirmed:true,origin:"reality_test",expectation:"expected_degradation"})});
     assert.equal(notEnabled.status,200);assert.equal((await notEnabled.json()).fallback.reason,"guide_resident_not_enabled");
-    for(let i=0;i<30&&!observationLog.includes('"reason":"guide_resident_not_enabled"');i++)await new Promise(r=>setTimeout(r,20));
+    const observationId=notEnabled.headers.get("X-Guide-Observation-Id");
+    const findTerminal=()=>observationLog.split("\n").filter(l=>l.startsWith("GUIDE_OBSERVATION ")).map(l=>{try{return JSON.parse(l.slice("GUIDE_OBSERVATION ".length))}catch{return null}}).find(e=>e?.id===observationId&&e.phase==="completed");
+    for(let i=0;i<30&&!findTerminal();i++)await new Promise(r=>setTimeout(r,20));
     const {projectGuideObservations}=await import("./lib/guide-service-observation.mjs");
     const observed=projectGuideObservations(observationLog);
     assert.ok(observed.outcomes.documentary_leads+ (observed.outcomes.documentary_orientation||0)>0 || observed.outcomes.documentary_orientation>0);
     assert.ok(observed.reasons.guide_resident_not_enabled>=1);
-    const observationId=notEnabled.headers.get("X-Guide-Observation-Id");
     assert.match(observationId,/^[a-f0-9-]{36}$/);
-    const terminal=observationLog.split("\n").filter(l=>l.startsWith("GUIDE_OBSERVATION ")).map(l=>JSON.parse(l.slice("GUIDE_OBSERVATION ".length))).find(e=>e.id===observationId&&e.phase==="completed");
+    const terminal=findTerminal();
     assert.ok(terminal);assert.equal(terminal.origin,undefined);assert.equal(terminal.expectation,"not_expected");assert.equal(terminal.policy,"cloudflare-resident-disabled");
     assert.doesNotMatch(observationLog.split("\n").filter(l=>l.startsWith("GUIDE_OBSERVATION ")).join("\n"),/PRIVATE_HISTORY_SENTINEL|Qu’est-ce que FractaVolta/);
-  }finally{resident.kill();nativeServer.close();}
+  }finally{resident.kill();}
+  }}finally{nativeServer.close();}
   console.log(JSON.stringify({
     ok: true,
     guide_resident_http:true,

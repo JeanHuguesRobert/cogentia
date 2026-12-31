@@ -175,12 +175,15 @@ const guideAgentGateway = process.env.COGENTIA_GUIDE_AGENT_GATEWAY === "1";
 // The existing explicitly selected free route must constrain the entire turn,
 // not only the final synthesis. No model is selected by visitor input.
 const guideResidentOnly = guideSynthesisProvider() === "cloudflare_resident";
+// The situated pilot may coexist with the existing default Guide policy.
+const guideResidentOptIn = String(process.env.COGENTIA_FRACTAVOLTA_GUIDE_SYNTHESIS_PROVIDER || "").trim().toLowerCase() === "cloudflare_resident";
 const guideFreeOnly = guideResidentOnly || guideSynthesisProvider() === "openrouter_free";
 let guideResidentSurface = null;
 let guideResidentObservation = null;
-if (guideResidentOnly) {
+if (guideResidentOnly || guideResidentOptIn) {
   try {
     const client = createConfiguredGuideSynthesisClient(process.env);
+    if (!client) throw Error("guide_resident_client_unconfigured");
     const retrieve = createGuidePublishedRetrieval({ root: path.dirname(moduleDir), env: process.env });
     guideResidentSurface = createGuideSynthesisSurface({ client, retrieve });
   } catch {
@@ -734,6 +737,11 @@ async function guideHealth() {
         probe_ms: chat.probe_ms,
         ...(guideFreeOnly ? { inference_policy:chat.inference_policy,
           last_observation:chat.last_observation } : {}),
+      },
+      fractavolta_resident: {
+        selection: guideResidentOnly ? "global" : guideResidentOptIn ? "explicit_request" : "off",
+        configured: Boolean(guideResidentSurface),
+        last_observation: guideResidentObservation,
       },
       web_search: {
         enabled: guideWebSearchEnabled,
@@ -1517,8 +1525,10 @@ async function handleGuideChat(req, res) {
   }
 
   const documentaryOnly=payload.synthesis_policy==="documentary_only";
-  const disabledPilot=!guideResidentOnly&&payload.synthesis_policy==="cloudflare_resident";
-  const observationPolicy=documentaryOnly?"documentary-only":disabledPilot?"cloudflare-resident-disabled":guideResidentOnly?"cloudflare-resident":guideFreeOnly?"openrouter-free":"legacy-guide";
+  const requestedPilot=payload.synthesis_policy==="cloudflare_resident";
+  const residentSelected=guideResidentOnly||(guideResidentOptIn&&requestedPilot);
+  const disabledPilot=!residentSelected&&requestedPilot;
+  const observationPolicy=documentaryOnly?"documentary-only":disabledPilot?"cloudflare-resident-disabled":residentSelected?"cloudflare-resident":guideFreeOnly?"openrouter-free":"legacy-guide";
   observeGuideResponse(res,{profile:profileResolution.profile?.id||"fractavolta",transport:guideWantsStream(req,payload)?"sse":"json",
     policy:observationPolicy,expectation:disabledPilot||documentaryOnly?"not_expected":"nominal"});
   const defaultLocale = normalizeLocale(payload.locale);
@@ -1527,12 +1537,12 @@ async function handleGuideChat(req, res) {
     if(guideWantsStream(req,payload)){writeSseHeaders(res);sendSse(res,"guide_answer",result.body);sendSse(res,"done",{ok:true});return res.end();}
     return sendJson(res,result.status,result.body);
   }
-  if (!guideResidentOnly && payload.synthesis_policy === "cloudflare_resident") {
+  if (disabledPilot) {
     const result=await guideFallback(question,defaultLocale,{error:"guide_resident_not_enabled"},null,null,profileResolution.profile);
     if(guideWantsStream(req,payload)){writeSseHeaders(res);sendSse(res,"guide_answer",result.body);sendSse(res,"done",{ok:true});return res.end();}
     return sendJson(res,result.status,result.body);
   }
-  if (guideResidentOnly) {
+  if (residentSelected) {
     const stream = guideWantsStream(req, payload);
     if (stream) {
       writeSseHeaders(res);

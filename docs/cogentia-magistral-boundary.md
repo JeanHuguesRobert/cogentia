@@ -688,3 +688,32 @@ The shared resident client and COP service admission also support Ophélia.
 For the existing civic route only, `COGENTIA_CIVIC_GUIDE_SYNTHESIS_PROVIDER=cloudflare_resident` selects that composition without changing the general `COGENTIA_GUIDE_SYNTHESIS_PROVIDER` setting. Both use the same local Magistral URL, transport credential, and resident resolver; the civic service has its own verified authority and allocation in the common COP pool. An explicit civic `off` disables that selection. If no civic override is set, the existing global selection is preserved. No new service, model router, authority issuer or funding store is implied.
 
 The setting is a deployment selection, not a grant. Activate only after the actual consent declaration and resident composition are qualified. Preserve the other Guides' current operation. Before activation, the civic route continues to offer the documentary fallback.
+
+### FractaVolta selective resident pilot — 2026-12-31
+
+The FractaVolta pilot can now be selected independently of the default
+Guide policy, using the existing situated activation pattern established
+for Ophélia. Set `COGENTIA_FRACTAVOLTA_GUIDE_SYNTHESIS_PROVIDER=cloudflare_resident`
+rather than changing `COGENTIA_GUIDE_SYNTHESIS_PROVIDER` globally.
+Only an explicit `synthesis_policy: "cloudflare_resident"` request to
+the FractaVolta public Guide enters the resident pilot; the existing
+disclosure and scope checks remain effective. Other ordinary Guide
+requests, including FractaVolta requests without that selection,
+retain their previous provider policy. Documentary-only requests
+remain independent of either synthesis route.
+
+`/guide/health.context.fractavolta_resident` reports the deployment
+selection, configured composition and last actual observation separately
+from the default chat policy. Configured does not attest a successful
+native inference. The old global setting remains supported for existing
+explicit deployments; do not use it to activate this situated pilot.
+
+The authenticated synthesis mandate was verified on 31 December.
+The above selection is not a new grant. The remaining deployment and
+real-inference qualification in the historical activation plan still
+apply, with the selective setting substituted in step 4. No new
+credential or model router. The HTTP regression test exercises global
+and selective settings with the same mock resident, JSON and SSE,
+consent and scope refusals, default free-provider synthesis and an
+unrelated profile that does not enter the pilot. No production inference
+or configuration change is made by this source increment.

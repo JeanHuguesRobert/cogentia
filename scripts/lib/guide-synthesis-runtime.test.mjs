@@ -83,6 +83,10 @@ test('Ophélia uses the situated exact published manifest and shared documentary
   assert.equal(typeof createConfiguredGuideSynthesisClient(legacy,GUIDE_SYNTHESIS_REF),'function');
   assert.equal(typeof createConfiguredGuideSynthesisClient(legacy,CIVIC_SYNTHESIS_REF),'function');
   assert.equal(createConfiguredGuideSynthesisClient({...legacy,COGENTIA_CIVIC_GUIDE_SYNTHESIS_PROVIDER:'off'},CIVIC_SYNTHESIS_REF),null);
+  const situated={...env,COGENTIA_FRACTAVOLTA_GUIDE_SYNTHESIS_PROVIDER:'cloudflare_resident',COGENTIA_CIVIC_GUIDE_SYNTHESIS_PROVIDER:'off'};
+  assert.equal(typeof createConfiguredGuideSynthesisClient(situated,GUIDE_SYNTHESIS_REF),'function');
+  assert.equal(createConfiguredGuideSynthesisClient(situated,CIVIC_SYNTHESIS_REF),null);
+  assert.equal(createConfiguredGuideSynthesisClient({...situated,COGENTIA_FRACTAVOLTA_GUIDE_SYNTHESIS_PROVIDER:'off'},GUIDE_SYNTHESIS_REF),null);
  }finally{rmSync(dir,{recursive:true,force:true})}
  });
 
