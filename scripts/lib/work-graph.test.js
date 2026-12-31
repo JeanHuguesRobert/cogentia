@@ -20,12 +20,16 @@ test('all open Issues, independent of cpkt label; lexical references are not dep
  assert.equal(pub.summary.entities,2);assert.equal(pub.summary.relations,1);
  assert(pub.entities.every(n=>n.kind==='packet'&&n.constitution==='constituted'&&n.observation==='observed'));
  assert.equal(pub.relations[0].predicate,'potential_reference');
+ assert(pub.entities.every(n=>n.public_visibility==='yes'));
+ assert.equal(pub.relations[0].public_visibility,'yes');
  assert(!JSON.stringify(pub).includes('owner/private'));
  const dep=await g.read(admitted,{id:p(1),direction:'upstream'});
  assert.equal(dep.entries.length,0);
  const privateView=await g.read(admitted,{scope:'private'});
  assert.equal(privateView.summary.entities,3);
  assert.equal(privateView.summary.relations,3);
+ assert.equal(privateView.entities.find(n=>n.id===q(3)).public_visibility,'no');
+ assert(privateView.relations.filter(e=>e.subject===q(3)||e.object===q(3)).every(e=>e.public_visibility==='no'));
  assert.equal((await g.read(admitted,{id:q(3)})).error,'not_observed');
  assert.equal((await g.read(admitted,{detail:'summary'})).entities,undefined);
 });
@@ -61,7 +65,8 @@ test('deny public publication of private endpoint, unregistered repo, unknown wo
  await g.write(admitted,{op:'relate',subject:p(1),predicate:'references',object:p(4)});
  const x=await g.read(admitted,{refresh:true});
  const stub=x.entities.find(n=>n.id===p(4));
- assert.equal(stub.kind,null);assert.equal(stub.constitution,null);assert.equal(stub.observation,'not_observed');assert.equal(stub.state,null);
+ assert.equal(stub.kind,null);assert.equal(stub.constitution,null);assert.equal(stub.observation,'not_observed');assert.equal(stub.state,null);assert.equal(stub.public_visibility,'unknown');
+ assert.equal(x.relations.find(e=>e.object===p(4)).public_visibility,'unknown');
  assert(!x.entities.some(n=>n.id===q(3)));
 });
 test('declarations belong to their exact source and source-owned removals survive reconstruction',()=>{

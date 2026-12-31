@@ -838,3 +838,14 @@ Fracta2 node from Packet #402 and back, without loading a transcript. The
 inventory was partial (one unavailable browser), and the observed read took
 about four seconds including the remote inventory timeout; this is not a
 performance benchmark of full inventory coverage.
+
+### Public visibility — Principal clarification, 2026-12-31 (#402)
+
+Each entity and relation exposes `public_visibility: yes | no | unknown`.
+Reuse source visibility; do not turn known public information into a new
+publication authorization problem. Keep publicity distinct from epistemic
+certainty, workflow state and actual access rights. Public projections include
+public facts and public hypotheses alike, with public sources and endpoints.
+Private information is available to authorized agents in the appropriate view;
+unknown is a correctible observation, not a presumption of secrecy. See the
+[Corpus Portal live graph](corpus-portal.md#live-er-graph-402).

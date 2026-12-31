@@ -143,7 +143,7 @@ const page = (req,res,value,headers={}) => send(req,res,200,value,'text/html; ch
 export function createCorpusFileBrowser(reader,options) {
   return http.createServer(createCorpusRequestHandler(reader,options));
 }
-export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=()=>{},publicBaseUrl,search,observeRequest,startupSource=null,indexCache}={}) {
+export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=()=>{},publicBaseUrl,search,workGraph,observeRequest,startupSource=null,indexCache}={}) {
   const base=normalizePublicBase(publicBaseUrl);
   return async (req,res)=>{
     if(observeRequest)observeRequest(req,res);
@@ -153,6 +153,16 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
     const {parts,format,explicitFormat,revision,slash}=target;
     if (!['html','json','raw','llm','markdown'].includes(format)) {send(req,res,400,'Unsupported format\n');return;}
     try {
+      if(parts.length===1&&parts[0]==='graph'&&workGraph){
+        if(revision){send(req,res,404,'Not found\n');return;}
+        if(format==='raw'){send(req,res,400,'No RAW representation for a derived graph\n');return;}
+        let graph;try{graph=await workGraph();}catch{send(req,res,503,'Graphe temporairement indisponible\n');return;}
+        if(format==='json'){json(req,res,graph);return;}
+        const title='Graphe vivant — Living Corpus',description=graph.summary.entities+' entités · '+graph.summary.relations+' relations · '+(graph.complete?'Sources observées':'Couverture partielle');
+        const md='# '+title+'\n\n'+description+'\n\n[JSON](/graph?format=json)\n\n'+graph.entities.map(n=>'- ['+String(n.label||n.id).replace(/[\[\]<>]/g,'')+']('+(n.url||n.source)+')').join('\n')+'\n';
+        const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p><a href="/graph?format=json">Graphe JSON</a></p><ul>'+graph.entities.map(n=>'<li><a href="'+escape(n.url||n.source)+'">'+escape(n.label||n.id)+'</a></li>').join('')+'</ul>';
+        discoveryPage(req,res,format,{...graph,title,description,markdown:md,markdownUrl:'/graph?format=markdown',jsonUrl:'/graph?format=json'},body,{base,route:'/graph'});return;
+      }
       if(parts[0]==='livres-vivants'&&parts.length>=2){
         if(revision||parts.length>3||parts.length===3&&!['llms.txt','search','index'].includes(parts[2])){send(req,res,404,'Not found\n');return;}
         const book=buildSituatedBook(reader,parts[1]);
@@ -276,11 +286,12 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
         if(format==='json'){json(req,res,{...meta,canonical,raw:'/'+file+'?format=raw',adapted:'/'+file});return;}
         const resolver=createCorpusReferenceResolver(reader);
         const adapted=adaptCorpusText(bytes.toString('utf8'),resolver);
-        const guide=file==='llms.txt'?'# Public Corpus — local-first navigation\n\nUse the local links below; no GitHub request is required for admitted local documents. [Portal](/) · [Concepts](/concepts?format=markdown) · [Living Books](/livres-vivants?format=markdown)'+(hasCarnetsCatalogue(reader)?' · [Carnets — reading paths and article graph](/carnets?format=json)':'')+' · [Recent documents](/nouveautes?format=markdown) · [Search](/search?format=markdown) · [Contribute](/contribuer?format=markdown) · [Full text](/llms-full.txt) · [Original projection](/llms.txt?format=raw)\n\n'+repos.map(r=>'- ['+r.name+']('+encodePath([r.name])+'/)').join('\n')+'\n\n':'';
+        const guide=file==='llms.txt'?'# Public Corpus — local-first navigation\n\nUse the local links below; no GitHub request is required for admitted local documents. [Portal](/) · [Concepts](/concepts?format=markdown) · [Living Books](/livres-vivants?format=markdown)'+(hasCarnetsCatalogue(reader)?' · [Carnets — reading paths and article graph](/carnets?format=json)':'')+(workGraph?' · [Live graph](/graph?format=json)':'')+' · [Recent documents](/nouveautes?format=markdown) · [Search](/search?format=markdown) · [Contribute](/contribuer?format=markdown) · [Full text](/llms-full.txt) · [Original projection](/llms.txt?format=raw)\n\n'+repos.map(r=>'- ['+r.name+']('+encodePath([r.name])+'/)').join('\n')+'\n\n':'';
         send(req,res,200,guide+adapted.text,format==='markdown'?'text/markdown; charset=utf-8':'text/plain; charset=utf-8',{...headers,'X-Corpus-Links-Rewritten':String(adapted.rewritten)});return;
       }
       if (!parts.length) {
         const model=buildPortalModel(reader,nodeId);
+        if(workGraph)model.agents.unshift({title:'Graphe vivant (JSON)',url:'/graph?format=json'});
         if (format==='json') {json(req,res,model);return;}
         if (format==='markdown'||format==='llm'){send(req,res,200,portalMarkdown(model),format==='markdown'?'text/markdown; charset=utf-8':'text/plain; charset=utf-8');return;}
         if(format==='raw'){send(req,res,400,'No RAW representation for a derived portal\n');return;}

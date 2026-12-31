@@ -58,6 +58,7 @@ Only GET and HEAD are accepted; HEAD omits the body. Public base: [corpus.fracta
 | Route | Representations and contract |
 | --- | --- |
 | `/` | HTML portal; format=markdown or llm for text; format=json for model and repository inventory |
+| `/graph` | Live resident ER projection, HTML, Markdown/LLM and JSON; only public entities and relations in the node’s admitted Corpus. |
 | `/concepts` | HTML, Markdown/LLM, JSON: selected canonical concepts, aliases and repository indexes |
 | `/livres-vivants` | HTML, Markdown/LLM, JSON: public book catalogue, sources and available guides/contribution links |
 | `/contribuer` | HTML, Markdown/LLM, JSON: existing channels, not a submission API |
@@ -200,3 +201,24 @@ Le portail projette le premier maillage des articles conservés par Ubikia, sans
 La route `/carnets` reprend le modèle HTML/Markdown/JSON des catalogues existants. `/carnets?format=json` expose les identifiants, permaliens, dates d'observation, empreintes et arcs effectivement constatés, ainsi que la provenance Git du graphe ; aucune projection des préparations, brouillons, propositions non réalisées ou candidats de provenance. `/carnets?article=substack%3A231162851&format=json` retourne le dernier snapshot public conservé de cet article, en HTML **comme donnée JSON**, son empreinte, sa preuve, la provenance du registre et ses relations. Aucun HTML Substack n'est exécuté par le portail. Le graphe et le snapshot sélectionné doivent correspondre à la même révision publique admise d'Ubikia et à la même empreinte du texte. La date de publication initiale et l'identité restent distinctes de la date de capture et des révisions. Les versions antérieures restent dans le registre souverain, sans nouvelle route historique générale. Les dates attestent les observations enregistrées, pas une vérification en temps réel des services externes.
 
 Les liens du portail, de llms.txt et du sitemap sont conditionnés à l'admission des trois ressources Git. Les mêmes représentations sont accessibles aux humains et agents, sans authentification ni discrimination par user-agent. Les limites de taille des registres, de nombre d'articles et de relations sont explicites ; aucun nouveau moteur de recherche. L'édition demeure dans Ubikia / Navigation Assistant, hors du portail en lecture seule. CPS #389 et Ubikia #45.
+
+## Live ER graph (#402)
+
+`public_visibility` is a three-valued attribute of entities and relations:
+`yes`, `no`, `unknown`. A public source is sufficient evidence of publicity;
+no new approval procedure is imposed. A private source is `no`, unresolved
+visibility is `unknown`. The latter is not a permanent privacy classification.
+The epistemic status of a relation (declared, observed, candidate) remains
+independent: a public hypothesis can be public. The visibility of a composed
+relation cannot exceed its source and endpoints. The Navigator's local
+conversation and tab-memory representations are not public.
+
+`/graph?format=json` reads the existing anonymous resident work-graph endpoint
+on the node's existing loopback daemon, and intersects the result with the
+Portal's current admitted repository origins. No second database, inference,
+publication review, or per-request GitHub call is added. A local Corpus
+instance naturally exposes its own situated view. The public view contains
+only `yes` entities and relations between included entities, with its own
+counts and observation coverage; the private graph retains all three values.
+The graph is live as a projection of the current resident snapshot, not an
+instantaneous observation of every external source.

@@ -5,6 +5,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {openCpsArchive} from './cps-artifact-source.js';
 import {upstream,downstream} from './dependency-janus.js';
+import {publicVisibility,combinePublicVisibility} from './graph-visibility.js';
 const exec=promisify(execFile), marker='<!-- cogentia:work-graph -->';
 const predicates=new Set(['has_part','depends_on','references','derived_from','supersedes','contradicts','materializes']);
 const issuePattern=/^https:\/\/github\.com\/([a-z0-9_.-]+\/[a-z0-9_.-]+)\/issues\/([1-9]\d*)(?:::([a-z0-9][a-z0-9_-]{0,79}))?$/i;
@@ -128,24 +129,26 @@ export function projectWorkGraph(rows,coverage,admitted,{scope='public',id=null,
  if(!['public','private'].includes(scope)||!['summary','full'].includes(detail))throw Error('invalid_graph_view');
  const nodes=new Map();let relations=[];
  const visible=id=>allowedRepo(repoOf(id),admitted,scope);
+ const visibilityOf=id=>publicVisibility(admitted.get(repoOf(id)));
+ const annotate=n=>({...n,public_visibility:visibilityOf(n.id)});
  for(const row of rows.values()){
   if(!visible(row.node.id)||row.node.state!=='open')continue;
-  nodes.set(row.node.id,row.node);
-  for(const n of row.locals)nodes.set(n.id,n);
+  nodes.set(row.node.id,annotate(row.node));
+  for(const n of row.locals)nodes.set(n.id,annotate(n));
  }
  // A materialized work can outlive its original owning Issue. Include only
  // the explicitly referenced local work from a retained historical observation.
  for(const row of rows.values())if(nodes.has(row.node.id))for(const e of row.edges){
   if(e.predicate!=='materializes'||!visible(e.object)||nodes.has(e.object))continue;
   const local=rows.get(owner(e.object))?.locals.find(n=>n.id===e.object);
-  if(local)nodes.set(local.id,local);
+  if(local)nodes.set(local.id,annotate(local));
  }
  for(const row of rows.values())for(const edge of [...row.edges,...row.candidates]){
   if(!nodes.has(edge.subject)||!visible(edge.object))continue;
   // Do not infer the existence/closure of a target absent from this snapshot.
   // Explicit declared references to a non-observed target remain inspectable.
   if(!nodes.has(edge.object)&&edge.epistemic_status==='declared'){
-   nodes.set(edge.object,{id:edge.object,kind:null,constitution:null,observation:'not_observed',repository:repoOf(edge.object),state:null});
+   nodes.set(edge.object,{id:edge.object,kind:null,constitution:null,observation:'not_observed',repository:repoOf(edge.object),state:null,public_visibility:combinePublicVisibility(visibilityOf(edge.object),'unknown')});
   }
   if(nodes.has(edge.object))relations.push(edge);
  }
@@ -162,13 +165,14 @@ export function projectWorkGraph(rows,coverage,admitted,{scope='public',id=null,
   const edge=edges[0],local=nodes.get(edge.object),actual=nodes.get(issue);
   if(byWork.get(edge.object).length!==1||local?.kind!=='packet'||local.constitution!=='potential'||actual?.kind!=='packet'||actual.constitution!=='constituted')continue;
   aliases.set(issue,local.id);
-  nodes.set(local.id,{...local,constitution:'constituted',url:actual.url,state:actual.state,materialization:{id:issue,url:actual.url,source:edge.source,observed_at:actual.observed_at}});
+  nodes.set(local.id,{...local,public_visibility:combinePublicVisibility(local.public_visibility,actual.public_visibility),constitution:'constituted',url:actual.url,state:actual.state,materialization:{id:issue,url:actual.url,source:edge.source,observed_at:actual.observed_at}});
   nodes.delete(issue);
  }
  const canonical=x=>aliases.get(x)||x;
  relations=relations.filter(e=>!(e.predicate==='materializes'&&aliases.get(e.subject)===e.object)).map(e=>{
   const subject=canonical(e.subject),object=canonical(e.object);
-  return subject===e.subject&&object===e.object?e:{...e,subject,object,asserted_subject:e.subject,asserted_object:e.object};
+  const public_visibility=combinePublicVisibility(visibilityOf(e.subject),nodes.get(subject)?.public_visibility,nodes.get(object)?.public_visibility);
+  return {...e,public_visibility,...(subject===e.subject&&object===e.object?{}:{subject,object,asserted_subject:e.subject,asserted_object:e.object})};
  });
  const meta=[...admitted].filter(([r])=>allowedRepo(r,admitted,scope)).map(([r])=>coverage.get(r)||{repository:r,status:'not_observed',observed_at:null});
  const report={ok:true,coverage:meta,complete:meta.length>0&&meta.every(x=>x.status==='live'),summary:{entities:nodes.size,relations:relations.length},

@@ -23,6 +23,7 @@ test('private graph keeps canonical conversation identity across tabs and resolv
  assert.equal(g.entities.filter(n=>n.kind==='turn').length,1);
  assert.equal(g.conversation_coverage.inventory_complete,true);
  assert(!JSON.stringify(g).includes('token=hidden'));
+ assert(g.entities.slice(1).every(n=>n.public_visibility==='no'));assert(g.relations.every(e=>e.public_visibility==='no'));
  assert.equal(graph.entities.length,1);assert.equal(graph.relations.length,0);
  const opts={predicates:['worked_on_in','open_in','belongs_to','runs_on'],depth:4};
  assert(upstream(g.relations,alias,opts).entries.some(n=>n.id==='node:fracta2'));
