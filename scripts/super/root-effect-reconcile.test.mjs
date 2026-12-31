@@ -18,18 +18,18 @@ function fixture(){
  recordExecutionBudgetGrant(store,{budget_id,mandate_ref,principal_ref:'principal:jhn',limits:{max_steps:12}});
  const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id,require_authority_grant:true});
  const reserved=ledger.reserve({idempotency_key:'once',expected_version:ledger.snapshot().version,demand:{max_steps:1},
-   forecasts:[{kind:'effect_intent',payload_hash:'sha256:exact',target:'node:fracta2',provider:'unix-process',
+   forecasts:[{kind:'effect_intent',payload_hash:PAYLOAD_HASH,target:'node:fracta2',provider:'unix-process',
      mandate_ref:mandate_ref,mandate_version:'v15'}]});
  assert.equal(reserved.ok,true);
  const id=reserved.reservation.reservation_id;
  const claim=store.append({event_type:'PrivilegedEffectClaim',topic:{id:'privileged-issuer:'+id,seq:1},
    epistemic_status:'observed',visibility:'restricted',mandate_ref,
-   payload:{kind:'PrivilegedEffectClaim',effect_hash:'sha256:exact',budget_reservation_id:id,
+   payload:{kind:'PrivilegedEffectClaim',effect_hash:PAYLOAD_HASH,budget_reservation_id:id,
      mandate_ref,mandate_version:'v15',principal_ref:'principal:jhn',actor_ref:'agent:jhn',
      target:'node:fracta2',provider:'unix-process',verification:'verified_standing_mandate'}});
  assert.equal(claim.ok,true);
  const logEntries=[
-   {event:'effect_result',reservation_id:id,payload_hash:'sha256:exact',ok:true,exit_code:0,timeout:false,
+   {event:'effect_result',reservation_id:id,payload_hash:PAYLOAD_HASH,ok:true,exit_code:0,timeout:false,
      at:'2026-12-31T08:53:38Z'}
  ];
  return {dir,store,budget_id,id,logEntries,claim};
@@ -51,7 +51,7 @@ test('settles exactly once from reservation + protected claim + execution receip
 test('refuses forged or incomplete execution evidence',()=>{
  for(const mutation of [
    f=>f.logEntries.pop(),
-   f=>f.logEntries[0].payload_hash='sha256:forged',
+   f=>f.logEntries[0].payload_hash='sha256:'+'f'.repeat(64),
    f=>f.logEntries.push({...f.logEntries[0]}),
    f=>{f.store.append({event_type:'PrivilegedEffectClaim',topic:{id:'privileged-issuer:'+f.id,seq:2},
      epistemic_status:'observed',visibility:'restricted',payload:{kind:'PrivilegedEffectClaim',
