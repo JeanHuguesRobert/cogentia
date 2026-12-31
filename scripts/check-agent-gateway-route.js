@@ -20,7 +20,7 @@ import {
   gatewayActionTarget,
   isGatewayInvokeEffectful,
 } from "./lib/agent-gateway-route.js";
-import { grantSideEffectAuthorization, resetAuthorizationStore } from "./lib/side-effect-authorization.js";
+import { recordEffectAdmission, resetEffectAdmissionStore } from "./lib/effect-admission.js";
 
 assert.deepEqual(parseActionRouteBody({ model: "shell-repl" }), { ok: false, error: "missing_prompt" });
 assert.deepEqual(parseActionRouteBody({ prompt: "echo OK" }), { ok: false, error: "missing_model" });
@@ -74,7 +74,7 @@ assert.equal(hasActionRouteAuth({ headers: { authorization: "Bearer route-test-t
 assert.equal(hasActionRouteAuth({ headers: { authorization: "Bearer wrong" } }), false);
 process.env.COGENTIA_ACTION_ROUTE_TOKEN = prevRouteToken;
 
-resetAuthorizationStore();
+resetEffectAdmissionStore();
 assert.equal(isGatewayInvokeEffectful({ prompt: "summarize this", model: "guide" }), false);
 assert.equal(isGatewayInvokeEffectful({ prompt: "echo OK", model: "shell-repl", repl: true }), true);
 assert.equal(isGatewayInvokeEffectful({ prompt: "x", model: "m", capability: "host.fs.write" }), true);
@@ -104,7 +104,7 @@ const notFoundBody = {
 const notFoundParsed = parseActionRouteBody(notFoundBody);
 const notFound = await routeActionThroughGateway(store, {
   ...notFoundBody,
-  side_effect_authorization: grantSideEffectAuthorization({
+  side_effect_authorization: recordEffectAdmission({
     principal: "principal:test",
     action_class: "agent_gateway.invoke",
     target: gatewayActionTarget(notFoundParsed),
