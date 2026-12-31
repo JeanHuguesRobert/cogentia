@@ -59,7 +59,7 @@ export function asDecisionAdmission({
   target,
   payload_hash,
   single_use,
-  admissioned_at,
+  granted_at,
   authority_origin = "principal",
   actor = null,
   mandate_ref = null,
@@ -81,7 +81,7 @@ export function asDecisionAdmission({
       provenance: {
         actor: actor || null,
         principal: principal || null,
-        ts: admissioned_at || nowIso(),
+        ts: granted_at || nowIso(),
       },
       traces: [
         { type: "admission_id", value: admission_id },
@@ -112,7 +112,7 @@ export function asDecisionAdmission({
       reversibility: single_use === false ? "reusable" : "single_use",
       rationale: authority_origin === "mandate_derived"
         ? "bounded internal effect under the recorded mandate and recovery path"
-        : "explicit execution admission",
+        : "explicit execution authorization",
     },
   };
 }
