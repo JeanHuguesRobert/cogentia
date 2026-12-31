@@ -116,6 +116,8 @@ is not a prerequisite. Do not ignore a known failure: use it to guide immediate
 forward repair. For a change intended for an active service, GitHub publication
 is an intermediate checkpoint, not completion. Verify the running revision and
 its relevant dependency closure; record and repair unintended divergence as FBF.
+**Current placement (Principal clarification, 2026-12-31):** in Super Agile and Lean Mode, Fracta2 is our principal application server. Use the existing Operium-managed local build/runtime and publication paths where applicable. Netlify is not the current ordinary deployment substrate; retained profiles, adapters and historical references are not evidence of live use. Alternative execution remains possible when useful within the effective mandate and budget. See [current publication and auxiliary compute](https://github.com/JeanHuguesRobert/inseme/blob/main/apps/platform/docs/JHN_PUBLICATION_AND_AUXILIARY_COMPUTE.md).
+
 Use existing authorized deployment routes and Operium convergence; an actual
 independent authority boundary remains a blocker, not a reason to invent a new
 per-act ceremony. This rule does not itself enlarge a mandate.

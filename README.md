@@ -174,7 +174,7 @@ pnpm commons:dev            # apps/commons on the default Vite port
 pnpm dev                    # both via Turbo
 ```
 
-Each app has its own `.env`, Supabase project, Tailwind/Vite config, and Netlify deploy.
+Applications have their own Vite/Tailwind configuration and instance-specific runtime configuration. Supabase supplies the current managed data services; hosted instances may share a project. Fracta2 is our current principal application server, with publication through Caddy and existing Operium-managed runtimes. Netlify profiles are retained as optional legacy/auxiliary execution profiles, not as the ordinary Super Agile deployment path. See [current publication and auxiliary compute](https://github.com/JeanHuguesRobert/inseme/blob/main/apps/platform/docs/JHN_PUBLICATION_AND_AUXILIARY_COMPUTE.md).
 
 ## Research deliverables
 

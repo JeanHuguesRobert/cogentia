@@ -9,9 +9,27 @@ title: "Agent JHN OpenAI Chat Completions surface"
 date: "2026-08-08"
 document_role: operational
 visibility: public
+author: unknown
+affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
+license: CC BY-SA 4.0
+language: en
+status: working-paper
+update_policy: UP-DEFAULT-REVIEWED
+last_modified_at: '2026-12-31'
+provenance:
+  origin_type: repository
+  origin_repository: JeanHuguesRobert/cogentia
+  origin_ref: 566c1ee3
+  origin_date: '2026-08-08'
+  derived_from: []
+review:
+  status: unreviewed
+  reviewed_by: []
 ---
 
 # Agent JHN — OpenAI Chat Completions surface (Fracta)
+
+**Placement update (2026-12-31):** the original Fracta deployment described below is historical. Fracta2 is now the principal server; JHN's canonical web origin is served through Caddy on Fracta2, not Netlify. The older endpoint and restart examples below retain their original scope; verify their present implementation and effective service through Operium before use. See [current JHN publication](https://github.com/JeanHuguesRobert/inseme/blob/main/apps/platform/docs/JHN_PUBLICATION_AND_AUXILIARY_COMPUTE.md).
 
 ## Two stories (do not conflate)
 
@@ -43,7 +61,7 @@ POST https://cogentia.fractavolta.com/guide/chat   # native Guide JSON API
 GET  https://cogentia.fractavolta.com/guide/health
 ```
 
-SPA host `https://jhn.baronsmariani.org` remains the **product UI**; it may later proxy or document this base URL. Static-only deploys do **not** serve `/v1/chat/completions` on the Netlify site until edge is reattached.
+SPA host `https://jhn.baronsmariani.org` remains the **product UI**; it may later proxy or document this base URL. A static SPA alone does not provide `/v1/chat/completions`; the API must be explicitly routed to the appropriate running backend on the canonical deployment.
 
 ## Access keys (v1)
 
@@ -123,7 +141,7 @@ sudo /srv/cogentia/repos/cogentia/scripts/ops/fracta-guide-stack.sh restart
 curl -fsS https://cogentia.fractavolta.com/guide/v1/models | head
 ```
 
-Operium owns live Caddy; `/guide/*` is already on mcp-cogentia :8791. Optional later: proxy `/v1/*` from jhn Netlify to Fracta.
+Operium owns live Caddy; `/guide/*` is already on mcp-cogentia :8791. Any additional same-origin API routing belongs to the current Fracta2/Caddy configuration; the old Netlify proxy suggestion is historical.
 
 ## Related
 

@@ -593,7 +593,7 @@ Consequences already visible in the stack:
 - agent identity ≠ principal (disclosure self vs third party);
 - usage grants / account custodian (capacity, not transfer of the account);
 - private living traces in the owner’s registry (e.g. `registre-mariani`), not only in a vendor store;
-- instance placement: Netlify / Supabase / GitHub *per principal* **or** Fracta / self-host — same contracts, different hosts;
+- instance placement: current profile Fracta2 / Supabase / GitHub, with Tailscale for private node connectivity; independently controlled or shared resources according to the Twin's hosting and emancipation status. Netlify/serverless or self-hosted alternatives remain substitutable profiles, not current mandatory dependencies — same contracts, different hosts;
 - message adapters (mail, WhatsApp) stay **transport + policy**, not a monolythic “do everything” gateway that absorbs the owner.
 
 OpenClaw-class gateways are a different axis (local anti-walled-garden, high action surface). Vendor platforms are the **commercial capture** axis. This project optimizes against **capture of the principal**.
