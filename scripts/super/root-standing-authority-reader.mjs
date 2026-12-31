@@ -5,7 +5,7 @@
  */
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {isProtectedFile} from './root-principal-effect-issue.mjs';
+import {isProtectedFile} from './root-protected-file.mjs';
 import {openExistingJohnCopStore} from '../lib/john-cop-existing-store.js';
 import {createOfflineJohnIssuerVerifier} from '../lib/john-offline-issuer-verifier.js';
 import {sshFingerprint} from '../lib/john-sshsig-approval.js';
