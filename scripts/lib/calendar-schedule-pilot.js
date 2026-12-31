@@ -2,7 +2,7 @@
  * No default transport, admin-token forwarding or authority issuance.
  * A trusted host must supply the canonical schedule capability.
  */
-import {attachExposePacket, recordEffectExecution} from './effect-contract.js';
+import {attachExposePacket} from './effect-contract.js';
 import {isResolvedCallerAuth} from './cogentia-mcp-auth.js';
 
 const ACTION = 'calendar.schedule';
@@ -13,7 +13,7 @@ const dnsName = value => typeof value === 'string' && value.length <= 253
   && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(value);
 
 /** Deliberately one known observation handler for the first slice.
- * Widen only when the occurrence's canonical admission/dispatch is proved.
+ * Widen only when the occurrence's canonical Mandat dispatch is proved.
  */
 export function prepareCalendarSchedule(args={}, options={}) {
   return attachExposePacket(validateCalendarSchedule(args,options));
@@ -55,7 +55,7 @@ function validateCalendarSchedule({node_id,wake} = {}, {now=Date.now()}={}) {
 
 /** Explicit local ONA peer transport. Reuses COP wake delivery; never forwards
  * an admin token or accepts a caller-selected endpoint. A configured peer
- * credential is transport only; executeCalendarSchedule remains the admission gate.
+ * credential is transport only; executeCalendarSchedule remains the authenticated execution gate.
  */
 export function createLocalOnaCalendarTransport(env=process.env,{fetchImpl=globalThis.fetch,timeoutMs=10000}={}) {
   const node=String(env.ONA_NODE_ID||'').trim();
