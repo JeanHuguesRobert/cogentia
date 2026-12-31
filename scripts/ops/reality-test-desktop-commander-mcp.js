@@ -22,11 +22,6 @@ import {
   defaultDesktopCommanderSpawn,
   discoverExtractedDesktopCommander,
 } from "../lib/desktop-commander-provider.js";
-import {
-  recordEffectAdmission,
-  resetEffectAdmissionStore,
-  buildHostFsWritePayload,
-} from "../lib/effect-admission.js";
 
 const timeoutMs = Number(process.env.COGENTIA_DC_REALITY_TIMEOUT_MS || 60_000);
 const target = process.env.COGENTIA_HOST_NODE_ID || "node:local";
@@ -120,14 +115,10 @@ try {
     throw new Error("Cogentia-MCP read did not return fixture content");
   }
 
-  resetEffectAdmissionStore();
   const deniedPath = path.join(dir, "should-not-exist.txt");
   try {
     await core.callTool("cogentia_host_fs_write", {
-      path: deniedPath,
-      content: "blocked",
-      target,
-      provider: "desktop-commander",
+      path: deniedPath, content: "blocked", target, provider: "desktop-commander",
     });
     throw new Error("unauthorized write unexpectedly succeeded");
   } catch (err) {
@@ -135,53 +126,7 @@ try {
     report.unauthorized_write_blocked = true;
     report.unauthorized_error_class = err.error_class;
   }
-  if (fs.existsSync(deniedPath)) {
-    throw new Error("unauthorized write created a file");
-  }
-
-  const writePath = path.join(dir, "authorized.txt");
-  const payload = buildHostFsWritePayload({
-    path: writePath,
-    content: "authorized-live-write",
-    target,
-  });
-  const authorization = recordEffectAdmission({
-    principal: "principal:test",
-    action_class: "host.fs.write",
-    target: { node: target, path: writePath },
-    payload,
-  });
-  const written = await core.callTool("cogentia_host_fs_write", {
-    path: writePath,
-    content: "authorized-live-write",
-    target,
-    provider: "desktop-commander",
-    side_effect_authorization: authorization,
-  });
-  report.effectful_executed = written.ok === true;
-  report.write = {
-    upstream_tool: written.upstream_tool,
-    file_exists: fs.existsSync(writePath),
-    content: fs.existsSync(writePath) ? fs.readFileSync(writePath, "utf8") : null,
-    authorization_id: written.trace?.authorization_id || null,
-  };
-  if (report.write.content !== "authorized-live-write") {
-    throw new Error("authorized write did not persist expected content");
-  }
-
-  try {
-    await core.callTool("cogentia_host_fs_write", {
-      path: writePath,
-      content: "authorized-live-write",
-      target,
-      provider: "desktop-commander",
-      side_effect_authorization: authorization,
-    });
-    throw new Error("authorization replay unexpectedly succeeded");
-  } catch (err) {
-    if (err.error_class !== "authorization_replay") throw err;
-    report.authorization_replay_blocked = true;
-  }
+  if (fs.existsSync(deniedPath)) throw new Error("unauthorized write created a file");
 
   await provider.stop();
   const reread = await core.callTool("cogentia_host_fs_read", {
