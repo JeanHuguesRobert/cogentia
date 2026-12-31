@@ -115,6 +115,6 @@ export function prepareRootSuper({command,recovery_ref,now=new Date()}={}){
  }catch{return deny('canonical_authority_store_unavailable');}
  let store;
  try{store=createSqliteCopEventStore(DB);return reserveProposedSuperEffect({store,command,recovery_ref,now});}
- catch{return deny('root_reservation_failed');}
+ catch(e){return deny('root_reservation_failed:'+String(e?.message||e).replace(/[^a-zA-Z0-9_.:-]/g,'_').slice(0,160));}
  finally{try{store?.close();}catch{}}
 }
