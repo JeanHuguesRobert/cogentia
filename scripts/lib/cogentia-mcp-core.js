@@ -44,7 +44,7 @@ import {HOST_PROCESS,BROWSER_INSTANCES} from "./commissioned-work-routes.js";
 import {executeCommissionedNavigation} from "./commissioned-navigation-executor.js";
 import { createSuperCopClient } from "./super-cop-client.js";
 import { prepareHostProcessRun } from "./host-process-prepare.js";
-import { recordEffectExecution } from "./effect-admission.js";
+import { recordEffectExecution } from "./effect-contract.js";
 import { prepareCommunicationSend } from "./communication-send.js";
 import { createAgentMail } from "./agent-mail.js";
 import { bindAgentMailCaller } from "./agent-mail-auth-binding.js";
