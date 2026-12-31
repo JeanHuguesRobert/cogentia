@@ -1,5 +1,5 @@
 /** Core EXPOSE preparation for the semantic host.process.run capability. */
-import { attachExposePacket, buildEffectPayload } from './effect-admission.js';
+import { attachExposePacket, buildEffectPayload } from './effect-contract.js';
 
 export function prepareHostProcessRun({ command, timeout_ms, target, provider, execution_mode = "normal" } = {}) {
   if (typeof command !== 'string' || !command.trim() || command.length > 32768) {
