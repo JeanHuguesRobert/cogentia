@@ -105,7 +105,7 @@ export function reserveProposedSuperEffect({store,command,recovery_ref,now=new D
     idempotency_key:'release-failed-grant:'+reserved.reservation.reservation_id});}catch{}
   return deny(e?.message||'root_grant_write_failed');
  }
- return {ok:true,phase:'ROOT_GRANT_ISSUED_NOT_EXECUTED',request_id,authorization_id,
+ return {ok:true,phase:'ROOT_GRANT_ISSUED_NOT_EXECUTED',request_id,authorization_id:derived.authorization_id,
    reservation_id:reserved.reservation.reservation_id,mandate_ref:MANDATE,
    mandate_version:grant.mandate_version,payload_hash:effect.payload_hash,
    grant:derived,recovery_ref,grants_authority:true,signature_required:false};
