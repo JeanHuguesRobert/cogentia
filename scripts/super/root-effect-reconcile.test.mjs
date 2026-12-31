@@ -7,7 +7,7 @@ import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/s
 import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {recordExecutionBudgetGrant,createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
 const PAYLOAD_HASH='sha256:'+'a'.repeat(64);
-import {reconcileCompletedEffect,projectCompletedPacketEffect,reconcileRootEffect,readRootPacketEffectReceipt} from './root-effect-reconcile.mjs';
+import {reconcileCompletedEffect,projectCompletedPacketEffect,reconcileRootEffect,readRootPacketEffectReceipt,parseAuditEntries} from './root-effect-reconcile.mjs';
 
 function fixture(){
  const dir=mkdtempSync(join(tmpdir(),'cop-receipt-'));
@@ -80,4 +80,13 @@ test('ordinary context cannot invoke protected reconciliation or receipt reader'
    assert.equal(reconcileRootEffect({reservation_id:'reservation:budget:mandate:jhn:john-root:standing-super:test'}).error,'root_required');
    assert.equal(readRootPacketEffectReceipt({reservation_id:'reservation:budget:mandate:jhn:john-root:standing-super:test'}).error,'root_required');
  }
+});
+
+
+test('reads the actual JSONL format emitted by the broker, including escaped newlines in values',()=>{
+ const records=[{event:'other',message:'first\nsecond'}, {event:'effect_result',reservation_id:'r1'}, {event:'effect_result',reservation_id:'r2'}];
+ const text=records.map(x=>JSON.stringify(x)).join('\n')+'\n';
+ assert.deepEqual(parseAuditEntries(text,'r1'),[records[1]]);
+ assert.deepEqual(parseAuditEntries(text,'r2'),[records[2]]);
+ assert.throws(()=>parseAuditEntries(text+'not-json\n','r1'));
 });

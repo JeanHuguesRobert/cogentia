@@ -15,9 +15,12 @@ const AUDIT='/var/lib/cogentia-super/audit.jsonl';
 const deny=error=>({ok:false,error});
 const SHA=/^sha256:[a-f0-9]{64}$/;
 
+export function parseAuditEntries(text,reservation_id){
+ return text.split('\n').filter(Boolean).map(line=>JSON.parse(line))
+   .filter(e=>e.reservation_id===reservation_id);
+}
 function loadAudit(reservation_id){
- const lines=fs.readFileSync(AUDIT,'utf8').split('\\n').filter(Boolean);
- return lines.map(line=>JSON.parse(line)).filter(e=>e.reservation_id===reservation_id);
+ return parseAuditEntries(fs.readFileSync(AUDIT,'utf8'),reservation_id);
 }
 
 export function reconcileCompletedEffect({store,reservation_id,logEntries}={}){
