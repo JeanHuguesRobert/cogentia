@@ -6,10 +6,11 @@ import {isProtectedFile} from './root-principal-effect-issue.mjs';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {evaluateMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
+import {STANDING_MANDATE_REF} from '../lib/john-standing-host-policy.js';
 import {createHash} from 'node:crypto';
 const sha=s=>'sha256:'+createHash('sha256').update(s).digest('hex');
 const deny=error=>({ok:false,error,grants_authority:false});
-const MANDATE='mandate:jhn:maintenance';
+const MANDATE=STANDING_MANDATE_REF;
 const DB='/var/lib/cogentia-super/canonical-authority.sqlite';
 export function reserveProposedSuperEffect({store,command,recovery_ref,now=new Date()}={}){
  if(!store?.listTopic||!store?.append||typeof command!=='string'||!command.trim()||
