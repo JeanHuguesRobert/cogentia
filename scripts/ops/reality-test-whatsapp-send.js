@@ -16,9 +16,6 @@ import {
   buildActionRequestId,
 } from "../lib/agent-jhn-whatsapp/outbound-gate.js";
 import { listPendingOutbox } from "../ops/edge/lib/outbox.js";
-import {
-  resetEffectAdmissionStore,
-} from "../lib/effect-admission.js";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cogentia-wa-171-"));
 const report = { ok: false };
