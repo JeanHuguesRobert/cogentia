@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { stableSerialize } from "./cop-proposal-digest.js";
-import { asExposeContinuation, isSuccessfulEffectReceipt } from "./effect-admission-packets.js";
+import { asExposeContinuation, isSuccessfulEffectReceipt } from "./effect-packets.js";
 import { maybeRecordCopEffectSpend } from "./cop-surface-accounting.js";
 
 export function buildHostFsWritePayload({
