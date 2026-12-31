@@ -23,7 +23,7 @@ import {createCanonicalStandingMissionResolver,STANDING_DIAGNOSTIC_PROFILE,
   from "./john-standing-mission-authority.js";
 import {resolveHostMissionAuthority} from "./host-mission-authority.js";
 import {reserveEventSourcedDelegatedBudget} from "../../../inseme/packages/cop-core/src/delegated-budget.js";
-import {canonicalPayloadHash} from "./side-effect-authorization.js";
+import {canonicalPayloadHash} from "./effect-admission.js";
 
 const AT=new Date("2026-11-15T12:00:00Z");
 const REF=STANDING_MANDATE_REF;
