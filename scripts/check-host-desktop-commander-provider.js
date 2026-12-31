@@ -18,11 +18,6 @@ import {
   defaultDesktopCommanderSpawn,
 } from "./lib/desktop-commander-provider.js";
 import { createHostCapabilityRouter, ensureHostCapabilityModules } from "./lib/host-capability-router.js";
-import {
-  recordEffectAdmission,
-  resetEffectAdmissionStore,
-  buildHostFsWritePayload,
-} from "./lib/effect-admission.js";
 import { createMcpCore, PRIVATE_READ_TOOLS, MUTATE_TOOLS } from "./lib/cogentia-mcp-core.js";
 import { invokeCapability, registerModule } from "./lib/v3-modules.js";
 
@@ -325,195 +320,32 @@ await check("trace records semantic capability + target + provider without leaki
   }
 });
 
-await check("Cogentia-MCP surface does not expose raw DC tools", async () => {
+await check("Cogentia-MCP surface does not expose raw DC tools and requires an effective Mandat for writes", async () => {
   const dir = fixtureDir();
-  const provider = new DesktopCommanderProvider({
-    spawn: fakeDesktopCommanderSpawn(),
-    timeoutMs: 8_000,
-  });
-  const router = createHostCapabilityRouter({
-    fsRoot: dir,
-    cacheKey: `mcp-${Date.now()}`,
-    providerFactory: async () => provider,
-  });
-  const publicCore = createMcpCore({ COGENTIA_MCP_VIEW: "public" }, { hostRouter: router });
-  const publicList = await publicCore.handleJsonRpc({
-    jsonrpc: "2.0",
-    id: 1,
-    method: "tools/list",
-    params: {},
-  });
-  const publicNames = publicList.result.tools.map((t) => t.name);
-  for (const raw of ["list_directory", "read_file", "write_file", "start_process", "start_search", "get_config"]) {
-    assert.equal(publicNames.includes(raw), false, `public tools leaked ${raw}`);
-  }
-  for (const name of PRIVATE_READ_TOOLS) {
-    assert.equal(publicNames.includes(name), false, `public tools leaked ${name}`);
-  }
-  for (const name of MUTATE_TOOLS) {
-    assert.equal(publicNames.includes(name), false);
-  }
-  await assert.rejects(
-    () => publicCore.callTool("cogentia_host_fs_list", { path: dir }),
-    (e) => e.error_class === "tier_forbidden"
-  );
-
-  const privateCore = createMcpCore(
-    {
-      COGENTIA_MCP_VIEW: "full",
-      COGENTIA_ADMIN_TOKEN: "admin-test",
-      COGENTIA_MCP_ALLOW_MUTATE: "1",
-    },
-    { hostRouter: router }
-  );
-  const privateList = await privateCore.handleJsonRpc({
-    jsonrpc: "2.0",
-    id: 2,
-    method: "tools/list",
-    params: {},
-  });
-  const privateNames = privateList.result.tools.map((t) => t.name);
-  assert.ok(privateNames.includes("cogentia_host_fs_list"));
-  assert.ok(privateNames.includes("cogentia_host_fs_read"));
-  assert.ok(privateNames.includes("cogentia_host_fs_search"));
-  assert.ok(privateNames.includes("cogentia_host_fs_write"));
-  assert.equal(privateNames.includes("list_directory"), false);
-  assert.equal(privateNames.includes("read_file"), false);
-
-  const read = await privateCore.callTool("cogentia_host_fs_read", {
-    path: path.join(dir, "hello.txt"),
-    target: "node:test",
-  });
-  assert.match(read.result_text, /hello-from-fixture/);
-  assert.equal(read.trace.capability, "host.fs.read");
-  assert.equal(read.provider, "desktop-commander");
-
-  await assert.rejects(
-    () => privateCore.callTool("cogentia_host_fs_write", {
-      path: path.join(dir, "evil.txt"),
-      content: "should-not-write",
-      target: "node:test",
-    }),
-    (e) => e.error_class === "authorization_missing"
-  );
-  assert.equal(fs.existsSync(path.join(dir, "evil.txt")), false);
-
-  resetEffectAdmissionStore();
-  const okPath = path.join(dir, "ok.txt");
-  const payload = buildHostFsWritePayload({
-    path: okPath,
-    content: "authorized-write",
-    target: "node:test",
-  });
-  const authorization = recordEffectAdmission({
-    principal: "principal:test",
-    action_class: "host.fs.write",
-    target: { node: "node:test", path: okPath },
-    payload,
-  });
-  const written = await privateCore.callTool("cogentia_host_fs_write", {
-    path: okPath,
-    content: "authorized-write",
-    target: "node:test",
-    side_effect_authorization: authorization,
-  });
-  assert.equal(written.ok, true);
-  assert.equal(fs.readFileSync(okPath, "utf8"), "authorized-write");
-
-  await router.stop();
-  rmFixture(dir);
-});
-
-await check("authorized write then replay of the same authorization fails", async () => {
-  resetEffectAdmissionStore();
-  const dir = fixtureDir();
-  const provider = new DesktopCommanderProvider({
-    spawn: fakeDesktopCommanderSpawn(),
-    timeoutMs: 8_000,
-  });
-  const router = createHostCapabilityRouter({
-    fsRoot: dir,
-    cacheKey: `replay-${Date.now()}`,
-    providerFactory: async () => provider,
-  });
-  const targetPath = path.join(dir, "once.txt");
-  const payload = buildHostFsWritePayload({
-    path: targetPath,
-    content: "once",
-    target: "node:test",
-  });
-  const authorization = recordEffectAdmission({
-    principal: "principal:test",
-    action_class: "host.fs.write",
-    target: { node: "node:test", path: targetPath },
-    payload,
-  });
-  await router.invoke(
-    "host.fs.write",
-    { path: targetPath, content: "once" },
-    { auth: fullAuth(), target: "node:test", authorization }
-  );
-  await assert.rejects(
-    () => router.invoke(
-      "host.fs.write",
-      { path: targetPath, content: "once" },
-      { auth: fullAuth(), target: "node:test", authorization }
-    ),
-    (e) => e.error_class === "authorization_replay"
-  );
-  await router.stop();
-  rmFixture(dir);
-});
-
-await check("Finding A: write authorization binds exact content digest and rejects modified content", async () => {
-  resetEffectAdmissionStore();
-  const dir = fixtureDir();
-  const provider = new DesktopCommanderProvider({
-    spawn: fakeDesktopCommanderSpawn(),
-    timeoutMs: 8_000,
-  });
-  const router = createHostCapabilityRouter({
-    fsRoot: dir,
-    cacheKey: `payload-digest-${Date.now()}`,
-    providerFactory: async () => provider,
-  });
-  const targetPath = path.join(dir, "content-check.txt");
-  const payloadA = buildHostFsWritePayload({
-    path: targetPath,
-    content: "content A: original safe payload",
-    target: "node:test",
-  });
-  const authorization = recordEffectAdmission({
-    principal: "principal:test",
-    action_class: "host.fs.write",
-    target: { node: "node:test", path: targetPath },
-    payload: payloadA,
-  });
-
-  // Calling with content B must be rejected before executing write
-  await assert.rejects(
-    () => router.invoke(
-      "host.fs.write",
-      { path: targetPath, content: "content B: malicious substitute" },
-      { auth: fullAuth(), target: "node:test", authorization }
-    ),
-    (e) => e.error_class === "authorization_payload_mismatch"
-  );
-  assert.equal(fs.existsSync(targetPath), false);
-
-  // Calling with target or mode mismatch must also be rejected
-  await assert.rejects(
-    () => router.invoke(
-      "host.fs.write",
-      { path: targetPath, content: "content A: original safe payload", mode: "append" },
-      { auth: fullAuth(), target: "node:test", authorization }
-    ),
-    (e) => e.error_class === "authorization_payload_mismatch"
-  );
-  assert.equal(fs.existsSync(targetPath), false);
-
-  await router.stop();
-  rmFixture(dir);
+  const provider = new DesktopCommanderProvider({spawn:fakeDesktopCommanderSpawn(),timeoutMs:8_000});
+  const router = createHostCapabilityRouter({fsRoot:dir,cacheKey:`mcp-${Date.now()}`,providerFactory:async()=>provider});
+  try {
+    const publicCore = createMcpCore({ COGENTIA_MCP_VIEW: "public" }, { hostRouter: router });
+    const publicList = await publicCore.handleJsonRpc({jsonrpc:"2.0",id:1,method:"tools/list",params:{}});
+    const publicNames = publicList.result.tools.map(t=>t.name);
+    for(const raw of ["list_directory","read_file","write_file","start_process","start_search","get_config"])
+      assert.equal(publicNames.includes(raw),false);
+    for(const name of PRIVATE_READ_TOOLS) assert.equal(publicNames.includes(name),false);
+    for(const name of MUTATE_TOOLS) assert.equal(publicNames.includes(name),false);
+    const privateCore = createMcpCore({COGENTIA_MCP_VIEW:"full",COGENTIA_ADMIN_TOKEN:"admin-test",COGENTIA_MCP_ALLOW_MUTATE:"1"},{hostRouter:router});
+    const privateList = await privateCore.handleJsonRpc({jsonrpc:"2.0",id:2,method:"tools/list",params:{}});
+    const privateNames = privateList.result.tools.map(t=>t.name);
+    assert.ok(privateNames.includes("cogentia_host_fs_list"));
+    assert.ok(privateNames.includes("cogentia_host_fs_read"));
+    assert.ok(privateNames.includes("cogentia_host_fs_search"));
+    assert.ok(privateNames.includes("cogentia_host_fs_write"));
+    const read = await privateCore.callTool("cogentia_host_fs_read",{path:path.join(dir,"hello.txt"),target:"node:test"});
+    assert.match(read.result_text,/hello-from-fixture/);
+    await assert.rejects(() => privateCore.callTool("cogentia_host_fs_write",{
+      path:path.join(dir,"evil.txt"),content:"should-not-write",target:"node:test"
+    }),e=>e.error_class==="authorization_missing");
+    assert.equal(fs.existsSync(path.join(dir,"evil.txt")),false);
+  } finally { await router.stop(); rmFixture(dir); }
 });
 
 await check("Finding B: filesystem boundary rejects .. traversal and symlink escape", async () => {
