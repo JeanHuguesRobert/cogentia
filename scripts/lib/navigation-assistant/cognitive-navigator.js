@@ -1,4 +1,5 @@
 /** Core-owned projection and bounded operator activation over existing bridge. */
+import {conversationQuiescent} from './tab-regulation.js';
 import {projectConversationGraph} from './conversation-graph.js';
 import {tabSiteLabel} from './tab-location.js';
 import {tabMemoryRef,tabMemoryRefs,projectDurableBrief,metacognitiveOpportunity} from './tab-memory.js';
@@ -21,7 +22,7 @@ export function projectNavigator(tabs,{mode='windows',query=''}={}){
   if(q&&![title,site,work,declared,t.browser_id].some(x=>String(x||'').toLocaleLowerCase().includes(q)))continue;
   const group=mode==='browsers'?(t.browser_id||'Navigateur'):mode==='windows'?`${t.browser_id?t.browser_id+' · ':''}Fenêtre ${t.windowId}`:mode==='sites'?site:exactIssue(work)?'Références de travaux GitHub':work?'Autres travaux référencés':'Autres onglets';
   if(!groups.has(group))groups.set(group,[]);
-  groups.get(group).push({id:t.id,title,site,windowId:t.windowId,active:!!t.active,...(isConversationUrl(t.url)?{conversation_export:true}:{}),work_ref:work,work_ref_source:direct?'issue_url':declared?'memory':null,...(conflict?{declared_work_ref:declared}:{}),...(t.browser_id?{browser_id:t.browser_id}:{})});
+  groups.get(group).push({id:t.id,title,site,windowId:t.windowId,active:!!t.active,discarded:t.discarded??null,pinned:t.pinned??null,audible:t.audible??null,lastAccessed:t.lastAccessed??null,...(isConversationUrl(t.url)?{conversation_export:true}:{}),work_ref:work,work_ref_source:direct?'issue_url':declared?'memory':null,...(conflict?{declared_work_ref:declared}:{}),...(t.browser_id?{browser_id:t.browser_id}:{})});
  }
  return [...groups].map(([label,tabs])=>({label,tabs}));
 }
@@ -73,7 +74,7 @@ export function createNavigator({browserId='all',connect,memory=null}){
   let refs=new Map(),values=new Map(),memoryError=null;
   if(memory){try{refs=new Map(observed.map(t=>[tabKey(t.browser_id,t.id),tabMemoryRef(t.browser_id,t)]));values=memory.readMany([...new Set([...refs.values()].filter(Boolean))]);}catch(e){memoryError=e.message;}}
   const groups=projectNavigator(observed.map(t=>({...t,memory:values.get(refs.get(tabKey(t.browser_id,t.id)))})),options);
-  if(memory&&!memoryError)for(const g of groups)for(const t of g.tabs){t.memory_ref=refs.get(tabKey(t.browser_id,t.id))||null;t.memory=t.memory_ref?values.get(t.memory_ref):null;}
+  if(memory&&!memoryError)for(const g of groups)for(const t of g.tabs){t.memory_ref=refs.get(tabKey(t.browser_id,t.id))||null;t.memory=t.memory_ref?values.get(t.memory_ref):null;if(t.conversation_export&&t.memory)t.binding_needed=!t.work_ref||!t.memory.value?.summary||!t.memory.value?.next;}
   let durableMemory=null;
   if(memory&&browserId==='all'&&!memoryError){try{
    const live=observed.map(t=>({browser_id:t.browser_id,tab_id:t.id,title:String(t.title||'').slice(0,240),site:tabSiteLabel(t.url,{showLocation:false}),refs:tabMemoryRefs(t.browser_id,t)}));
@@ -102,6 +103,20 @@ export function createNavigator({browserId='all',connect,memory=null}){
    const v=r?.value;
    if(r?.tab?.id!==tabId||r.tab.url!==t.url||v?.requested!==true||!Number.isSafeInteger(v.count)||v.count<1||!Number.isSafeInteger(v.failed)||v.failed<0||v.failed>v.count)throw Error('download_unconfirmed');
    return {requested:true,browser_id:target,count:v.count,failed:v.failed};
+  },10000));
+ },async discard({revision,tabId,browser_id},viewId='default'){
+  const v=view(viewId),target=browser_id??(browserId==='all'?null:browserId),key=tabKey(target,tabId);
+  if(!validBrowser(target)||(browserId!=='all'&&target!==browserId)||revision!==v?.revision||!v?.snapshot.has(key))throw Error('stale_selection');
+  const expected=v.snapshot.get(key);if(!isConversationUrl(expected.url))throw Error('invalid_conversation_target');
+  v.snapshot.delete(key);
+  return session(async s=>s.withTabLease(target,tabId,async peer=>{
+   const inventory=(await observeBrowserInventory(peer,target))[0],t=inventory?.tabs.find(t=>t.id===tabId);
+   if(!t||t.url!==expected.url||t.windowId!==expected.windowId)throw Error('tab_changed');
+   if(t.discarded===true)return {ok:true,tabId,already_discarded:true};
+   if(t.active!==false||t.audible===true||t.pinned===true||String(t.title||'').startsWith('[COGENTIA JUDGMENT')||!await conversationQuiescent(t,peer,target))throw Error('conversation_not_quiescent');
+   const result=await peer.call('tabs.discard',{browser_instance_id:target,tabId,expectedUrl:t.url});
+   if(result?.previousTabId!==tabId||!Number.isSafeInteger(result.tab?.id)||result.tab.url!==t.url||result.tab.discarded!==true)throw Error('discard_unconfirmed');
+   return {ok:true,tabId:result.tab.id,discarded:true};
   },10000));
  },async activate({revision,tabId,browser_id},viewId='default'){
   const v=view(viewId);
@@ -134,6 +149,7 @@ export async function observeNavigatorConversationTurn(session,inventory,exactUr
  const target=conversationTarget(inventory,exactUrl);
  if(target.status!=='exact')return target;
  const {b,t}=target;
+ if(t.discarded===true)return {status:'discarded',browser_id:b,tab_id:t.id,conversation_ref:tabMemoryRef(b,t)};
  return session.withTabLease(b,t.id,async peer=>{
   const r=await peer.call('page.evaluate',{browser_instance_id:b,tabId:t.id,expectedUrl:exactUrl,
    code:'('+readRenderedTurnBoundary.toString()+')('+JSON.stringify(exactUrl)+')'});
@@ -254,7 +270,7 @@ export function createNavigatorTurnObserver({connect,memory,restMs=60000,waitMs=
    try{
     session=await connect();
     const inventory=await observeBrowserInventory(session);
-    const candidates=inventory.flatMap(b=>b.status==='connected'?b.tabs.filter(t=>isConversationUrl(t.url)).map(t=>({b:b.browser_id,t,ref:tabMemoryRef(b.browser_id,t)})):[]);
+    const candidates=inventory.flatMap(b=>b.status==='connected'?b.tabs.filter(t=>isConversationUrl(t.url)&&t.discarded!==true).map(t=>({b:b.browser_id,t,ref:tabMemoryRef(b.browser_id,t)})):[]);
     const cells=memory.readMany([...new Set(candidates.map(x=>x.ref).filter(Boolean))]);
     const targets=candidates.filter(x=>{
       const value=cells.get(x.ref)?.value;

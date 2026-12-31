@@ -165,7 +165,7 @@ try{
    return ev(id,"(()=>{const h=document.querySelector('[data-cogentia-conversation-concurrency]'),b=h?.querySelector('button');if(!h||!b)return null;const r=b.getBoundingClientRect();return {text:h.innerText,x:r.x+r.width/2,y:r.y+r.height/2};})()");
  }
  session=await createGatewaySession(address+'/assistant',{timeoutMs:4000});
- await until(async()=>(await session.call('browser.instances')).browsers.some(p=>p.browser_instance_id==='concurrency-fixture'&&p.extension_version==='1.0.36'),'real gateway registration');
+ await until(async()=>(await session.call('browser.instances')).browsers.some(p=>p.browser_instance_id==='concurrency-fixture'&&p.extension_version===manifest.version),'real gateway registration');
  // The exact same loaded extension, with a new Core-side recipe.
  const extensionOrigin=worker.url.split('/').slice(0,3).join('/');
  const core=createNavigatorServer({navigator:createNavigator({connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000})}),panelOrigins:[extensionOrigin]});
@@ -185,7 +185,7 @@ try{
  assert.match(dynamicMarkdown,/Question avec accent é[\s\S]*Réponse dynamique/);
  assert.equal((await active()).id,currentBefore);
  assert.equal((await post(base)).status,409);
- assert.equal((await session.call('browser.instances')).browsers[0].extension_version,'1.0.36');
+ assert.equal((await session.call('browser.instances')).browsers[0].extension_version,manifest.version);
  console.log('PASS: Core dynamic Markdown export through actual authenticated HTTP/Gateway, source-browser download on disk, no tab activation or extension reload');
  observer=createNavigatorConcurrencyObserver({connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000}),pollMs:1000,ttlMs:10000});
  observer.start();
@@ -196,7 +196,7 @@ try{
  await until(async()=>{const v=await banner(b.id);return v?.text.includes('plusieurs instances');},'same-boundary projection');
  await ev(b.id,"document.querySelector('[data-chatgpt-search-message-ids]').setAttribute('data-chatgpt-search-message-ids','r-B');true");
  await until(async()=>{const v=await banner(b.id);return v?.text.includes('Risque de fork');},'changed dynamic projection');
- assert.equal((await session.call('browser.instances')).browsers[0].extension_version,'1.0.36');
+ assert.equal((await session.call('browser.instances')).browsers[0].extension_version,manifest.version);
  // Reinject the generic observer twice into the already open page. The
  // isolated-world listener must remain singular.
  await sw(`Promise.all([1,2].map(()=>chrome.scripting.executeScript({target:{tabId:${b.tab.id},frameIds:[0]},files:["page-observe.js"]})))`);
@@ -252,6 +252,25 @@ try{
  await ev(newSid,"[...document.querySelectorAll('#core-panel-switch button')].find(x=>x.textContent==='Travaux (Core)').click();true");
  assert.equal(await ev(newSid,"document.getElementById('core-panel-frame').hidden"),false);
  console.log('PASS: actual native side panel embeds same authenticated Core application; independent selections and native fallback preserved; same-origin session reuse='+reused);
+ // Generic native substrate on a synthetic local page only. The Core's
+ // application-level ChatGPT scope and draft checks are tested separately.
+ const cold=await sw(`chrome.tabs.create({url:${JSON.stringify(url(9))},active:false})`);
+ await until(async()=>await sw(`chrome.tabs.get(${cold.id}).then(t=>t.status==='complete')`),'discard fixture loaded');
+ const nativeBefore=await session.call('tabs.list',{browser_instance_id:'concurrency-fixture'});
+ assert.equal(nativeBefore.tabs.find(t=>t.id===cold.id).discarded,false);
+ let changes=[];const off=session.onEvent(e=>{if(e.method==='page.discardChanged'&&e.params?.tab?.url===url(9))changes.push(e.params.tab.discarded);});
+ await session.call('events.subscribe',{browser_instance_id:'concurrency-fixture',methods:['page.discardChanged']});
+ const result=await session.withTabLease('concurrency-fixture',cold.id,peer=>peer.call('tabs.discard',{browser_instance_id:'concurrency-fixture',tabId:cold.id,expectedUrl:url(9)}));
+ assert.equal(result.previousTabId,cold.id);assert.equal(result.tab.url,url(9));assert.equal(result.tab.discarded,true);
+ const coldId=result.tab.id;
+ assert.equal((await session.call('tabs.list',{browser_instance_id:'concurrency-fixture'})).tabs.find(t=>t.id===coldId).discarded,true);
+ await session.call('tabs.activate',{browser_instance_id:'concurrency-fixture',tabId:coldId,expectedUrl:url(9)});
+ await until(async()=>await sw(`chrome.tabs.get(${coldId}).then(t=>!t.discarded&&t.status==='complete')`),'native wake');
+ await until(async()=>changes.includes(false),'wake event');
+ off();await session.call('events.unsubscribeAll');
+ assert.equal((await session.call('tabs.list',{browser_instance_id:'concurrency-fixture'})).tabs.find(t=>t.id===coldId).url,url(9));
+ console.log('PASS: native tabs.discard, same URL, native replacement ID handled, observed wake event, activation reloads the document');
+
 
 
 }finally{

@@ -20,6 +20,7 @@ export function concurrentConversationGroups(inventory){
  return [...groups.values()].filter(g=>g.length>1);
 }
 async function evaluate(s,t,fn,args){
+ if(t.discarded===true)return null;
  return s.withTabLease(t.browser_id,t.id,async peer=>{
   const r=await peer.call('page.evaluate',{browser_instance_id:t.browser_id,tabId:t.id,expectedUrl:t.url,
    code:'('+fn.toString()+')('+[t.url,...args].map(x=>JSON.stringify(x)).join(',')+')'});

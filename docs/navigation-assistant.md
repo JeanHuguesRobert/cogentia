@@ -2520,3 +2520,31 @@ satisfied. No numerical priority, new task, automatic dispatch, new
 registry, or periodic collector. Notebook scope and partial coverage
 remain explicit, including the distinction between an observed zero and
 an unavailable source.
+
+### Native ChatGPT tab suspension and cooperative wake — 2026-12-31 (#341 / #402)
+
+Use Chromium's `tabs.discard` rather than closing and reopening a saved
+ChatGPT conversation. The generic native bridge exposes `tabs.discard`
+and the native inventory fields `discarded`, `pinned`, `audible`,
+`lastAccessed`. The Core action is deliberately limited to saved ChatGPT
+conversation URLs and uses the existing tab lease and quiescence check.
+No automatic batch or timer in this increment. A nonempty composer or
+active generation is not a suitable suspension target. The returned native
+Tab ID may differ after discard (observed in isolated Chromium); the
+conversation identity and URL, not that locator, preserve the memory.
+Activation reloads the document on demand. The native `page.discardChanged`
+event reports discard/wake; existing navigation events also report loading.
+The Core's background turn and duplicate-view observations do not evaluate
+a discarded document. The shared UI shows its residency and offers the
+existing cooperative binding prompt if `work_ref`, `summary` or `next` is
+missing. On selection or the next normal inventory refresh, an active
+unbound conversation is visibly marked. The prompt asks the agent to
+identify its actual main Packet and enrich the existing memory cell. No
+new registry, provider-specific extension application or automatic prompt
+submission. The first UI version uses normal inventory refresh, not a
+new in-page wake notification.
+
+Reality Test: isolated Chromium, loopback Gateway, real discard and wake
+notification, URL preserved and native replacement ID handled. The Core
+fixture checks ChatGPT-only targeting, draft refusal, stable memory identity
+and missing-binding proposal. No Principal conversation was discarded.

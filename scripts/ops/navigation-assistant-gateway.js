@@ -343,7 +343,7 @@ export function createNavigationGateway(options = {}) {
             fail(ws,message.id,-32026,"owned tab operation requires the current tab lease");return;
           }
         }
-        const guardedMethods = ["page.evaluate", "page.frameTree", "page.insertText", "page.form.fill", "tabs.activate", "tabs.close"];
+        const guardedMethods = ["page.evaluate", "page.frameTree", "page.insertText", "page.form.fill", "tabs.activate", "tabs.close", "tabs.discard"];
         if (guardedMethods.includes(message.method)) {
           if (!Number.isInteger(tabId)) {
             const hasLease = [...leases.keys()].some((key) => key.startsWith(`${target.browserInstanceId}:`) && currentLease(key));

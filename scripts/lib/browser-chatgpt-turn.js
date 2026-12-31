@@ -209,10 +209,10 @@ const clearOwnedDraftCode=String.raw`(() => {
 })()`;
 export const statusCode=`(() => {
   const expectedContinuationId=null;
-  if(location.origin!=="https://chatgpt.com")return {ok:false,error:"origin_changed"};
+  if(!["https://chatgpt.com","https://chat.openai.com"].includes(location.origin))return {ok:false,error:"origin_changed"};
   const composer=document.querySelector('#prompt-textarea,[contenteditable=true][role=textbox]');
-  const draft=(composer?.innerText||'');
-  const generating=!!document.querySelector('button[data-testid="stop-button"],button[aria-label="Stop generating"]');
+  const draft=(typeof composer?.value==='string'?composer.value:composer?.innerText||'');
+  const generating=!!document.querySelector('button[data-testid="stop-button"],button[aria-label="Stop generating"],button[aria-label="Arrêter la génération"],button[aria-label="Arrêter"]');
   const alerts=[...document.querySelectorAll('[role="alert"],[data-testid="toast"]')];
   const sendFailureVisible=alerts.some(x=>/Could not send this ChatGPT message/i.test(x.textContent||''));
   const bound=typeof expectedContinuationId==='string'&&

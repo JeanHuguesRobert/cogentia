@@ -21,7 +21,7 @@ export function projectConversationGraph(graph,inventories,memories,{observedAt=
    const m=memories.get(r),v=m?.value||{},c='conversation:'+r,tab='tab:'+b.browser_id+':'+t.id,browser='browser:'+b.browser_id;
    const source='navigator:inventory:'+b.browser_id,memSource='navigator:memory:'+r+'@'+(m?.revision||0);
    add({id:c,kind:'conversation',provider:'chatgpt',url,label:String(t.title||'Conversation').slice(0,240),summary:txt(v.summary),next:txt(v.next),declared_state:txt(v.state),memory_revision:m?.revision??null,source,observation:'observed',observed_at:observedAt,visibility:'restricted',public_visibility:'no'});
-   add({id:tab,kind:'tab',label:String(t.title||('Onglet '+t.id)).slice(0,240),tab_id:t.id,window_id:t.windowId,active:!!t.active,source,observation:'observed',observed_at:observedAt,visibility:'restricted',public_visibility:'no'});
+   add({id:tab,kind:'tab',label:String(t.title||('Onglet '+t.id)).slice(0,240),tab_id:t.id,window_id:t.windowId,active:!!t.active,discarded:t.discarded??null,pinned:t.pinned??null,audible:t.audible??null,lastAccessed:t.lastAccessed??null,source,observation:'observed',observed_at:observedAt,visibility:'restricted',public_visibility:'no'});
    add({id:browser,kind:'browser',label:b.browser_id,extension_version:b.extension_version,source,observation:'observed',observed_at:observedAt,visibility:'restricted',public_visibility:'no'});
    link(c,'open_in',tab,source);link(tab,'belongs_to',browser,source);
    if(b.browser_id===hosted){const node='node:fracta2';add({id:node,kind:'node',label:'Fracta2',source:hostSource,visibility:'restricted',public_visibility:'no'});link(browser,'runs_on',node,hostSource,'declared');}

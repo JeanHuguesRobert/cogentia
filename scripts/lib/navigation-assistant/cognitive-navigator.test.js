@@ -229,3 +229,17 @@ test('same Core HTML has a compact route only for enrolled extension origins',as
   assert.equal((await fetch(base+'/api/tabs?mode=browsers')).status,401);
  }finally{await new Promise(resolve=>server.close(resolve));}
 });
+
+test('native discard is scoped to saved ChatGPT, verifies quiescence, retains identity and proposes missing binding on wake',async()=>{
+ const url='https://chatgpt.com/c/discard-fixture',t={id:7,windowId:3,url,title:'Fixture',active:false,discarded:false},other={id:8,windowId:3,url:'https://example.test/a',active:false,discarded:false};
+ let live=[t,other],draft=false,effects=0;const calls=[];
+ const n=createNavigator({browserId:'fixture',memory:{readMany:refs=>new Map(refs.map(ref=>[ref,{revision:0,value:{},recent:[]}]))},connect:async()=>({
+  async call(m,p){calls.push(m);if(m==='browser.instances')return {browsers:[{registered:true,browser_instance_id:'fixture',extension_version:'1.0.37'}]};if(m==='tabs.list')return {tabs:live};if(m==='page.evaluate')return {value:{ok:true,composer_present:true,composer_blank:!draft,generating:false,stable_composer:!draft,send_failure_visible:false}};if(m==='tabs.discard'){assert.equal(p.tabId,7);assert.equal(p.expectedUrl,url);effects++;live=[{...t,discarded:true},other];return {previousTabId:p.tabId,tab:live[0]};}if(m==='tabs.activate'){live=[{...t,active:true,discarded:false},other];return {tab:live[0]};}throw Error(m);},async withTabLease(_b,_id,fn){return fn(this);},close(){}
+ })});
+ let v=await n.observe();await assert.rejects(n.discard({revision:v.revision,tabId:8}),/invalid_conversation_target/);assert.equal(effects,0);
+ draft=true;v=await n.observe();await assert.rejects(n.discard({revision:v.revision,tabId:7}),/conversation_not_quiescent/);assert.equal(effects,0);
+ draft=false;v=await n.observe();assert.equal((await n.discard({revision:v.revision,tabId:7})).discarded,true);assert.equal(effects,1);
+ v=await n.observe();let item=v.groups.flatMap(g=>g.tabs).find(t=>t.id===7);assert.equal(item.discarded,true);const ref=item.memory_ref;
+ const before=calls.filter(m=>m==='page.evaluate').length;assert.equal((await n.discard({revision:v.revision,tabId:7})).already_discarded,true);assert.equal(effects,1);assert.equal(calls.filter(m=>m==='page.evaluate').length,before);
+ v=await n.observe();await n.activate({revision:v.revision,tabId:7});v=await n.observe();item=v.groups.flatMap(g=>g.tabs).find(t=>t.id===7);assert.equal(item.memory_ref,ref);assert.equal(item.active,true);assert.equal(item.discarded,false);assert.equal(item.binding_needed,true);
+});

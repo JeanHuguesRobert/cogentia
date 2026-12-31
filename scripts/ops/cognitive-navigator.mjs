@@ -57,15 +57,15 @@ export function createNavigatorServer({navigator,token=randomBytes(32).toString(
      catch{return reply(409,{error:'work_graph_write_unconfirmed'});}
     }
    }
-   if(req.method==='POST'&&['/api/activate','/api/conversation-download'].includes(req.url)){
+   if(req.method==='POST'&&['/api/activate','/api/conversation-download','/api/discard'].includes(req.url)){
     if(req.headers['x-navigator-generation']!==generation)return reply(409,{error:'stale_generation'});
     if(req.headers.origin!==origin||req.headers['content-type']!=='application/json')return reply(403,{error:'local_gesture_required'});
     let body='';for await(const chunk of req){body+=chunk;if(body.length>1024)return reply(413,{error:'request_too_large'});}
     const data=JSON.parse(body);if(!data||!['revision,tabId','browser_id,revision,tabId'].includes(Object.keys(data).sort().join(',')))return reply(400,{error:'invalid_selection'});
-    return reply(200,await (req.url==='/api/activate'?navigator.activate(data,viewId):navigator.downloadConversation(data,viewId)));
+    return reply(200,await (req.url==='/api/activate'?navigator.activate(data,viewId):req.url==='/api/discard'?navigator.discard(data,viewId):navigator.downloadConversation(data,viewId)));
    }
    return reply(404,{error:'not_found'});
-  }catch(e){return reply(409,{error:['stale_selection','tab_changed','activation_unconfirmed','browser_unavailable','invalid_projection','invalid_inventory'].includes(e.message)?e.message:'operation_unconfirmed'});}
+  }catch(e){return reply(409,{error:['stale_selection','tab_changed','activation_unconfirmed','browser_unavailable','invalid_projection','invalid_inventory','conversation_not_quiescent','discard_unconfirmed','invalid_conversation_target'].includes(e.message)?e.message:'operation_unconfirmed'});}
  });
  return {server,token,generation,release};
 }

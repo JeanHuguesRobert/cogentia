@@ -175,11 +175,29 @@ async function handleCommand(message) {
     return;
   }
 
+  if (message.jsonrpc === "2.0" && message.method === "tabs.discard" && message.id !== undefined) {
+    try {
+      const {tabId,expectedUrl}=message.params||{};
+      if(!Number.isSafeInteger(tabId)||typeof expectedUrl!=="string")throw Error("explicit_tab_required");
+      let tab=ensureExpectedUrl(await chrome.tabs.get(tabId),{expectedUrl});
+      if(tab.active||tab.audible||tab.pendingUrl)throw Error("tab_not_inactive");
+      if(!tab.discarded){
+        if(currentAttachedTabId===tabId){await chrome.debugger.detach({tabId});currentAttachedTabId=null;}
+        tab=ensureExpectedUrl(await chrome.tabs.get(tabId),{expectedUrl});
+        if(tab.active||tab.audible||tab.pendingUrl)throw Error("tab_not_inactive");
+        tab=await chrome.tabs.discard(tabId);
+      }
+      tab=ensureExpectedUrl(await chrome.tabs.get(tab.id),{expectedUrl});
+      if(tab.discarded!==true)throw Error("discard_unconfirmed");
+      emit({jsonrpc:"2.0",id:message.id,result:{previousTabId:tabId,tab:{id:tab.id,url:tab.url,discarded:true}}});
+    }catch(error){emit({jsonrpc:"2.0",id:message.id,error:{code:-32010,message:error.message}});}
+    return;
+  }
   if (message.jsonrpc === "2.0" && message.method === "tabs.list" && message.id !== undefined) {
-    const tabs = await chrome.tabs.query({});
-    emit({ jsonrpc: "2.0", id: message.id, result: {
-      tabs: tabs.map((tab) => ({ id: tab.id, title: tab.title || "", url: tab.url || "", windowId: tab.windowId, active: Boolean(tab.active) })),
-    } });
+    try {
+      const tabs=await chrome.tabs.query({});
+      emit({jsonrpc:"2.0",id:message.id,result:{tabs:tabs.map(tab=>({id:tab.id,title:tab.title||"",url:tab.url||"",windowId:tab.windowId,active:Boolean(tab.active),discarded:tab.discarded,pinned:tab.pinned,audible:tab.audible,lastAccessed:tab.lastAccessed}))}});
+    }catch(error){emit({jsonrpc:"2.0",id:message.id,error:{code:-32010,message:error.message}});}
     return;
   }
   if (message.jsonrpc === "2.0" && message.method === "tabs.activate" && message.id !== undefined) {
@@ -394,6 +412,7 @@ chrome.runtime.onInstalled.addListener(wakeConnection);
 wakeConnection();
 chrome.tabs.onActivated.addListener(({tabId}) => { void restorePageObserver(tabId); ownedChatgptTabs.relinquishDocument(tabId); announceActiveTab().catch((error) => emit({ type: "bridge.error", message: error.message })); });
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.discarded!==undefined) notify("page.discardChanged",{tab:{id:tabId,title:tab.title||"",url:tab.url||"",discarded:changeInfo.discarded}});
   if (changeInfo.status) notify(`page.navigation${changeInfo.status === "loading" ? "Started" : "Completed"}`, { tab: { id: tabId, title: tab.title || "", url: tab.url || "" } });
 });
 chrome.tabs.onReplaced.addListener((_newTab,oldTab)=>ownedChatgptTabs.forget(oldTab));
