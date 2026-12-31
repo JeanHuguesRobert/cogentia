@@ -517,7 +517,8 @@ export function createHostCapabilityRouter(options = {}) {
             };
             const cop = canonicalSettlement || (result?.ok === true
               ? await maybeRecordCopEffectSpend({
-                  action_class: capability, authorization_id: `mission-effect:${traceId}`,
+                  action_class: capability,
+                  budget_reservation_id: missionAuthority?.reservation_id || missionAuthority?.authority_id || null,
                   authority_origin: "verified_mission", actor, principal,
                   mandate_id: mandate, payload_hash: canonicalPayloadHash(effectPayload),
                   receipt,
