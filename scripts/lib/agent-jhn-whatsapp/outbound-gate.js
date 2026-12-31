@@ -27,11 +27,11 @@ import { markdownLinksToWhatsAppText } from "./format-whatsapp.js";
 import { isAllowedSelfPeer } from "./self-peer.js";
 import { recordOutboundSendEvent } from "./rate-limiter.js";
 import {
-  grantSideEffectAuthorization,
-  validateSideEffectAuthorization,
-  consumeSideEffectAuthorization,
+  recordEffectAdmission,
+  validateEffectAdmission,
+  consumeEffectAdmission,
   attachExposePacket,
-} from "../side-effect-authorization.js";
+} from "../effect-admission.js";
 
 const OUTBOX_KIND = "whatsapp.send";
 const OUTBOX_TARGET = "whatsapp.self_chat";
@@ -212,7 +212,7 @@ function prepareOutboundSend({
 }
 
 export function mintWhatsappSendAuthorization(prepared, { principal } = {}) {
-  return grantSideEffectAuthorization({
+  return recordEffectAdmission({
     principal: principal || "principal:whatsapp",
     action_class: "whatsapp.send",
     target: prepared.target,
@@ -244,7 +244,7 @@ function enqueueOutbound({ config, normalized, side_effect_authorization, ...int
     : side_effect_authorization;
   if (!directSelf) {
     try {
-      validateSideEffectAuthorization(authorization, {
+      validateEffectAdmission(authorization, {
         action_class: "whatsapp.send", target: prepared.target, payload: prepared.payload,
       });
     } catch (err) {
@@ -311,7 +311,7 @@ function enqueueOutbound({ config, normalized, side_effect_authorization, ...int
   });
   validateWhatsappArtifact(art);
   appendTrace(config, art);
-  if (authorization) consumeSideEffectAuthorization(authorization);
+  if (authorization) consumeEffectAdmission(authorization);
 
   return {
     ok: true,
