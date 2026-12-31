@@ -32,6 +32,8 @@ function fixture({version='v15',expired=false}={}){
 
 test('active standing mandate derives one exact single-use grant without SSHSIG',()=>{
  const f=fixture();try{
+   const resolved=resolveMandate(f.store,f.ref);
+   console.log('fixture-scope',JSON.stringify({version:resolved?.version,standing:resolved?.scope?.standing_operations,profile:STANDING_ADMIN_PROFILE}));
    const prepared=reserveProposedSuperEffect({store:f.store,command:'sudo -n systemctl is-active mcp-cogentia.service',
      recovery_ref:'recovery:reality-test-285',now});
    assert.equal(prepared.ok,true,JSON.stringify(prepared));
