@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {recordExecutionBudgetGrant,createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
+const PAYLOAD_HASH='sha256:'+'a'.repeat(64);
 import {reconcileCompletedEffect,projectCompletedPacketEffect,reconcileRootEffect,readRootPacketEffectReceipt} from './root-effect-reconcile.mjs';
 
 function fixture(){
@@ -70,7 +71,7 @@ test('node receipt is deterministic and does not create another ledger',()=>{
    assert.equal(r.grants_authority,false);
    assert.equal(r.receipt.reservation_id,f.id);
    assert.equal(r.receipt.mandate_ref,'mandate:jhn:john-root');
-   assert.equal(r.receipt.payload_hash,'sha256:exact');
+   assert.equal(r.receipt.payload_hash,PAYLOAD_HASH);
    assert.deepEqual(projectCompletedPacketEffect({store:f.store,reservation_id:f.id,logEntries:f.logEntries}),r);
    assert.deepEqual(f.store.replay(),before);
  }finally{f.store.close();rmSync(f.dir,{recursive:true,force:true});}
