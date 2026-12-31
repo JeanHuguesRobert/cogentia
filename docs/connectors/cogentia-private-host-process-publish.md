@@ -85,7 +85,7 @@ a work assignment or child allocation. Choose and retain the key before
 sending the first request (1–128 ASCII letters, digits, dot, underscore,
 colon or hyphen). It is scoped to the verified Principal, actor and
 capability. Normal standing execution only: do not combine this option
-with work_ref, a separate effect grant or super. The journal binds the
+with work_ref or super. The journal binds the
 exact effective arguments and current mandate version, reserves one step,
 and serializes dispatch intent before the provider may run.
 
@@ -175,10 +175,9 @@ For existing assigned continuation results, retain the canonical
 ## Standing mission and exact-grant invocation — 2026-12-09
 
 Reality test during the Cogentia launch dogfooding (#285, #356): the normal
-host-process surface successfully admitted both a full minted effect grant
+host-process surface successfully recorded the effective Mandat and COP budget
 passed programmatically without reconstruction and a standing mission
-without a per-effect grant. In the standing case, omit both the optional
-`mandate` and `side_effect_authorization` arguments: the authenticated
+without a per-effect Grant. In the standing case, omit the optional `mandate` argument: the authenticated
 transport resolves its own mandate label and the server verifies the
 canonical signed JHN root mandate and settles its COP budget. The root
 mandate reference is not the transport label. When an individual effect
