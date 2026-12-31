@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
-import {canonical} from './principal-effect-issuer.mjs';
+import {stableSerialize} from '../lib/cop-proposal-digest.js';
 import {verifySignedMaintenanceMandate,recordVerifiedMaintenanceMandate,enrollMaintenanceMandate} from './root-maintenance-mandate.mjs';
 const now=new Date('2026-11-07T08:00:00Z');
 const proposal={kind:'cogentia.maintenance-mandate-proposal/v1',mandate_id:'mandate:jhn:maintenance',version:'v1',principal_ref:'principal:jhn',actor_ref:'agent:jhn',max_delegation_depth:0,scope:{allowed_actions:['service.restart'],execution_mode:'super',target:'node:fracta2',service:'mcp-cogentia.service'},budget_limits:{max_steps:12},valid_from:'2026-11-07T07:00:00Z',valid_until:'2026-11-09T07:00:00Z',reason:'Deploy and maintain Fractanet MCP under signed COP approval'};
@@ -14,7 +14,7 @@ test('real SSHSIG maintenance mandate enrols once on canonical SQLite with trace
  try{
   const key=join(dir,'key'),doc=join(dir,'mandate');
   assert.equal(spawnSync('ssh-keygen',['-q','-t','ed25519','-N','','-f',key]).status,0);
-  writeFileSync(doc,canonical(proposal));
+  writeFileSync(doc,stableSerialize(proposal));
   assert.equal(spawnSync('ssh-keygen',['-Y','sign','-n','cogentia-maintenance-mandate-v1','-f',key,doc]).status,0);
   const signature=readFileSync(doc+'.sig','utf8'),trustedPublicKey=readFileSync(key+'.pub','utf8');
   const proof=verifySignedMaintenanceMandate({proposal,signature,trustedPublicKey,now});
