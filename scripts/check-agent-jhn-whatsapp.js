@@ -44,7 +44,7 @@ import {
   buildActionRequestId,
   isActionAlreadyHandled,
 } from "./lib/agent-jhn-whatsapp/outbound-gate.js";
-import { resetAuthorizationStore, getAuthorizationStore } from "./lib/side-effect-authorization.js";
+import { resetEffectAdmissionStore, getEffectAdmissionStore } from "./lib/effect-admission.js";
 import { createMockTransport } from "./lib/agent-jhn-whatsapp/baileys-transport.js";
 import { handleInbound } from "./lib/agent-jhn-whatsapp/pipeline.js";
 import {
@@ -63,7 +63,7 @@ const SELF_JID = "33612345678@s.whatsapp.net";
 const THIRD_JID = "33799999999@s.whatsapp.net";
 const GROUP_JID = "120363000000000000@g.us";
 
-resetAuthorizationStore();
+resetEffectAdmissionStore();
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "agent-jhn-wa-"));
 const tests = [];
@@ -1064,7 +1064,7 @@ test("75e_unmarked_draft_is_stamped_or_rejected_before_transport", async () => {
 });
 
 test("171_explicit_effect_route_requires_grant_but_self_chat_does_not_mint_one", () => {
-  resetAuthorizationStore();
+  resetEffectAdmissionStore();
   const dir = fs.mkdtempSync(path.join(tmpRoot, "t171-"));
   const config = loadConfig(baseEnv({
     AGENT_JHN_WHATSAPP_STATE_DIR: dir,
@@ -1082,7 +1082,7 @@ test("171_explicit_effect_route_requires_grant_but_self_chat_does_not_mint_one",
   assert.equal(denied.enqueued, false);
   assert.equal(denied.error, "authorization_missing");
   assert.equal(listPendingOutbox(dir).length, 0);
-  const store = getAuthorizationStore();
+  const store = getEffectAdmissionStore();
   const putGrant = store.putGrant;
   let minted = 0;
   store.putGrant = (...args) => { minted += 1; return putGrant.apply(store, args); };
