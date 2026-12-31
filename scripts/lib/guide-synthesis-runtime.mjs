@@ -28,7 +28,13 @@ export function readGuideTransportKey(file=GUIDE_TRANSPORT_FILE){
 }
 
 export function createConfiguredGuideSynthesisClient(env=process.env,mandateRef=GUIDE_SYNTHESIS_REF){
- if(String(env.COGENTIA_GUIDE_SYNTHESIS_PROVIDER||'').trim().toLowerCase()!=='cloudflare_resident')return null;
+ // A situated civic activation need not change the legacy provider selection
+ // for the other Guides. Preserve the existing global mode for deployments
+ // that deliberately selected it, including an explicit civic override.
+ const provider=mandateRef===CIVIC_SYNTHESIS_REF
+  ?env.COGENTIA_CIVIC_GUIDE_SYNTHESIS_PROVIDER??env.COGENTIA_GUIDE_SYNTHESIS_PROVIDER
+  :env.COGENTIA_GUIDE_SYNTHESIS_PROVIDER;
+ if(String(provider||'').trim().toLowerCase()!=='cloudflare_resident')return null;
  return createGuideSynthesisClient({baseUrl:env.COGENTIA_GUIDE_MAGISTRAL_URL,
   apiKey:env.COGENTIA_GUIDE_MAGISTRAL_API_KEY||env.MAGISTRAL_API_KEY,
   transportKey:readGuideTransportKey(env.COGENTIA_GUIDE_TRANSPORT_KEY_FILE||GUIDE_TRANSPORT_FILE),mandateRef});

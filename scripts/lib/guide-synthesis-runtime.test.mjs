@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,chmodSync,symlinkSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {readGuideTransportKey} from './guide-synthesis-runtime.mjs';
+import {readGuideTransportKey,createConfiguredGuideSynthesisClient} from './guide-synthesis-runtime.mjs';
 import {createGuidePublishedRetrieval,createGuideSynthesisSurface} from './guide-synthesis-surface.mjs';
 
 test('local transport credential requires owner-only regular file, exact bytes and no symlink',()=>{
@@ -69,3 +69,19 @@ test('Ophélia uses the situated exact published manifest and shared documentary
  assert.equal(miss.body.sources.length,0);assert.equal(miss.body.synthesis_available,false);
  assert.ok(miss.body.warnings.includes('profile_no_admissible_matching_sources'));
 });
+
+ test('civic activation does not switch the other Guides to the restricted resident mode',async()=>{
+ const {CIVIC_SYNTHESIS_REF,GUIDE_SYNTHESIS_REF}=await import('./guide-service-mandate.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'civic-guide-config-'));
+ try{
+  const key=join(dir,'key');writeFileSync(key,Buffer.alloc(32,7),{mode:0o600});
+  const env={COGENTIA_GUIDE_MAGISTRAL_URL:'http://127.0.0.1:8880/',COGENTIA_GUIDE_MAGISTRAL_API_KEY:'fixture',COGENTIA_GUIDE_TRANSPORT_KEY_FILE:key,COGENTIA_GUIDE_SYNTHESIS_PROVIDER:'openrouter_free',COGENTIA_CIVIC_GUIDE_SYNTHESIS_PROVIDER:'cloudflare_resident'};
+  assert.equal(typeof createConfiguredGuideSynthesisClient(env,CIVIC_SYNTHESIS_REF),'function');
+  assert.equal(createConfiguredGuideSynthesisClient(env,GUIDE_SYNTHESIS_REF),null);
+  const legacy={...env,COGENTIA_GUIDE_SYNTHESIS_PROVIDER:'cloudflare_resident'};
+  delete legacy.COGENTIA_CIVIC_GUIDE_SYNTHESIS_PROVIDER;
+  assert.equal(typeof createConfiguredGuideSynthesisClient(legacy,GUIDE_SYNTHESIS_REF),'function');
+  assert.equal(typeof createConfiguredGuideSynthesisClient(legacy,CIVIC_SYNTHESIS_REF),'function');
+  assert.equal(createConfiguredGuideSynthesisClient({...legacy,COGENTIA_CIVIC_GUIDE_SYNTHESIS_PROVIDER:'off'},CIVIC_SYNTHESIS_REF),null);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+ });

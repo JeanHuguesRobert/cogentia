@@ -681,3 +681,10 @@ service scope, native allocation and funding; a single approval issues
 the mandate. A refusal issues nothing. No new funding is granted by this
 decision. The browser and listener must converge before asking the
 Principal to approve. No additional confirmation after approval.
+
+### Situated civic synthesis activation — 2026-12-31 (Inseme #11)
+
+The shared resident client and COP service admission also support Ophélia.
+For the existing civic route only, `COGENTIA_CIVIC_GUIDE_SYNTHESIS_PROVIDER=cloudflare_resident` selects that composition without changing the general `COGENTIA_GUIDE_SYNTHESIS_PROVIDER` setting. Both use the same local Magistral URL, transport credential, and resident resolver; the civic service has its own verified authority and allocation in the common COP pool. An explicit civic `off` disables that selection. If no civic override is set, the existing global selection is preserved. No new service, model router, authority issuer or funding store is implied.
+
+The setting is a deployment selection, not a grant. Activate only after the actual consent declaration and resident composition are qualified. Preserve the other Guides' current operation. Before activation, the civic route continues to offer the documentary fallback.
