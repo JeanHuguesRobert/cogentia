@@ -10,6 +10,7 @@ FILES = [
     'cogentia/scripts/super/root-bounded-mcp-restart.mjs',
     'cogentia/scripts/super/root-super-prepare.mjs',
     'cogentia/scripts/super/root-standing-authority-reader.mjs',
+    'cogentia/scripts/lib/john-standing-host-policy.js',
     'cogentia/scripts/lib/john-cop-existing-store.js',
     'cogentia/scripts/lib/john-offline-issuer-verifier.js',
     'cogentia/scripts/lib/john-sshsig-approval.js',
