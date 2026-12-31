@@ -3,7 +3,7 @@ title: Continuations and Cognitive Packets — early agent briefing
 author: "Jean Hugues Noël Robert"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: 2026-08-12
-last_modified_at: 2026-12-21
+last_modified_at: 2026-12-31
 status: working-paper
 license: CC BY-SA 4.0
 document_role: operational
@@ -100,6 +100,43 @@ summaries with a generative result. See
 and [the cognitive-packet anti-proliferation rule](../research/cognitive_packets.md).
 Existing-packet attachment is preferable to creating a new synthetic umbrella
 solely to represent this cross-link.
+
+## Assisted ToDo — conversational pilot (2026-12-31, #341)
+
+The Principal may express a new intention in free natural language prefixed
+with `todo:`. Treat it as an intake to CPS, not as a second task registry.
+The aim is to release prospective memory, not to make the Principal manage
+another backlog. The pilot decision and qualification are tracked in
+[#341](https://github.com/JeanHuguesRobert/cogentia/issues/341#issuecomment-8244775421).
+
+1. Preserve the original intention durably before requesting clarification.
+   Reuse the owning packet journal when known and appropriate; for a genuine
+   missing judgment use an existing addressed clarification continuation
+   (restricted visibility unless public disclosure is established). Include
+   the original intent in its context and the actual question in its question;
+   verify the record. Use the existing identity and retry deduplication contract.
+   Do not invent a judgment boundary merely to store a ready task.
+2. Recover known context and candidate packets via the shared Navigator brief,
+   Corpus/Issue search and `packet relate --text ... --json`. The latter is
+   lexical discovery, not semantic identity. Clarify only consequential missing
+   information. Attach by finality; use a contribution/Step or several linked
+   packets when appropriate, creating a packet only for independently routable
+   work. Keep restricted inputs in their appropriate durable locality.
+3. Ask when to start only if not already known. Record the decision, deadline
+   if relevant, and any resume condition at the authoritative work locus.
+   Now: resume or prepare the exact reference-based handler handoff; use the
+   existing Navigator route if available. Later: preserve the condition for
+   resumption, distinguishing stored intent from actual scheduled dispatch.
+4. Return a concise, verified capture receipt with the work reference and
+   next action. `todo` without text requests a derived work view, prioritizing
+   decisions actually needing the Principal, not every agent Step. The CLI
+   `work list`, Issue state, continuations and Navigator evidence are existing
+   inputs, with their actual coverage; do not introduce a parallel registry.
+
+This is a handler convention for the V0 pilot, not a deployed parser, universal
+ChatGPT turn hook, or proof of autonomous scheduling. Qualify it using real
+intentions and actual receipts before adding a UI or scheduler. A new handler
+must be able to retrieve the work without relying on the originating chat.
 
 ## Conversation renewal without breaking work continuity (MCP schema freshness)
 
