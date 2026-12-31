@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generic super scripts require canonical COP effect grants. The node owner may
+// Generic super scripts require canonical COP effect admissions. The node owner may
 // separately delegate a fixed-function OS operation, never arbitrary root shell.
 import fs from 'node:fs';
 import net from 'node:net';
@@ -8,7 +8,7 @@ import {execFile} from 'node:child_process';
 import {hostname} from 'node:os';
 import {fileURLToPath} from 'node:url';
 const socket=process.env.COGENTIA_SUPER_SOCKET||'/run/cogentia-super/broker.sock';
-const COP='/var/lib/cogentia/cop/john-root-v1.sqlite';
+const COP=process.env.COGENTIA_SUPER_COP||'/var/lib/cogentia/cop/john-root-v1.sqlite';
 const audit=process.env.COGENTIA_SUPER_AUDIT||'/var/lib/cogentia-super/audit.jsonl';
 const localNode=process.env.COGENTIA_SUPER_NODE_ID||'node:fracta2';
 const sha=s=>'sha256:'+createHash('sha256').update(s).digest('hex');
@@ -23,11 +23,11 @@ export function effectHash(r){
   return sha(stable({capability:'host.process.run',target:r.target,command:r.script,
     args:[],timeout_ms:r.timeout_ms??null,execution_mode:'super',provider:r.provider}));
 }
-/** Never trust a root execution grant writable by the unprivileged script actor.
+/** Never trust a root execution admission writable by the unprivileged script actor.
  * The root-owned state directory is an issuer boundary, not a second mandate.
  * Permission checks are deliberately performed before every reservation.
  */
-export function trustedSuperStore(pathname, trustedUid=0){
+export function trustedCopStore(pathname, trustedUid=0){
   try{
     const file=fs.lstatSync(pathname),parent=fs.lstatSync(pathname.slice(0,pathname.lastIndexOf('/')));
     return file.isFile()&&!file.isSymbolicLink()&&file.uid===trustedUid&&(file.mode&0o077)===0
@@ -35,7 +35,7 @@ export function trustedSuperStore(pathname, trustedUid=0){
   }catch{return false;}
 }
 export function claimReservedSuperEffect(r,{store}={}) {
-  if(process.getuid?.()===0 && (!store || typeof store.transaction!=='function'))return null;
+  if(!store || typeof store.transaction!=='function')return null;
   if(!store?.listTopic||!store?.transaction)return null;
   const topic='execution-budget:budget:mandate:jhn:john-root';
   const claimsTopic='privileged-issuer:'+r.reservation_id;
@@ -158,11 +158,11 @@ export async function handle(r){
   }catch(e){
     log({event:'cop_error',reason:e.code||'store_error',message:String(e?.message||e)});
     try{storeHandle?.close()}catch{}
-    return fail(e?.message==='reservation_replay'?'cop_authorization_denied':'cop_store_unavailable');
+    return fail(e?.message==='reservation_replay'?'cop_reservation_denied':'cop_store_unavailable');
   } finally {
     try{storeHandle?.close()}catch{}
   }
-  if(!permit){log({event:'cop_denied',reservation_id:r.reservation_id});return fail('cop_authorization_denied');}
+  if(!permit){log({event:'cop_denied',reservation_id:r.reservation_id});return fail('cop_reservation_denied');}
   const result=await execute(r.script,r.timeout_ms??120000);
   log({event:'effect_result',reservation_id:permit.reservation_id,payload_hash:permit.payload_hash,
     ok:result.ok,exit_code:result.exit_code,timeout:result.timeout});
