@@ -11,7 +11,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { isSuccessfulEffectReceipt } from "./effect-admission-packets.js";
+import { isSuccessfulEffectReceipt } from "./effect-packets.js";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
