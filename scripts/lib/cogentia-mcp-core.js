@@ -44,7 +44,7 @@ import {HOST_PROCESS,BROWSER_INSTANCES} from "./commissioned-work-routes.js";
 import {executeCommissionedNavigation} from "./commissioned-navigation-executor.js";
 import { createSuperCopClient } from "./super-cop-client.js";
 import { prepareHostProcessRun } from "./host-process-prepare.js";
-import { recordEffectExecution, prepareEffectAdmission } from "./effect-admission.js";
+import { recordEffectExecution } from "./effect-admission.js";
 import { prepareCommunicationSend } from "./communication-send.js";
 import { createAgentMail } from "./agent-mail.js";
 import { bindAgentMailCaller } from "./agent-mail-auth-binding.js";
@@ -109,7 +109,6 @@ export const MUTATE_TOOLS = new Set([
   "cogentia_agent_mail_send",
   "cogentia_agent_mail_provision",
   "cogentia_side_effect_record",
-  "cogentia_side_effect_admit",
   "operium_calendar_schedule",
   // These public-looking operational tools can write state or initiate work.
   "cogentia_agent_member_declare",
@@ -1275,7 +1274,7 @@ export const TOOLS = [
       properties: {
         command: { type: "string", minLength: 1, maxLength: 32768 },
         timeout_ms: { type: "integer", minimum: 1, maximum: 120000 },
-        execution_mode: { type: "string", enum: ["normal", "super"], description: "Super requires a separately authorized privileged executor; never implied by a grant for normal." },
+        execution_mode: { type: "string", enum: ["normal", "super"], description: "Super requires a canonical COP reservation produced under the standing Mandat." },
         target: { type: "string", minLength: 1 },
         provider: { type: "string", minLength: 1 },
       },
@@ -1286,7 +1285,7 @@ export const TOOLS = [
   {
     name: "cogentia_host_process_run",
     _meta: { "cogentia/catalogueRole": "operator" },
-    description: "Run a bounded host command via Cogentia semantic host.process.run. Private mutate; requires a verified standing mission or an exact payload-bound effect admission. For an authenticated standing mission in normal mode, omit mandate and effect_admission so the server resolves the caller mandate and canonical COP budget. Super requires its own independently authorized privileged effect. Never available anonymously.",
+    description: "Run a bounded host command via Cogentia semantic host.process.run. Private mutate; the authority is the applicable Mandat and its COP accounting. For an authenticated standing mission in normal mode, omit mandate so the server resolves the caller mandate and canonical COP budget. Super requires a reservation_id previously produced by that Mandat and verified against the canonical COP budget. Never available anonymously.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1305,7 +1304,7 @@ export const TOOLS = [
         target: { type: "string", description: "Target host node id" },
         provider: { type: "string", description: "Provider id (e.g. unix-process)" },
         mandate: { type: "string", description: "Normally omit: the authenticated transport mandate is resolved by the server. If supplied, use the caller transport label, not the canonical COP root mandate reference." },
-        effect_admission: { type: "object", description: "Omit for a verified standing mission in normal mode. Otherwise transmit the complete minted authorization object verbatim; do not reconstruct it from selected fields." },
+        reservation_id: { type: "string", minLength: 1, maxLength: 160, description: "For execution_mode=super, the canonical COP budget reservation produced from the standing Mandat. Not a credential and not an additional authority." },
       },
       required: [],
       additionalProperties: false,
@@ -3442,7 +3441,6 @@ export function createMcpCore(env = process.env, extras = {}) {
         requireString(args.action_class, "action_class");
         if (!args.payload || typeof args.payload !== "object") throw new Error("payload is required");
         return recordEffectExecution({
-          admission: args.effect_admission,
           action_class: args.action_class,
           target: args.target,
           payload: args.payload,
