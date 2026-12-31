@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import {
-  grantSideEffectAuthorization,
-  validateSideEffectAuthorization,
-  consumeSideEffectAuthorization,
-  resetAuthorizationStore,
+  recordEffectAdmission,
+  validateEffectAdmission,
+  consumeEffectAdmission,
+  resetEffectAdmissionStore,
   isEffectfulCapability,
   canonicalPayloadHash,
   classifyAction,
-  executeAuthorizedEffect,
-} from "./lib/side-effect-authorization.js";
+  executeAdmittedEffect,
+} from "./lib/effect-admission.js";
 
-resetAuthorizationStore();
+resetEffectAdmissionStore();
 
 assert.equal(isEffectfulCapability("host.fs.read"), false);
 assert.equal(isEffectfulCapability("host.fs.write"), true);
@@ -21,55 +21,55 @@ assert.equal(classifyAction("host.fs.read"), "read_only");
 assert.equal(classifyAction("calendar.publish"), "effectful");
 
 const payload = { capability: "host.fs.write", path: "C:/tmp/x", command: undefined };
-const auth = grantSideEffectAuthorization({
+const admission = recordEffectAdmission({
   principal: "principal:jhn",
   action_class: "host.fs.write",
   target: { node: "node:local", path: "C:/tmp/x" },
   payload,
 });
-assert.equal(auth.kind, "cogentia.side_effect_authorization/v1");
-assert.equal(auth.payload_hash, canonicalPayloadHash(payload));
+assert.equal(admission.kind, "cogentia.side_effect_admissionorization/v1");
+assert.equal(admission.payload_hash, canonicalPayloadHash(payload));
 
 assert.throws(
-  () => validateSideEffectAuthorization(null, { action_class: "host.fs.write" }),
-  (e) => e.error_class === "authorization_missing"
+  () => validateEffectAdmission(null, { action_class: "host.fs.write" }),
+  (e) => e.error_class === "admissionorization_missing"
 );
 
 assert.throws(
-  () => validateSideEffectAuthorization(auth, { action_class: "host.process.run" }),
-  (e) => e.error_class === "authorization_action_mismatch"
+  () => validateEffectAdmission(admission, { action_class: "host.process.run" }),
+  (e) => e.error_class === "admissionorization_action_mismatch"
 );
 
 assert.throws(
-  () => validateSideEffectAuthorization(auth, {
+  () => validateEffectAdmission(admission, {
     action_class: "host.fs.write",
     target: { node: "node:other", path: "C:/tmp/x" },
   }),
-  (e) => e.error_class === "authorization_target_mismatch"
+  (e) => e.error_class === "admissionorization_target_mismatch"
 );
 
 assert.throws(
-  () => validateSideEffectAuthorization(auth, {
+  () => validateEffectAdmission(admission, {
     action_class: "host.fs.write",
-    target: auth.target,
+    target: admission.target,
     payload: { capability: "host.fs.write", path: "C:/tmp/changed" },
   }),
-  (e) => e.error_class === "authorization_payload_mismatch"
+  (e) => e.error_class === "admissionorization_payload_mismatch"
 );
 
-validateSideEffectAuthorization(auth, {
+validateEffectAdmission(admission, {
   action_class: "host.fs.write",
-  target: auth.target,
+  target: admission.target,
   payload,
 });
-consumeSideEffectAuthorization(auth);
+consumeEffectAdmission(admission);
 assert.throws(
-  () => validateSideEffectAuthorization(auth, {
+  () => validateEffectAdmission(admission, {
     action_class: "host.fs.write",
-    target: auth.target,
+    target: admission.target,
     payload,
   }),
-  (e) => e.error_class === "authorization_replay"
+  (e) => e.error_class === "admissionorization_replay"
 );
 
 const sent = [];
@@ -79,32 +79,32 @@ async function fakeSend(message) {
 }
 
 await assert.rejects(
-  () => executeAuthorizedEffect({
+  () => executeAdmittedEffect({
     action_class: "gmail.send",
     target: { recipient: "ext@example.com" },
     payload: { subject: "Hello", body: "exact body" },
-    authorization: null,
+    admissionorization: null,
     run: () => fakeSend({ to: "ext@example.com" }),
   }),
-  (e) => e.error_class === "authorization_missing"
+  (e) => e.error_class === "admissionorization_missing"
 );
 assert.equal(sent.length, 0);
 
 const mailPayload = { subject: "Hello", body: "exact body" };
-assert.throws(() => grantSideEffectAuthorization({
+assert.throws(() => recordEffectAdmission({
   principal: "principal:jhn",
   action_class: "gmail.send",
   target: { recipient: "ext@example.com" },
   payload: mailPayload,
-  direct_send_exception: { approved_by_principal: true, payload_hash: canonicalPayloadHash(mailPayload), justification: "caller-authored test claim", approval_reference: "test:explicit" },
+  direct_send_exception: { approved_by_principal: true, payload_hash: canonicalPayloadHash(mailPayload), justification: "caller-admissionored test claim", approval_reference: "test:explicit" },
 }), (e) => e.error_class === "explicit_send_exception_required");
-await assert.rejects(() => executeAuthorizedEffect({
+await assert.rejects(() => executeAdmittedEffect({
   action_class: "gmail.send",
   target: { recipient: "ext@example.com" },
   payload: mailPayload,
-  authorization: null,
+  admissionorization: null,
   run: () => fakeSend({ to: "ext@example.com", ...mailPayload }),
-}), (e) => e.error_class === "authorization_missing");
+}), (e) => e.error_class === "admissionorization_missing");
 assert.equal(sent.length, 0);
 
-console.log(JSON.stringify({ ok: true, test: "side_effect_authorization" }));
+console.log(JSON.stringify({ ok: true, test: "side_effect_admissionorization" }));
