@@ -33,7 +33,7 @@ try {
   const listed = await core.handleJsonRpc({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
   const names = listed.result.tools.map(t => t.name);
   const privateNames=REGISTRY_TOOLS.filter(t=>t.name.startsWith("cogentia_jhn_interactions_")).map(t=>t.name);
-  for (const tool of REGISTRY_TOOLS) assert.equal(names.includes(tool.name),!privateNames.includes(tool.name));
+  for (const tool of REGISTRY_TOOLS) assert.equal(names.includes(tool.name),!privateNames.includes(tool.name) && tool.name!=="cogentia_registries_check");
   let queries=0;
   const fixtureEnv={COGENTIA_DAEMON_URL:`http://127.0.0.1:${address.port}`,COGENTIA_MCP_JHN_MUTATE:"1",COGENTIA_MCP_JHN_TOKEN:"fixture-only"};
   const fixture=createRegistryAwareMcpCore(fixtureEnv,{queryJhnInteractions:()=>{queries++;return {ok:true,fixture:true};}});

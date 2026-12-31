@@ -7,7 +7,7 @@ import { MULTIMCP_SURFACE_TOOLS } from "./multimcp-mcp-surface.mjs";
 import { createHash } from "node:crypto";
 import { listAgentSkills } from "./cogentia-agent-skills.js";
 import { listPatterns } from "./cogentia-patterns.js";
-import { listMcpPrompts } from "./cogentia-mcp-surface.js";
+import { listMcpPrompts, toolCatalogueRole } from "./cogentia-mcp-surface.js";
 
 /**
  * Stabilized CLI verbs. Each must have an MCP tool and/or resource projection.
@@ -264,12 +264,14 @@ export function projectMcpSurface(surface) {
   for (const name of exposed.keys()) if (!active.has(name)) throw new Error("Inactive exposed tool: " + name);
   const tools = [...declared.keys()].sort().map(name => ({
     name, declared: true, active: active.has(name), exposed: exposed.has(name),
+    catalogue_role: toolCatalogueRole(declared.get(name)),
     declaration_sha256: contractFingerprint(declared.get(name)),
     exposed_contract_sha256: exposed.has(name) ? contractFingerprint(exposed.get(name)) : null,
     tested: null,
   }));
   return {
-    semantics: {active: "included in local composition; not a service health or permission claim",
+    catalogue_role: surface.catalogueRole ?? null,
+    semantics: {catalogue_role: "functional discovery projection; not an authority grant or execution gate", active: "included in local composition; not a service health or permission claim",
       exposed: "advertised to this caller; not authorization to execute",
       tested: "null = no invocation evidence collected by inventory"},
     declared_count: tools.length,

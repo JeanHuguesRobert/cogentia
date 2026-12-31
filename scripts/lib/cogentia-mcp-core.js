@@ -51,6 +51,7 @@ import { bindAgentMailCaller } from "./agent-mail-auth-binding.js";
 import {
   serverCapabilityBlock,
   LIST_TTL_MS,
+  toolCatalogueRole,
   listAllResources,
   readMcpResource,
   readDirectoryResource,
@@ -326,6 +327,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_docs_gaps",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "List documents not referenced by their repo research/index.md (navigation gaps). Read-only publish-readiness signal.",
     inputSchema: {
@@ -339,6 +341,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_scheduler_status",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Get FractaScheduler status, load recommendations, and active corpus signals.",
     inputSchema: {
       type: "object",
@@ -347,6 +350,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_scheduler_run",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Trigger an autonomous FractaScheduler cycle (Corpus Sleep Cycle, convergence, mutation audit, views sync).",
     inputSchema: {
       type: "object",
@@ -365,6 +369,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_docs_check_mutation",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "Run deterministic semantic mutation checks against corpus documents. Validates that document_kind, document_role, and update_policy (UP-DESIRED-PRESENT, UP-ARCHAEOLOGY-LIVING, UP-REALITY-EVIDENCE) are respected and prevents silent regressions.",
     inputSchema: {
@@ -388,12 +393,14 @@ export const TOOLS = [
   },
   {
     name: "cogentia_corpus_privacy",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "Read-only privacy check: public views that may leak private/confidential material. Returns codes and paths, not secret bodies.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "cogentia_config_hygiene_audit",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "Run the read-only configuration-cache hygiene audit for one configured Digital Twin instance. Returns statuses and Vault metadata only; never configuration values or secret-derived fingerprints. Requires full access or attested Agent JHN.",
     inputSchema: {
@@ -410,16 +417,19 @@ export const TOOLS = [
   },
   {
     name: "cogentia_vault_list",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "List existing JHN Vault references with metadata only (NO secret values, no claim of authority). Private-read; provider execution is a separate governed capability.",
     inputSchema: {type:"object",properties:{instance:{type:"string",enum:["jhn"]},prefix:{type:"string",pattern:"^[a-z][a-z0-9_]{0,127}$"},limit:{type:"integer",minimum:1,maximum:200}},additionalProperties:false},
   },
   {
     name: "cogentia_vault_describe",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Describe one JHN Vault configuration reference without retrieving or exposing its value. Private-read; no execution authority.",
     inputSchema: {type:"object",properties:{instance:{type:"string",enum:["jhn"]},key:{type:"string",pattern:"^[a-z][a-z0-9_]{0,127}$"}},required:["key"],additionalProperties:false},
   },
   {
     name: "cogentia_consolidate",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "Read-only publish-readiness consolidate report (gaps, privacy, active continuations). Default quick mode for MCP; not the weekly write pipeline.",
     inputSchema: {
@@ -435,6 +445,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_embeddings_status",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "Read-only embedding cache status (built, count, model, dimensions, providers). Does not index, store, or call providers.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -656,6 +667,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_orient_benchmark",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "Run the virgin-agent corpus.orient Reality Tests (#122). Returns inspectable navigation debt, not a single scalar score.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -671,6 +683,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_concepts_check",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Check the concept registry for warnings (duplicate/ambiguous definitions, missing fields). Read-only, view-filtered (v3 module concepts.check).",
     inputSchema: {
       type: "object",
@@ -689,6 +702,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_concepts_status",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Per-concept status/warnings table for one repo or all repos. Read-only, view-filtered (v3 module concepts.status).",
     inputSchema: {
       type: "object",
@@ -698,6 +712,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_concepts_init",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "Bootstrap empty research/index.md and research/concepts.md skeletons for one repo, if missing (mechanical only -- no-op if the files already exist; never rewrites content). First write capability extended to authorized MCP callers (v3 module concepts.init, #80/#108). Requires mutate access.",
     inputSchema: {
@@ -722,21 +737,25 @@ export const TOOLS = [
   },
   {
     name: "cogentia_git_verify",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Check ahead/behind and dirty state across all 10 monorepo repositories.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "cogentia_emit_static",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Generate or verify the llms.txt static projection artifact across all 10 repositories.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "cogentia_publish_registry",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Publish or verify the versioned registry.json authoritative artifact.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "cogentia_nav_benchmark",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Execute the S6 navigation benchmark suite over seed queries.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
@@ -830,6 +849,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_issues_sync",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Synchronize GitHub issue packets locally under .cogentia/issues.",
     inputSchema: {
       type: "object",
@@ -842,6 +862,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_consolidate_weekly",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Run Sunday Corpus Consolidation pipeline: audit index, triage continuations, emit llms.txt projections, and generate Weekly Sprint Digest.",
     inputSchema: {
       type: "object",
@@ -851,6 +872,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_john_mandate_pending",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Deprecated compatibility alias for cogentia_john_packet_pending. Reads pending Cognitive Packet work, never mandate completion.",
     inputSchema: {
       type: "object",
@@ -863,6 +885,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_john_packet_pending",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Read pending Cognitive Packet continuations and packet_status from durable JHN COP records. The mandate only governs authority; this read changes neither packet nor mandate state. JHN private.",
     inputSchema: {
       type: "object",
@@ -917,6 +940,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_symmetry_audit",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "Audit Capability Symmetry across Human projections (CLI, Web UX) and Machine projections (MCP, API /v1, COP Cognitive Packet) per Issue #110 and Corpus Axioms.",
     inputSchema: {
@@ -927,11 +951,13 @@ export const TOOLS = [
   },
   {
     name: "cogentia_status",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Lightweight daemon status (/api/status).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "cogentia_state",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Corpus workspace state snapshot (/api/state).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
@@ -942,21 +968,25 @@ export const TOOLS = [
   },
   {
     name: "cogentia_plugins",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "List daemon plugins and their HTTP routes (/api/plugins).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "cogentia_agent_health",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Agent gateway / AI router health (/api/agent/health).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "cogentia_cli_status",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Unified CLI status view (/api/cli/status).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "cogentia_cli_state",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Unified CLI state view (/api/cli/state).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
@@ -1021,6 +1051,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_index_status",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Local SQLite/FTS index status (/api/index/status).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
@@ -1059,6 +1090,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_instances_directory",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Private generic directory: hosted Cogentia instances, their nonsecret service bindings and maturation state. Requires attested JHN Principal.",
     inputSchema: {type:"object",properties:{
       slug:{type:"string"},
@@ -1077,6 +1109,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_agent_members_sync",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Reconcile existing event-sourced native agents to their own hosted JHN Supabase instances. JHN-attested mutation only.",
     inputSchema: {type:"object",properties:{agent_ref:{type:"string"},member_of:{type:"string"}},additionalProperties:false},
   },
@@ -1102,6 +1135,7 @@ export const TOOLS = [
   },
   {
     name: "operium_calendar_list",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "FractaCalendar projection for one Operium node (calendar.list). Same schema as GET /node/calendar. Private-read: not on the anonymous public catalogue. Does not schedule or tick. ACP is not a calendar transport.",
     inputSchema: {
@@ -1119,21 +1153,25 @@ export const TOOLS = [
   },
   {
     name: "operium_calendar_schedule_prepare",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Prepare an exact one-shot observation wake for review; no scheduling or authority. Pilot accepts DNS observations only.",
     inputSchema: {type:"object",properties:{node_id:{type:"string"},wake:{type:"object"}},required:["node_id","wake"],additionalProperties:false},
   },
   {
     name: "operium_calendar_schedule",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Register a bounded one-shot wake through a configured trusted host and independently issued exact Principal grant. Does not authorize the future handler. Pilot only.",
     inputSchema: {type:"object",properties:{node_id:{type:"string"},wake:{type:"object"},side_effect_authorization:{type:"object"}},required:["node_id","wake","side_effect_authorization"],additionalProperties:false},
   },
   {
     name: "cogentia_fracta2_shell_probe",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Private-read, fixed read-only Unix probe on resource://fracta2. Runs hostname, id -un, pwd via the advertised coding-agents.shell gateway. No arbitrary commands or user-controlled shell input.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "cogentia_host_fs_list",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "List a bounded directory on a selected host node (semantic capability host.fs.list). Private-read. Provider is selected by target; Desktop Commander is one implementation, not the public contract.",
     inputSchema: {
@@ -1151,6 +1189,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_host_fs_read",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "Read a bounded file on a selected host node (semantic capability host.fs.read). Private-read. Does not expose raw Desktop Commander tools.",
     inputSchema: {
@@ -1169,6 +1208,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_host_fs_search",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "Search a bounded host directory (semantic capability host.fs.search). Private-read.",
     inputSchema: {
@@ -1187,6 +1227,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_host_fs_write",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "Write a bounded file on a selected host node (semantic capability host.fs.write). The current Desktop Commander route requires legacy exact-effect admission unless a verified applicable mission resolver covers the operation.",
     inputSchema: {
@@ -1206,6 +1247,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_host_process_prepare",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Optional read-only preview of a bounded host.process.run command and payload hash. Ordinary standing-mandate calls do not require this step. For a required specific decision, use the exact preview. Never executes.",
     inputSchema: {
       type: "object",
@@ -1222,6 +1264,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_host_process_run",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Run a bounded host command via Cogentia semantic host.process.run. Private mutate; requires a verified standing mission or an exact payload-bound effect grant. For an authenticated standing mission in normal mode, omit mandate and side_effect_authorization so the server resolves the caller mandate and canonical COP budget. Super requires its own independently authorized privileged effect. Never available anonymously.",
     inputSchema: {
       type: "object",
@@ -1271,6 +1314,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_agent_mail_status",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Describe internal agent.mail JMAP transport, surface and broker readiness; no credentials or messages. Private-read.",
     inputSchema: {type:"object",properties:{},additionalProperties:false},
   },
@@ -1281,6 +1325,7 @@ export const TOOLS = [
   },
   {
     name:"cogentia_agent_mail_provision",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:"Provision the internal mailbox of a declared JHN member under a separately signed agent.mail.provision mandate.",
     inputSchema:{type:"object",properties:{agent_ref:{type:"string",minLength:1}},required:["agent_ref"],additionalProperties:false},
   },
@@ -1308,6 +1353,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_side_effect_grant",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "Mint a #171 side_effect_authorization after EXPOSE. Requires the prepared envelope and confirm=payload_hash (you must have seen the hash). Mutate. Utterances cannot mint.",
     inputSchema: {
@@ -1326,6 +1372,7 @@ export const TOOLS = [
   },
   {
     name: "cogentia_side_effect_record",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description:
       "VERIFY a native write-class execute: consume the #171 grant and hop the decision packet (effect-verified). Does not send mail, write GitHub, or run git. Mutate.",
     inputSchema: {
@@ -1418,7 +1465,8 @@ export function createMcpCore(env = process.env, extras = {}) {
     (tool.name !== "cogentia_work_observe" || workObservationConfigured));
   const tools = activeTools.filter((tool) =>
     (staticAllowMutate || !MUTATE_TOOLS.has(tool.name)) &&
-    (allowPrivateReadStatic || !PRIVATE_READ_TOOLS.has(tool.name)) && tool.name!=="cogentia_work_observe"
+    (allowPrivateReadStatic || !PRIVATE_READ_TOOLS.has(tool.name)) && tool.name!=="cogentia_work_observe" &&
+    (view === "full" || toolCatalogueRole(tool) !== "operator")
   );
 
   let hostRouter = extras.hostRouter || null;
@@ -1487,7 +1535,8 @@ export function createMcpCore(env = process.env, extras = {}) {
     "(3) for a Cogentia/CPS/Fractanet prior-art or novelty question, cogentia_orient BEFORE claiming a new doctrine; then cogentia_context_pack or cogentia_search for evidence; cogentia_get_lines before asserting a passage; always cite source_id. " +
     "(4) cogentia_continuation_schema if preparing a step_result; list → inspect → prepare; resolve/emit only if mutate tools are listed and mandate allows. " +
     "Continuations are non-blocking judgment boundaries, not crashes. Skills recommend methods and never grant authority. " +
-    "Discover the maximum capability set via server/discover, resources/list, skills/list (SEP-2640 experimental), and cogentia_cli_catalog / cogentia_pattern_list — not tools/list alone. " +
+    "Cogentia offers a usage catalogue; the existing attested JHN or full operator view also advertises development and supervision tools. This is a discovery projection, not an authorization boundary. " +
+    "Discover methods and the actual caller catalogue via server/discover, resources/list, skills/list (SEP-2640 experimental), cogentia_cli_catalog and cogentia_pattern_list. " +
     "MCP is a thin dual-era adapter (legacy initialize + modern server/discover); corpus truth lives in cogentia.js / the daemon. " +
     "Tool results are packet-shaped (cogentia.mcp_tool_result/v1): read citations, continuation, skill_hint, error_class, correlation — no MCP session affinity required. " +
     "Agent JHN (or agent:jhn.subagent:*) may use mutate tools when the server enables JHN attestation " +
@@ -1643,6 +1692,13 @@ export function createMcpCore(env = process.env, extras = {}) {
     );
   }
 
+  // Functional discovery is not authorization. The private tunnel already
+  // attests JHN per request; an ordinary OAuth identity or claimed actor
+  // alone is not the operator projection.
+  function catalogueRoleFor(auth) {
+    return view === "full" || (auth?.auth === "jhn" && auth.reason === "jhn_attested")
+      ? "operator" : "usage";
+  }
   function composeTools(auth) {
     const nativeOAuth = env.COGENTIA_MCP_OAUTH_PROFILE === "supabase";
     const oauthDiscoveryEnabled = Boolean(String(env.COGENTIA_MCP_OAUTH_ISSUER || "").trim());
@@ -1709,10 +1765,12 @@ export function createMcpCore(env = process.env, extras = {}) {
         tool._meta = { ...tool._meta, securitySchemes: tool.securitySchemes };
       }
     }
+    const catalogueRole = catalogueRoleFor(auth);
     return {
+      catalogueRole,
       declared: [...TOOLS, ...registeredTools, ...optInProgramTools, ...registryTools],
       active: [...activeTools, ...registeredTools, ...activeProgramTools, ...registryTools],
-      exposed: callerTools,
+      exposed: callerTools.filter(tool => catalogueRole === "operator" || toolCatalogueRole(tool) !== "operator"),
     };
   }
 
@@ -1722,11 +1780,12 @@ export function createMcpCore(env = process.env, extras = {}) {
   }
 
   function toolsListResult(era, auth) {
-    const callerTools = composeTools(auth).exposed;
+    const {exposed: callerTools, catalogueRole} = composeTools(auth);
     const base = {
       tools: callerTools,
       _cogentia: {
         view,
+        catalogue_role: catalogueRole,
         allowMutate: auth?.allowMutate === true,
         auth: auth?.auth || "none",
         actor: auth?.actor || null,
@@ -1737,7 +1796,7 @@ export function createMcpCore(env = process.env, extras = {}) {
       },
     };
     if (era === "modern") {
-      return { ...base, ttlMs: LIST_TTL_MS, cacheScope: view === "public" &&
+      return { ...base, ttlMs: LIST_TTL_MS, cacheScope: catalogueRole === "usage" && auth?.auth === "none" && view === "public" &&
         !callerTools.some((tool) => ["cogentia_memory_capture","cogentia_work_observe"].includes(tool.name)) ? "public" : "private" };
     }
     return base;

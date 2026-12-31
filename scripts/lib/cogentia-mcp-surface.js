@@ -21,6 +21,11 @@ import {
 } from "./cogentia-patterns.js";
 
 export const LIST_TTL_MS = 3_600_000;
+
+// Source-local MCP metadata controls discovery, never dispatch or mandates.
+export function toolCatalogueRole(tool) {
+  return tool?._meta?.["cogentia/catalogueRole"] === "operator" ? "operator" : "usage";
+}
 export const MCP_APP_DEMO_URI = "ui://cogentia/fractatest-demo-v3";
 // Keep old template pointers resolvable: ChatGPT connector metadata can outlive
 // a server deployment, and ecosystem/widget requests may use a cached URI.

@@ -89,7 +89,7 @@ assert.ok(catalog.mcp_tool_count >= 40);
 
 const publicList = await core.handleJsonRpc({ jsonrpc: "2.0", id: 6, method: "tools/list", params: {} });
 const names = publicList.result.tools.map((t) => t.name);
-for (const name of ["cogentia_status", "cogentia_grep", "cogentia_pattern_list", "cogentia_docs_query", "cogentia_repos"]) {
+for (const name of ["cogentia_health", "cogentia_grep", "cogentia_pattern_list", "cogentia_docs_query", "cogentia_repos"]) {
   assert.ok(names.includes(name), `public tools/list missing ${name}`);
 }
 assert.ok(publicList.result.tools.every((t) => t.annotations && typeof t.annotations.readOnlyHint === "boolean"));
@@ -129,9 +129,9 @@ const profileResults = [];
 for (const fixture of [
   { name: "bare", core, exposed: [], absent: ["multimcp_search", "cogentia_work_observe"] },
   { name: "registry/public", core: createRegistryAwareMcpCore({COGENTIA_MCP_VIEW:"public"}),
-    exposed: REGISTRY_TOOLS.filter(t=>!t.name.startsWith("cogentia_jhn_interactions_")).map(t=>t.name), absent: ["multimcp_search", "cogentia_work_observe", "cogentia_jhn_interactions_list", "cogentia_jhn_interactions_get"] },
+    exposed: REGISTRY_TOOLS.filter(t=>!t.name.startsWith("cogentia_jhn_interactions_") && t.name!=="cogentia_registries_check").map(t=>t.name), absent: ["multimcp_search", "cogentia_work_observe", "cogentia_jhn_interactions_list", "cogentia_jhn_interactions_get"] },
   { name: "registry/legacy-oauth", core: createRegistryAwareMcpCore({...configuredEnv,COGENTIA_MCP_OAUTH_ISSUER:"https://fixture.invalid"}),
-    exposed: ["cogentia_agent_mail_provision"], absent: ["operium_calendar_schedule"] },
+    exposed: ["cogentia_identity"], absent: ["operium_calendar_schedule","cogentia_agent_mail_provision"] },
   { name: "program/no-task-adapter", core: createRegistryAwareMcpCore(configuredEnv,{mcpProgramSurface:program}),
     meta:jhnMeta, exposed:["multimcp_search","multimcp_describe","cogentia_work_observe"], absent:["multimcp_program_execute"] },
   { name: "program/anonymous", core: createRegistryAwareMcpCore(configuredEnv,{mcpProgramSurface:program,mcpTasksAdapter:tasks}),
@@ -160,6 +160,8 @@ for (const fixture of [
   const names = listed.map(t=>t.name).sort();
   assert.deepEqual(projection.tools.filter(t=>t.exposed).map(t=>t.name), names, fixture.name);
   assert.equal(projection.exposed_count, listed.length);
+  assert.equal(projection.catalogue_role, listing._cogentia.catalogue_role);
+  if(projection.catalogue_role==="usage")assert.ok(projection.tools.every(t=>!t.exposed||t.catalogue_role==="usage"),fixture.name);
   assert.equal(projection.declared_count, inv.mcp_tool_count);
   for (const t of listed) {
     const row = projection.tools.find(x=>x.name===t.name);

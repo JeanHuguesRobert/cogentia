@@ -81,10 +81,10 @@ assert.ok(publicNames.includes("cogentia_skill_list"));
 assert.ok(publicNames.includes("cogentia_skill_get"));
 assert.ok(publicNames.includes("cogentia_continuation_schema"));
 assert.ok(publicNames.includes("cogentia_docs_inspect"));
-assert.ok(publicNames.includes("cogentia_docs_gaps"));
-assert.ok(publicNames.includes("cogentia_corpus_privacy"));
-assert.ok(publicNames.includes("cogentia_consolidate"));
-assert.ok(publicNames.includes("cogentia_embeddings_status"));
+assert.ok(!publicNames.includes("cogentia_docs_gaps")); // operator discovery, not a dispatch restriction
+assert.ok(!publicNames.includes("cogentia_corpus_privacy")); // operator discovery, not a dispatch restriction
+assert.ok(!publicNames.includes("cogentia_consolidate")); // operator discovery, not a dispatch restriction
+assert.ok(!publicNames.includes("cogentia_embeddings_status")); // operator discovery, not a dispatch restriction
 assert.ok(publicNames.includes("cogentia_mandate_attenuation_check"));
 assert.ok(!publicNames.includes("cogentia_config_hygiene_audit"));
 assert.ok(!publicNames.includes("cogentia_vault_list"));

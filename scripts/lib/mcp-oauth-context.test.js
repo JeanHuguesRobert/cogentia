@@ -636,3 +636,36 @@ test('identity HTTP challenge preserves refusal and adds tool-level OAuth linkin
    assert.deepEqual(mcpIdentityAuthFailure({...input,reason}),{status,body:{error:reason}});
  }
 });
+
+
+test('functional catalogue uses existing attestation and never changes dispatch admission',async()=>{
+ const {REGISTRY_TOOLS}=await import('./cogentia-mcp-registry-tools.js');
+ const {toolCatalogueRole}=await import('./cogentia-mcp-surface.js');
+ const {PROTOCOL_VERSION_MODERN,MCP_META}=await import('./cogentia-mcp-core.js');
+ let reads=0;
+ const fixture=createMcpCore({...env,COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture-role'},
+  {registryTools:REGISTRY_TOOLS,callRegistryTool:()=>{reads++;return {ok:true,fixture:true};}});
+ const req=(method,params={},headers={})=>fixture.handleJsonRpc({jsonrpc:'2.0',id:325,method,
+  params:{...params,_meta:{[MCP_META.protocolVersion]:PROTOCOL_VERSION_MODERN,[MCP_META.clientCapabilities]:{}}}},{headers});
+ const ordinary=(await req('tools/list')).result;
+ const claimed=(await req('tools/list',{}, {'x-cogentia-actor':'agent:jhn','x-cogentia-principal':'principal:jhn'})).result;
+ const operator=(await req('tools/list',{}, {authorization:'Bearer fixture-role'})).result;
+ assert.equal(ordinary._cogentia.catalogue_role,'usage');assert.equal(ordinary.cacheScope,'public');
+ assert.equal(claimed._cogentia.catalogue_role,'usage');
+ assert.deepEqual(claimed.tools,ordinary.tools);
+ assert.equal(operator._cogentia.catalogue_role,'operator');assert.equal(operator.cacheScope,'private');
+ assert.ok(ordinary.tools.every(t=>toolCatalogueRole(t)==='usage'));
+ assert.ok(ordinary.tools.every(t=>operator.tools.some(o=>o.name===t.name)));
+ for(const name of ['cogentia_identity','cogentia_search','cogentia_get_lines','cogentia_calculette_bootstrap','cogentia_mcp_apps_demo','cogentia_index_search','cogentia_docs_summary'])assert.ok(ordinary.tools.some(t=>t.name===name),name);
+ for(const name of ['cogentia_docs_gaps','cogentia_registries_check','cogentia_host_process_run','cogentia_scheduler_run']){
+  assert.ok(!ordinary.tools.some(t=>t.name===name),name);
+  assert.ok(operator.tools.some(t=>t.name===name&&toolCatalogueRole(t)==='operator'),name);
+ }
+ assert.deepEqual(ordinary.tools.find(t=>t.name==='cogentia_identity').securitySchemes,[{type:'oauth2',scopes:['openid']}]);
+ // The read-only diagnostic remains callable on the old direct API; projection
+ // is not a new denial. Existing mutation gate still refuses an ordinary user.
+ const read=(await req('tools/call',{name:'cogentia_registries_check',arguments:{}})).result;
+ assert.equal(read.structuredContent.data.fixture,true);assert.equal(reads,1);
+ const denied=(await req('tools/call',{name:'cogentia_host_process_run',arguments:{command:'false'}})).result;
+ assert.equal(denied.isError,true);assert.equal(denied.structuredContent.error_class,'tier_forbidden');
+});

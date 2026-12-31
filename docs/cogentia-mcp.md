@@ -5,7 +5,7 @@ affiliation: unknown
 license: unknown
 language: en
 status: working-paper
-last_modified_at: '2026-12-29'
+last_modified_at: '2026-12-31'
 date: '2026-06-30'
 document_role: source
 document_kind: documentation
@@ -382,6 +382,30 @@ Existing Cogentia surfaces (stdio MCP, HTTP `/mcp`, later `browser.fractavolta.c
 Full Reality Test report, launcher notes, observed DC tool list, and evidence levels: [host_fs_desktop_commander.md](host_fs_desktop_commander.md).
 
 ---
+
+## Functional catalogues — 31 December 2026 (#325)
+
+Cogentia normal is the usage surface for the Principal and early users; Cogentia
+Private is presently the Principal's development and supervision surface. Both
+reuse the same MCP declarations and dispatch. Source-local tool `_meta` field
+`cogentia/catalogueRole: operator` denotes development/operation discovery;
+other declarations default to usage. The existing per-request JHN attestation
+or full local view selects the operator catalogue, otherwise the usage catalogue
+is returned. An asserted actor or ordinary OAuth identity alone does not select
+operator. The operator catalogue retains all previously admitted tools, and its
+modern listing is privately cached. `tools/list` and the existing capability
+inventory report the projection. No client-supplied role is trusted.
+
+This is presentation, not an admission mechanism: the existing dispatch and
+Mandates remain unchanged, including direct calls to previously permitted
+read-only diagnostics. Shared documentary consultation, MCP Apps demo, methods
+and the raw/documentary index reads remain available. No JHN-only personal
+store or effect is generalized by moving a declaration. OAuth identity and
+COP work admission for other Principals remain separate work (#368/#342).
+The client may still retain older tool signatures until it refreshes its
+catalogue; source, served and client-visible inventories are distinct.
+
+[Functional audit and decisions](https://github.com/JeanHuguesRobert/cogentia/issues/325#issuecomment-8248017562).
 
 ## 3. Trust Tiers & Tool Reference
 

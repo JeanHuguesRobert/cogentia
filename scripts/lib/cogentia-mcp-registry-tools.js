@@ -14,6 +14,7 @@ export const REGISTRY_TOOLS = [
   },
   {
     name: "cogentia_registries_check",
+    _meta: { "cogentia/catalogueRole": "operator" },
     description: "Validate the distributed Registry Graph: schema errors, duplicate registry ids, relation warnings. Read-only.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
