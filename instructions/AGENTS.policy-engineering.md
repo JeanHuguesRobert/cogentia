@@ -3,7 +3,7 @@ title: "Engineering and publication operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-28'
+last_modified_at: '2026-12-31'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -117,6 +117,8 @@ forward repair. For a change intended for an active service, GitHub publication
 is an intermediate checkpoint, not completion. Verify the running revision and
 its relevant dependency closure; record and repair unintended divergence as FBF.
 **Current placement (Principal clarification, 2026-12-31):** in Super Agile and Lean Mode, Fracta2 is our principal application server. Use the existing Operium-managed local build/runtime and publication paths where applicable. Netlify is not the current ordinary deployment substrate; retained profiles, adapters and historical references are not evidence of live use. Alternative execution remains possible when useful within the effective mandate and budget. See [current publication and auxiliary compute](https://github.com/JeanHuguesRobert/inseme/blob/main/apps/platform/docs/JHN_PUBLICATION_AND_AUXILIARY_COMPUTE.md).
+
+**Cumulative effect of autonomy (Principal clarification, 2026-12-31, #285):** progressively eliminating avoidable manual interventions increases the effectiveness of Super Agile. Each effective delegated capacity shortens the edit–deploy–observe–repair loop and enables further loops without waiting for the Principal. Treat avoidable manual handoffs as FBF evidence; improve the reusable capability or its integration rather than adding a procedure for each chore. Prioritize improvements by their recurring effect on human attention and time to Reality, not by the number of new tools. No change of mandate is implied.
 
 Use existing authorized deployment routes and Operium convergence; an actual
 independent authority boundary remains a blocker, not a reason to invent a new
