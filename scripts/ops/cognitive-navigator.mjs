@@ -10,8 +10,9 @@ import {createNavigator,createNavigatorTurnObserver} from '../lib/navigation-ass
 import {createNavigatorConcurrencyObserver} from '../lib/navigation-assistant/conversation-concurrency.js';
 import {createTabMemoryStore} from '../lib/navigation-assistant/tab-memory.js';
 import {readNavigatorSession,initNavigatorSession} from '../lib/navigation-assistant/navigator-session.js';
+import {createWorkGraphClient} from '../lib/work-graph-client.js';
 const ui=new URL('./cognitive-navigator-ui.html',import.meta.url);
-export function createNavigatorServer({navigator,token=randomBytes(32).toString('hex'),release='development',generation=randomBytes(16).toString('hex'),turnObserver=null,concurrencyObserver=null,panelOrigins=[]}={}){
+export function createNavigatorServer({navigator,token=randomBytes(32).toString('hex'),release='development',generation=randomBytes(16).toString('hex'),turnObserver=null,concurrencyObserver=null,panelOrigins=[],workGraph=null}={}){
  if(!navigator||!/^[a-f0-9]{64}$/.test(token))throw Error('invalid_local_session');
  if(!/^[a-f0-9]{32}$/.test(generation)||!(/^(development|[a-f0-9]{40})$/).test(release))throw Error('invalid_release');
  if(!Array.isArray(panelOrigins)||panelOrigins.some(x=>!/^chrome-extension:\/\/[a-p]{32}$/.test(x)))throw Error('invalid_panel_origin');
@@ -36,6 +37,19 @@ export function createNavigatorServer({navigator,token=randomBytes(32).toString(
    if(req.method==='GET'&&req.url==='/api/version')return reply(200,{release,generation,scope:navigator.scope??null,...(turnObserver?{turn_observation:turnObserver.status()}:{}),...(concurrencyObserver?{concurrency_observation:concurrencyObserver.status()}:{})});
    if(req.method==='GET'&&req.url.startsWith('/api/tabs?')){
     const u=new URL(req.url,origin);return reply(200,await navigator.observe({mode:u.searchParams.get('mode')||'browsers',query:u.searchParams.get('q')||''},viewId));
+   }
+   if(req.url==='/api/work-graph'&&workGraph){
+    if(req.method==='GET'){
+     try{return reply(200,await workGraph.read());}catch{return reply(503,{error:'work_graph_unavailable'});}
+    }
+    if(req.method==='POST'){
+     if(req.headers['x-navigator-generation']!==generation)return reply(409,{error:'stale_generation'});
+     if(req.headers.origin!==origin||req.headers['content-type']!=='application/json')return reply(403,{error:'local_gesture_required'});
+     let body='';for await(const chunk of req){body+=chunk;if(body.length>4096)return reply(413,{error:'request_too_large'});}
+     let data;try{data=JSON.parse(body);}catch{return reply(400,{error:'invalid_declaration'});}
+     try{return reply(200,await workGraph.write(data));}
+     catch{return reply(409,{error:'work_graph_write_unconfirmed'});}
+    }
    }
    if(req.method==='POST'&&['/api/activate','/api/conversation-download'].includes(req.url)){
     if(req.headers['x-navigator-generation']!==generation)return reply(409,{error:'stale_generation'});
@@ -68,7 +82,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     pollMs:Number(process.env.NAVIGATOR_TURN_POLL_MS??10000)}):null;
   const concurrencyObserver=managed?createNavigatorConcurrencyObserver({connect}):null;
   const release=managed?execFileSync('git',['rev-parse','HEAD'],{cwd:new URL('../../',import.meta.url),encoding:'utf8'}).trim():'development';
-  const {server,token,generation}=createNavigatorServer({navigator,release,turnObserver,concurrencyObserver,...(config?{token:config.token,panelOrigins:config.panel_origins||[]}:{} )});
+  const {server,token,generation}=createNavigatorServer({navigator,release,turnObserver,concurrencyObserver,workGraph:managed?createWorkGraphClient():null,...(config?{token:config.token,panelOrigins:config.panel_origins||[]}:{} )});
   if(turnObserver){server.once('listening',()=>turnObserver.start());server.once('close',()=>turnObserver.stop());}
   if(concurrencyObserver){server.once('listening',()=>concurrencyObserver.start());server.once('close',()=>concurrencyObserver.stop());}
   server.listen(config?.port??0,'127.0.0.1',()=>console.log(managed?JSON.stringify({service:'cognitive-navigator',port:config.port,scope:browserId,release,generation}):`Navigator ${browserId}: http://127.0.0.1:${server.address().port}/\nCode de session (à saisir dans la page) : ${token}\nCtrl-C : fermer cette session.`));

@@ -24,7 +24,6 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
-import { parseEnv } from "node:util";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {openJohnCompositeRuntime} from "./lib/agent-composite-runtime.js";
@@ -44,6 +43,7 @@ import * as js_yaml from "js-yaml";
 import { DAEMON_PLUGINS, DAEMON_PLUGIN_ROUTES, loadDaemonPlugins, dispatchPluginRoute } from "./daemon_plugins/registry.js";
 import { buildIssueGraph, renderIssueGraph } from "./lib/issue-graph.js";
 import { createWorkGraph, normalizeWorkDeclaration } from "./lib/work-graph.js";
+import { workGraphJhnBinding, workGraphClientHeaders } from "./lib/work-graph-client.js";
 import { readPublishedFileAtRevision } from "./lib/corpus-sleep-cycle/published-corpus.js";
 import { runIssuesTaxonomy } from "./ops/issues-taxonomy-cli.js";
 import {
@@ -2390,30 +2390,12 @@ function workGraphContext(){
   const file=path.join(judgmentRegistryRoot(process.env),".cogentia.json");
   return normalizeRegistryContext(JSON.parse(fs.readFileSync(file,"utf8")),file);
 }
-// Reuse the existing host-local JHN service binding; no new credential.
-function workGraphJhnBinding(){
-  if(process.env.COGENTIA_MCP_JHN_MUTATE!==undefined||process.env.COGENTIA_MCP_JHN_TOKEN!==undefined)
-    return {COGENTIA_MCP_JHN_MUTATE:process.env.COGENTIA_MCP_JHN_MUTATE,COGENTIA_MCP_JHN_TOKEN:process.env.COGENTIA_MCP_JHN_TOKEN};
-  try{
-    const file="/srv/cogentia/secrets/jhn-mcp.env",st=fs.lstatSync(file);
-    if(!st.isFile()||st.isSymbolicLink()||st.uid!==process.getuid()||(st.mode&0o077)!==0)return {};
-    const existing=parseEnv(fs.readFileSync(file,"utf8"));
-    return {COGENTIA_MCP_JHN_MUTATE:existing.COGENTIA_MCP_JHN_MUTATE,COGENTIA_MCP_JHN_TOKEN:existing.COGENTIA_MCP_JHN_TOKEN};
-  }catch{return {};}
-}
 function workGraphCallerAuth(req,view){
   const normal=daemonResolveAuth(req,view);
   if(normal.auth==="jhn"||daemonHasAdminToken(req))return normal;
   if(!daemonIsLoopback(req)||!req.headers.authorization)
     return resolveCallerAuth({}, {headers:req.headers,view:"public"});
   return resolveCallerAuth(workGraphJhnBinding(),{headers:req.headers,view:"public"});
-}
-function workGraphClientHeaders(url){
-  if(process.env.COGENTIA_ADMIN_TOKEN)return {Authorization:"Bearer "+process.env.COGENTIA_ADMIN_TOKEN};
-  if(!["127.0.0.1","localhost","[::1]"].includes(url.hostname))return {};
-  const b=workGraphJhnBinding();
-  return /^(1|true|yes)$/i.test(b.COGENTIA_MCP_JHN_MUTATE||"")&&b.COGENTIA_MCP_JHN_TOKEN
-    ?{Authorization:"Bearer "+b.COGENTIA_MCP_JHN_TOKEN,"X-Cogentia-Actor":"agent:jhn","X-Cogentia-Entry":"public"}:{};
 }
 function workGraphAdmission(ctx) {
   const admitted = new Map();

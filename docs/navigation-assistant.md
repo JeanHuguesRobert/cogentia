@@ -2475,3 +2475,25 @@ Markdown export and concurrency fixtures remain intact. The remaining
 local hints/briefs are an intentionally retained compatibility surface;
 a concrete migration of their data and semantic distinctions is a
 separate increment, not a second ongoing feature implementation.
+
+### Resident work graph in both Navigator surfaces (#341 / #402)
+
+The shared Core HTML now includes an on-demand **Travaux · ToDoList** view.
+It reads the resident daemon graph via the existing host-local work graph
+client, behind the existing Navigator session, without a second store.
+The browser holds only a transient projection, not the credential.
+Search and filter Issues, potential and materialized work; inspect a work's
+declared prerequisites, dependent works, other declared relations and
+separately the lexical candidate references. A materialized work retains
+its logical identity; its source and actual Issue links are distinct.
+The existing tab-search action exposes associated tabs, without activating
+one or inferring its readiness. Coverage and declared states are explicit.
+
+The editor calls the same daemon write capability for declare, relate and
+unrelate. The owner Issue remains authoritative. Retracting an edge projected
+through a materialization uses its original asserted endpoints. The existing
+session, generation and same-origin POST rules apply. Refresh is on opening,
+on request and after a confirmed write, not a second background collector.
+No automatic ranking, dispatch, or conversion of an open Issue or a declared
+dependency into a demand on the Principal is implied. Unavailable graph
+reads leave the existing tab navigation usable.
