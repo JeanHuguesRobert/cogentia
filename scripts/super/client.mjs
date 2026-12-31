@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// COP grant ID is a reference, not a broker password or parallel credential.
+// COP reservation ID is an execution reference, not a credential.
 import fs from 'node:fs';
 import net from 'node:net';
 const socket=process.env.COGENTIA_SUPER_SOCKET||'/run/cogentia-super/broker.sock';
