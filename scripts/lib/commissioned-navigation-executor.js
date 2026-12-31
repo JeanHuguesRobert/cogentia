@@ -4,7 +4,7 @@
 import {randomUUID} from 'node:crypto';
 import {BROWSER_INSTANCES,normalizeWorkAct} from './commissioned-work-routes.js';
 import {resolveHostMissionAuthority} from './host-mission-authority.js';
-import {canonicalPayloadHash} from './effect-admission.js';
+import {canonicalPayloadHash} from './effect-contract.js';
 import {createHostedBrowserCapabilities} from './hosted-browser-capabilities.js';
 import {isResolvedCallerAuth} from './cogentia-mcp-auth.js';
 
