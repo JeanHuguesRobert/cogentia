@@ -3,10 +3,10 @@ import { invokeThroughGateway } from "./agent-gateway-client.js";
 import { pickAgentGatewayAttractor } from "./agent-gateway-resolve.js";
 import { isAttractorFresh } from "./packet-attractor-blackboard.js";
 import {
-  validateSideEffectAuthorization,
-  consumeSideEffectAuthorization,
+  validateEffectAdmission,
+  consumeEffectAdmission,
   classifyAction,
-} from "./side-effect-authorization.js";
+} from "./effect-admission.js";
 
 const GATEWAY_PROFILE = "agent-gateway.v1";
 
@@ -159,7 +159,7 @@ export async function routeActionThroughGateway(blackboardStore, body, options =
   const effectful = isGatewayInvokeEffectful(parsed);
   if (effectful) {
     try {
-      validateSideEffectAuthorization(authorization, { action_class: actionClass, target, payload });
+      validateEffectAdmission(authorization, { action_class: actionClass, target, payload });
     } catch (err) {
       return {
         ok: false,
@@ -205,7 +205,7 @@ export async function routeActionThroughGateway(blackboardStore, body, options =
       timeoutMs: options.timeoutMs,
       allowDegraded: parsed.allowDegraded,
     });
-    if (effectful) consumeSideEffectAuthorization(authorization);
+    if (effectful) consumeEffectAdmission(authorization);
     return {
       ok: true,
       service: "cogentia-action-route",
