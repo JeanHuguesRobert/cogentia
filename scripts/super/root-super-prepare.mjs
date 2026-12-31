@@ -45,8 +45,13 @@ function writeGrant({file=GRANTS,grant}){
  const original=fs.readFileSync(file);
  const state=JSON.parse(original.toString('utf8'));
  if(!state||typeof state.grants!=='object'||Array.isArray(state.grants))throw Error('grant_store_invalid');
- if(Object.values(state.grants).some(g=>g.budget_reservation_id===grant.budget_reservation_id ||
-   g.provenance?.derived_from_mandate===grant.mandate_ref && g.provenance?.payload_hash===grant.payload_hash))
+ const nowMs=Date.now();
+ if(Object.values(state.grants).some(g=>{
+   const sameReservation=g.budget_reservation_id===grant.budget_reservation_id;
+   const sameEffect=g.provenance?.derived_from_mandate===grant.mandate_ref && g.provenance?.payload_hash===grant.payload_hash;
+   const active=g.status==='granted'&&!g.consumed_at&&(!g.expires_at||Date.parse(g.expires_at)>nowMs);
+   return sameReservation || (sameEffect&&active);
+ }))
    throw Error('grant_already_issued');
  state.grants[grant.authorization_id]=grant;
  const tmp=file+'.'+process.pid+'.'+randomUUID()+'.tmp';
