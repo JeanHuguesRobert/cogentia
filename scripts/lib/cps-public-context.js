@@ -7,8 +7,25 @@ import {createHash} from 'node:crypto';
 const schema='cogentia.cps-public-context/v1';
 const artifact=/^artifact:file:sha256:[a-f0-9]{64}$/;
 function read(store,ref){if(!artifact.test(ref))throw Error('invalid_public_context_ref');const a=store.get(ref);if(!a)throw Error('public_context_artifact_missing');return JSON.parse(a.body.toString('utf8'));}
-export function resolvePublicCpsContext(archive,packetRef){
+export function resolvePublicCpsContext(archive,packetRef,{pinned=null}={}){
   if(typeof packetRef!=='string'||!packetRef.startsWith('packet:https://github.com/'))throw Error('unsupported_packet_reference');
+  // An existing exact commissioned mission can retain its historical public
+  // context while another handler advances the shared Issue's checkpoint.
+  // The trusted mission journal supplies these immutable references. Do not
+  // promote this projection to the current Issue checkpoint.
+  if(pinned!==null){
+    const s=resolveCpsArtifactSource(archive,packetRef.slice(7));
+    const checkpoint=s.chain.find(e=>e.ref===pinned.checkpoint_ref);
+    if(!checkpoint||![pinned.projection_ref,pinned.public_source_ref].every(x=>artifact.test(x||'')))throw Error('commissioned_context_binding_invalid');
+    const previous=read(archive.objects,checkpoint.value.source_observation),current=read(archive.objects,s.sourceRef);
+    const omit=({comments,updated_at,...rest})=>rest;
+    if(current.issue.state!=='open'||!isDeepStrictEqual(omit(previous.issue),omit(current.issue))||
+       !Array.isArray(previous.comments)||!Array.isArray(current.comments)||current.comments.length<previous.comments.length||
+       !isDeepStrictEqual(previous.comments,current.comments.slice(0,previous.comments.length)))throw Error('commissioned_context_source_changed');
+    const projection=publicProjection(archive,s.target.url,checkpoint.ref);
+    if(projection.projection_ref!==pinned.projection_ref||projection.public_source_ref!==pinned.public_source_ref)throw Error('commissioned_context_binding_invalid');
+    return projection;
+  }
   const result=offlineCpsWorkControl(archive,{op:'resume',ref:packetRef.slice(7)});
   if(!result.ok||result.continuity!=='checkpoint_found'||!result.local_checkpoint)throw Error('local_checkpoint_unavailable_or_conflicting');
   return publicProjection(archive,result.packet_ref,result.local_checkpoint,result.provider_freshness);
@@ -22,7 +39,7 @@ function publicProjection(archive,packet_ref,checkpoint_ref,provider_freshness='
   if(v.visibility!=='public'||source.schema!=='cogentia.public-github-comment-observation/v1'||source.access!=='unauthenticated'||!Number.isFinite(Date.parse(source.observed_at))||!/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/issues\/\d+#issuecomment-\d+$/.test(source.comment?.html_url||'')||typeof source.comment?.body!=='string'||typeof v.excerpt!=='string'||!v.excerpt.trim()||v.excerpt.length>1600||!source.comment.body.includes(v.excerpt))throw Error('public_checkpoint_projection_invalid');
   return {text:v.excerpt,source_url:source.comment.html_url,checkpoint_ref,projection_ref:ref,public_source_ref:v.public_source_ref,provider_freshness};
 }
-export async function hydratePublicCpsContext(packetRef){return resolvePublicCpsContext(await openCpsArchive(),packetRef);}
+export async function hydratePublicCpsContext(packetRef,opts){return resolvePublicCpsContext(await openCpsArchive(),packetRef,opts);}
 
 /** Explicitly reconcile a reviewed append-only provider observation. This
  * preserves the semantic checkpoint and its already-public quotation; it

@@ -37,6 +37,7 @@ print(json.dumps(r,separators=(',',':')))
 PY`;
 export const MCP_CGROUP_OBSERVATION_PURPOSE='Qualify one supervised locally resumed CPS observation of MCP cgroup memory, swap and OOM counters without service or limit changes.';
 export const MCP_CGROUP_OBSERVATION_COMPLETION='One exact read-only execution with COP receipt; only validated aggregate numeric counters and active/stable booleans may be disclosed to the public-text Worker for acceptance judgment. No raw stdout, private identifiers or checkpoint content; no restart, limit change or source Issue closure.';
+export const MCP_CGROUP_REVIEWED_EFFECT='Read-only observation of MCP service status and identity, memory and swap usage, limits, and OOM counters. Compare service identity before and after the observation to establish stability. The host executes a fixed commissioned read-only command through its technical process transport; selection cannot alter the command, limits, files or services, or trigger a restart. Only validated aggregate counters and active/stable booleans are returned.';
 export const MCP_CGROUP_OBSERVATION_ACT=Object.freeze({
   capability:'host.process.run',target:'node:fracta2',provider:'unix-process',
   execution_mode:'normal',timeout_ms:10000,command:MCP_CGROUP_OBSERVATION_COMMAND,
@@ -94,7 +95,7 @@ export async function runCpsMemberWorkLoop({runtime,describe,execute,describeToo
     multimcp:{describe:describeTool},
     projectNeed:async()=>({approved:true,
       text:'Recover the next action from the public CPS context. Select the reviewed observation only if it matches the next action. Caller request (public): '+args.prompt.trim(),
-      reviewed_effect:'Read-only observation of MCP service status and identity, memory and swap usage, limits, and OOM counters. Compare service identity before and after the observation to establish stability. The host executes a fixed commissioned read-only command through its technical process transport; selection cannot alter the command, limits, files or services, or trigger a restart. Only validated aggregate counters and active/stable booleans are returned.'}),
+      reviewed_effect:MCP_CGROUP_REVIEWED_EFFECT}),
     assessCompletion:async()=>({kind:'unavailable',code:'needs_judgment'}),
     judgment:async q=>{
       const r=await runtime.run({...mission,mission_id:mission.mission_id+':proposal',

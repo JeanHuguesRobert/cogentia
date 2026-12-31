@@ -59,3 +59,17 @@ for(const [opts,error] of [[{edit:true},/not_append_only/],[{semantic:true},/sem
  assert.throws(()=>reconcilePublicCpsBaseline(a,options),error);assert.equal(a.listRefs().length,before);
 }
 console.log('CPS_REVIEWED_BASELINE_RECONCILIATION_PASS');
+
+// A commissioned mission retains its journal-bound historical public context
+// when independent work advances the shared issue. Generic resume stays stale.
+{
+ const {a}=reconciliationFixture({semantic:true}),before=a.listRefs().length;
+ assert.throws(()=>resolvePublicCpsContext(a,packetRef),/local_checkpoint_unavailable_or_conflicting/);
+ assert.deepEqual(resolvePublicCpsContext(a,packetRef,{pinned:publicContext}),publicContext);
+ assert.throws(()=>resolvePublicCpsContext(a,packetRef,{pinned:{...publicContext,projection_ref:source}}),/commissioned_context_binding_invalid/);
+ assert.throws(()=>resolvePublicCpsContext(a,packetRef,{pinned:{...publicContext,public_source_ref:source}}),/commissioned_context_binding_invalid/);
+ assert.equal(a.listRefs().length,before);
+ const changed=reconciliationFixture({edit:true});
+ assert.throws(()=>resolvePublicCpsContext(changed.a,packetRef,{pinned:publicContext}),/commissioned_context_source_changed/);
+}
+console.log('CPS_COMMISSIONED_CONTEXT_PIN_PASS');

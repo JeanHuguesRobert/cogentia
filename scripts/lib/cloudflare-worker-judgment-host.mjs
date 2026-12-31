@@ -12,7 +12,7 @@ import {createCapabilityCatalog} from '../../../inseme/packages/magistral/src/ca
 import {assessJohnCopAuthority} from './john-cop-authority-preflight.js';
 import {STANDING_BUDGET_ID,STANDING_MANDATE_REF,STANDING_TRANSPORT_LABEL,STANDING_GENERAL_HOST_PROFILE,matchesStandingOperation} from './john-standing-host-policy.js';
 import {resolveJohnDailyNativePool} from './john-native-resource-policy.mjs';
-import {matchesReviewedMcpCgroupWork} from './cps-member-work-loop.js';
+import {matchesReviewedMcpCgroupWork,MCP_CGROUP_REVIEWED_EFFECT} from './cps-member-work-loop.js';
 import {runAdmittedCloudflareNativeJudgment,cloudflareJudgmentResourceAssessments} from './cloudflare-free-judgment-cop.mjs';
 import {exactKeys} from './commissioned-work-routes.js';
 // The exact supervised mission still pins the approved free provider.
@@ -29,12 +29,28 @@ const rootTopic='execution-budget:'+STANDING_BUDGET_ID;
 const reviewedTool={type:'function',function:{name:'cogentia_work_turn',
  description:'Select the single host-reviewed observation. No arguments may be supplied. The host decides admission.',
  parameters:{type:'object',properties:{},additionalProperties:false}}};
+// The exact act's semantic projection is part of the actual request. A
+// changed caller sentence or a newer unrelated CPS checkpoint is not a
+// semantic correction. Parse only the host-produced mediator JSON.
+function reviewedProjection(q){
+ const text=q?.messages?.[1]?.content;
+ if(typeof text!=='string')return null;
+ const start=text.indexOf('\n\n{'),end=text.indexOf('\n\nPublic source observation (',start+2);
+ if(start<0)return null;
+ try{return JSON.parse(text.slice(start+2,end<0?undefined:end));}catch{return null;}
+}
+function correctedProjection(q,attempt){
+ const p=reviewedProjection(q);
+ return exactKeys(p,['need','reviewed_act'])&&typeof p.need==='string'&&
+   equal(p.reviewed_act,{effect:MCP_CGROUP_REVIEWED_EFFECT,selection:'cogentia_work_turn',arguments:{}})&&
+   attempt.reviewed_effect_hash===hashPayload(p.reviewed_act.effect);
+}
 function boundedRequest(q,attempt=null){
  return exactKeys(q,['model','stream','max_tokens','messages','tools','tool_choice'])&&q.model===CF_FREE_CHAT_MODEL&&
-   q.stream===false&&q.max_tokens===(attempt?.prior_rejected_act_ref?1024:512)&&q.tool_choice==='auto'&&equal(q.tools,[reviewedTool])&&
+   q.stream===false&&q.max_tokens===((attempt?.prior_rejected_act_ref||attempt?.prior_abstained_act_ref)?1024:512)&&q.tool_choice==='auto'&&equal(q.tools,[reviewedTool])&&
    Array.isArray(q.messages)&&q.messages.length===2&&q.messages.every((m,i)=>
      exactKeys(m,['role','content'])&&m.role===(i===0?'system':'user')&&typeof m.content==='string'&&
-     m.content.trim()&&m.content.length<=4000);
+     m.content.trim()&&m.content.length<=4000)&&(!attempt?.prior_abstained_act_ref||correctedProjection(q,attempt));
 }
 const wireHash=request=>createHash('sha256').update(JSON.stringify(JSON.stringify({
  ...request,model:CF_FREE_CHAT_MODEL,temperature:0,stream:false}))).digest('hex');
@@ -46,12 +62,17 @@ const wireHash=request=>createHash('sha256').update(JSON.stringify(JSON.stringif
 export function verifyRejectedCloudflareProposal(store,{packet_ref,mission_id,invocation,trace}={}){
  const denied=()=>({ok:false,error:'native_rejected_proposal_receipt_unverified'});
  const inv=invocation?.payload,q=inv?.input?.model_request;
- const error=trace?.payload?.effect?.error;
+ const effect=trace?.payload?.effect,error=effect?.error;
+ const abstained=trace?.payload?.outcome==='ok'&&effect?.choice?.finish_reason==='stop'&&!effect.choice.message?.tool_calls?.length;
+ const priorProjection=abstained?reviewedProjection(q):null;
  if(inv?.handler_instance_ref!==id||inv?.principal_ref!=='principal:jhn'||
     inv?.mandate_ref!==STANDING_MANDATE_REF||inv?.logical_agent_ref!=='agent:jhn'||
     inv?.capability!==route.capability||inv.input?.assigned_agent_ref!=='agent:jhn.subagent:worker'||
     inv.input?.mission_id!==mission_id||inv.input?.disclosure_class!=='public'||
-    !boundedRequest(q)||!/^magistral_invalid_tool_choice(?:_(?:output_limit|finish_reason_invalid|finish_reason_conflict|missing_call|multiple_calls|malformed_call))?$/.test(error||''))return denied();
+    !boundedRequest(q,inv.input.mission_attempt)||
+    (abstained?(!exactKeys(priorProjection,['need','reviewed_routes'])||typeof priorProjection.need!=='string'||
+      !equal(priorProjection.reviewed_routes,[route])):
+      !/^magistral_invalid_tool_choice(?:_(?:output_limit|finish_reason_invalid|finish_reason_conflict|missing_call|multiple_calls|malformed_call))?$/.test(error||'')))return denied();
  const attempt_ref=inv.input.mission_attempt?.attempt_ref;
  if(!/^attempt:[a-f0-9]{64}$/.test(attempt_ref||''))return denied();
  const at=Date.parse(invocation.time?.recorded_at),day=86400000;
@@ -88,10 +109,11 @@ export function verifyRejectedCloudflareProposal(store,{packet_ref,mission_id,in
    candidates.push('cop:event:'+receipt.event_id);
  }
  if(candidates.length!==1)return denied();
- const retained=trace.payload.effect.resource_assessments?.find(a=>a.resource_type==='compute/cloudflare_neurons');
+ const retained=effect.resource_assessments?.find(a=>a.resource_type==='compute/cloudflare_neurons');
  if(error!=='magistral_invalid_tool_choice'&&retained?.evidence_ref!==candidates[0])return denied();
  if(retained?.evidence_ref&&retained.evidence_ref!==candidates[0])return denied();
- return {ok:true,receipt_ref:candidates[0]};
+ if(abstained&&effect.native_receipt_ref!==candidates[0])return denied();
+ return {ok:true,receipt_ref:candidates[0],...(abstained?{disposition:'semantic_reconsideration',reviewed_effect_hash:hashPayload(MCP_CGROUP_REVIEWED_EFFECT)}:{})};
 }
 
 export function createCloudflareWorkerJudgmentHost({store,verifyIssuer,getVault,describeExactAct,fetchImpl=fetch,timeoutMs=90000}={}){
@@ -117,8 +139,9 @@ export function createCloudflareWorkerJudgmentHost({store,verifyIssuer,getVault,
      const r=resolveLogicalMissionAttempt({store,packet_ref:ctx.packet_ref,mission_id:ctx.mission_id,
        budget_id:STANDING_BUDGET_ID,prior_settlement_ref:ctx.mission_attempt?.prior_settlement_ref??null,verifyRejectedProposal});
      if(!r.ok||!r.attempt||!equal(r.attempt,ctx.mission_attempt))return null;
-     if(r.attempt.prior_rejected_act_ref){
-       const previous=store.listTopic(ctx.packet_ref).find(e=>e.payload?.kind==='CapabilityInvocation'&&e.payload.act_id===r.attempt.prior_rejected_act_ref);
+     const priorAct=r.attempt.prior_rejected_act_ref||r.attempt.prior_abstained_act_ref;
+     if(priorAct){
+       const previous=store.listTopic(ctx.packet_ref).find(e=>e.payload?.kind==='CapabilityInvocation'&&e.payload.act_id===priorAct);
        if(!equal(previous?.payload?.input?.work_binding,{work_ref:ctx.work_ref})||previous?.payload?.input?.assigned_agent_ref!==ctx.agent_ref)return null;
      }
      return r;
