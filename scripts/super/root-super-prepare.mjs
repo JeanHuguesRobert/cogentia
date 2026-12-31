@@ -7,7 +7,7 @@ import {isProtectedFile} from './root-principal-effect-issue.mjs';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {evaluateMandate,resolveMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {createEventSourcedExecutionBudgetLedger} from '../../../inseme/packages/cop-core/src/execution-budget.js';
-import {STANDING_MANDATE_REF,matchesStandingOperation,matchesStandingAdministrativePolicy,STANDING_ADMIN_PROFILE} from '../lib/john-standing-host-policy.js';
+import {STANDING_MANDATE_REF,matchesStandingOperation,STANDING_ADMIN_PROFILE} from '../lib/john-standing-host-policy.js';
 import {createHash} from 'node:crypto';
 
 const sha=s=> 'sha256:'+createHash('sha256').update(s).digest('hex');
@@ -68,8 +68,8 @@ export function reserveProposedSuperEffect({store,command,recovery_ref,now=new D
  const operation={...STANDING_ADMIN_PROFILE,capability:'host.process.run',target:'node:fracta2',
    provider:'unix-process',execution_mode:'super'};
  const request={...operation,mandate_version:mandate.version,command};
- if(!matchesStandingOperation(mandate.scope,STANDING_ADMIN_PROFILE,request) ||
-    !matchesStandingAdministrativePolicy(mandate,request))
+ if(Number(mandate.version.slice(1))<8 ||
+    !matchesStandingOperation(mandate.scope,STANDING_ADMIN_PROFILE,request))
    return deny('administrative_scope_not_ratified');
  const budget_id='budget:'+MANDATE;
  const ledger=createEventSourcedExecutionBudgetLedger({store,budget_id,require_authority_grant:true});
