@@ -27,7 +27,7 @@ review:
   status: unreviewed
   reviewed_by: []
 update_policy: UP-DEFAULT-REVIEWED
-last_modified_at: '2026-12-09'
+last_modified_at: '2026-12-31'
 canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/research/acorsica-institut-mariani.md
 ---
 # Lien avec C.O.R.S.I.C.A., l’Institut Mariani et PrivAI
@@ -85,6 +85,10 @@ Les liens entre Cogentia, C.O.R.S.I.C.A., l’Institut Mariani, PrivAI et les au
 Ils ne valent ni fusion institutionnelle, ni transfert de données, ni portage juridique, ni financement, ni endorsement politique.
 
 > L’interconnexion documentaire ne vaut pas confusion institutionnelle.
+
+## Infrastructure mutualisée et communs logiciels
+
+Clarification du 31 décembre 2026 : C.O.R.S.I.C.A., à travers son Institut Mariani, soutient le développement de logiciels open source et gère une infrastructure numérique mutualisée qui met en œuvre ces logiciels. Fracta2 est son serveur principal actuel ; l'architecture demeure distribuable. L'utilisation effective alimente la recherche et l'amélioration des communs. La mutualisation technique ne transfère pas automatiquement les responsabilités éditoriales et ne conditionne pas l'accès au code. Voir la [clarification transversale](https://github.com/JeanHuguesRobert/JeanHuguesRobert/blob/main/research/acorsica-et-corpus.md).
 
 ## Référence transversale
 
