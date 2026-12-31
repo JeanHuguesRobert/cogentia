@@ -3,12 +3,12 @@
 // separately delegate a fixed-function OS operation, never arbitrary root shell.
 import fs from 'node:fs';
 import net from 'node:net';
-import {createHash,randomUUID} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {hostname} from 'node:os';
 import {fileURLToPath} from 'node:url';
 const socket=process.env.COGENTIA_SUPER_SOCKET||'/run/cogentia-super/broker.sock';
-const store=process.env.COGENTIA_SEA_STORE_PATH||'/var/lib/cogentia-super/authorizations.json';
+const COP='/var/lib/cogentia/cop/john-root-v1.sqlite';
 const audit=process.env.COGENTIA_SUPER_AUDIT||'/var/lib/cogentia-super/audit.jsonl';
 const localNode=process.env.COGENTIA_SUPER_NODE_ID||'node:fracta2';
 const sha=s=>'sha256:'+createHash('sha256').update(s).digest('hex');
@@ -34,25 +34,51 @@ export function trustedSuperStore(pathname, trustedUid=0){
       &&parent.isDirectory()&&!parent.isSymbolicLink()&&parent.uid===trustedUid&&(parent.mode&0o022)===0;
   }catch{return false;}
 }
-export function reserveCopAuthorization(r){
-  if(process.getuid?.()===0 && !trustedSuperStore(store))return null;
-  const data=JSON.parse(fs.readFileSync(store,'utf8'));
-  const g=data?.grants?.[r.authorization_id];
-  if(!g||g.action_class!=='host.process.run'||g.status!=='granted'||g.single_use!==true
-    ||g.consumed_at||!g.expires_at||Date.parse(g.expires_at)<=Date.now()
-    ||g.actor!==r.actor||g.principal!==r.principal||g.mandate_ref!==r.mandate
-    ||!(r.target===localNode || (localNode==='node:fracta2' && r.target==='resource://fracta2'))
-    ||g.target?.node!==r.target||g.payload_hash!==effectHash(r)
-    ||!['principal','verified_mission'].includes(g.authority_origin))return null;
-  g.consumed_at=new Date().toISOString();
-  const stat=fs.statSync(store),tmp=store+'.'+process.pid+'.'+randomUUID()+'.tmp';
-  try{
-    fs.writeFileSync(tmp,JSON.stringify(data,null,2)+'\n',{mode:0o600,flag:'wx'});
-    if(process.getuid?.()===0)fs.chownSync(tmp,stat.uid,stat.gid);
-    fs.renameSync(tmp,store);
-  }finally{try{fs.unlinkSync(tmp);}catch(e){if(e.code!=='ENOENT')throw e;}}
-  log({event:'cop_reserve',authorization_id:g.authorization_id,payload_hash:g.payload_hash});
-  return {authorization_id:g.authorization_id,mandate:g.mandate_ref,payload_hash:g.payload_hash};
+export function claimReservedSuperEffect(r,{store}={}) {
+  if(process.getuid?.()===0 && (!store || typeof store.transaction!=='function'))return null;
+  if(!store?.listTopic||!store?.transaction)return null;
+  const topic='execution-budget:budget:mandate:jhn:john-root';
+  const claimsTopic='privileged-issuer:'+r.reservation_id;
+  const events=store.listTopic(topic);
+  const event=events.find(e=>e.event_type==='ExecutionBudgetReservation' &&
+    e.payload?.reservation?.reservation_id===r.reservation_id);
+  if(!event)return null;
+  const res=event.payload.reservation;
+  const forecast=res.forecasts?.find(f=>f?.kind==='effect_intent');
+  const expectedHash=effectHash(r);
+  if(res.status!=='reserved'||forecast?.payload_hash!==expectedHash||
+    forecast?.target!==r.target||forecast?.provider!==r.provider||
+    r.mandate!=='mandate:jhn:john-root'||r.principal!=='principal:jhn'||r.actor!=='agent:jhn')
+    return null;
+  const settled=events.some(e=>['ExecutionBudgetSettlement','ExecutionBudgetRelease'].includes(e.event_type) &&
+    e.payload?.reservation_id===r.reservation_id);
+  if(settled)return null;
+  const result=store.transaction(tx=>{
+    const history=tx.listTopic(claimsTopic);
+    if(history.some(e=>e.event_type==='PrivilegedEffectClaim')) throw Error('reservation_replay');
+    const saved=tx.append({
+      event_type:'PrivilegedEffectClaim',
+      topic:{id:claimsTopic,seq:history.length+1},
+      actor_ref:r.actor,subject_ref:r.reservation_id,mandate_ref:r.mandate,
+      visibility:'restricted',epistemic_status:'observed',
+      idempotency_key:'privileged-effect:'+r.reservation_id,
+      payload:{
+        effect_hash:expectedHash,budget_reservation_id:r.reservation_id,
+        mandate_ref:r.mandate,mandate_version:forecast.mandate_version,
+        principal_ref:r.principal,actor_ref:r.actor,target:r.target,provider:r.provider,
+        verification:'verified_standing_mandate'
+      }
+    });
+    if(!saved?.ok||saved.duplicate)throw Error('reservation_claim_failed');
+    return saved.event;
+  });
+  if(!result.ok)throw Error(result.error||'reservation_claim_failed');
+  return {
+    reservation_id:r.reservation_id,
+    mandate:r.mandate,
+    payload_hash:expectedHash,
+    claim_event_id:result.value.event_id
+  };
 }
 function execute(script,timeout){
   return new Promise(resolve=>{
@@ -99,7 +125,7 @@ export async function handle(r){
     if(process.geteuid?.()!==0)return fail('root_reconciliation_unavailable');
     try{
       const {reconcileRootEffect}=await import('file:///usr/local/libexec/cogentia-super/issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs');
-      return reconcileRootEffect({authorization_id:r.authorization_id});
+      return reconcileRootEffect({reservation_id:r.reservation_id});
     }catch(e){log({event:'cop_reconciliation_unavailable',reason:e.code||'uninstalled'});return fail('root_reconciliation_unavailable');}
   }
   if(r?.op==='prepare'){
@@ -122,22 +148,32 @@ export async function handle(r){
   if(r.execution_mode!=='super')return fail('explicit_super_required');
   if(typeof r.script!=='string'||!r.script.trim()||Buffer.byteLength(r.script)>32768)return fail('invalid_script');
   if(!Number.isInteger(r.timeout_ms??120000)||(r.timeout_ms??120000)<1||(r.timeout_ms??120000)>120000)return fail('invalid_timeout');
-  if(!r.authorization_id||!r.actor||!r.principal||!r.mandate||!r.target||!r.provider)return fail('cop_context_required');
+  if(!r.reservation_id||!r.actor||!r.principal||!r.mandate||!r.target||!r.provider)return fail('cop_context_required');
   let permit;
-  try{permit=reserveCopAuthorization(r);}catch(e){log({event:'cop_error',reason:e.code||'store_error',message:String(e?.message||e)});return fail('cop_store_unavailable');}
-  if(!permit){log({event:'cop_denied',authorization_id:r.authorization_id});return fail('cop_authorization_denied');}
+  let storeHandle;
+  try{
+    const {createSqliteCopEventStore}=await import('../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js');
+    storeHandle=createSqliteCopEventStore(COP);
+    permit=claimReservedSuperEffect(r,{store:storeHandle});
+  }catch(e){
+    log({event:'cop_error',reason:e.code||'store_error',message:String(e?.message||e)});
+    try{storeHandle?.close()}catch{}
+    return fail(e?.message==='reservation_replay'?'cop_authorization_denied':'cop_store_unavailable');
+  } finally {
+    try{storeHandle?.close()}catch{}
+  }
+  if(!permit){log({event:'cop_denied',reservation_id:r.reservation_id});return fail('cop_authorization_denied');}
   const result=await execute(r.script,r.timeout_ms??120000);
-  log({event:'effect_result',authorization_id:permit.authorization_id,
-    payload_hash:permit.payload_hash,ok:result.ok,exit_code:result.exit_code,timeout:result.timeout});
-  // Account for an already-consumed action, including failed executions:
-  // one budget step was attempted either way. Never reverse the grant.
+  log({event:'effect_result',reservation_id:permit.reservation_id,payload_hash:permit.payload_hash,
+    ok:result.ok,exit_code:result.exit_code,timeout:result.timeout});
   try{
     const {reconcileRootEffect}=await import('file:///usr/local/libexec/cogentia-super/issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs');
-    const settled=reconcileRootEffect({authorization_id:permit.authorization_id});
-    if(!settled.ok)log({event:'cop_settlement_pending',authorization_id:permit.authorization_id,error:settled.error});
-  }catch(e){log({event:'cop_settlement_pending',authorization_id:permit.authorization_id,error:'issuer_unavailable'});}
-  return {...result,authority_id:permit.authorization_id,mandate:permit.mandate,
-    payload_hash:permit.payload_hash,node:hostname(),cop_reserved:true};
+    const settled=reconcileRootEffect({reservation_id:permit.reservation_id});
+    if(!settled.ok)log({event:'cop_settlement_pending',reservation_id:permit.reservation_id,error:settled.error});
+  }catch(e){log({event:'cop_settlement_pending',reservation_id:permit.reservation_id,error:'issuer_unavailable'});}
+  return {...result,authority_id:permit.reservation_id,mandate:permit.mandate,
+    payload_hash:permit.payload_hash,node:hostname(),cop_reserved:true,claim_event_id:permit.claim_event_id};
+
 }
 async function serve(){
   if(process.getuid?.()!==0)throw Error('broker requires root');
