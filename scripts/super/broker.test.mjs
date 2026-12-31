@@ -26,7 +26,7 @@ function fixture(){
    scope:{allowed_actions:['host.process.run'],standing_operations:[{
      profile:'john-standing-host.v2',capability:'host.process.run',target:'node:fracta2',
      provider:'unix-process',execution_mode:'super'
-   }]}});
+   }],administrative_policy:administrativePolicy()}});
  recordExecutionBudgetGrant(store,{budget_id:budget,mandate_ref:mandate,principal_ref:'principal:jhn',
    limits:{max_steps:12}});
  return {store,mandate,budget,close:()=>store.close()};
