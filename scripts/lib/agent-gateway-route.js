@@ -2,11 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { invokeThroughGateway } from "./agent-gateway-client.js";
 import { pickAgentGatewayAttractor } from "./agent-gateway-resolve.js";
 import { isAttractorFresh } from "./packet-attractor-blackboard.js";
-import {
-  validateEffectAdmission,
-  consumeEffectAdmission,
-  classifyAction,
-} from "./effect-admission.js";
+import { classifyAction } from "./effect-contract.js";
 
 const GATEWAY_PROFILE = "agent-gateway.v1";
 
@@ -96,7 +92,6 @@ export function parseActionRouteBody(body = {}) {
     allowDegraded: body.allow_degraded === true || body.allowDegraded === true,
     fresh: body.fresh !== false,
     metadata: body.metadata && typeof body.metadata === "object" ? body.metadata : undefined,
-    side_effect_authorization: body.side_effect_authorization || body.authorization || undefined,
   };
 }
 
@@ -152,22 +147,10 @@ export async function routeActionThroughGateway(blackboardStore, body, options =
   const parsed = body?.ok === true && body.model ? body : parseActionRouteBody(body);
   if (!parsed.ok) return parsed;
 
-  const authorization = options.authorization || parsed.side_effect_authorization;
   const actionClass = "agent_gateway.invoke";
   const payload = gatewayActionPayload(parsed);
   const target = gatewayActionTarget(parsed);
   const effectful = isGatewayInvokeEffectful(parsed);
-  if (effectful) {
-    try {
-      validateEffectAdmission(authorization, { action_class: actionClass, target, payload });
-    } catch (err) {
-      return {
-        ok: false,
-        error: err.error_class || "authorization_missing",
-        message: err.message,
-      };
-    }
-  }
 
   const resolved = resolveAgentGatewayFromSnapshot(blackboardStore, {
     capability: parsed.capability,
@@ -205,7 +188,6 @@ export async function routeActionThroughGateway(blackboardStore, body, options =
       timeoutMs: options.timeoutMs,
       allowDegraded: parsed.allowDegraded,
     });
-    if (effectful) consumeEffectAdmission(authorization);
     return {
       ok: true,
       service: "cogentia-action-route",
@@ -213,7 +195,6 @@ export async function routeActionThroughGateway(blackboardStore, body, options =
       content: result.content,
       session_id: result.session_id,
       timing: result.timing,
-      authorization_id: effectful ? (authorization?.authorization_id || null) : null,
       route: {
         ...result.route,
         snapshot_at: resolved.snapshot_at,
