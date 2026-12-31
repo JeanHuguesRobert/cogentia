@@ -2,11 +2,11 @@
  * composition supplies the operation and durable result writer, not the caller.
  * Neither admission nor budget reservation is issued here. */
 import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envelope.js';
-export function createContinuationJudgmentHandler({loadRequest,invokeAdmitted,persistResult}={}) {
+export function createContinuationJudgmentHandler({loadRequest,invokeAdmitted,persistResult,requiredCapability='judgment'}={}) {
   if (![loadRequest,invokeAdmitted,persistResult].every(f=>typeof f==='function'))
     throw new TypeError('trusted_judgment_dependencies_required');
   return async function resolve(capability,continuation,context) {
-    if(capability!=='judgment'||context?.admission?.granted!==true||
+    if(capability!==requiredCapability||context?.admission?.granted!==true||
        !context.admission.authorization_ref||!continuation?.packetRef||!continuation?.continuationId)
       return null;
     const binding=Object.freeze({packet_ref:continuation.packetRef,
