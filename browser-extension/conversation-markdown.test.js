@@ -56,3 +56,12 @@ test('extended view reuses the exact tab, transfers only native identity and nev
  tabs=[source,{...navigator,pendingUrl:NAVIGATOR_URL}];
  await assert.rejects(openExtendedNavigator(browser,{browserId:'fracta2-hosted',windowId:7,source}),/non confirmée/);assert.equal(calls.length,0);
 });
+
+test('compact Core panel selects an observed or explicitly configured loopback, not a guessed remote route',async()=>{
+ const {corePanelUrl}=await import('./side-panel-controls.js');
+ assert.equal(corePanelUrl({browser_instance_id:'fracta2-hosted'},[]),'http://127.0.0.1:41593/panel');
+ assert.equal(corePanelUrl({browser_instance_id:'thinkpad-chrome'},[]),null);
+ assert.equal(corePanelUrl({browser_instance_id:'thinkpad-chrome'},[{url:'http://127.0.0.1:41593/',title:'Navigator — Core'}]),'http://127.0.0.1:41593/panel');
+ assert.equal(corePanelUrl({navigator_url:'http://127.0.0.1:12345/'},[]),'http://127.0.0.1:12345/panel');
+ assert.equal(corePanelUrl({navigator_url:'https://example.org/'},[]),null);
+});

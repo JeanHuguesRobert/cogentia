@@ -48,7 +48,7 @@ test('all browsers share one projection without conflating identical native tab 
  const sites=await navigator.observe({mode:'sites'});assert.equal(sites.groups.length,1);assert.equal(sites.groups[0].tabs.length,2);
  await assert.rejects(navigator.activate({revision:sites.revision,tabId:1}),/stale_selection/);
  assert.deepEqual(await navigator.activate({revision:sites.revision,tabId:1,browser_id:'hosted'}),{ok:true,tabId:1,browser_id:'hosted'});
- assert.deepEqual(actions,[{browser_instance_id:'hosted',tabId:1}]);
+ assert.deepEqual(actions,[{browser_instance_id:'hosted',tabId:1,expectedUrl:'https://example.test/work'}]);
  down=true;const partial=await navigator.observe({mode:'browsers'});assert.equal(partial.total,1);
  assert.equal(partial.browsers[0].status,'unavailable');assert.equal(partial.browsers[0].total,null);assert.equal(partial.browsers[1].status,'connected');
  assert.equal(partial.groups[0].tabs[0].memory.value.owner,'hosted');

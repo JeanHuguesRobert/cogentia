@@ -2431,3 +2431,47 @@ use and a concrete improvement, not a target line count. Keep native
 tab gestures and transport local; new site-specific behavior and cognitive
 projections belong in Core/dynamic libraries. No new native package is
 needed for this export increment.
+
+### Convergent compact and extended Navigator (31 December 2026; #291 / #341)
+
+The Principal selects convergence rather than two independently evolving
+cognitive interfaces. The native panel in extension 1.0.36 is now a shell
+for the same Core HTML served at `/` and `/panel`; the compact route only
+changes presentation. The web frame runs in its original loopback origin,
+not in the extension's privileged JavaScript context. The panel retains
+native close, extended-view handoff and a switch to the existing local
+tab controls and repères. Local association/brief data is neither erased
+nor silently promoted into cooperative memory. There is one evolving
+Core renderer, one cooperative memory, and independent presentation
+filters/selections. New cognitive capabilities should be implemented
+there, not added to the packaged fallback.
+
+The existing local session config optionally declares `panel_origins`,
+an array of exact installed `chrome-extension://...` origins. The
+`/panel` document is frameable only by those origins; the ordinary page
+retains its previous frame policy. The HTTP listener, bearer and
+authenticated actions are unchanged. Existing authenticated Core views
+can reuse the session within the same web origin/storage partition via
+BroadcastChannel, with the original login as fallback if the browser
+partitions it. The bearer is not delivered to the extension parent,
+a URL or a new persistent store. This is a local presentation capability,
+not a new authority or public access route.
+
+An observation revision belongs to an ephemeral view ID, not to the
+entire Navigator process: an extended view's refresh must not invalidate
+a side panel selection. Both still revalidate exact browser/tab/URL
+against the existing inventory before activating or downloading. The
+bounded per-view snapshots are transient, not a second work store.
+The panel uses a known local Core route or an explicitly configured
+loopback `navigator_url`; it does not guess another machine's localhost.
+If the Core document cannot be reached, the native controls remain
+available. No new listener or network route is introduced.
+
+Qualification: actual isolated Chromium with the native side panel,
+the same Core HTML and authenticated HTTP/Gateway, session reuse,
+independent selection across refreshes, native activation and local
+fallback with preserved user-authored state. Existing popup, panel,
+Markdown export and concurrency fixtures remain intact. The remaining
+local hints/briefs are an intentionally retained compatibility surface;
+a concrete migration of their data and semantic distinctions is a
+separate increment, not a second ongoing feature implementation.

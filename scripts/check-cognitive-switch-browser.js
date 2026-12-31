@@ -162,21 +162,13 @@ try{
  const a=await conversationFixture('A');
  const b=await conversationFixture('B');
  async function banner(id){
-   const {root}=await send('DOM.getDocument',{depth:-1,pierce:true},id);
-   const walk=(n,fn)=>fn(n)?n:[...(n.children||[]),...(n.shadowRoots||[])].map(c=>walk(c,fn)).find(Boolean);
-   const host=walk(root,n=>n.attributes?.includes('data-cogentia-conversation-concurrency'));
-   if(!host)return null;
-   const card=walk(host,n=>n.attributes?.includes('status'));
-   const button=walk(host,n=>n.nodeName==='BUTTON');
-   if(!card||!button)return null;
-   const {object}=await send('DOM.resolveNode',{nodeId:card.nodeId},id);
-   const r=await send('Runtime.callFunctionOn',{objectId:object.objectId,functionDeclaration:'function(){return this.innerText}',returnByValue:true},id);
-   return {text:r.result.value,button:button.nodeId};
+   return ev(id,"(()=>{const h=document.querySelector('[data-cogentia-conversation-concurrency]'),b=h?.querySelector('button');if(!h||!b)return null;const r=b.getBoundingClientRect();return {text:h.innerText,x:r.x+r.width/2,y:r.y+r.height/2};})()");
  }
  session=await createGatewaySession(address+'/assistant',{timeoutMs:4000});
- await until(async()=>(await session.call('browser.instances')).browsers.some(p=>p.browser_instance_id==='concurrency-fixture'&&p.extension_version==='1.0.35'),'real gateway registration');
+ await until(async()=>(await session.call('browser.instances')).browsers.some(p=>p.browser_instance_id==='concurrency-fixture'&&p.extension_version==='1.0.36'),'real gateway registration');
  // The exact same loaded extension, with a new Core-side recipe.
- const core=createNavigatorServer({navigator:createNavigator({connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000})})});
+ const extensionOrigin=worker.url.split('/').slice(0,3).join('/');
+ const core=createNavigatorServer({navigator:createNavigator({connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000})}),panelOrigins:[extensionOrigin]});
  coreServer=core.server;await new Promise(resolve=>coreServer.listen(0,'127.0.0.1',resolve));
  const base='http://127.0.0.1:'+coreServer.address().port,auth={authorization:'Bearer '+core.token,'x-navigator-generation':core.generation};
  const view=await fetch(base+'/api/tabs?mode=browsers',{headers:auth}).then(r=>r.json());
@@ -193,7 +185,7 @@ try{
  assert.match(dynamicMarkdown,/Question avec accent é[\s\S]*Réponse dynamique/);
  assert.equal((await active()).id,currentBefore);
  assert.equal((await post(base)).status,409);
- assert.equal((await session.call('browser.instances')).browsers[0].extension_version,'1.0.35');
+ assert.equal((await session.call('browser.instances')).browsers[0].extension_version,'1.0.36');
  console.log('PASS: Core dynamic Markdown export through actual authenticated HTTP/Gateway, source-browser download on disk, no tab activation or extension reload');
  observer=createNavigatorConcurrencyObserver({connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000}),pollMs:1000,ttlMs:10000});
  observer.start();
@@ -204,7 +196,7 @@ try{
  await until(async()=>{const v=await banner(b.id);return v?.text.includes('plusieurs instances');},'same-boundary projection');
  await ev(b.id,"document.querySelector('[data-chatgpt-search-message-ids]').setAttribute('data-chatgpt-search-message-ids','r-B');true");
  await until(async()=>{const v=await banner(b.id);return v?.text.includes('Risque de fork');},'changed dynamic projection');
- assert.equal((await session.call('browser.instances')).browsers[0].extension_version,'1.0.35');
+ assert.equal((await session.call('browser.instances')).browsers[0].extension_version,'1.0.36');
  // Reinject the generic observer twice into the already open page. The
  // isolated-world listener must remain singular.
  await sw(`Promise.all([1,2].map(()=>chrome.scripting.executeScript({target:{tabId:${b.tab.id},frameIds:[0]},files:["page-observe.js"]})))`);
@@ -212,14 +204,55 @@ try{
  // A programmatically generated click is not an operator gesture.
  await ev(b.id,"document.querySelector('[data-cogentia-conversation-concurrency] button').click();true");
  await delay(350);assert.equal((await active()).id,b.tab.id);
- const {model}=await send('DOM.getBoxModel',{nodeId:(await banner(b.id)).button},b.id);
- const x=(model.content[0]+model.content[4])/2,y=(model.content[1]+model.content[5])/2;
+ const {x,y}=await until(async()=>{const v=await banner(b.id);return v?.text.includes('Risque de fork')?v:null;},'stable warning button');
  await send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1},b.id);
  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1},b.id);
  await until(async()=>(await active()).id===a.tab.id,'explicit peer activation');
  await sw(`chrome.tabs.remove(${b.tab.id})`);
  await until(async()=>!(await banner(a.id)),'warning disappears after peer closes');
  console.log('PASS: dynamic Core alert via actual gateway and extension, ignored synthetic click, trusted activation, cleanup; no provider requests and no extension reload');
+
+ // Actual compact view in the native side panel; same application and server
+ // as the extended view. Use only a temporary profile and loopback service.
+ const coreTab=await sw(`chrome.tabs.create({url:${JSON.stringify(base+'/')},active:true})`);
+ const coreTarget=await until(async()=>(await targets()).find(t=>t.url===base+'/'),'extended Core target');
+ const coreSid=await attach(coreTarget);
+ await until(()=>ev(coreSid,"document.getElementById('login')?.hidden===false"),'extended login');
+ await ev(coreSid,`document.getElementById('session-code').value=${JSON.stringify(core.token)};document.getElementById('login').requestSubmit();true`);
+ await until(()=>ev(coreSid,"document.querySelectorAll('.tab').length>0"),'extended inventory');
+ await fs.writeFile(path.join(extension,'endpoint.json'),JSON.stringify({endpoint:address+'/extension',browser_instance_id:'concurrency-fixture',navigator_url:base+'/'}));
+ // Reopen the already tested native shell after selecting the new local route.
+ const oldPanel=(await targets()).find(t=>t.url===panelUrl);
+ if(oldPanel){const oldSid=await attach(oldPanel);await ev(oldSid,"document.getElementById('close-panel').click();true",true);await until(async()=>!(await targets()).some(t=>t.targetId===oldPanel.targetId),'old panel closed');}
+ p=await popup();await p.evalPopup("document.getElementById('open-panel').click();true",true);
+ const newPanel=await until(async()=>(await targets()).find(t=>t.url===panelUrl),'shared Core panel target');
+ const newSid=await attach(newPanel);
+ await until(()=>ev(newSid,"document.getElementById('core-panel-frame')?.src"),'compact frame route');
+ assert.equal(await ev(newSid,"document.getElementById('core-panel-frame').src"),base+'/panel');
+ const frameTarget=await until(async()=>(await targets()).find(t=>t.url===base+'/panel'),'embedded Core target');
+ const frameSid=await attach(frameTarget);
+ await until(()=>ev(frameSid,"document.documentElement.dataset.surface==='panel'"),'compact shared HTML');
+ // Session reuse is preferred; if the browser partitions storage, qualify
+ // the same existing login without making a new session or touching parent.
+ await delay(500);
+ const reused=await ev(frameSid,"document.getElementById('controls').hidden===false");
+ if(!reused)await ev(frameSid,`document.getElementById('session-code').value=${JSON.stringify(core.token)};document.getElementById('login').requestSubmit();true`);
+ await until(()=>ev(frameSid,"document.querySelectorAll('.tab').length>0"),'compact authenticated inventory');
+ await until(()=>ev(newSid,"document.getElementById('core-panel-status').textContent===''"),'native frame ready');
+ // Independent view snapshots: refreshing extended view does not break
+ // the compact view's previously observed selection.
+ await ev(coreSid,"document.getElementById('refresh').click();true");
+ await until(()=>ev(coreSid,"document.querySelectorAll('.tab').length>0"),'extended refresh');
+ await ev(frameSid,"[...document.querySelectorAll('.tab')].find(x=>x.textContent==='Fixture /work/1').click();true");
+ await until(async()=>(await active())?.id===first.id,'activation from compact shared application');
+ await ev(newSid,"[...document.querySelectorAll('#core-panel-switch button')].find(x=>x.textContent==='Onglets locaux').click();true");
+ assert.equal(await ev(newSid,"document.getElementById('native-panel-local').hidden"),false);
+ assert.equal(await ev(newSid,"document.getElementById('core-panel-frame').hidden"),true);
+ assert.equal(await ev(newSid,"document.querySelector('[aria-label=\"État : Work 1\"]').value"),'ready');
+ await ev(newSid,"[...document.querySelectorAll('#core-panel-switch button')].find(x=>x.textContent==='Travaux (Core)').click();true");
+ assert.equal(await ev(newSid,"document.getElementById('core-panel-frame').hidden"),false);
+ console.log('PASS: actual native side panel embeds same authenticated Core application; independent selections and native fallback preserved; same-origin session reuse='+reused);
+
 
 }finally{
  observer?.stop();session?.close();if(coreServer)await new Promise(resolve=>coreServer.close(resolve));

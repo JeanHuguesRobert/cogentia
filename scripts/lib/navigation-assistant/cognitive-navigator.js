@@ -45,9 +45,18 @@ export async function observeBrowserInventory(s,browserId='all'){
 }
 export function createNavigator({browserId='all',connect,memory=null}){
  if(!validBrowser(browserId)||typeof connect!=='function')throw Error('explicit_browser_required');
- let snapshot=new Map(),sequence=0,issued=0;
+ // The inventory is shared, but each presentation has its own optimistic
+ // selection. Refreshing a side panel must not invalidate an ordinary tab.
+ const views=new Map();let sequence=0;
+ function view(id='default',create=false){
+  if(id!=='default'&&!/^[a-f0-9-]{36}$/.test(id))throw Error('invalid_view');
+  let v=views.get(id);
+  if(!v&&create){v={snapshot:new Map(),issued:0,revision:0,at:0};views.set(id,v);}
+  if(v){v.at=Date.now();if(create){for(const [k,x] of views)if(k!==id&&v.at-x.at>300000)views.delete(k);while(views.size>64){const oldest=[...views].filter(([k])=>k!==id).sort((a,b)=>a[1].at-b[1].at)[0];views.delete(oldest[0]);}}}
+  return v;
+ }
  async function session(fn){const s=await connect();try{return await fn(s);}finally{s.close();}}
- return {scope:browserId,async observe(options={}){const request=++issued;
+ return {scope:browserId,async observe(options={},viewId='default'){const v=view(viewId,true),request=++v.issued;
   let inventories=[],inventoryError=null;
   try{inventories=await session(s=>observeBrowserInventory(s,browserId));}
   catch(e){if(!memory||browserId!=='all')throw e;inventoryError=e.message;}
@@ -66,16 +75,17 @@ export function createNavigator({browserId='all',connect,memory=null}){
    durableMemory={...durable,entries:durable.entries.filter(e=>!primary.has(e.ref))};
   }catch(e){memoryError=e.message;}}
   const visible=new Set(groups.flatMap(g=>g.tabs.map(t=>tabKey(t.browser_id,t.id))));
-  if(request!==issued)throw Error('stale_selection');
-  snapshot=new Map(observed.filter(t=>visible.has(tabKey(t.browser_id,t.id))).map(t=>[tabKey(t.browser_id,t.id),{url:t.url,windowId:t.windowId}]));
-  const revision=++sequence,browsers=inventories.map(({tabs,...b})=>b);
+  if(request!==v.issued||views.get(viewId)!==v)throw Error('stale_selection');
+  v.snapshot=new Map(observed.filter(t=>visible.has(tabKey(t.browser_id,t.id))).map(t=>[tabKey(t.browser_id,t.id),{url:t.url,windowId:t.windowId}]));
+  const revision=v.revision=++sequence,browsers=inventories.map(({tabs,...b})=>b);
   return {browser_id:browserId,...(browserId!=='all'?{extension_version:browsers[0].extension_version}:{}),browsers,revision,total:observed.length,groups,...(durableMemory?{durable_memory:durableMemory}:{}),...(inventoryError?{inventory_error:inventoryError}:{}),...(memoryError?{memory_error:memoryError}:{}),as_of:new Date().toISOString()};
- },async downloadConversation({revision,tabId,browser_id}){
+ },async downloadConversation({revision,tabId,browser_id},viewId='default'){
+  const v=view(viewId);
   const target=browser_id??(browserId==='all'?null:browserId),key=tabKey(target,tabId);
-  if(!validBrowser(target)||(browserId!=='all'&&target!==browserId)||revision!==sequence||!Number.isSafeInteger(tabId)||!snapshot.has(key))throw Error('stale_selection');
-  const expected=snapshot.get(key);
+  if(!validBrowser(target)||(browserId!=='all'&&target!==browserId)||revision!==v?.revision||!Number.isSafeInteger(tabId)||!v?.snapshot.has(key))throw Error('stale_selection');
+  const expected=v.snapshot.get(key);
   if(!isConversationUrl(expected.url))throw Error('invalid_conversation_target');
-  snapshot.delete(key);
+  v.snapshot.delete(key);
   return session(async s=>s.withTabLease(target,tabId,async peer=>{
    const inventory=(await observeBrowserInventory(peer,target))[0];
    if(inventory?.status!=='connected')throw Error('browser_unavailable');
@@ -86,16 +96,17 @@ export function createNavigator({browserId='all',connect,memory=null}){
    if(r?.tab?.id!==tabId||r.tab.url!==t.url||v?.requested!==true||!Number.isSafeInteger(v.count)||v.count<1||!Number.isSafeInteger(v.failed)||v.failed<0||v.failed>v.count)throw Error('download_unconfirmed');
    return {requested:true,browser_id:target,count:v.count,failed:v.failed};
   },10000));
- },async activate({revision,tabId,browser_id}){
+ },async activate({revision,tabId,browser_id},viewId='default'){
+  const v=view(viewId);
   const target=browser_id??(browserId==='all'?null:browserId),key=tabKey(target,tabId);
-  if(!validBrowser(target)||(browserId!=='all'&&target!==browserId)||revision!==sequence||!Number.isSafeInteger(tabId)||!snapshot.has(key))throw Error('stale_selection');
-  const expected=snapshot.get(key);snapshot.delete(key);
+  if(!validBrowser(target)||(browserId!=='all'&&target!==browserId)||revision!==v?.revision||!Number.isSafeInteger(tabId)||!v?.snapshot.has(key))throw Error('stale_selection');
+  const expected=v.snapshot.get(key);v.snapshot.delete(key);
   return session(async s=>s.withTabLease(target,tabId,async()=>{
    const inventory=(await observeBrowserInventory(s,target))[0];
    if(inventory?.status!=='connected')throw Error('browser_unavailable');
    const t=inventory.tabs.find(t=>t.id===tabId);
    if(!t||t.url!==expected.url||t.windowId!==expected.windowId)throw Error('tab_changed');
-   const x=await s.call('tabs.activate',{browser_instance_id:target,tabId});
+   const x=await s.call('tabs.activate',{browser_instance_id:target,tabId,expectedUrl:t.url});
    if(x.tab?.id!==tabId||x.tab.url!==expected.url||x.tab.windowId!==expected.windowId)throw Error('activation_unconfirmed');
    return {ok:true,tabId,...(browserId==='all'?{browser_id:target}:{})};
   },10000));

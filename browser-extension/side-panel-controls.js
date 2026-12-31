@@ -56,3 +56,50 @@ export async function openExtendedNavigator(browser,{browserId,windowId,source})
  await browser.tabs.update(selected.id,{active:true,...(url!==current.url?{url}:{})});
  await browser.windows.update(selected.windowId,{focused:true});return {created:false,tabId:selected.id};
 }
+
+// The side panel is a native shell, not a second application. Use only a
+// known local Core route; the explicit local configuration also permits
+// isolated development/qualification on another loopback port.
+export function corePanelUrl(config,tabs){
+ const explicit=config?.navigator_url;
+ if(explicit!==undefined){
+  try{const u=new URL(explicit);
+   if(u.protocol==='http:'&&u.hostname==='127.0.0.1'&&u.port&&u.pathname==='/'&&!u.search&&!u.hash&&!u.username&&!u.password)return new URL('panel',u).href;
+  }catch{}
+  return null;
+ }
+ if(config?.browser_instance_id==='fracta2-hosted'||tabs.some(t=>isNavigatorUrl(t.url)&&!t.pendingUrl&&t.title==='Navigator — Core'))return new URL('panel',NAVIGATOR_URL).href;
+ return null;
+}
+
+export function mountCorePanel({url,onClose,onExtended}){
+ const origin=new URL(url).origin;
+ const local=document.createElement('div');local.id='native-panel-local';
+ // Existing packaged controls and stored data are preserved verbatim.
+ for(const child of [...document.body.children])if(child.tagName!=='SCRIPT')local.append(child);
+ const shell=document.createElement('nav');shell.id='core-panel-switch';
+ const button=(label)=>{const b=document.createElement('button');b.type='button';b.textContent=label;return b;};
+ const core=button('Travaux (Core)'),native=button('Onglets locaux'),extended=button('Vue étendue'),close=button('×');
+ close.title='Fermer le panneau';close.setAttribute('aria-label','Fermer le panneau latéral');
+ const status=document.createElement('small');status.id='core-panel-status';status.setAttribute('role','status');
+ const frame=document.createElement('iframe');frame.id='core-panel-frame';frame.title='Navigateur Cognitif — Core';frame.referrerPolicy='no-referrer';frame.allow='clipboard-write; clipboard-read';
+ let ready=false,timer=null;
+ function select(next){
+  local.hidden=next==='core';frame.hidden=next!=='core';
+  core.setAttribute('aria-pressed',String(next==='core'));native.setAttribute('aria-pressed',String(next==='local'));
+  if(next==='core'&&!ready){
+   status.textContent='Connexion au Core…';frame.src=url;
+   clearTimeout(timer);timer=setTimeout(()=>{if(!ready){select('local');status.textContent='Core indisponible : commandes locales conservées.';}},7000);
+  }
+  if(next==='local'&&ready)status.textContent='';
+ }
+ window.addEventListener('message',e=>{
+  if(e.origin!==origin||e.source!==frame.contentWindow||e.data?.type!=='cogentia.navigator.panel-ready')return;
+  ready=true;clearTimeout(timer);status.textContent='';
+ });
+ frame.addEventListener('load',()=>frame.contentWindow?.postMessage({type:'cogentia.navigator.panel-probe'},origin));
+ core.addEventListener('click',()=>select('core'));native.addEventListener('click',()=>select('local'));close.addEventListener('click',()=>Promise.resolve(onClose()).catch(e=>status.textContent=e.message));
+ if(onExtended)extended.addEventListener('click',()=>Promise.resolve(onExtended()).catch(e=>status.textContent=e.message));
+ shell.append(core,native,...(onExtended?[extended]:[]),close);document.body.prepend(shell,status,frame,local);
+ select('core');
+}

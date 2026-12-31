@@ -202,3 +202,30 @@ test('explicit Core Markdown download uses exact observed tab and returns only a
  await assert.rejects(n.downloadConversation({revision:b.revision,tabId:7}),/tab_changed/);
  assert.equal(calls.filter(([m])=>m==='page.evaluate').length,1);
 });
+
+test('two Core surfaces share inventory without invalidating one another',async()=>{
+ const live=[{id:1,windowId:1,url:'https://example.test/a',title:'A'}];
+ const n=createNavigator({browserId:'fixture',connect:async()=>({async call(m,p){if(m==='browser.instances')return {browsers:[{registered:true,browser_instance_id:'fixture',extension_version:'1.0.36'}]};if(m==='tabs.list')return {tabs:live};if(m==='tabs.activate')return {tab:live[0]};throw Error(m);},async withTabLease(_b,_id,fn){return fn(this);},close(){}})});
+ const a='00000000-0000-4000-8000-000000000001',b='00000000-0000-4000-8000-000000000002';
+ const x=await n.observe({},a),y=await n.observe({},b);
+ assert.notEqual(x.revision,y.revision);
+ await assert.rejects(n.activate({revision:x.revision,tabId:1},b),/stale_selection/);
+ assert.equal((await n.activate({revision:x.revision,tabId:1},a)).ok,true);
+ assert.equal((await n.activate({revision:y.revision,tabId:1},b)).ok,true);
+ const x2=await n.observe({},a);await n.observe({},a);
+ await assert.rejects(n.activate({revision:x2.revision,tabId:1},a),/stale_selection/);
+});
+
+test('same Core HTML has a compact route only for enrolled extension origins',async()=>{
+ const origin='chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+ const {server}=createNavigatorServer({navigator:{},panelOrigins:[origin]});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port;
+ try{
+  const a=await fetch(base),b=await fetch(base+'/panel');
+  assert.match(a.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+  assert.match(b.headers.get('content-security-policy'),new RegExp('frame-ancestors '+origin));
+  assert.equal((await b.text()).replace(' data-surface="panel"',''),await a.text());
+  assert.equal((await fetch(base+'/api/tabs?mode=browsers')).status,401);
+ }finally{await new Promise(resolve=>server.close(resolve));}
+});

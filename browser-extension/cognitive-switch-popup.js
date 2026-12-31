@@ -1,5 +1,5 @@
 import {isConversationUrl,captureConversation,requestMarkdownDownload} from './conversation-markdown.js';
-import {hidePanel,enablePanel,openExtendedNavigator} from './side-panel-controls.js';
+import {hidePanel,enablePanel,openExtendedNavigator,corePanelUrl,mountCorePanel} from './side-panel-controls.js';
 import {markup} from './cognitive-switch-markup.js';
 import {projectTabs,tabAction} from './cognitive-tabs.js';
 import {loadBriefs,saveBriefs,importBrief,briefFor,dropBrief,renderBriefText,RESUME_SCHEMA} from './cognitive-resume.js';
@@ -156,4 +156,10 @@ try{
   await refresh();
   fillAssociation();
   if(!records.length)$('association').open=true;
+  if(panel){
+   const config=await fetch(chrome.runtime.getURL('endpoint.json'),{cache:'no-store'}).then(r=>r.json()).catch(()=>({}));
+   const url=corePanelUrl(config,inventory);
+   if(url)mountCorePanel({url,onClose:()=>hidePanel(chrome.sidePanel,panelWindow),onExtended:()=>openExtendedNavigator(chrome,{browserId:config.browser_instance_id,windowId:panelWindow,source:active})});
+  }
+
 }catch(e){healthy=false;message('Repères locaux indisponibles : '+String(e.message));render();}
