@@ -8,7 +8,7 @@ import {hashPayload} from '../../../inseme/packages/cop-core/src/cop-event-envel
 import {reserveEventSourcedDelegatedBudget} from '../../../inseme/packages/cop-core/src/delegated-budget.js';
 import {encodeNativeBudgetQuantity} from '../../../inseme/packages/cop-core/src/native-budget-dimension.js';
 import {CF_FREE_CHAT_MODEL} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
-import {GUIDE_SYNTHESIS_REF,verifyGuideServiceMandate} from './guide-service-mandate.mjs';
+import {GUIDE_SYNTHESIS_REF,CIVIC_SYNTHESIS_REF,verifyGuideServiceMandate} from './guide-service-mandate.mjs';
 import {GUIDE_ADMISSION_HEADER,createGuideAdmissionVerifier} from './guide-synthesis-admission.mjs';
 import {resolveJohnDailyNativePool} from './john-native-resource-policy.mjs';
 import {cloudflareQuantity} from './cloudflare-native-pool.mjs';
@@ -16,19 +16,19 @@ import {runAdmittedCloudflareNativeJudgment} from './cloudflare-free-judgment-co
 
 const fail=(code,outcome='refused')=>({ok:false,code,outcome});
 const root='mandate:jhn:john-root';
-const prefix=poolId=>'budget:guide-synthesis:'+poolId+':';
+const prefix=(poolId,mandateRef=GUIDE_SYNTHESIS_REF)=>(mandateRef===CIVIC_SYNTHESIS_REF?'budget:civic-guide-synthesis:':'budget:guide-synthesis:')+poolId+':';
 const amount=(d,n)=>encodeNativeBudgetQuantity(d,cloudflareQuantity(Number(n)));
 
 // Project settled usage plus still reserved capacity from exactly the
 // parent history version passed to its compare-and-append reservation.
 // No releases or guesses about unknown provider usage.
-export function guideDailyExposure({store,budget_id,dimension,version}){
+export function guideDailyExposure({store,budget_id,dimension,version,mandateRef=GUIDE_SYNTHESIS_REF}){
  const events=store.listTopic('execution-budget:'+budget_id);
  if(events.at(-1)?.topic.seq!==version)return null;
  const tagged=new Map();
  for(const e of events){
   const p=e.payload;
-  if(e.event_type==='ExecutionBudgetReservation'&&p.reservation?.idempotency_key?.startsWith('delegate:'+prefix(budget_id))){
+  if(e.event_type==='ExecutionBudgetReservation'&&p.reservation?.idempotency_key?.startsWith('delegate:'+prefix(budget_id,mandateRef))){
    const r=p.reservation,qty=r.demand?.[dimension];
    if(!Number.isSafeInteger(qty)||qty<0||tagged.has(r.reservation_id))throw Error('guide_allocation_history_invalid');
    tagged.set(r.reservation_id,{qty,state:'reserved'});
@@ -53,12 +53,16 @@ export function createGuideResidentResolver({store,verifyIssuer,trustedSshPublic
  transportKey,getVault,fetchImpl=fetch,now=Date.now}={}){
  if(store?.kind!=='sqlite'||typeof verifyIssuer!=='function'||typeof getVault!=='function')
   throw TypeError('trusted_guide_resident_context_required');
- const verifyTransport=createGuideAdmissionVerifier({key:transportKey,now});
+ const verifiers=[GUIDE_SYNTHESIS_REF,CIVIC_SYNTHESIS_REF].map(mandateRef=>createGuideAdmissionVerifier({key:transportKey,now,mandateRef}));
  return async ({request,httpRequest}={})=>{
-  const token=httpRequest?.headers.get(GUIDE_ADMISSION_HEADER),admission=verifyTransport({request,token});
+  const token=httpRequest?.headers.get(GUIDE_ADMISSION_HEADER);
+  const verifyTransport=verifiers.find(verify=>verify({request,token}));
+  if(!verifyTransport)return null;
+  const admission=verifyTransport({request,token});
   if(!admission)return null;
+  const mandateRef=admission.mandate_ref;
   const verifyService=()=>verifyGuideServiceMandate({store,verifyIssuer,trustedSshPublicKey,expectedSshFingerprint,
-   mandate_ref:GUIDE_SYNTHESIS_REF,now:new Date(now())});
+   mandate_ref:mandateRef,now:new Date(now())});
   const mandate=verifyService();
   if(!mandate.ok)return null;
   // The token never grants authority. The verified service scope is pinned,
@@ -73,7 +77,7 @@ export function createGuideResidentResolver({store,verifyIssuer,trustedSshPublic
    if(used||hashPayload(input)!==expected||!live())return fail('guide_admission_changed');
    used=true;
    const signal=AbortSignal.timeout(Math.max(1,admission.expires_at-now()));
-   const packet_id='service:'+GUIDE_SYNTHESIS_REF,attempt_ref=admission.attempt_id;
+   const packet_id='service:'+mandateRef,attempt_ref=admission.attempt_id;
    // Match the native gate's refHash(options.body): the hash covers the
    // JSON encoding of the serialized HTTP body, not the semantic request.
    const wireBody=JSON.stringify({...request,model:CF_FREE_CHAT_MODEL,temperature:0,stream:false});
@@ -94,7 +98,7 @@ export function createGuideResidentResolver({store,verifyIssuer,trustedSshPublic
    const {native_allocation:a}=mandate.scope;
    const perAttempt=amount(dimension,a.per_attempt_ceiling),daily=amount(dimension,a.ceiling),
     headroom=amount(dimension,a.minimum_parent_available_after_allocation);
-   const child_id=prefix(budget_id)+attempt_ref;
+   const child_id=prefix(budget_id,mandateRef)+attempt_ref;
    const key='delegate:'+child_id+':'+attempt_ref;
    const inputForPool={budget_id,dimension,packet_ref:packet_id,attempt_ref,consumer:'judgment',
      request_hash:wireHash,max_billable_usd:'0'};
@@ -109,7 +113,7 @@ export function createGuideResidentResolver({store,verifyIssuer,trustedSshPublic
        !live()||snap.mandate_ref!==root||!snap.has_grant||signal.aborted)return {ok:false,error:'guide_allocation_refused'};
     if(store.eventByIdempotency('execution-budget:reserve:'+budget_id+':'+key))
      return {ok:false,error:'guide_attempt_already_reserved'};
-    const usage=guideDailyExposure({store,budget_id,dimension,version:snap.version});
+    const usage=guideDailyExposure({store,budget_id,dimension,version:snap.version,mandateRef});
     if(!usage)return {ok:false,error:'budget_version_conflict'};
     if(usage.settled+usage.reserved+perAttempt>daily)return {ok:false,error:'guide_daily_ceiling'};
     if(snap.available[dimension]-perAttempt<headroom)return {ok:false,error:'guide_parent_headroom'};
@@ -119,7 +123,7 @@ export function createGuideResidentResolver({store,verifyIssuer,trustedSshPublic
    let child;
    try{
     child=reserveEventSourcedDelegatedBudget({store,parent_ledger:guardedParent,child_budget_id:child_id,
-     child_mandate_ref:GUIDE_SYNTHESIS_REF,principal_ref:mandate.principal_ref,
+     child_mandate_ref:mandateRef,principal_ref:mandate.principal_ref,
      allocation:{[dimension]:perAttempt},idempotency_key:attempt_ref});
    }catch{return fail('guide_allocation_outcome_unknown','uncertain');}
    if(!child.ok)return {...fail(child.error,child.error==='guide_daily_ceiling'?'daily_quota_exhausted':

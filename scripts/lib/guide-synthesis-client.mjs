@@ -3,18 +3,19 @@
  * not semantic verification. Nothing here mounts a public endpoint.
  */
 import {buildGuideSynthesisRequest,createGuideAdmissionSigner,GUIDE_ADMISSION_HEADER} from './guide-synthesis-admission.mjs';
+import {GUIDE_SYNTHESIS_REF} from './guide-service-mandate.mjs';
 import {CF_FREE_CHAT_MODEL,CF_FREE_CHAT_TIER} from '../../../inseme/packages/magistral/src/cloudflare-free-chat.js';
 const fail=(code,outcome='refused',extra={})=>({ok:false,code,outcome,...extra});
 const measured=u=>['neurons','prompt_tokens','completion_tokens','total_tokens'].every(k=>typeof u?.[k]==='number'&&Number.isFinite(u[k])&&u[k]>=0);
-export function createGuideSynthesisClient({baseUrl,apiKey,transportKey,fetchImpl=fetch,now=Date.now}={}){
+export function createGuideSynthesisClient({baseUrl,apiKey,transportKey,fetchImpl=fetch,now=Date.now,mandateRef=GUIDE_SYNTHESIS_REF}={}){
  const url=new URL(baseUrl);
  if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.username||url.password||url.search||url.hash||url.pathname!=='/'||
     typeof apiKey!=='string'||!apiKey.trim()||typeof fetchImpl!=='function')throw TypeError('local_magistral_service_required');
- const sign=createGuideAdmissionSigner({key:transportKey,now});
+ const sign=createGuideAdmissionSigner({key:transportKey,now,mandateRef});
  return async ({question,sources,disclosureConfirmed,attemptId,signal}={})=>{
   let request,token;
   try{
-   request=buildGuideSynthesisRequest({question,sources});
+   request=buildGuideSynthesisRequest({question,sources},mandateRef);
    token=sign({request,disclosureConfirmed,attemptId});
   }catch{return fail('guide_surface_admission_refused');}
   const deadline=AbortSignal.timeout(90000);

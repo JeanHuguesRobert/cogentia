@@ -16,7 +16,7 @@ import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js
 import {issueVerifiedJohnRoot} from './john-root-issuance.js';
 import {ROOT_MANDATE_KIND,RESERVED_ACTIONS,canonicalProposalBytes,proposalHash} from './john-root-mandate.js';
 import {sshFingerprint,SSHSIG_NAMESPACE} from './john-sshsig-approval.js';
-import {GUIDE_NAMESPACE,GUIDE_SYNTHESIS_REF,prepareGuideServiceMandate,issueGuideServiceMandate} from './guide-service-mandate.mjs';
+import {GUIDE_NAMESPACE,GUIDE_SYNTHESIS_REF,CIVIC_SYNTHESIS_REF,prepareGuideServiceMandate,issueGuideServiceMandate} from './guide-service-mandate.mjs';
 import {JOHN_NATIVE_OBSERVATION_POLICY} from './john-native-resource-scope.mjs';
 import {createJohnDailyNativePoolIssuer} from './john-native-resource-policy.mjs';
 import {buildGuideSynthesisRequest,createGuideAdmissionSigner,createGuideAdmissionVerifier,GUIDE_ADMISSION_HEADER} from './guide-synthesis-admission.mjs';
@@ -28,7 +28,7 @@ const uri=p=>JSON.stringify(pathToFileURL(p).href);
 const request=question=>buildGuideSynthesisRequest({question,sources:[{id:'S1',repo:'FractaVolta',visibility:'public',url:'https://github.com/JeanHuguesRobert/FractaVolta/blob/main/README.md',text:'Public synthetic evidence.'}]});
 const vault={withSecret:async(ref,fn)=>fn(ref.endsWith('api_key')?'fixture-token':'a'.repeat(32))};
 const n=x=>Math.round(x*10000);
-async function fixture(t){
+async function fixture(t,mandateRef=GUIDE_SYNTHESIS_REF){
  const cwd=mkdtempSync(join(tmpdir(),'guide-resident-')),db=join(cwd,'cop.sqlite'),key=join(cwd,'issuer'),script=join(cwd,'pilot.mjs');
  t.after(()=>rmSync(cwd,{recursive:true,force:true}));
  const transportKey=randomBytes(32),token='fixture-service-token';
@@ -51,7 +51,7 @@ async function fixture(t){
   payload_hash:proposalHash(root),key_fingerprint:fingerprint,signature:sign(root,SSHSIG_NAMESPACE)},...keys});
  assert.equal(rootResult.ok,true,JSON.stringify(rootResult));
  const verifyIssuer=createOfflineJohnIssuerVerifier(keys);
- const p=prepareGuideServiceMandate({store,verifyIssuer,mandate_ref:GUIDE_SYNTHESIS_REF,valid_from:from,valid_until:until});
+ const p=prepareGuideServiceMandate({store,verifyIssuer,mandate_ref:mandateRef,valid_from:from,valid_until:until});
  assert.equal(p.ok,true,JSON.stringify(p));
  const fund=await createJohnDailyNativePoolIssuer({store,verifyIssuer,vault})();
  assert.equal(fund.ok,true,JSON.stringify(fund));
@@ -60,8 +60,8 @@ async function fixture(t){
   const r=issueGuideServiceMandate({store,verifyIssuer,...keys,proposal:p.proposal,signature:sign(p.proposal,GUIDE_NAMESPACE)});
   assert.equal(r.ok,true,JSON.stringify(r));
  };
- const state=()=>guideDailyExposure({store,budget_id,dimension,version:ledger.snapshot().version});
- const signer=createGuideAdmissionSigner({key:transportKey});
+ const state=()=>guideDailyExposure({store,budget_id,dimension,version:ledger.snapshot().version,mandateRef});
+ const signer=createGuideAdmissionSigner({key:transportKey,mandateRef});
  // Actual resolver and provider transport adapter run in the real Deno
  // pilot. Only the provider and fixture Vault are simulated.
  writeFileSync(script,`
@@ -98,7 +98,7 @@ await boot({resolveNativeOperation:async args=>{
    const submit=(input,admission=signer({request:input,disclosureConfirmed:true}))=>fetch('http://127.0.0.1:'+port+'/v1/chat/completions',{method:'POST',
     headers:{'content-type':'application/json',authorization:'Bearer '+token,[GUIDE_ADMISSION_HEADER]:admission},
     body:JSON.stringify({model:'cloudflare-free',stream:false,...input})});
-   const client=createGuideSynthesisClient({baseUrl:'http://127.0.0.1:'+port,apiKey:token,transportKey});
+   const client=createGuideSynthesisClient({baseUrl:'http://127.0.0.1:'+port,apiKey:token,transportKey,mandateRef});
    try{return await fn(submit,child.pid,client)}catch(e){console.error(output);console.error(JSON.stringify({exposure:state(),posts:posts().length}));throw e}
   }finally{child.kill('SIGTERM');await done}
  }
@@ -217,4 +217,21 @@ test('Guide client preserves measured cost on invalid candidate and never retrie
  mode='mismatch';assert.equal((await client(opts)).code,'guide_resident_receipt_unconfirmed');
  mode='timeout';assert.equal((await client(opts)).outcome,'uncertain');
  assert.equal(calls,3);
+});
+
+ test('Civic synthesis uses the same resident, distinct service proof and allocation; no cross-profile token', {timeout:30000},async t=>{
+ const f=await fixture(t,CIVIC_SYNTHESIS_REF);
+ const sources=[{id:'S1',repo:'inseme',visibility:'public',url:'https://github.com/JeanHuguesRobert/inseme/blob/'+'a'.repeat(40)+'/apps/platform/public/docs/guide-citoyen-actes.md#L1-L2',text:'Public synthetic civic evidence.'}];
+ const q=buildGuideSynthesisRequest({question:'convocations',sources},CIVIC_SYNTHESIS_REF);
+ assert.throws(()=>buildGuideSynthesisRequest({question:'convocations',sources}));
+ assert.throws(()=>buildGuideSynthesisRequest({question:'convocations',sources:[{...sources[0],url:sources[0].url.replace('guide-citoyen-actes.md','private.md')}]},CIVIC_SYNTHESIS_REF));
+ await f.withPilot(async(submit,pid,client)=>{
+  const refused=await submit(q);assert.equal(refused.status,403);assert.equal(f.posts().length,0);
+  f.issue();
+  const r=await client({question:'convocations',sources,disclosureConfirmed:true});assert.equal(r.ok,true,JSON.stringify(r));
+  assert.equal(r.usage.neurons,95);assert.match(r.receipt_ref,/^cop:event:/);
+  assert.deepEqual(f.state(),{settled:n(95),reserved:0,attempts:1});
+  assert.deepEqual(guideDailyExposure({store:f.store,budget_id:f.budget_id,dimension:f.dimension,version:f.ledger.snapshot().version}),{settled:0,reserved:0,attempts:0});
+ });
+ assert.equal(f.posts().length,1);assert.equal(f.store.auditCommitments().ok,true);
 });

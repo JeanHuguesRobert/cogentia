@@ -76,6 +76,7 @@ import { resolveSourceUrl, formatSourceMarkdownLink } from "./lib/source-deep-li
 import { documentaryFallback } from "./lib/guide-documentary-fallback.mjs";
 import { observeGuideResponse, captureGuideResponse, readGuideEffectiveness } from "./lib/guide-service-observation.mjs";
 import { createSemanticAnswerCache } from "./lib/semantic-answer-cache.js";
+import {CIVIC_SYNTHESIS_REF} from "./lib/guide-service-mandate.mjs";
 import { createConfiguredGuideSynthesisClient } from "./lib/guide-synthesis-runtime.mjs";
 import { createGuidePublishedRetrieval, createManifestGuidePublishedRetrieval, createGuideSynthesisSurface } from "./lib/guide-synthesis-surface.mjs";
 import {
@@ -1494,16 +1495,19 @@ async function handleGuideChat(req, res) {
   const question = String(payload.question || payload.q || "").trim();
   if (!question) return sendJson(res, 400, { ok: false, error: "missing_question" });
   if (question.length > 1200) return sendJson(res, 413, { ok: false, error: "question_too_large" });
-  // Situated civic documentary turn. Until a separately admitted synthesis
-  // client is composed, use the same Guide handoff, never the legacy global
-  // context, FractaVolta service allocation, or a John session.
+  // Situated civic turn. The resident verifies civic service authority;
+  // otherwise preserve the same documentary handoff, not global context.
   if (payload.profile === "pertitellu-corte") {
     const profile = corteCivicProfile();
+    let client;
+    if(payload.cloudflare_disclosure_confirmed===true){
+      try{client=createConfiguredGuideSynthesisClient(process.env,CIVIC_SYNTHESIS_REF)??undefined;}catch{}
+    }
     const surface = createGuideSynthesisSurface({
       retrieve: createManifestGuidePublishedRetrieval({profile, root:path.dirname(moduleDir)}),
-      profile:profile.id, service:"ophelia", entryPoints:["https://pertitellu.baronsmariani.org/wiki"],
+      profile:profile.id, service:"ophelia", client, entryPoints:["https://pertitellu.baronsmariani.org/wiki"],
     });
-    const result = await surface({question,locale:normalizeLocale(payload.locale)});
+    const result = await surface({question,locale:normalizeLocale(payload.locale),payload:{cloudflare_disclosure_confirmed:payload.cloudflare_disclosure_confirmed===true}});
     if(guideWantsStream(req,payload)) {
       writeSseHeaders(res);sendSse(res,"guide_answer",result.body);sendSse(res,"done",{ok:true});return res.end();
     }

@@ -4,7 +4,7 @@
 import {readFileSync,openSync,fstatSync,closeSync,constants,realpathSync,statSync} from 'node:fs';
 import {createGuideSynthesisClient} from './guide-synthesis-client.mjs';
 import {createGuideResidentResolver} from './guide-synthesis-resident.mjs';
-import {verifyGuideServiceMandate,GUIDE_SYNTHESIS_REF} from './guide-service-mandate.mjs';
+import {verifyGuideServiceMandate,GUIDE_SYNTHESIS_REF,CIVIC_SYNTHESIS_REF} from './guide-service-mandate.mjs';
 import {createOfflineJohnIssuerVerifier} from './john-offline-issuer-verifier.js';
 import {sshFingerprint} from './john-sshsig-approval.js';
 import {openExistingJohnCopStore} from './john-cop-existing-store.js';
@@ -27,11 +27,11 @@ export function readGuideTransportKey(file=GUIDE_TRANSPORT_FILE){
  }finally{closeSync(fd);}
 }
 
-export function createConfiguredGuideSynthesisClient(env=process.env){
+export function createConfiguredGuideSynthesisClient(env=process.env,mandateRef=GUIDE_SYNTHESIS_REF){
  if(String(env.COGENTIA_GUIDE_SYNTHESIS_PROVIDER||'').trim().toLowerCase()!=='cloudflare_resident')return null;
  return createGuideSynthesisClient({baseUrl:env.COGENTIA_GUIDE_MAGISTRAL_URL,
   apiKey:env.COGENTIA_GUIDE_MAGISTRAL_API_KEY||env.MAGISTRAL_API_KEY,
-  transportKey:readGuideTransportKey(env.COGENTIA_GUIDE_TRANSPORT_KEY_FILE||GUIDE_TRANSPORT_FILE)});
+  transportKey:readGuideTransportKey(env.COGENTIA_GUIDE_TRANSPORT_KEY_FILE||GUIDE_TRANSPORT_FILE),mandateRef});
 }
 
 function pinnedIssuer(){
@@ -48,14 +48,14 @@ export function createConfiguredGuideResident(){
  const opened=openExistingJohnCopStore(STORE);
  if(!opened.ok)throw Error('guide_canonical_store_unavailable');
  try{
-  if(!verifyGuideServiceMandate({store:opened.store,verifyIssuer,...keys,mandate_ref:GUIDE_SYNTHESIS_REF}).ok)
+  if(![GUIDE_SYNTHESIS_REF,CIVIC_SYNTHESIS_REF].some(mandate_ref=>verifyGuideServiceMandate({store:opened.store,verifyIssuer,...keys,mandate_ref}).ok))
    throw Error('guide_synthesis_authority_unverified');
  }finally{opened.close();}
  const store=createSqliteCopEventStore(STORE,{guardBudgetHistory:true});
  try{
-  const verify=()=>verifyGuideServiceMandate({store,verifyIssuer,...keys,mandate_ref:GUIDE_SYNTHESIS_REF});
+  const verify=()=>[GUIDE_SYNTHESIS_REF,CIVIC_SYNTHESIS_REF].some(mandate_ref=>verifyGuideServiceMandate({store,verifyIssuer,...keys,mandate_ref}).ok);
   // Refuse to start a native production binding without signed authority.
-  if(!verify().ok)throw Error('guide_synthesis_authority_unverified');
+  if(!verify())throw Error('guide_synthesis_authority_unverified');
   const getVault=async()=>{
    const {createSupabaseClient}=await import('../../../inseme/apps/platform/scripts/lib/config.js');
    const {createJhnVaultSecretLease}=await import('../../../inseme/apps/platform/scripts/lib/vault-secret-lease.js');

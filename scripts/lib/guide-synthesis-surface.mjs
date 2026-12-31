@@ -121,7 +121,7 @@ export function createGuideSynthesisSurface({retrieve,client,profile='fractavolt
   try{result=await client({question,sources,disclosureConfirmed:true});}catch{result={ok:false,code:'guide_resident_outcome_unknown'};}
   const evidence=result.receipt_ref?{inference:{provider:result.provider,model:result.model,usage:result.usage,receipt_ref:result.receipt_ref}}:{};
   if(!result.ok)return fallback({sources,excerpts:sources,reason:result.code,...evidence});
-  return {status:200,body:{ok:true,service,mode:'cloudflare_resident',locale,
+  return {status:200,body:{ok:true,service,mode:'cloudflare_resident',locale,synthesis_available:true,
     answer:result.answer,sources:result.sources.map(s=>({source_id:s.id,url:s.url,github_url:s.url,title:s.id,repo:sources.find(x=>x.id===s.id)?.repo})),
     warnings:[...new Set(['citation_shape_pass_review_required',...warnings])],epistemic_status:result.epistemic_status,...evidence}};
  };

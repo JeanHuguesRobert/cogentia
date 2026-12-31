@@ -12,6 +12,9 @@ export const GUIDE_ACTOR='agent:fractavolta-public-guide';
 export const GUIDE_CAPABILITY='corpus.query.embed.public';
 export const GUIDE_SYNTHESIS_REF='mandate:fractavolta-public-guide:synthesis';
 export const GUIDE_SYNTHESIS_CAPABILITY='guide.synthesis';
+export const CIVIC_SYNTHESIS_REF='mandate:civic-public-guide:synthesis';
+export const CIVIC_GUIDE_ACTOR='agent:civic-public-guide';
+const synthesisRef=ref=>[GUIDE_SYNTHESIS_REF,CIVIC_SYNTHESIS_REF].includes(ref);
 export const GUIDE_NAMESPACE='cogentia-guide-service-mandate-v1';
 export const GUIDE_CONSENT_SCHEME='supabase_authenticated_exact_service_consent_v1';
 const ROOT='mandate:jhn:john-root',PRINCIPAL='principal:jhn';
@@ -86,14 +89,22 @@ function synthesisScope(){
     minimum_parent_available_after_allocation:'2000',require_durable_reservation:true,require_measured_settlement:true},
    max_delegation_depth:0};
 }
+// One shared civic documentary service, not a grant for every incarnation.
+// The proposal is inert until the existing issuer/consent journal admits it.
+function civicSynthesisScope(){
+ const s=synthesisScope();
+ return {...s,service_policy:{...s.service_policy,profile:'civic-public-synthesis/v1',
+   surface:'civic-public-guide',repo:'situated-public-profile'}};
+}
 function profileFor(ref){
- if(ref===GUIDE_REF)return {ref,capability:GUIDE_CAPABILITY,scope};
- if(ref===GUIDE_SYNTHESIS_REF)return {ref,capability:GUIDE_SYNTHESIS_CAPABILITY,scope:synthesisScope};
+ if(ref===GUIDE_REF)return {ref,actor:GUIDE_ACTOR,capability:GUIDE_CAPABILITY,scope};
+ if(ref===GUIDE_SYNTHESIS_REF)return {ref,actor:GUIDE_ACTOR,capability:GUIDE_SYNTHESIS_CAPABILITY,scope:synthesisScope};
+ if(ref===CIVIC_SYNTHESIS_REF)return {ref,actor:CIVIC_GUIDE_ACTOR,capability:GUIDE_SYNTHESIS_CAPABILITY,scope:civicSynthesisScope};
  return null;
 }
 function plan(f,from,until,profile=profileFor(GUIDE_REF)){
  return {kind:'cop.guide-service-mandate.proposal/v1',mandate_id:profile.ref,version:'v1',
-  principal_ref:PRINCIPAL,logical_agent_ref:GUIDE_ACTOR,valid_from:from,valid_until:until,
+  principal_ref:PRINCIPAL,logical_agent_ref:profile.actor,valid_from:from,valid_until:until,
   scope:profile.scope(),funding:f.ref};
 }
 function inspect(store,p,verifyIssuer,now,{historical=false}={}){
@@ -123,7 +134,7 @@ function signatureVerified(p,signature,keys){
   trustedPublicKey:keys.trustedSshPublicKey,expectedFingerprint:keys.expectedSshFingerprint,namespace:GUIDE_NAMESPACE});
 }
 function declaration(p,signature,evidenceRef=null){
- return {mandate_id:p.mandate_id,version:'v1',principal_ref:PRINCIPAL,logical_agent_ref:GUIDE_ACTOR,
+ return {mandate_id:p.mandate_id,version:'v1',principal_ref:PRINCIPAL,logical_agent_ref:profileFor(p.mandate_id).actor,
   valid_from:p.valid_from,valid_until:p.valid_until,scope:p.scope,
   metadata:{service_ratification:{proposal:p,proposal_hash:proposalHash(p),...(evidenceRef
    ?{scheme:GUIDE_CONSENT_SCHEME,approval_evidence_ref:evidenceRef}
@@ -132,7 +143,7 @@ function declaration(p,signature,evidenceRef=null){
 // Cold-read the same custody-controlled COP consent journal used for root
 // amendments. No additional key, verifier service or authority store.
 function consentVerified(store,p,ref){
- if(p.mandate_id!==GUIDE_SYNTHESIS_REF||typeof ref!=='string')return false;
+ if(!synthesisRef(p.mandate_id)||typeof ref!=='string')return false;
  const used=typeof store.eventById==='function'?store.eventById(ref):store.replay().find(e=>e.event_id===ref);
  const topic=used?.topic?.id;
  if(!/^principal-consent:[a-f0-9-]{36}$/.test(topic||'')||!store.auditTopicCommitment(topic)?.ok)return false;
@@ -158,7 +169,7 @@ export function commitConsentedGuideService({store,proposal,verifyIssuer,approva
  return {ok:true,mandate_ref:proposal.mandate_id,mandate_version:'v1',budget_funded:false,approval_evidence_ref};
 }
 export function checkGuideServiceConsentProposal({store,proposal,verifyIssuer,now=new Date()}={}){
- if(proposal?.mandate_id!==GUIDE_SYNTHESIS_REF)return deny('guide_service_profile_unknown');
+ if(!synthesisRef(proposal?.mandate_id))return deny('guide_service_profile_unknown');
  if(resolveMandate(store,proposal.mandate_id))return deny('guide_service_already_declared');
  return inspect(store,proposal,verifyIssuer,now);
 }
@@ -176,11 +187,11 @@ export function verifyGuideServiceMandate({store,verifyIssuer,mandate_ref=GUIDE_
   if(!checked.ok)return checked;
   const expected=declaration(p,signature,scheme===GUIDE_CONSENT_SCHEME?approval_evidence_ref:null);
   if(Object.keys(expected).some(k=>!same(expected[k],m[k]))||m.parent_mandate_ref!==null||
-    m.principal_subject_id!==PRINCIPAL||m.representative_subject_id!==GUIDE_ACTOR||m.representative_kind!=='agent')
+    m.principal_subject_id!==PRINCIPAL||m.representative_subject_id!==profile.actor||m.representative_kind!=='agent')
    return deny('guide_service_declaration_mismatch');
   if(!evaluateMandate(store,{mandate_ref:profile.ref,version_pin:'v1',expected_principal_ref:PRINCIPAL,
-   expected_actor_ref:GUIDE_ACTOR,capability:profile.capability,at_time:now}).granted)return deny('guide_service_inactive');
-  return {ok:true,verified:true,mandate_ref:profile.ref,principal_ref:PRINCIPAL,actor_ref:GUIDE_ACTOR,
+   expected_actor_ref:profile.actor,capability:profile.capability,at_time:now}).granted)return deny('guide_service_inactive');
+  return {ok:true,verified:true,mandate_ref:profile.ref,principal_ref:PRINCIPAL,actor_ref:profile.actor,
    version:'v1',proposal_hash,scope:m.scope,funding:p.funding,funding_continuity:checked.continuation};
  }catch{return deny('guide_service_authority_unavailable')}
 }
