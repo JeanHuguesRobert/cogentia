@@ -16,7 +16,7 @@ import {
   gatewayActionPayload,
   gatewayActionTarget,
 } from "./lib/agent-gateway-route.js";
-import { grantSideEffectAuthorization, resetAuthorizationStore } from "./lib/side-effect-authorization.js";
+import { recordEffectAdmission, resetEffectAdmissionStore } from "./lib/effect-admission.js";
 
 const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), "cogentia-route-smoke-"));
 const store = createBlackboardStore({ storePath: path.join(storeDir, "blackboard.json") });
@@ -103,7 +103,7 @@ const routeServer = http.createServer(async (req, res) => {
 
 const routePort = await listen(routeServer);
 
-resetAuthorizationStore();
+resetEffectAdmissionStore();
 const unauthorized = await postJson(`http://127.0.0.1:${routePort}/ops/route/action`, {}, {});
 assert.equal(unauthorized.status, 401);
 assert.equal(unauthorized.body.error, "unauthorized_action_route");
@@ -135,7 +135,7 @@ assert.equal(deniedEffect.body.error, "authorization_missing");
 
 const ok = await postJson(`http://127.0.0.1:${routePort}/ops/route/action`, {
   ...actionBody,
-  side_effect_authorization: grantSideEffectAuthorization({
+  side_effect_authorization: recordEffectAdmission({
     principal: "principal:test",
     action_class: "agent_gateway.invoke",
     target: gatewayActionTarget(actionParsed),
