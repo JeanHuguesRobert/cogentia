@@ -80,7 +80,7 @@ test('trusted budget refusal remains a refusal and reaches the router without pr
 
 test('filesystem admission receives the bound resource, not the file content', async () => {
   const { createHostCapabilityRouter } = await import('./host-capability-router.js');
-  const { buildHostFsWritePayload, canonicalPayloadHash } = await import('./effect-admission.js');
+  const { buildHostFsWritePayload, canonicalPayloadHash } = await import('./effect-contract.js');
   const { mkdtempSync, rmSync, existsSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join, resolve } = await import('node:path');
