@@ -2581,3 +2581,21 @@ shared binding, observes both markers removed, and confirms unchanged
 active tab. Existing native discard/wake, export, panel and concurrency
 fixtures continue to pass. Actual deployed-browser observations are
 separate from fixture qualification.
+
+**Reality Test and native transport correction — same day.** The initial
+dynamic CDP implementation (commit 4f9c652f) worked in isolated Chromium,
+but only 4 of 15 eligible resident ThinkPad conversations were marked in
+the first real cycle. A direct, exact-target CDP probe timed out after
+8 seconds. The browser inventory itself remained available. Therefore
+1.0.38 supplies the generic declarative `nativeTitlePrefix` execution
+mode of the existing lease-guarded `page.evaluate` RPC, implemented by
+`chrome.scripting.executeScript` in the main world; no new permissions,
+RPC method or provider/business semantics in the extension. The Core
+still decides prefix, enabled state, protected title prefix, exact
+target and binding completeness. The native bridge independently
+rejects discarded/frozen/pending or changed documents. The generic
+observer replaces the first dynamic observer rather than leaving two
+competing title writers. Older peers are deferred pending the existing
+convergence mechanism, not repeatedly probed through CDP. This supersedes
+the initial no-extension-change expectation above. The full isolated
+Chromium test and 33 targeted tests pass with the native transport.

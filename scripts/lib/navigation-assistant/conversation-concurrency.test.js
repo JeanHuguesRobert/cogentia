@@ -61,13 +61,13 @@ test('title projection uses shared binding, journal events and never probes susp
  let tabs=[x,y],listener,changed,linked=false,attempts=[];
  const memory={readMany(refs){assert.equal(refs.length,1);return new Map([[refs[0],{value:linked?{work_ref:'work:fixture',summary:'Tested',next:'Resume'}:{}}]]);},watchChanges(fn){changed=fn;return ()=>{changed=null;}}};
  const session={onEvent(fn){listener=fn;},close(){},async withTabLease(_b,_id,fn){return fn(this);},async call(m,p={}){
-  if(m==='browser.instances')return {browsers:['thinkpad','hosted'].map(browser_instance_id=>({registered:true,browser_instance_id,extension_version:'1.0.37'}))};
+  if(m==='browser.instances')return {browsers:['thinkpad','hosted'].map(browser_instance_id=>({registered:true,browser_instance_id,extension_version:'1.0.38'}))};
   if(m==='tabs.list')return {tabs:tabs.filter(t=>t.browser_id===p.browser_instance_id)};
   if(m.startsWith('events.'))return {};
   const t=tabs.find(t=>t.browser_id===p.browser_instance_id&&t.id===p.tabId);
   assert.equal(t.discarded,false);
-  if(p.code.includes('function projectConversationBindingTitle')){
-   const want=p.code.endsWith(',true)');attempts.push([t.browser_id,want]);t.title=want?'! Original':'Original';return {tab:t,value:{applied:true,marked:want}};
+  if(p.nativeTitlePrefix){
+   const want=p.nativeTitlePrefix.enabled;attempts.push([t.browser_id,want]);t.title=want?'! Original':'Original';return {tab:t,value:{applied:true,marked:want}};
   }
   return {tab:t,value:null};
  }};

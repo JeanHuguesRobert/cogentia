@@ -12,7 +12,7 @@ import {pathToFileURL} from 'node:url';
 import {reconcileNavigationExtension} from './reconcile-navigation-extension.mjs';
 
 // Legacy v1 distributor's exact coverage, retained for migration and historical fixtures.
-export const runtimeFiles=Object.freeze(['background.js','form-field-focus.js','owned-chatgpt-tabs.js','page-observe.js','reconnect-policy.js','tab-target.js','manifest.json']);
+export const runtimeFiles=Object.freeze(['background.js','form-field-focus.js','owned-chatgpt-tabs.js','page-observe.js','reconnect-policy.js','tab-target.js','title-projection.js','manifest.json']);
 const marker='.cogentia-extension-revision.json';
 const V1='cogentia.extension-install/v1',V2='cogentia.extension-install/v2';
 const sha=/^[a-f0-9]{40}$/;

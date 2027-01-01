@@ -4,7 +4,7 @@
 import {randomUUID} from 'node:crypto';
 import {tabMemoryRef,conversationBindingNeeded} from './tab-memory.js';
 import {observeBrowserInventory} from './cognitive-navigator.js';
-import {conversationIdentity,compareConversationBoundaries,readRenderedTurnBoundary,renderConversationConcurrency,projectConversationBindingTitle} from '../../../browser-stdlib/adapters/chatgpt-conversation.js';
+import {conversationIdentity,compareConversationBoundaries,readRenderedTurnBoundary,renderConversationConcurrency} from '../../../browser-stdlib/adapters/chatgpt-conversation.js';
 
 const key=t=>JSON.stringify([t.browser_id,t.id]);
 const identity=t=>conversationIdentity(t.url);
@@ -100,29 +100,39 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
   }
   subscription=fingerprint;
  }
- async function reconcileTitles(s,live){
+ async function reconcileTitles(s,live,inventory){
   if(!memory)return;
   const tabs=live.filter(t=>identity(t)&&!String(t.title||'').startsWith('[COGENTIA JUDGMENT'));
   let values;
   try{values=memory.readMany([...new Set(tabs.map(t=>tabMemoryRef(t.browser_id,t)).filter(Boolean))]);}
   catch{status.binding_titles={outcome:'memory_unavailable'};return;}
-  const next=new Map();let needed=0,deferred=0,applied=0,unavailable=0;
+  const capable=new Set(inventory.filter(b=>{
+   const [major,minor,patch]=String(b.extension_version||'').split('.').map(Number);
+   return major>1||major===1&&(minor>0||minor===0&&patch>=38);
+  }).map(b=>b.browser_id));
+  const next=new Map();let needed=0,deferred=0,applied=0,unavailable=0,awaitingBridge=0;
   for(const t of tabs){
    const ref=tabMemoryRef(t.browser_id,t),m=values.get(ref);
    if(!m)continue;
    const want=conversationBindingNeeded(m),k=key(t),prior=titles.get(k);
    if(want)needed++;
-   if(t.discarded!==false){deferred++;continue;}
+   if(t.discarded!==false||t.frozen===true){deferred++;continue;}
+   if(!capable.has(t.browser_id)){awaitingBridge++;continue;}
    const marked=String(t.title||'').startsWith('! ');
    if(prior?.url===t.url&&prior.want===want&&(want?marked:prior.marked===marked)){next.set(k,prior);applied++;continue;}
    // Do not probe a normal linked tab just to confirm the absence of a prefix.
    if(!want&&!marked&&!prior){next.set(k,{url:t.url,want,marked:false});applied++;continue;}
    try{
-    const v=await evaluate(s,t,projectConversationBindingTitle,[want]);
+    const r=await s.withTabLease(t.browser_id,t.id,peer=>peer.call('page.evaluate',{
+     browser_instance_id:t.browser_id,tabId:t.id,expectedUrl:t.url,
+     nativeTitlePrefix:{prefix:'! ',enabled:want,protectedPrefix:'[COGENTIA JUDGMENT'}
+    }),10000);
+    if(r?.tab?.id!==t.id||r.tab.url!==t.url)throw Error('conversation_target_changed');
+    const v=r.value;
     if(v?.applied){next.set(k,{url:t.url,want,marked:v.marked===true});applied++;}else unavailable++;
    }catch{unavailable++;}
   }
-  titles=next;status.binding_titles={outcome:unavailable?'partial':'observed',needed,deferred,applied,unavailable};
+  titles=next;status.binding_titles={outcome:unavailable||awaitingBridge?'partial':'observed',needed,deferred,applied,unavailable,awaiting_bridge:awaitingBridge};
  }
  async function cycle(){
   if(running)return running;
@@ -132,7 +142,7 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
     const s=await ensureSession(),inventory=await observeBrowserInventory(s);
     const groups=concurrentConversationGroups(inventory),targets=groups.flat(),live=observed(inventory);
     await subscribe(s,inventory,groups);
-    await reconcileTitles(s,live);
+    await reconcileTitles(s,live,inventory);
     const previous=projections,next=new Map();let rendered=0;
     for(const group of groups){
      const boundaries=new Map();
