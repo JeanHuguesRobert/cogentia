@@ -2599,3 +2599,12 @@ competing title writers. Older peers are deferred pending the existing
 convergence mechanism, not repeatedly probed through CDP. This supersedes
 the initial no-extension-change expectation above. The full isolated
 Chromium test and 33 targeted tests pass with the native transport.
+
+**Deployment FBF — ThinkPad checkout.** The 1.0.38 distribution detected
+the previous local `navigator_url` addition to tracked endpoint.json and
+correctly refused to overwrite a dirty checkout. The default endpoint
+and its ThinkPad Tailscale variant now declare the already deployed local
+Core route (loopback only), with exactly the same Gateway and browser ID.
+The workstation's existing configuration must be compared for semantic
+equality to the published configuration before its one-time explicit
+fast-forward. Ordinary clean convergence remains unchanged.
