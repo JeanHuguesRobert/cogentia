@@ -232,6 +232,26 @@ function inNotebook(item,notebook,identity){
   return notebook==='orders'?direct&&unfinished:notebook==='work'?responsible&&unfinished:
     (direct||responsible)&&item.work_status==='completed';
 }
+// A source Issue is not a COP work identity. This is a read-only routing
+// observation over the existing projection; the work runner alone admits an Act.
+function projectExecutionEntry(view){
+  const base={authority_granted:false,claim_acquired:false,execution_performed:false};
+  if(view.lookup_status!=='unique_match')return {...base,status:view.lookup_status};
+  const item=view.items?.[0];
+  if(item?.source_ref!==view.source_ref||item?.proofs?.packet?.status!=='verified'||!packetPattern.test(item.packet_ref||''))
+    return {...base,status:'unverified_match'};
+  const identity={...base,work_ref:item.packet_ref.slice(7),responsible_agent_ref:item.responsible_agent_ref,
+    phase:item.phase,work_status:item.work_status,budget_status:item.budget?.status??null};
+  if(['completed','failed','cancelled'].includes(item.phase))return {...identity,status:'terminal_result',
+    next_treatment:item.budget?.status==='reconciled'?'review_existing_result':'reconcile_existing_result'};
+  if(!['created','assigned','input_required'].includes(item.phase)||item.budget?.reserved_steps>0||item.coordination?.status==='active')
+    return {...identity,status:'existing_execution_or_reconciliation'};
+  if(!item.assignment_revision||!item.responsible_agent_ref||item.budget?.status!=='funded')
+    return {...identity,status:'assignment_or_funding_unconfirmed'};
+  // Even an idle funded commission is only a candidate: time, mandate,
+  // actual route and claim must be checked by the existing work_turn runner.
+  return {...identity,status:'runtime_admission_required'};
+}
 export function projectNasaWork({workStore,rootStore,packet_ref=null,source_ref=null,principal_ref=null,notebook=null,identity_ref=null,limit=30,now=()=>new Date()}={}){
   const observedAt=now();
   const result={schema,generated_at:observedAt.toISOString(),scope:'commissioned-work-locality',
@@ -242,6 +262,7 @@ export function projectNasaWork({workStore,rootStore,packet_ref=null,source_ref=
       throw Object.assign(Error('invalid_work_source_scope'),{error_class:'invalid_input'});
     Object.assign(result,{source_ref,coverage:{source:'commissioned-work-locality',all_cps_packets:false},
       lookup_status:'source_unavailable',matched_total:null});
+    result.execution_entry=projectExecutionEntry(result);
   }
   if(notebook!==null){
     if(!WORK_NOTEBOOKS.includes(notebook)||!/^principal:[A-Za-z0-9_.:-]+$/.test(principal_ref||'')||
@@ -283,9 +304,10 @@ export function projectNasaWork({workStore,rootStore,packet_ref=null,source_ref=
       .slice(0,30);
   }
   result.items=chosen.slice(0,Math.min(100,Math.max(1,Number.isSafeInteger(limit)?limit:30))).map(e=>{
-    try{return projectOne(local,root,e,!!packet_ref,observedAt,!!packet_ref||source_ref!==null)}
+    try{return projectOne(local,root,e,!!packet_ref||(source_ref!==null&&chosen.length===1),observedAt,!!packet_ref||source_ref!==null)}
     catch{return {packet_ref:e.topic.id,work_status:'unknown',error:'projection_failed'}}
   });
+  if(source_ref!==null)result.execution_entry=projectExecutionEntry(result);
   return result;
 }
 export function readNasaWork({workPath,rootPath,...options}={}){

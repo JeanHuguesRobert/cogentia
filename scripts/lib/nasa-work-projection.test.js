@@ -161,3 +161,25 @@ test('binding declarations require an exact packet reference and verified histor
  assert.equal(make([creation,declaration],[...parent,declaration,returned],options).items[0].binding_declarations.items[0].status,'conflicting_sources');
  assert.equal(make([creation,declaration]).items[0].binding_declarations,undefined);
 });
+
+
+test('exact source entry distinguishes terminal transport from unfinished work, and never authorizes replay',()=>{
+ const opts={principal_ref:'principal:jhn',source_ref:creation.payload.args.request.work_ref};
+ const terminal=event(3,'completed',{result:{work_complete:false,packet_status:'blocked'}});
+ const v=make([creation,assignment,terminal,...b],parent,opts);
+ assert.equal(v.execution_entry.status,'terminal_result');assert.equal(v.execution_entry.work_status,'blocked');
+ assert.equal(v.execution_entry.work_ref,id);assert.equal(v.execution_entry.next_treatment,'review_existing_result');
+ assert.equal(v.execution_entry.authority_granted,false);assert.equal(v.execution_entry.execution_performed,false);
+ assert.equal(v.items[0].result_detail.deliverable_manifest_status,'not_recorded');
+ assert.equal(make([creation,assignment,terminal,...b],parent.slice(0,1),opts).execution_entry.next_treatment,'reconcile_existing_result');
+ const idle=make([creation,assignment,b[0]],parent.slice(0,1),opts);
+ assert.equal(idle.execution_entry.status,'runtime_admission_required');
+ assert.equal(idle.execution_entry.claim_acquired,false);
+ assert.equal(make([creation,assignment,...b.slice(0,2)],parent.slice(0,1),opts).execution_entry.status,'existing_execution_or_reconciliation');
+ assert.equal(make([creation,assignment],[],opts).execution_entry.status,'assignment_or_funding_unconfirmed');
+ assert.equal(make(undefined,parent,{...opts,source_ref:opts.source_ref+'2'}).execution_entry.status,'not_observed');
+ assert.equal(projectNasaWork({workStore:null,...opts}).execution_entry.status,'source_unavailable');
+ const duplicate=structuredClone(creation);duplicate.topic.id=packet.replace(/1$/,'2');
+ assert.equal(make([creation,assignment,duplicate,...b],parent,opts).execution_entry.status,'multiple_matches');
+ assert.equal(projectNasaWork({workStore:store([creation],{bad:packet}),...opts}).execution_entry.status,'unverified_matches');
+});

@@ -21,6 +21,7 @@ import {createLocalConsentServer} from '../ops/jhn-consent-local-server.js';
 import {createCanonicalStandingMissionResolver} from './john-standing-mission-authority.js';
 import {createHostCapabilityRouter} from './host-capability-router.js';
 import {createMcpCore} from './cogentia-mcp-core.js';
+import {projectNasaWork} from './nasa-work-projection.js';
 import {receiveWorkTurnHandoff,WORK_TURN_HANDOFF} from './cop-work-turn-handoff.js';
 import {hostname} from 'node:os';
 import {createTwinCompositeRuntime} from './agent-composite-runtime.js';
@@ -38,7 +39,9 @@ function fixture(allowed=['host.process.run'],{packetPath=':memory:',rootPath=':
  const rootStore=createSqliteCopEventStore(rootPath),packetStore=createSqliteCopEventStore(packetPath);
  const key=generateKeyPairSync('ed25519'),pem=key.publicKey.export({type:'spki',format:'pem'});
  const proposal={kind:ROOT_MANDATE_KIND,mandate_id:REF,version:'v1',principal_ref:'principal:jhn',
-   logical_agent_ref:'agent:jhn',valid_from:'2026-11-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',
+   // The final host admission also checks the real wall clock. Keep this
+   // test-only signed mandate valid for the duration of a run after New Year.
+   logical_agent_ref:'agent:jhn',valid_from:'2026-11-01T00:00:00Z',valid_until:new Date(Math.max(Date.now(),now.getTime())+86400000).toISOString(),
    scope:{allowed_actions:allowed,forbidden_actions:[...RESERVED_ACTIONS],
      ...(allowed.includes('browser.chatgpt.turn')?{chatgpt_turn_policy:{origin:'https://chatgpt.com',browser_instance_id:'fracta2-hosted',operations:['submit_prompt','observe_result'],max_consecutive_turns:8,require_cop_result_receipt:true}}:{}),
      standing_operations:[{profile:'host.process-general/v1',capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'}]},
@@ -695,7 +698,10 @@ test('one semantic packet alternates real Unix and existing navigation gateway, 
    const extras={hostRouter:router,runCommissionedWork:dispatcher.run,missionAuthorityResolver:resolver};
    const env={COGENTIA_JHN_CANONICAL_READ_ENABLED:'1',COGENTIA_HOSTED_BROWSER_GATEWAY:base+'/assistant'};
    const core=createMcpCore(env,extras),disabled=createMcpCore({},extras);
-   const call=(x,c=core)=>c.callTool('cogentia_work_turn',{work_ref:a.packet_ref,...x},{auth:f.input.auth});
+   const entry=()=>projectNasaWork({workStore:f.packetStore,rootStore:f.rootStore,principal_ref:'principal:jhn',source_ref:plan.request.work_ref}).execution_entry;
+   const start=entry();assert.equal(start.status,'runtime_admission_required');assert.equal(start.work_ref,a.packet_ref);
+   // Use the canonical work identity obtained from the source lookup, not the Issue URL.
+   const call=(x,c=core)=>c.callTool('cogentia_work_turn',{work_ref:start.work_ref,...x},{auth:f.input.auth});
    const {capability:hostCap,...hostArgs}=plan.request.routes[0],{capability:navCap,...navArgs}=navRoute;
    const host={work_turn:{id:'host',kind:'act'},capability:hostCap,arguments:{...hostArgs,command:'hostname',timeout_ms:10000}};
    const nav={work_turn:{id:'nav',kind:'act'},capability:navCap,arguments:{...navArgs,timeout_ms:10000}};
@@ -781,6 +787,7 @@ test('one semantic packet alternates real Unix and existing navigation gateway, 
    assert.equal(closure.body.return_packet.yield.work_complete,true);
    assert.equal(closure.body.return_packet.yield.packet_status,'completed');
    const done=await call(finish);assert.equal(done.ok,true,JSON.stringify(done));
+   const terminalEntry=entry();assert.equal(terminalEntry.status,'terminal_result');assert.equal(terminalEntry.next_treatment,'review_existing_result');assert.equal(terminalEntry.work_ref,start.work_ref);assert.equal(terminalEntry.execution_performed,false);
    assert.equal(done.duplicate,true);
    assert.equal(done.task.status,'completed');
    assert.equal(done.turn_receipt.work_complete,true);

@@ -3,7 +3,7 @@ title: Continuations and Cognitive Packets — early agent briefing
 author: "Jean Hugues Noël Robert"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: 2026-08-12
-last_modified_at: 2026-12-31
+last_modified_at: 2027-01-01
 status: working-paper
 license: CC BY-SA 4.0
 document_role: operational
@@ -313,6 +313,9 @@ participation observations when the bounded Corpus Issue reader can retrieve
 it. A claim or a declaration does not prove live presence. No observation,
 unavailable source, conflicting histories and stale signals are distinct.
 Uninstrumented conversations remain outside the observed coverage.
+
+The exact source lookup now includes `execution_entry`. For one verified match it returns the actual COP `work_ref` (not the GitHub Issue URL), assignment, phase and budget status. A terminal transport with unfinished semantic work directs the handler to review or reconcile its existing result, not replay the Act. An idle funded match is only a candidate for the existing runtime admission, never an authorization. An ambiguous, missing or unverifiable match is not automatically selected. A unique match also exposes the existing narrow result detail (recorded completion criteria and verified receipt references where available); it does not reconstruct missing results. Use the same `cogentia_work_turn` and `cop.work.turn/v1` dispatcher, with its normal current authority, time, claim and accounting checks. The isolated mixed Unix/navigation test now starts from that source lookup, executes on its returned identity, recovers the same receipt after transport loss, and observes terminal result after finish. No new commissioning path or budget was created.
+
 
 ## CPS work handling: park, handoff, resume
 
