@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {resolveBoundPacketContext} from './packet-context.js';
+const ref='https://github.com/example/project/issues/42';
+const memory={revision:2,value:{work_ref:ref,summary:'old local summary',next:'old local next'}};
+const checkpoint={receipt_id:'latest',acquired:'current authoritative state',next_action:'current next'};
+const result={ok:true,packet_ref:ref,operation:'resume',issue_title:'Work',issue_state:'OPEN',latest_receipt:checkpoint,next_action:'current next',blocked_reason:null};
+test('bound entry reads current owning checkpoint instead of stale local summary',()=>{
+ let calls=0;
+ const p=resolveBoundPacketContext(memory,{resumePacket:r=>{calls++;assert.equal(r,ref);return result}});
+ assert.equal(calls,1);assert.equal(p.status,'checkpoint_found');assert.deepEqual(p.latest_receipt,checkpoint);
+ assert.equal(p.next_action,'current next');assert.equal(p.authority_granted,false);assert.equal(p.claim_acquired,false);
+ assert.equal(memory.value.summary,'old local summary');
+});
+test('unbound or unsupported references do not launch discovery or create a packet',()=>{
+ const never=()=>assert.fail('unexpected resume');
+ assert.equal(resolveBoundPacketContext(null,{resumePacket:never}).status,'unbound');
+ assert.equal(resolveBoundPacketContext({value:{work_ref:'work:fixture'}},{resumePacket:never}).status,'unsupported_reference');
+});
+test('failed, mismatched and checkpoint-free reads remain explicit',()=>{
+ for(const f of [()=>{throw Error('offline')},()=>({...result,packet_ref:ref+'3'}),()=>({...result,ok:false})])
+  assert.equal(resolveBoundPacketContext(memory,{resumePacket:f}).status,'unavailable');
+ assert.equal(resolveBoundPacketContext(memory,{resumePacket:()=>({...result,latest_receipt:null,next_action:null})}).status,'no_checkpoint');
+});

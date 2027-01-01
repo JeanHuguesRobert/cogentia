@@ -4,6 +4,7 @@ import {createGatewaySession} from '../lib/navigation-assistant/gateway-session.
 import {createTabMemoryStore,tabMemoryRef,tabMemoryRefs,locateTabMemory,briefTabMemories,projectDurableBrief,projectWorkDestinations} from '../lib/navigation-assistant/tab-memory.js';
 import {observeBrowserInventory,observeNavigatorConversationTurn,syncNavigatorConversationTurn,syncNavigatorBoundTurn} from '../lib/navigation-assistant/cognitive-navigator.js';
 import {tabSiteLabel} from '../lib/navigation-assistant/tab-location.js';
+import {resolveBoundPacketContext} from '../lib/navigation-assistant/packet-context.js';
 const [action,browserId='all',...args]=process.argv.slice(2);
 let session;
 try{
@@ -43,7 +44,7 @@ try{
  }catch(e){if(!durable)throw e;inventoryError=e.message;}
  if(browserId!=='all'&&inventories[0]?.status!=='connected')throw Error('browser_unavailable');
  const live=inventories.flatMap(b=>b.tabs.map(t=>({browser_id:b.browser_id,tab_id:t.id,title:String(t.title||'').slice(0,240),site:tabSiteLabel(t.url,{showLocation:false}),ref:tabMemoryRef(b.browser_id,t),refs:tabMemoryRefs(b.browser_id,t)}))).filter(t=>t.ref);
- const store=createTabMemoryStore();let result,coverage,turnSync,boundContext,workDestinations;
+ const store=createTabMemoryStore();let result,coverage,turnSync,boundContext,workDestinations,packetContext;
  if(durable&&conversation!==null){
   // Optional compound operation at the agent's ordinary entry to the
   // shared space. No other tab is inspected for turn content or metadata.
@@ -52,6 +53,13 @@ try{
   }catch(e){turnSync={status:'unavailable',reason:e.message,cursor_updated:false};}
  }
  if(durable&&binding!==null)boundContext=await syncNavigatorBoundTurn(session,inventories,binding,store);
+ // The explicitly addressed conversation entry also resumes its declared
+ // owning Issue. Ordinary unscoped briefs remain unchanged.
+ if(durable&&(binding!==null||conversation!==null)){
+  const located=conversation!==null?locateTabMemory(inventories,conversation,store):null;
+  const cell=boundContext?.memory??(located?.status==='exact'?located.memory:null);
+  packetContext=cell?resolveBoundPacketContext(cell):{status:'conversation_unresolved'};
+ }
  if(action==='turn'){result=await observeNavigatorConversationTurn(session,inventories,args[0],args[1]?JSON.parse(args[1]):null);}
  else if(action==='turn-sync'){result=await syncNavigatorConversationTurn(session,inventories,args[0],store,args[1]?JSON.parse(args[1]):{});}
  else if(action==='locate'){result=locateTabMemory(inventories,args[0],store);}
@@ -67,7 +75,7 @@ try{
   // remain usable on their exact original observed tab.
   if(!live.some(t=>t.refs.includes(ref)))throw Error('memory_target_not_live');
   if(action==='read')result=store.read(ref);else if(action==='history')result=store.history(ref);else result=store.patch(ref,JSON.parse(payload));}
- console.log(JSON.stringify({ok:true,browser_id:browserId,browsers:inventories.map(({tabs,...b})=>b),result,...(coverage?{coverage}:{}),...(turnSync?{turn_sync:turnSync}:{}),...(boundContext?{bound_context:boundContext}:{}),...(workDestinations?{work_destinations:workDestinations}:{})}));
+ console.log(JSON.stringify({ok:true,browser_id:browserId,browsers:inventories.map(({tabs,...b})=>b),result,...(coverage?{coverage}:{}),...(turnSync?{turn_sync:turnSync}:{}),...(boundContext?{bound_context:boundContext}:{}),...(workDestinations?{work_destinations:workDestinations}:{}),...(packetContext?{packet_context:packetContext}:{})}));
  }
 }catch(e){console.error(JSON.stringify({ok:false,error:e.message}));process.exitCode=1;}
 finally{session?.close();}
