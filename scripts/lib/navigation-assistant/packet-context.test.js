@@ -22,3 +22,27 @@ test('failed, mismatched and checkpoint-free reads remain explicit',()=>{
   assert.equal(resolveBoundPacketContext(memory,{resumePacket:f}).status,'unavailable');
  assert.equal(resolveBoundPacketContext(memory,{resumePacket:()=>({...result,latest_receipt:null,next_action:null})}).status,'no_checkpoint');
 });
+
+import {resolveRequestPacketContext} from './packet-context.js';
+const other='https://github.com/example/other/issues/7';
+const proposal={protocol:'cogentia.packet_relation_proposal.v1',read_only:true,candidates:[{packet_id:other,rank_signal:99}]};
+test('new request supplies candidates across packets without changing existing cell',()=>{
+ const out=resolveRequestPacketContext({memory,request:'different work'}, {resumePacket:r=>{assert.equal(r,ref);return result},discoverPackets:q=>{assert.equal(q,'different work');return proposal}});
+ assert.equal(out.packet_context.work_ref,ref);
+ assert.equal(out.packet_routing.status,'judgment_needed');assert.equal(out.packet_routing.discovery,proposal);
+ assert.equal(out.packet_routing.binding_changed,false);assert.equal(memory.value.work_ref,ref);
+});
+test('handler selection resumes the selected packet instead of the old one; unbound works too',()=>{
+ for(const cell of [memory,null]){
+  const out=resolveRequestPacketContext({memory:cell,selectedRef:other},{resumePacket:r=>{assert.equal(r,other);return {...result,packet_ref:other}},discoverPackets:()=>assert.fail('not needed')});
+  assert.equal(out.packet_context.work_ref,other);assert.equal(out.packet_routing.status,'selected_resumed');
+  assert.equal(out.packet_routing.previous_work_ref,cell?.value.work_ref??null);assert.equal(out.packet_routing.binding_changed,false);
+ }
+});
+test('unbound discovery, empty candidates and failures do not silently select or create',()=>{
+ const never=()=>assert.fail('unbound resume');
+ for(const [discoverPackets,status] of [[()=>proposal,'judgment_needed'],[()=>({...proposal,candidates:[]}),'no_candidate'],[()=>{throw Error('offline')},'discovery_unavailable'],[()=>({candidates:[]}),'discovery_unavailable']]){
+  const out=resolveRequestPacketContext({request:'some work'},{resumePacket:never,discoverPackets});
+  assert.equal(out.packet_context.status,'unbound');assert.equal(out.packet_routing.status,status);
+ }
+});

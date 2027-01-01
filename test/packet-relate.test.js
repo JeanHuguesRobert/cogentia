@@ -142,3 +142,20 @@ test('provider checkpoint discovers a packet absent from the stale issue cache a
   assert.equal(request.context.discovery.candidates[0].reference,ref);
   assert.ok(!fs.existsSync(path.join(root,'fixture.sqlite')));
 }));
+
+test('issue-only routing excludes research notes and nonpublic records from candidate ranking',()=>fixture(root=>{
+  write(root,'research/note.md','---\ntitle: Machine publication\n---\nMachine publication');
+  write(root,'.cogentia/issues/issues/issue-00045.md','---\ntitle: Machine publication\nissue_url: https://github.com/fixture/repo/issues/45\nstatus: open\n---\nMachine publication');
+  write(root,'.cogentia/issues/issues/issue-00046.md','---\ntitle: Machine publication\nissue_url: https://github.com/fixture/repo/issues/46\nvisibility: internal\n---\nMachine publication');
+  const report=relatePacket({text:'Machine publication',roots:[root],issuesOnly:true});
+  assert.deepEqual(report.candidates.map(c=>c.packet_id),['https://github.com/fixture/repo/issues/45']);
+}));
+
+test('all-repository issue discovery uses only public full registry members',()=>fixture(root=>{
+  const publicRoot=path.join(root,'public');const privateRoot=path.join(root,'private');const hiddenRoot=path.join(root,'hidden');
+  for(const [dir,n] of [[publicRoot,45],[privateRoot,46],[hiddenRoot,47]])
+    write(dir,'.cogentia/issues/issues/issue.md',`---\ntitle: Machine publication\nissue_url: https://github.com/fixture/repo/issues/${n}\n---\nMachine publication`);
+  write(root,'registry.json',JSON.stringify({repos:[{name:'public',path:'public'},{name:'private',path:'private',visibility:'private'},{name:'hidden',path:'hidden',public_presence:'hidden'}]}));
+  const report=JSON.parse(execFileSync(process.execPath,['scripts/cogentia.js','packet','relate','--registry',path.join(root,'registry.json'),'--all','--issues-only','--text','Machine publication','--json'],{encoding:'utf8'}));
+  assert.deepEqual(report.candidates.map(c=>c.packet_id),['https://github.com/fixture/repo/issues/45']);
+}));

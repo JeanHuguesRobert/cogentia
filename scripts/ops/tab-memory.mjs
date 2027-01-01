@@ -4,13 +4,21 @@ import {createGatewaySession} from '../lib/navigation-assistant/gateway-session.
 import {createTabMemoryStore,tabMemoryRef,tabMemoryRefs,locateTabMemory,briefTabMemories,projectDurableBrief,projectWorkDestinations} from '../lib/navigation-assistant/tab-memory.js';
 import {observeBrowserInventory,observeNavigatorConversationTurn,syncNavigatorConversationTurn,syncNavigatorBoundTurn} from '../lib/navigation-assistant/cognitive-navigator.js';
 import {tabSiteLabel} from '../lib/navigation-assistant/tab-location.js';
-import {resolveBoundPacketContext} from '../lib/navigation-assistant/packet-context.js';
+import {resolveRequestPacketContext} from '../lib/navigation-assistant/packet-context.js';
 const [action,browserId='all',...args]=process.argv.slice(2);
 let session;
 try{
  const durable=action==='brief'&&browserId==='all';
  const archived=browserId==='all'&&['read','history'].includes(action);
- let offset=0,conversation=null,binding=null;
+ let offset=0,conversation=null,binding=null,request=null,selectedRef=null;
+ // A handler can search from a supplied task description or resume its own
+ // explicit semantic selection, even before a conversation is linked.
+ if(durable)for(const [flag,assign] of [['--request',v=>{request=v}],['--packet',v=>{selectedRef=v}]]){
+  const i=args.indexOf(flag);if(i<0)continue;
+  if(i===args.length-1||args.filter(x=>x===flag).length!==1||!args[i+1].trim()||args[i+1].startsWith('--'))throw Error('invalid_'+flag.slice(2));
+  assign(args[i+1]);args.splice(i,2);
+ }
+ if(request!==null&&selectedRef!==null)throw Error('choose_request_discovery_or_selected_packet');
  if(durable&&args.includes('--conversation')){
   const index=args.indexOf('--conversation');
   if(index===args.length-1||args.filter(x=>x==='--conversation').length!==1)throw Error('exact_conversation_url_required');
@@ -28,7 +36,7 @@ try{
   offset=Number(args.pop());args.pop();
  }
  const validArgs=['turn','turn-sync'].includes(action)?args.length===1||args.length===2:durable?args.length<=1:archived&&action==='history'?args.length===1||args.length===2:args.length===({list:0,brief:0,locate:1,read:1,patch:2,history:1}[action]);
- if(!['list','brief','locate','read','patch','history','turn','turn-sync'].includes(action)||!/^[A-Za-z0-9._:-]{1,128}$/.test(browserId||'')||!validArgs)throw Error('usage: tab-memory.mjs list [BROWSER] | brief all [EXACT_WORK_REF] [--offset N] [--conversation EXACT_URL | --cell BROWSER REF] | brief BROWSER | locate BROWSER EXACT_URL | turn BROWSER EXACT_URL [PREVIOUS_JSON] | turn-sync BROWSER EXACT_URL [WATCH_OPTIONS_JSON] | read BROWSER|all REF | patch BROWSER REF JSON | history BROWSER|all REF [BEFORE (all only)]');
+ if(!['list','brief','locate','read','patch','history','turn','turn-sync'].includes(action)||!/^[A-Za-z0-9._:-]{1,128}$/.test(browserId||'')||!validArgs)throw Error('usage: tab-memory.mjs list [BROWSER] | brief all [EXACT_WORK_REF] [--offset N] [--conversation EXACT_URL | --cell BROWSER REF] [--request TEXT | --packet ISSUE_REF] | brief BROWSER | locate BROWSER EXACT_URL | turn BROWSER EXACT_URL [PREVIOUS_JSON] | turn-sync BROWSER EXACT_URL [WATCH_OPTIONS_JSON] | read BROWSER|all REF | patch BROWSER REF JSON | history BROWSER|all REF [BEFORE (all only)]');
  if(browserId==='all'&&action==='patch')throw Error('explicit_browser_required_for_cell');
  // Owner-level archival reads need neither a browser nor a live tab.
  // They use the same private store and admitted host-process route.
@@ -44,7 +52,7 @@ try{
  }catch(e){if(!durable)throw e;inventoryError=e.message;}
  if(browserId!=='all'&&inventories[0]?.status!=='connected')throw Error('browser_unavailable');
  const live=inventories.flatMap(b=>b.tabs.map(t=>({browser_id:b.browser_id,tab_id:t.id,title:String(t.title||'').slice(0,240),site:tabSiteLabel(t.url,{showLocation:false}),ref:tabMemoryRef(b.browser_id,t),refs:tabMemoryRefs(b.browser_id,t)}))).filter(t=>t.ref);
- const store=createTabMemoryStore();let result,coverage,turnSync,boundContext,workDestinations,packetContext;
+ const store=createTabMemoryStore();let result,coverage,turnSync,boundContext,workDestinations,packetContext,packetRouting;
  if(durable&&conversation!==null){
   // Optional compound operation at the agent's ordinary entry to the
   // shared space. No other tab is inspected for turn content or metadata.
@@ -55,10 +63,12 @@ try{
  if(durable&&binding!==null)boundContext=await syncNavigatorBoundTurn(session,inventories,binding,store);
  // The explicitly addressed conversation entry also resumes its declared
  // owning Issue. Ordinary unscoped briefs remain unchanged.
- if(durable&&(binding!==null||conversation!==null)){
+ if(durable&&(binding!==null||conversation!==null||request!==null||selectedRef!==null)){
   const located=conversation!==null?locateTabMemory(inventories,conversation,store):null;
   const cell=boundContext?.memory??(located?.status==='exact'?located.memory:null);
-  packetContext=cell?resolveBoundPacketContext(cell):{status:'conversation_unresolved'};
+  const resolved=resolveRequestPacketContext({memory:cell,request,selectedRef});
+  packetContext=!cell&&selectedRef===null&&(binding!==null||conversation!==null)?{status:'conversation_unresolved'}:resolved.packet_context;
+  packetRouting=resolved.packet_routing;
  }
  if(action==='turn'){result=await observeNavigatorConversationTurn(session,inventories,args[0],args[1]?JSON.parse(args[1]):null);}
  else if(action==='turn-sync'){result=await syncNavigatorConversationTurn(session,inventories,args[0],store,args[1]?JSON.parse(args[1]):{});}
@@ -75,7 +85,7 @@ try{
   // remain usable on their exact original observed tab.
   if(!live.some(t=>t.refs.includes(ref)))throw Error('memory_target_not_live');
   if(action==='read')result=store.read(ref);else if(action==='history')result=store.history(ref);else result=store.patch(ref,JSON.parse(payload));}
- console.log(JSON.stringify({ok:true,browser_id:browserId,browsers:inventories.map(({tabs,...b})=>b),result,...(coverage?{coverage}:{}),...(turnSync?{turn_sync:turnSync}:{}),...(boundContext?{bound_context:boundContext}:{}),...(workDestinations?{work_destinations:workDestinations}:{}),...(packetContext?{packet_context:packetContext}:{})}));
+ console.log(JSON.stringify({ok:true,browser_id:browserId,browsers:inventories.map(({tabs,...b})=>b),result,...(coverage?{coverage}:{}),...(turnSync?{turn_sync:turnSync}:{}),...(boundContext?{bound_context:boundContext}:{}),...(workDestinations?{work_destinations:workDestinations}:{}),...(packetContext?{packet_context:packetContext}:{}),...(packetRouting?{packet_routing:packetRouting}:{})}));
  }
 }catch(e){console.error(JSON.stringify({ok:false,error:e.message}));process.exitCode=1;}
 finally{session?.close();}

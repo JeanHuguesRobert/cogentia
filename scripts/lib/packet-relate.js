@@ -84,7 +84,7 @@ function observedIssueCandidates(snapshot,query){
  return found;
 }
 /** Strict suggestion-only contract; a score is a ranking signal, not an identity probability. */
-export function relatePacket({text,roots=[],limit=6,source='inline',maxFiles=3500,issueObservations=new Map()}={}){
+export function relatePacket({text,roots=[],limit=6,source='inline',maxFiles=3500,issueObservations=new Map(),issuesOnly=false}={}){
   if(typeof text!=='string'||!text.trim())throw new Error('Provide nonempty --text or --file content');
   const query=tokens(text.slice(0,12000));
   if(query.length<1)throw new Error('Input lacks searchable terms');
@@ -93,6 +93,7 @@ export function relatePacket({text,roots=[],limit=6,source='inline',maxFiles=350
     const root=path.resolve(rootArg);
     const observed=issueObservations.get(root);
     if(observed){found.push(...observedIssueCandidates(observed,query));scanned+=observed.issues.length;read+=observed.issues.length;}
+    if(issuesOnly&&observed)continue;
     for(const item of candidates(root,{providerIssues:!!observed}).slice(0,maxFiles)){
       scanned++;
       const file=typeof item==='string'?item:item.file;
@@ -108,7 +109,8 @@ export function relatePacket({text,roots=[],limit=6,source='inline',maxFiles=350
       }
       const m=meta(content,file);
       // No silent eligibility for private/non-public sources.
-      if(['private','confidential','restricted'].includes(normalize(m.visibility)))continue;
+      if(['private','confidential','restricted','internal','secret'].includes(normalize(m.visibility)))continue;
+      if(issuesOnly){try{parseIssueRef(m.id);}catch{continue;}}
       const head=tokens(`${m.title} ${m.id||''} ${rel}`);
       const body=tokens(content.slice(0,16000));
       const matches=query.filter(t=>body.includes(t)||head.includes(t));

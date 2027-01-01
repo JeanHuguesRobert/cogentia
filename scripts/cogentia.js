@@ -2137,15 +2137,27 @@ async function cmdPacketRelateOrCapsule() {
   const inline = valueFlag('--text');
   const file = valueFlag('--file');
   const source = file ? path.resolve(file) : 'inline';
-  if ((inline && file) || (!inline && !file)) throw new Error('Usage: cogentia packet relate --text "..." | --file <path> [--root <repo>] [--limit <n>] [--judgment-preview | --emit-continuation] [--json]');
+  if ((inline && file) || (!inline && !file)) throw new Error('Usage: cogentia packet relate --text "..." | --file <path> [--root <repo> | --all] [--issues-only] [--limit <n>] [--judgment-preview | --emit-continuation] [--json]');
   const input = file ? fs.readFileSync(source, 'utf8') : inline;
   const root = valueFlag('--root');
+  const all = takeFlag('--all');
+  const issuesOnly = takeFlag('--issues-only');
+  if (all && root) throw Error('Choose --all or --root');
   const limitRaw = valueFlag('--limit');
   const limit = limitRaw ? Number(limitRaw) : 6;
   if (!Number.isInteger(limit)||limit<1||limit>25)throw new Error('--limit must be an integer 1..25');
-  const roots = root ? [path.resolve(root)] : [process.cwd()];
   const issueObservations=new Map();
-  const ctx=tryLoadContext();
+  // The canonical registry is a sibling checkout on Fracta2; ancestor-only
+  // discovery misses it. Reuse the registry loader's established layout.
+  const located=findConfig();
+  let ctx=located.configPath&&fs.existsSync(located.configPath)?loadContext(located):null;
+  if(!located.configPath){
+    const {loadWeeklyRegistry}=await import('./lib/registry-context.js');
+    try{ctx=loadWeeklyRegistry(path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'));}catch{/* explicit fallback below */}
+  }
+  if(all&&!ctx)throw Error('Canonical registry required for --all');
+  const roots=all?ctx.repos.filter(r=>repoVisibility(r)==='public'&&repoPublicPresence(r)==='full').map(r=>path.resolve(r.path)):
+    [path.resolve(root||process.cwd())];
   // Reuse the registry's public admission and the existing committed backup.
   const selected=ctx?.repos.filter(r=>roots.some(root=>path.resolve(root)===path.resolve(r.path))&&repoVisibility(r)==='public'&&repoPublicPresence(r)==='full')||[];
   if(selected.length){
@@ -2157,7 +2169,7 @@ async function cmdPacketRelateOrCapsule() {
       }
     }catch{/* archive unavailable; local fallback is explicitly marked */}
   }
-  const report=relatePacket({text:input,roots,limit,source,issueObservations});
+  const report=relatePacket({text:input,roots,limit,source,issueObservations,issuesOnly});
   if (emit || preview) {
     if (!report.candidates.length) return output({ok:true,created:false,reason:'no_candidates',discovery:report},'No candidate: no judgment continuation emitted.');
     const request=packetRelateJudgmentRequest(report,{input,source,returnTo});
