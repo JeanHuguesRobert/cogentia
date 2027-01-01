@@ -7,7 +7,7 @@ visibility: public
 updated: "2027-01-01"
 source_of_truth: "repository files under projects/cogentia, and the referenced sources; this manifest points at them and does not replace them"
 target_identity: "https://cogentia.acorsica.org"
-target_identity_status: "n1 archive publicly verified and registry frozen on 2027-01-01; n2 preparing; reader-site convergence to be verified"
+target_identity_status: "n1 archive publicly verified and registry frozen on 2027-01-01; n2 preparing; reader-site convergence verified 2027-01-01T15:47:56Z"
 institutional_frame: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 
 architecture:
