@@ -39,3 +39,19 @@ test('conversation identity and comparison require observed metadata, not conten
  assert.equal(compareConversationBoundaries(idle('u',['r']),{state:'generating'}),'active');
  assert.equal(compareConversationBoundaries(idle('u',['r']),null),'unknown');
 });
+
+test('native binding title owns only its prefix and survives title replacements',async()=>{
+ const {projectConversationBindingTitle}=await import('./chatgpt-conversation.js');
+ const {runInNewContext}=await import('node:vm');
+ const location=new URL(url),window={},document={head:{},title:'Original'};
+ let cb;
+ class MutationObserver{constructor(fn){this.fn=fn;}observe(){cb=this.fn;}disconnect(){if(cb===this.fn)cb=null;}}
+ const run=needed=>runInNewContext('('+projectConversationBindingTitle.toString()+')('+JSON.stringify(location.href)+','+needed+')',{location,window,document,MutationObserver});
+ assert.equal(run(true).marked,true);assert.equal(document.title,'! Original');
+ document.title='Rewritten';cb();assert.equal(document.title,'! Rewritten');
+ run(true);assert.equal(document.title,'! Rewritten');
+ run(false);assert.equal(document.title,'Rewritten');assert.equal(cb,null);
+ document.title='! Personal';run(true);run(false);assert.equal(document.title,'! Personal');
+ document.title='[COGENTIA JUDGMENT - NE PAS INTERAGIR] | Job';run(true);assert.match(document.title,/^\[COGENTIA JUDGMENT/);
+ document.title='Next';run(true);location.pathname='/c/different';document.title='Different';cb();assert.equal(document.title,'Different');assert.equal(cb,null);
+});

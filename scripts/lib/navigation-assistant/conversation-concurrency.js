@@ -2,8 +2,9 @@
  * No independent work registry, new browser RPC, transcript capture or inference.
  */
 import {randomUUID} from 'node:crypto';
+import {tabMemoryRef,conversationBindingNeeded} from './tab-memory.js';
 import {observeBrowserInventory} from './cognitive-navigator.js';
-import {conversationIdentity,compareConversationBoundaries,readRenderedTurnBoundary,renderConversationConcurrency} from '../../../browser-stdlib/adapters/chatgpt-conversation.js';
+import {conversationIdentity,compareConversationBoundaries,readRenderedTurnBoundary,renderConversationConcurrency,projectConversationBindingTitle} from '../../../browser-stdlib/adapters/chatgpt-conversation.js';
 
 const key=t=>JSON.stringify([t.browser_id,t.id]);
 const identity=t=>conversationIdentity(t.url);
@@ -29,13 +30,13 @@ async function evaluate(s,t,fn,args){
  },10000);
 }
 
-// Use the existing native inventory and bridge events; only duplicate views
-// incur DOM observations. The repair poll also covers SPA history changes
+// Use the existing native inventory and bridge events. Only duplicate views
+// and changed title projections need page evaluations. The repair poll also covers SPA history changes
 // that do not emit a document navigation notification.
-export function createNavigatorConcurrencyObserver({connect,pollMs=5000,ttlMs=20000}={}){
+export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5000,ttlMs=20000}={}){
  if(typeof connect!=='function'||!Number.isInteger(pollMs)||pollMs<1000||!Number.isInteger(ttlMs)||ttlMs<2*pollMs)throw Error('invalid_concurrency_observer');
  let session=null,subscription='',running=null,stopped=true,timer=null,queued=false,activating=false;
- let projections=new Map();
+ let projections=new Map(),titles=new Map(),unwatch=null;
  let status={cycles:0,groups:0,views:0,rendered:0,last_outcome:'not_started'};
  function schedule(ms=pollMs){
   if(stopped)return;
@@ -77,7 +78,11 @@ export function createNavigatorConcurrencyObserver({connect,pollMs=5000,ttlMs=20
   if(session)return session;
   const s=await connect();session=s;subscription='';
   s.onEvent(event=>{
-   if(['page.navigationCompleted','page.activeChanged','page.tabRemoved'].includes(event.method)){wake();return;}
+   if(['page.navigationCompleted','page.activeChanged','page.tabRemoved','page.discardChanged'].includes(event.method)){
+    const p=event.params||{};
+    if(event.method!=='page.activeChanged')titles.delete(JSON.stringify([p.browser_instance_id,p.tab?.id??p.tabId]));
+    wake();return;
+   }
    if(event.method==='page.event'&&event.params?.event?.type==='click')void activate(event);
   });
   return s;
@@ -90,10 +95,34 @@ export function createNavigatorConcurrencyObserver({connect,pollMs=5000,ttlMs=20
   const fingerprint=JSON.stringify(scope);if(fingerprint===subscription)return;
   await s.call('events.unsubscribeAll');
   for(const [browser_instance_id,ids] of scope){
-   await s.call('events.subscribe',{browser_instance_id,methods:['page.navigationCompleted','page.activeChanged','page.tabRemoved']});
+   await s.call('events.subscribe',{browser_instance_id,methods:['page.navigationCompleted','page.activeChanged','page.tabRemoved','page.discardChanged']});
    for(let i=0;i<ids.length;i+=100)await s.call('events.subscribe',{browser_instance_id,methods:['page.event'],tabIds:ids.slice(i,i+100)});
   }
   subscription=fingerprint;
+ }
+ async function reconcileTitles(s,live){
+  if(!memory)return;
+  const tabs=live.filter(t=>identity(t)&&!String(t.title||'').startsWith('[COGENTIA JUDGMENT'));
+  let values;
+  try{values=memory.readMany([...new Set(tabs.map(t=>tabMemoryRef(t.browser_id,t)).filter(Boolean))]);}
+  catch{status.binding_titles={outcome:'memory_unavailable'};return;}
+  const next=new Map();let needed=0,deferred=0,applied=0,unavailable=0;
+  for(const t of tabs){
+   const ref=tabMemoryRef(t.browser_id,t),m=values.get(ref);
+   if(!m)continue;
+   const want=conversationBindingNeeded(m),k=key(t),prior=titles.get(k);
+   if(want)needed++;
+   if(t.discarded!==false){deferred++;continue;}
+   const marked=String(t.title||'').startsWith('! ');
+   if(prior?.url===t.url&&prior.want===want&&(want?marked:prior.marked===marked)){next.set(k,prior);applied++;continue;}
+   // Do not probe a normal linked tab just to confirm the absence of a prefix.
+   if(!want&&!marked&&!prior){next.set(k,{url:t.url,want,marked:false});applied++;continue;}
+   try{
+    const v=await evaluate(s,t,projectConversationBindingTitle,[want]);
+    if(v?.applied){next.set(k,{url:t.url,want,marked:v.marked===true});applied++;}else unavailable++;
+   }catch{unavailable++;}
+  }
+  titles=next;status.binding_titles={outcome:unavailable?'partial':'observed',needed,deferred,applied,unavailable};
  }
  async function cycle(){
   if(running)return running;
@@ -103,6 +132,7 @@ export function createNavigatorConcurrencyObserver({connect,pollMs=5000,ttlMs=20
     const s=await ensureSession(),inventory=await observeBrowserInventory(s);
     const groups=concurrentConversationGroups(inventory),targets=groups.flat(),live=observed(inventory);
     await subscribe(s,inventory,groups);
+    await reconcileTitles(s,live);
     const previous=projections,next=new Map();let rendered=0;
     for(const group of groups){
      const boundaries=new Map();
@@ -133,11 +163,11 @@ export function createNavigatorConcurrencyObserver({connect,pollMs=5000,ttlMs=20
     projections=next;
     status={...status,groups:groups.length,views:targets.length,rendered,last_outcome:rendered===targets.length?'observed':'partial'};
    }catch{
-    session?.close();session=null;subscription='';projections=new Map();
+    session?.close();session=null;subscription='';projections=new Map();titles=new Map();
     status.last_outcome='unavailable';
    }finally{status.cycles++;status.last_cycle_at=new Date().toISOString();}
   })();
   try{await running;}finally{running=null;const soon=queued;queued=false;schedule(soon?200:pollMs);}
  }
- return {cycle,start(){if(!stopped)return;stopped=false;void cycle();},stop(){stopped=true;clearTimeout(timer);session?.close();session=null;projections=new Map();},status(){return {...status,running:!stopped};}};
+ return {cycle,start(){if(!stopped)return;stopped=false;try{unwatch=memory?.watchChanges?.(wake);}catch{}void cycle();},stop(){stopped=true;unwatch?.();unwatch=null;clearTimeout(timer);session?.close();session=null;projections=new Map();},status(){return {...status,running:!stopped};}};
 }

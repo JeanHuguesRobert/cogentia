@@ -86,7 +86,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     restMs:Number(process.env.NAVIGATOR_TURN_REST_MS??60000),
     waitMs:Number(process.env.NAVIGATOR_TURN_WATCH_MS??10000),
     pollMs:Number(process.env.NAVIGATOR_TURN_POLL_MS??10000)}):null;
-  const concurrencyObserver=managed?createNavigatorConcurrencyObserver({connect}):null;
+  const concurrencyObserver=managed?createNavigatorConcurrencyObserver({connect,memory}):null;
   const release=managed?execFileSync('git',['rev-parse','HEAD'],{cwd:new URL('../../',import.meta.url),encoding:'utf8'}).trim():'development';
   const {server,token,generation}=createNavigatorServer({navigator,release,turnObserver,concurrencyObserver,workGraph:managed?createWorkGraphClient():null,attentionReader:managed?createAttentionReader():null,...(config?{token:config.token,panelOrigins:config.panel_origins||[]}:{} )});
   if(turnObserver){server.once('listening',()=>turnObserver.start());server.once('close',()=>turnObserver.stop());}

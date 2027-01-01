@@ -27,6 +27,11 @@ export function tabMemoryRef(browserId,tab){
  const canonical=canonicalConversationUrl(tab.url);
  return canonical?createHash('sha256').update(JSON.stringify(['chatgpt-conversation:v1',canonical])).digest('hex'):legacy;
 }
+// Same completeness criterion for both Navigator surfaces and native titles.
+export function conversationBindingNeeded(memory){
+ const v=memory?.value;
+ return !v||!['work_ref','summary','next'].every(k=>typeof v[k]==='string'&&v[k].trim().length>0);
+}
 export function tabMemoryRefs(browserId,tab){
  return [...new Set([tabMemoryRef(browserId,tab),legacyTabMemoryRef(browserId,tab)].filter(Boolean))];
 }
@@ -122,7 +127,14 @@ export function createTabMemoryStore(root='/srv/cogentia/state'){
   if(!rows.length)return empty();
   return {revision:rows[0].revision,value:JSON.parse(rows[0].value),recent:rows.map(({value,...e})=>({...e,patch:JSON.parse(e.patch)}))};
  }
- return {read(ref){const db=open();try{return read(db,ref)}finally{db?.close()}},
+ return {watchChanges(callback){
+  // SQLite commits can come from independent CLI processes. Watch the
+  // existing journal directory; the ordinary repair poll covers missed events.
+  const watcher=fs.watch(root,{persistent:false},(_event,name)=>{
+   if(name&&String(name).startsWith('tab-memory.sqlite'))callback();
+  });
+  watcher.on('error',()=>watcher.close());return ()=>watcher.close();
+ },read(ref){const db=open();try{return read(db,ref)}finally{db?.close()}},
  // A bounded view of the existing append-only journal. Exact work lookup
  // also retains earlier checkpoints if a conversation later changes work.
  brief({work_ref=null,limit=100,offset=0}={}){

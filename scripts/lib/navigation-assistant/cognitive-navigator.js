@@ -2,7 +2,7 @@
 import {conversationQuiescent} from './tab-regulation.js';
 import {projectConversationGraph} from './conversation-graph.js';
 import {tabSiteLabel} from './tab-location.js';
-import {tabMemoryRef,tabMemoryRefs,projectDurableBrief,metacognitiveOpportunity} from './tab-memory.js';
+import {tabMemoryRef,tabMemoryRefs,projectDurableBrief,metacognitiveOpportunity,conversationBindingNeeded} from './tab-memory.js';
 import {createHash} from 'node:crypto';
 import {isConversationUrl,readRenderedTurnBoundary,conversationDownloadCode} from '../../../browser-stdlib/adapters/chatgpt-conversation.js';
 
@@ -74,7 +74,7 @@ export function createNavigator({browserId='all',connect,memory=null}){
   let refs=new Map(),values=new Map(),memoryError=null;
   if(memory){try{refs=new Map(observed.map(t=>[tabKey(t.browser_id,t.id),tabMemoryRef(t.browser_id,t)]));values=memory.readMany([...new Set([...refs.values()].filter(Boolean))]);}catch(e){memoryError=e.message;}}
   const groups=projectNavigator(observed.map(t=>({...t,memory:values.get(refs.get(tabKey(t.browser_id,t.id)))})),options);
-  if(memory&&!memoryError)for(const g of groups)for(const t of g.tabs){t.memory_ref=refs.get(tabKey(t.browser_id,t.id))||null;t.memory=t.memory_ref?values.get(t.memory_ref):null;if(t.conversation_export&&t.memory)t.binding_needed=!t.work_ref||!t.memory.value?.summary||!t.memory.value?.next;}
+  if(memory&&!memoryError)for(const g of groups)for(const t of g.tabs){t.memory_ref=refs.get(tabKey(t.browser_id,t.id))||null;t.memory=t.memory_ref?values.get(t.memory_ref):null;if(t.conversation_export&&t.memory)t.binding_needed=conversationBindingNeeded(t.memory);}
   let durableMemory=null;
   if(memory&&browserId==='all'&&!memoryError){try{
    const live=observed.map(t=>({browser_id:t.browser_id,tab_id:t.id,title:String(t.title||'').slice(0,240),site:tabSiteLabel(t.url,{showLocation:false}),refs:tabMemoryRefs(t.browser_id,t)}));

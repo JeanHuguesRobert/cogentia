@@ -53,3 +53,32 @@ test('Core observes only duplicates, reuses injected renderer, trusts native cli
  }finally{observer.stop();}
  assert.equal(closed,1);
 });
+
+test('title projection uses shared binding, journal events and never probes suspended tabs',async()=>{
+ const {tabMemoryRef}=await import('./tab-memory.js');
+ const url='https://chatgpt.com/c/12345678-1234-1234-1234-123456789abc';
+ const x={...a,url,title:'Original',discarded:false},y={...b,url:url+'?src=history_search',title:'Original',discarded:true};
+ let tabs=[x,y],listener,changed,linked=false,attempts=[];
+ const memory={readMany(refs){assert.equal(refs.length,1);return new Map([[refs[0],{value:linked?{work_ref:'work:fixture',summary:'Tested',next:'Resume'}:{}}]]);},watchChanges(fn){changed=fn;return ()=>{changed=null;}}};
+ const session={onEvent(fn){listener=fn;},close(){},async withTabLease(_b,_id,fn){return fn(this);},async call(m,p={}){
+  if(m==='browser.instances')return {browsers:['thinkpad','hosted'].map(browser_instance_id=>({registered:true,browser_instance_id,extension_version:'1.0.37'}))};
+  if(m==='tabs.list')return {tabs:tabs.filter(t=>t.browser_id===p.browser_instance_id)};
+  if(m.startsWith('events.'))return {};
+  const t=tabs.find(t=>t.browser_id===p.browser_instance_id&&t.id===p.tabId);
+  assert.equal(t.discarded,false);
+  if(p.code.includes('function projectConversationBindingTitle')){
+   const want=p.code.endsWith(',true)');attempts.push([t.browser_id,want]);t.title=want?'! Original':'Original';return {tab:t,value:{applied:true,marked:want}};
+  }
+  return {tab:t,value:null};
+ }};
+ const observer=createNavigatorConcurrencyObserver({connect:async()=>session,memory,pollMs:5000,ttlMs:20000});
+ try{
+  assert.equal(tabMemoryRef(x.browser_id,x),tabMemoryRef(y.browser_id,y));
+  observer.start();await observer.cycle();assert.deepEqual(attempts,[['thinkpad',true]]);
+  assert.equal(observer.status().binding_titles.deferred,1);
+  await observer.cycle();assert.equal(attempts.length,1);
+  linked=true;changed();await delay(400);assert.deepEqual(attempts,[['thinkpad',true],['thinkpad',false]]);
+  linked=false;y.discarded=false;listener({method:'page.discardChanged',params:{browser_instance_id:y.browser_id,tab:{id:y.id,discarded:false}}});
+  await delay(400);assert.equal(attempts.filter(([b,w])=>b==='hosted'&&w).length,1);
+ }finally{observer.stop();}
+});

@@ -12,6 +12,7 @@ import {createNavigationGateway} from './ops/navigation-assistant-gateway.js';
 import {createGatewaySession} from './lib/navigation-assistant/gateway-session.js';
 import {createNavigator} from './lib/navigation-assistant/cognitive-navigator.js';
 import {createNavigatorServer} from './ops/cognitive-navigator.mjs';
+import {createTabMemoryStore,tabMemoryRef} from './lib/navigation-assistant/tab-memory.js';
 import {createNavigatorConcurrencyObserver} from './lib/navigation-assistant/conversation-concurrency.js';
 const stage=await fs.mkdtemp(path.join(os.tmpdir(),'cognitive-switch-fixture-'));
 const root=fileURLToPath(new URL('../browser-extension/',import.meta.url));
@@ -151,7 +152,7 @@ try{
    const tab=await sw(`chrome.tabs.create({url:${JSON.stringify(initial)},active:true})`);
    const target=await until(async()=>(await targets()).find(t=>t.url===initial),'fixture target '+branch);
    const id=await attach(target);
-   const url='https://chatgpt.com/c/cogentia-local-fixture?branch='+branch;
+   const url='https://chatgpt.com/c/12345678-1234-1234-1234-123456789abc?'+(branch==='A'?'src=history_search':'utm_source=chatgpt.com');
    const html='<html><head><title>Dynamic fixture '+branch+'</title></head><body><main><div><h4 data-conversation-role="user" data-message-id="u1">Question</h4><div data-user-message-bubble>Question avec accent é</div></div><div data-chatgpt-search-message-ids="r-'+branch+'"><h4 data-conversation-role="assistant">Response</h4><div data-response-body>Réponse dynamique</div></div><textarea id="prompt-textarea"></textarea></main></body></html>';
    fixtures.set(id,{url,html});
    await send('Fetch.enable',{patterns:[{urlPattern:'*'}]},id);
@@ -187,10 +188,28 @@ try{
  assert.equal((await post(base)).status,409);
  assert.equal((await session.call('browser.instances')).browsers[0].extension_version,manifest.version);
  console.log('PASS: Core dynamic Markdown export through actual authenticated HTTP/Gateway, source-browser download on disk, no tab activation or extension reload');
- observer=createNavigatorConcurrencyObserver({connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000}),pollMs:1000,ttlMs:10000});
+ const memoryDir=path.join(stage,'memory');await fs.mkdir(memoryDir,{mode:0o700});
+ const memory=createTabMemoryStore(memoryDir);
+ observer=createNavigatorConcurrencyObserver({connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000}),memory,pollMs:1000,ttlMs:10000});
  observer.start();
  const warning=await until(async()=>{const v=await banner(b.id);return v?.text.includes('Risque de fork')?v:null;},'different rendered boundaries warning');
  assert.equal(await ev(b.id,"document.querySelector('[data-cogentia-conversation-concurrency]').getAttribute('data-cogentia-conversation-concurrency')"),'core');
+ const nativeTitles=()=>session.call('tabs.list',{browser_instance_id:'concurrency-fixture'}).then(r=>r.tabs.filter(t=>[a.tab.id,b.tab.id].includes(t.id)));
+ await until(async()=>{const t=await nativeTitles();return t.length===2&&t.every(t=>t.title.startsWith('! '));},'both native title markers');
+ assert.equal((await active()).id,b.tab.id);
+ await ev(a.id,"document.title='Provider rewrite';true");
+ await until(async()=>(await nativeTitles()).find(t=>t.id===a.tab.id)?.title==='! Provider rewrite','inactive title rewritten');
+ await ev(a.id,"const n=document.createElement('title');n.textContent='Replacement title';document.querySelector('title').replaceWith(n);true");
+ await until(async()=>(await nativeTitles()).find(t=>t.id===a.tab.id)?.title==='! Replacement title','title element replaced');
+ const titleTab=(await nativeTitles()).find(t=>t.id===a.tab.id);
+ const ref=tabMemoryRef('concurrency-fixture',titleTab);
+ memory.patch(ref,{revision:0,patch:{work_ref:'work:fixture',summary:'Qualified',next:'Resume'},declared_author:'Fixture'});
+ await until(async()=>{const t=await nativeTitles();return t.length===2&&t.every(t=>!t.title.startsWith('! '));},'shared binding removes both markers');
+ await ev(a.id,"document.title='After binding';true");
+ await until(async()=>(await nativeTitles()).find(t=>t.id===a.tab.id)?.title==='After binding','bound title stays normal');
+ assert.equal((await active()).id,b.tab.id);
+ console.log('PASS: native active/inactive titles, provider rewrite and title replacement, shared binding removes prefix without changing the active tab');
+
  // The projected warning must evolve without a browser-extension release.
  await ev(b.id,"document.querySelector('[data-chatgpt-search-message-ids]').setAttribute('data-chatgpt-search-message-ids','r-A');true");
  await until(async()=>{const v=await banner(b.id);return v?.text.includes('plusieurs instances');},'same-boundary projection');

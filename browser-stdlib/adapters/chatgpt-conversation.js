@@ -155,3 +155,35 @@ export function conversationDownloadCode(expectedUrl){
    return {requested:true,count:result.count,failed:result.failed};
  }.toString()+')('+[JSON.stringify(expectedUrl),readRenderedConversation.toString(),conversationMarkdown.toString(),requestMarkdownDownload.toString()].join(',')+')';
 }
+
+// Native title projection only. Inspired by the Judgment title observer in
+// browser-chatgpt-turn.js; own only the prefix we actually add.
+export function projectConversationBindingTitle(expectedUrl,needed){
+ if(location.href!==expectedUrl||!document.head)return {applied:false};
+ const key='__cogentiaBindingTitle',prefix='! ',judgment='[COGENTIA JUDGMENT';
+ const old=window[key];
+ if(old){old.observer.disconnect();old.restore();delete window[key];}
+ if(!needed||document.title.startsWith(judgment))return {applied:true,marked:document.title.startsWith(prefix)};
+ const route=location.origin+location.pathname;
+ let owned=null,base=null;
+ function restore(){
+  if(owned!==null&&document.title===owned)document.title=base;
+  owned=null;base=null;
+ }
+ function label(){
+  if(location.origin+location.pathname!==route||document.title.startsWith(judgment)){
+   observer.disconnect();restore();if(window[key]?.observer===observer)delete window[key];return;
+  }
+  const current=document.title;
+  if(current===owned)return;
+  // A pre-existing exclamation is the author's, not ours.
+  owned=null;base=null;
+  if(current.startsWith(prefix))return;
+  base=current;owned=prefix+current;document.title=owned;
+ }
+ const observer=new MutationObserver(label);
+ window[key]={observer,restore};
+ observer.observe(document.head,{childList:true,characterData:true,subtree:true});
+ label();
+ return {applied:true,marked:document.title.startsWith(prefix)};
+}

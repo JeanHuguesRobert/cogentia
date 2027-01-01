@@ -2548,3 +2548,36 @@ Reality Test: isolated Chromium, loopback Gateway, real discard and wake
 notification, URL preserved and native replacement ID handled. The Core
 fixture checks ChatGPT-only targeting, draft refusal, stable memory identity
 and missing-binding proposal. No Principal conversation was discarded.
+
+### Native title marker for incomplete cognitive binding (1 January 2027; #341)
+
+The Principal asks for an immediate native-tab indication of saved ChatGPT
+conversations that still need their cooperative binding: `! ` precedes
+the rendered document title. Use exactly the existing Navigator binding
+criterion (nonempty work_ref, summary and next in the current cell), not
+a separate registry or a guess from the title. A Turn cursor alone is
+not a completed binding. The same predicate drives the two Core views.
+
+The existing resident concurrency observation cycle joins native inventory
+with current cells, including known conversation URL normalization.
+Navigation, natural wake/discard events and changes in the existing SQLite
+journal wake the same cycle; its existing repair poll covers missed events.
+Only new/changed title projections are evaluated. The dynamic adapter
+uses the title-observer technique from browser-chatgpt-turn.js, observes
+the head so replacement of the title element is covered, restores only
+its own prefix and stops on a different conversation path. The provider
+conversation name is never edited. Keep a pre-existing user exclamation
+and the native Judgment warning intact. The observation skips discarded
+or unknown-residency tabs, and does not activate or reload them; their
+marker is reconciled on natural wake. If the memory is unavailable do
+not invent a missing binding. No new extension version, browser API,
+service, inference, or persistent marker store.
+
+Qualification: targeted tests for shared identity, binding changes,
+journal-event wakeup and suspended tabs; real isolated Chromium/Gateway
+test reads the actual native titles of active and inactive synthetic
+ChatGPT documents, replaces the title element and title text, adds one
+shared binding, observes both markers removed, and confirms unchanged
+active tab. Existing native discard/wake, export, panel and concurrency
+fixtures continue to pass. Actual deployed-browser observations are
+separate from fixture qualification.
