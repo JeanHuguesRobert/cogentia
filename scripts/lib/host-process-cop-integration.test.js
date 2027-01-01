@@ -21,7 +21,7 @@ test('normal host process uses the verified standing mission and records a recei
   try{
     const result=await router.invoke('host.process.run',{command:'printf MISSION_OK'},{
       actor:'agent:test',principal:'principal:test',mandate:'mandate:test',
-      auth:{actor:'agent:test',principal_ref:'principal:test',mandate_ref:'mandate:test'},
+      auth:{actor:'agent:test',principal_ref:'principal:test',mandate_ref:'mandate:test',lockers:{private:{write:true}}},
       target:'node:fixture',provider:'unix-process',
     });
     assert.equal(result.ok,true);

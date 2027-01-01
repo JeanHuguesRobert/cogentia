@@ -7,6 +7,7 @@ import net from 'node:net';
 import {createSqliteCopEventStore} from '../../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
 import {recordMandateDeclaration} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {recordExecutionBudgetGrant} from '../../../inseme/packages/cop-core/src/execution-budget.js';
+import {STANDING_ADMIN_PROFILE} from '../lib/john-standing-host-policy.js';
 
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cop-route-'));
 const cop=path.join(dir,'cop.sqlite');
@@ -26,10 +27,7 @@ function fixture(){
  const mandate='mandate:jhn:john-root',budget='budget:'+mandate;
  recordMandateDeclaration(store,{mandate_id:mandate,version:'v15',principal_ref:'principal:jhn',
    logical_agent_ref:'agent:jhn',valid_from:'2026-11-06T00:00:00Z',valid_until:'2027-11-06T00:00:00Z',
-   scope:{allowed_actions:['host.process.run'],standing_operations:[{
-     profile:'john-standing-host.v2',capability:'host.process.run',target:'node:fracta2',
-     provider:'unix-process',execution_mode:'super'
-   }]}});
+   scope:{allowed_actions:['host.process.run'],standing_operations:[{...STANDING_ADMIN_PROFILE}]}});
  recordExecutionBudgetGrant(store,{budget_id:budget,mandate_ref:mandate,principal_ref:'principal:jhn',
    limits:{max_steps:12}});
  return {store,mandate,budget};
@@ -52,6 +50,7 @@ test('MCP router -> Mandat -> réservation COP -> broker -> acte -> règlement',
    providerName:'unix-process',cacheKey:'cop-end-to-end',
    privilegedExecutor:createSuperCopClient({socket:sock})
  });
+ try{
  const script='printf ROUTE_COP_OK';
  const target='node:fracta2';
  const prepared=reserveProposedSuperEffect({
@@ -64,7 +63,6 @@ test('MCP router -> Mandat -> réservation COP -> broker -> acte -> règlement',
    provider:'unix-process',reservation_id:prepared.reservation_id,
    auth:{lockers:{private:{write:true},public:{write:true}}}
  };
- try{
    const result=await router.invoke('host.process.run',{command:script,execution_mode:'super'},ctx);
    assert.equal(result.ok,true,JSON.stringify(result));
    assert.equal(result.stdout,'ROUTE_COP_OK');

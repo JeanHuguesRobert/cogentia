@@ -58,7 +58,7 @@ export function buildEffectPayload(
       target: typeof target === "string" ? target : target?.node || "node:local",
       command: args.command || "",
       args: args.args || [],
-      timeout_ms: args.timeout_ms ?? null,
+      timeout_ms: args.timeout_ms ?? (args.execution_mode === "super" ? 120000 : null),
       execution_mode: args.execution_mode ?? "normal",
       provider: provider || null,
     };

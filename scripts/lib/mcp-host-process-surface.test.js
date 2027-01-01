@@ -12,7 +12,10 @@ test('normal MCP surface publishes host process only in protected catalog', asyn
   const oauth = createMcpCore({ COGENTIA_MCP_VIEW:'public', COGENTIA_MCP_OAUTH_ISSUER:'https://issuer.example' });
   const listed = await oauth.handleJsonRpc({jsonrpc:'2.0',id:1,method:'tools/list',params:{}});
   const item = listed.result.tools.find(t => t.name === name);
-  assert.deepEqual(item.securitySchemes[0].scopes, ['cogentia.mutate']);
+  assert.equal(item, undefined, 'public OAuth discovery must not expose operator tools');
+  const operator = createMcpCore({ COGENTIA_MCP_VIEW:'full', COGENTIA_ADMIN_TOKEN:'fixture', COGENTIA_MCP_ALLOW_MUTATE:'1', COGENTIA_MCP_OAUTH_ISSUER:'https://issuer.example' });
+  const operatorListed = await operator.handleJsonRpc({jsonrpc:'2.0',id:1,method:'tools/list',params:{}});
+  assert.deepEqual(operatorListed.result.tools.find(t=>t.name===name).securitySchemes[0].scopes, ['cogentia.mutate']);
 });
 
 test('normal MCP surface denies unauthenticated process invocation before provider', async () => {
@@ -40,9 +43,10 @@ test('governed surface admits new bounds without public execution', async () => 
   const run = core.tools.find(t => t.name === 'cogentia_host_process_run');
   assert.equal(run.inputSchema.properties.command.maxLength, 32768);
   assert.equal(run.inputSchema.properties.timeout_ms.maximum, 120000);
-  assert.match(run.description, /verified standing mission or an exact payload-bound effect grant/);
+  assert.match(run.description, /Super requires a reservation_id/);
   assert.match(run.inputSchema.properties.mandate.description, /Normally omit/);
-  assert.match(run.inputSchema.properties.side_effect_authorization.description, /complete minted authorization object verbatim/);
+  assert.match(run.inputSchema.properties.reservation_id.description, /canonical COP budget reservation/);
+  assert.equal(run.inputSchema.properties.side_effect_authorization, undefined);
   const anonymous = createMcpCore({COGENTIA_MCP_VIEW:'public'});
   assert.ok(!anonymous.tools.some(t=>t.name==='cogentia_host_process_run'));
 });
