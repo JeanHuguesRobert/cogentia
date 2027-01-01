@@ -52,29 +52,39 @@ export function projectIssue({repository,issue,comments},observedAt){
  const url=issue.html_url||issue.url;
  const node={id,url,kind:'packet',constitution:'constituted',observation:'observed',label:String(issue.title||'').slice(0,240),state:String(issue.state||'').toLowerCase(),
   repository:repo,updated_at:issue.updated_at||issue.updatedAt||null,observed_at:observedAt,source:url};
- const locals=new Map(),edges=new Map(),candidates=new Map();
- function observe(body,source){
+ const locals=new Map(),edges=new Map(),candidates=new Map(),history=[];
+ const sourceDates=record=>({source_created_at:record.created_at??record.createdAt??null,
+  source_updated_at:record.updated_at??record.updatedAt??null,observed_at:observedAt});
+ function observe(body,source,record){
   const d=parseDeclaration(body,id);
   if(d){
-   if(d.op==='declare')locals.set(d.subject,{id:d.subject,kind:'packet',constitution:'potential',observation:'observed',label:d.label,declared_state:d.state??null,
-      repository:repo,owner_ref:id,source,observed_at:observedAt});
-   else{
-    const key=relationKey(d.subject,d.predicate,d.object);
+   const dates=sourceDates(record);let effective_change;
+   if(d.op==='declare'){
+    const prior=locals.get(d.subject);
+    effective_change=!prior||prior.label!==d.label||prior.declared_state!==(d.state??null);
+    locals.set(d.subject,{id:d.subject,kind:'packet',constitution:'potential',observation:'observed',label:d.label,declared_state:d.state??null,
+      repository:repo,owner_ref:id,source,...dates});
+   }else{
+    const key=relationKey(d.subject,d.predicate,d.object),prior=edges.has(key);
+    effective_change=d.op==='relate'?!prior:prior;
     if(d.op==='unrelate')edges.delete(key);
-    else edges.set(key,{subject:d.subject,predicate:d.predicate,object:d.object,source,epistemic_status:'declared'});
+    else edges.set(key,{subject:d.subject,predicate:d.predicate,object:d.object,source,epistemic_status:'declared',...dates});
    }
+   // Reconstruct from the declarations actually visible today. The dates
+   // belong to the source records, not invented dates of semantic validity.
+   history.push({...d,source,...dates,effective_change});
    return;
   }
   for(const target of references(body,repo))if(target!==id&&!candidates.has(target))
    candidates.set(target,{subject:id,predicate:'potential_reference',object:target,source,epistemic_status:'candidate_unverified'});
  }
- observe(issue.body,url);
+ observe(issue.body,url,issue);
  for(const c of [...comments].sort((a,b)=>String(a.created_at||a.createdAt||'').localeCompare(String(b.created_at||b.createdAt||''))||Number(a.id||0)-Number(b.id||0))){
   const source=c.html_url||c.url;
-  if(typeof source==='string'&&source.startsWith(url+'#issuecomment-'))observe(c.body,source);
+  if(typeof source==='string'&&source.startsWith(url+'#issuecomment-'))observe(c.body,source,c);
  }
  return {node,locals:[...locals.values()],edges:[...edges.values()],candidates:[...candidates.values()],
-  comment_count:comments.length};
+  comment_count:comments.length,history};
 }
 async function gh(args){
  const {stdout}=await exec('gh',args,{encoding:'utf8',timeout:45000,maxBuffer:64*1024*1024,env:{...process.env,GH_PROMPT_DISABLED:'1'}});
@@ -183,7 +193,18 @@ export function projectWorkGraph(rows,coverage,admitted,{scope='public',id=null,
   if(!nodes.has(id))return {ok:false,error:'not_observed'};
   if(direction&&!['upstream','downstream'].includes(direction))throw Error('invalid_direction');
   if(direction)return {ok:true,...lookup,entity:nodes.get(id),...((direction==='upstream'?upstream:downstream)(relations,id,{depth})),coverage:meta,complete:report.complete};
-  return {ok:true,...lookup,entity:nodes.get(id),incoming:relations.filter(r=>r.object===id),outgoing:relations.filter(r=>r.subject===id),coverage:meta,complete:report.complete};
+  // History is an exact-node view, not another active edge set. Retractions
+  // survive reconstruction; Janus still traverses only current relations.
+  const declaration_history=[];
+  for(const row of rows.values())for(const h of row.history||[]){
+   if(!visible(h.subject)||h.object&&!visible(h.object))continue;
+   const subject=canonical(h.subject),object=h.object?canonical(h.object):null;
+   if(subject!==id&&object!==id)continue;
+   declaration_history.push({...h,public_visibility:combinePublicVisibility(visibilityOf(h.subject),visibilityOf(h.object||h.subject),nodes.get(subject)?.public_visibility??visibilityOf(h.subject),object?(nodes.get(object)?.public_visibility??visibilityOf(h.object)):visibilityOf(h.subject)),
+    ...(subject!==h.subject?{projected_subject:subject}:{}),...(object&&object!==h.object?{projected_object:object}:{})});
+  }
+  declaration_history.sort((a,b)=>String(a.source_created_at??'').localeCompare(String(b.source_created_at??''))||a.source.localeCompare(b.source,undefined,{numeric:true}));
+  return {ok:true,...lookup,entity:nodes.get(id),incoming:relations.filter(r=>r.object===id),outgoing:relations.filter(r=>r.subject===id),declaration_history,coverage:meta,complete:report.complete};
  }
  if(detail==='summary'){delete report.entities;delete report.relations;}
  return report;

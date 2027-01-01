@@ -783,6 +783,23 @@ to the same work, with the original relation sources and materialization
 comment retained. A closed owner is retrieved only when explicitly referenced
 and needed. Conflicting or unobserved incarnations remain distinct rather than
 being merged by guesswork. Relations may be withdrawn, without erasing history.
+**Declaration history (2027-01-01, #402).** An exact entity read without
+traversal (`work graph --id owner/repo#N --json`) now includes
+`declaration_history`, reconstructed from the visible source-owned `declare`,
+`relate` and `unrelate` records. Source creation/update dates and the time of
+source observation are distinct; `effective_change` marks a change in the
+reconstructed declaration state, not an observed completion or satisfaction.
+Retractions, reassertions and duplicate assertions remain inspectable;
+Janus traverses only the current active dependency set. Preserve original
+endpoints across materialization and report projected aliases separately.
+History is scoped to the requested observed entity and available owner rows,
+not a global historical scan or reconstruction of deleted/edited versions.
+No extra history store. A source comment's edit date is not a semantic
+validity interval. No inference of result availability or assimilation from
+Issue state, declaration age or retraction. Reality Test: the five actual
+#341 declarations of 1 January are reconstructed with their source dates;
+four active `depends_on` and one `references` relation.
+
 Prose references are potential_reference, never automatically depends_on.
 Janus traverses declared dependencies. No work commissioning, authority
 grant, automatic launch or independent persistent graph store is implied.

@@ -111,3 +111,36 @@ test('conflicting incarnations remain distinct; private materialization cannot c
  const priv=await g.read(admitted,{scope:'private'});assert.equal(priv.entities.find(n=>n.id===local).constitution,'potential');
  assert.equal(priv.relations.filter(e=>e.predicate==='materializes').length,2);
 });
+
+test('exact-node history reconstructs declarations, retraction, reassertion and source dates; Janus sees current edges only',async()=>{
+ const f=fixture(),g=f.graph(),edge={op:'relate',subject:p(1),predicate:'depends_on',object:p(2)};
+ await g.write(admitted,edge);
+ await g.write(admitted,{...edge,op:'unrelate'});
+ let result=await f.graph().read(admitted,{refresh:true,id:p(1)});
+ assert.equal(result.outgoing.filter(e=>e.predicate==='depends_on').length,0);
+ assert.deepEqual(result.declaration_history.map(h=>[h.op,h.effective_change]),[['relate',true],['unrelate',true]]);
+ assert.equal(result.declaration_history[0].source_created_at,at);assert.equal(result.declaration_history[0].source_updated_at,null);
+ assert.equal((await g.read(admitted,{id:p(1),direction:'upstream'})).entries.length,0);
+ await g.write(admitted,edge);
+ // An already existing duplicate declaration is evidence but not a transition.
+ await f.source.write(p(1),declarationBody(edge));
+ const rebuilt=f.graph();result=await rebuilt.read(admitted,{refresh:true,id:p(1)});
+ assert.deepEqual(result.declaration_history.map(h=>[h.op,h.effective_change]),[['relate',true],['unrelate',true],['relate',true],['relate',false]]);
+ assert.equal(result.outgoing.find(e=>e.predicate==='depends_on').source_created_at,at);
+ assert.equal((await rebuilt.read(admitted,{id:p(1),direction:'upstream'})).entries.length,1);
+ assert.equal((await rebuilt.read(admitted,{id:p(2)})).declaration_history.length,4);
+ assert.equal((await rebuilt.read(admitted)).declaration_history,undefined);
+});
+test('history uses observed source dates, retains exact asserted endpoints, hides private source declarations',async()=>{
+ const f=fixture(),g=f.graph(),local=p(1)+'::future';
+ await g.write(admitted,{op:'declare',subject:local,label:'Future',state:'reserved'});
+ await g.write(admitted,{op:'declare',subject:local,label:'Future',state:'active'});
+ await g.write(admitted,{op:'relate',subject:p(2),predicate:'materializes',object:local});
+ await g.write(admitted,{op:'relate',subject:q(3),predicate:'references',object:p(2)});
+ const pub=await g.read(admitted,{refresh:true,id:p(2)});
+ assert.equal(pub.entity.id,local);assert.equal(pub.declaration_history.length,3);
+ assert.equal(pub.declaration_history[2].subject,p(2));assert.equal(pub.declaration_history[2].projected_subject,local);
+ assert(!JSON.stringify(pub).includes('owner/private'));
+ const priv=await g.read(admitted,{scope:'private',id:p(2)});
+ assert.equal(priv.declaration_history.length,4);assert(priv.declaration_history.some(h=>h.subject===q(3)&&h.public_visibility==='no'));
+});
