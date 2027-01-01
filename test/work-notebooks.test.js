@@ -5,13 +5,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createSqliteCopEventStore} from '../../inseme/packages/cop-core/src/sqlite-cop-event-store.js';
+import {declareLogicalAgent} from '../../inseme/packages/cop-core/src/logical-agent-composition.js';
 import {assignPacketWork} from '../../inseme/packages/cop-core/src/packet-work-assignment.js';
 import {observeWork} from '../scripts/lib/work-observation.js';
 import {cpsWorkControl} from '../scripts/lib/cps-work-control.js';
 import {createMcpCore,transportFromHttpRequest} from '../scripts/lib/cogentia-mcp-core.js';
 import {createJhnConsentHttpHandler} from '../scripts/lib/jhn-consent-http-handler.js';
 
-const principal_ref='principal:jhn',agent='agent:jhn',child='agent:fixture';
+const principal_ref='principal:jhn',agent='agent:jhn',child='agent:jhn:chatgpt';
 const auth={lockers:{private:{read:true}}};
 const clean=({generated_at,...rest})=>rest.participation?{...rest,participation:{...rest.participation,
  handlers:rest.participation.handlers.map(({signal_age_seconds,...h})=>h)}}:rest;
@@ -41,6 +42,11 @@ test('same canonical notebooks through CLI, core, authenticated HTTP and MCP; no
   };
   const direct=add(1),delegated=add(2,{commissioner:agent,responsible:child}),completed=add(3,{status:'completed'}),
     blocked=add(4,{status:'blocked'});add(5,{status:'cancelled'});add(6,{principal:'principal:other',commissioner:'principal:other'});add(7,{visibility:'sealed'});add(8,{assigned:false});
+  for(const [agent_ref,twin_root_ref] of [[child,'twin:jhn'],['agent:foreign','twin:foreign']]){
+   const declared=declareLogicalAgent(r,{agent_ref,twin_root_ref,profile_ref:'profile:fixture',
+     member_of:[twin_root_ref],reports_to:agent,issued_by_ref:agent,declaration_id:'fixture-declare'});
+   assert.equal(declared.ok,true,JSON.stringify(declared));
+  }
   w.close();r.close();
   const base={workPath,rootPath,principal_ref,identity_ref:principal_ref,notebook:'orders',limit:12};
   const get=opts=>observeWork({...base,...opts},auth);
@@ -101,8 +107,19 @@ test('same canonical notebooks through CLI, core, authenticated HTTP and MCP; no
   assert.equal(mixed.result.isError,true);
   const denied=await mcp.handleJsonRpc(message,transportFromHttpRequest({headers:{}}));
   assert.equal(denied.result.isError,true);
-  const foreign=await mcp.handleJsonRpc({...message,params:{...message.params,arguments:{...message.params.arguments,identity_ref:child}}},transport);
-  assert.equal(foreign.result.isError,true);
+  const memberArgs={notebook:'work',identity_ref:child,limit:12};
+  const member=await mcp.handleJsonRpc({...message,params:{...message.params,arguments:memberArgs}},transport);
+  assert.equal(member.result.isError??false,false,JSON.stringify(member));
+  assert.deepEqual(member.result.structuredContent.data.items.map(x=>x.packet_ref),[delegated]);
+  assert.deepEqual(clean(member.result.structuredContent.data),clean(await get(memberArgs)));
+  for(const identity_ref of ['agent:unknown','agent:foreign','principal:other']){
+   const foreign=await mcp.handleJsonRpc({...message,params:{...message.params,arguments:{...memberArgs,identity_ref}}},transport);
+   assert.equal(foreign.result.isError,true);
+  }
+  const memberSource=await mcp.handleJsonRpc({...message,params:{...message.params,arguments:{source_ref,identity_ref:child}}},transport);
+  assert.equal(memberSource.result.isError,true);
+  const noAuthMember=await mcp.handleJsonRpc({...message,params:{...message.params,arguments:memberArgs}},transportFromHttpRequest({headers:{}}));
+  assert.equal(noAuthMember.result.isError,true);
  }finally{
   for(const [k,v] of Object.entries(previousEnv)){if(v===undefined)delete process.env[k];else process.env[k]=v;}
   rmSync(dir,{recursive:true,force:true});

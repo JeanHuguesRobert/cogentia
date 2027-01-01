@@ -177,7 +177,7 @@ export const TOOLS = [
     inputSchema:{type:"object",additionalProperties:false,oneOf:[{required:["notebook"],not:{required:["source_ref"]}},{required:["source_ref"],not:{required:["notebook"]}}],properties:{
       source_ref:{type:"string",description:"Exact canonical GitHub Issue URL; counts all observed commissioned COP matches and returns a bounded sample."},
       notebook:{type:"string",enum:["orders","work","results","judgment"]},
-      identity_ref:{type:"string",enum:["principal:jhn","agent:jhn"]},
+      identity_ref:{type:"string",pattern:"^(?:principal:jhn|(?:agent|logical-agent):[A-Za-z0-9_.:-]+)$",description:"Observed subject: JHN Principal, John, or a canonically declared Agent of twin:jhn. Does not authenticate as that Agent."},
       limit:{type:"integer",minimum:1,maximum:100}
     }},
   },
@@ -2222,9 +2222,24 @@ export function createMcpCore(env = process.env, extras = {}) {
         const sourceMode=source_ref!==undefined;
         if(Object.keys(args).some(k=>!["notebook","source_ref","identity_ref","limit"].includes(k))||
            (sourceMode?(notebook!==undefined||typeof source_ref!=="string"||!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/[1-9][0-9]*$/.test(source_ref)):
-             !["orders","work","results","judgment"].includes(notebook))||!["principal:jhn","agent:jhn"].includes(identity_ref)||
+             !["orders","work","results","judgment"].includes(notebook))||typeof identity_ref!=="string"||
+           !/^(?:principal:jhn|(?:agent|logical-agent):[A-Za-z0-9_.:-]+)$/.test(identity_ref)||
            !Number.isSafeInteger(limit)||limit<1||limit>100)
           throw Object.assign(Error("invalid_work_notebook_scope"),{error_class:"invalid_input"});
+        // The authenticated reader remains John. A notebook subject is not
+        // a caller identity, and must belong to this canonical Twin.
+        if(!["principal:jhn","agent:jhn"].includes(identity_ref)){
+          if(sourceMode)throw Object.assign(Error("invalid_work_notebook_scope"),{error_class:"invalid_input"});
+          const {projectLogicalAgent}=await import("../../../inseme/packages/cop-core/src/logical-agent-composition.js");
+          const opened=openExistingJohnCopStore(env.COGENTIA_JHN_CANONICAL_STORE_PATH);
+          if(!opened.ok)throw Object.assign(Error("work_subject_registry_unavailable"),{error_class:"source_unavailable"});
+          try{
+            const member=projectLogicalAgent(opened.store,{agent_ref:identity_ref});
+            if(!member.ok||!member.exists||member.twin_root_ref!=="twin:jhn"||
+               !opened.store.auditTopicCommitment(identity_ref).ok)
+              throw Object.assign(Error("work_subject_not_verified_in_twin"),{error_class:"invalid_input"});
+          }finally{opened.close();}
+        }
         return observeWork({workPath:env.COGENTIA_JHN_WORK_COMMISSION_STORE,
           rootPath:env.COGENTIA_JHN_CANONICAL_STORE_PATH,continuationsPath:judgmentStorePath(env),principal_ref:auth.principal_ref,
           identity_ref,notebook,source_ref,limit},auth);

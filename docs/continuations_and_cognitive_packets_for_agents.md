@@ -314,6 +314,21 @@ it. A claim or a declaration does not prove live presence. No observation,
 unavailable source, conflicting histories and stale signals are distinct.
 Uninstrumented conversations remain outside the observed coverage.
 
+**Situated Self / agent notebooks (2027-01-01, #341).** The existing
+authenticated JHN root reader can select a canonically declared logical
+Agent of `twin:jhn` as the notebook subject (`identity_ref`), including
+`agent:jhn:chatgpt`. Resolve membership and verify the commitment in the
+existing root COP journal; unknown or foreign subjects are not accepted.
+The observer is still John, not the selected Agent: this projection neither
+binds a provider account nor grants member authority or an independent
+private read scope. It retains the existing principal and visibility
+filters, and observes only commissioned work and explicitly addressed
+local judgments. It does not enumerate every CPS participation or infer
+ownership from a conversation binding. This is a first composable
+self-observation primitive, not a second registry or a claim of a complete
+Self. Identity-specific authentication remains a separate integration
+with #368/#342.
+
 The exact source lookup now includes `execution_entry`. For one verified match it returns the actual COP `work_ref` (not the GitHub Issue URL), assignment, phase and budget status. A terminal transport with unfinished semantic work directs the handler to review or reconcile its existing result, not replay the Act. An idle funded match is only a candidate for the existing runtime admission, never an authorization. An ambiguous, missing or unverifiable match is not automatically selected. A unique match also exposes the existing narrow result detail (recorded completion criteria and verified receipt references where available); it does not reconstruct missing results. Use the same `cogentia_work_turn` and `cop.work.turn/v1` dispatcher, with its normal current authority, time, claim and accounting checks. The isolated mixed Unix/navigation test now starts from that source lookup, executes on its returned identity, recovers the same receipt after transport loss, and observes terminal result after finish. No new commissioning path or budget was created.
 
 
