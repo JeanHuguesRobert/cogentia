@@ -637,7 +637,19 @@ async function cmdAgentMail(subcommand) {
 
 async function cmdCop(args) {
   const sub=args.shift()||'help';
-  if(sub!=='consent')return output({ok:false,error:'COP_CLI_USAGE_INVALID'},'Usage: cop consent review|decide --from <proposal.json>');
+  if(['principals','mandataries','mandates'].includes(sub)){
+    const {listMandateEntities,formatMandateList}=await import('./lib/cop-mandate-inventory.js');
+    const action=args.shift();
+    const valid=action==='list'&&(args.length===0||(args.length===2&&args[0]==='--store'&&args[1]&&!args[1].startsWith('--')));
+    if(!valid){process.exitCode=2;return output({ok:false,error:'COP_CLI_USAGE_INVALID'},`Usage: cop ${sub} list [--store <path>] [--json]`);}
+    const result=listMandateEntities(sub,args[1]);
+    if(!result.ok)process.exitCode=1;
+    return output(result,formatMandateList(result,sub));
+  }
+  if(sub!=='consent'){
+    if(sub!=='help'&&sub!=='--help'&&sub!=='-h')process.exitCode=2;
+    return output({ok:!process.exitCode,commands:['principals list','mandataries list','mandates list','consent review|decide|ratify']},'Usage: cop principals|mandataries|mandates list [--store <path>] [--json]\n       cop consent review|decide|ratify');
+  }
   const {cmdCopConsent}=await import('./lib/cop-consent-cli.js');
   const result=await cmdCopConsent(args);
   if(result.ok===false)process.exitCode=1;
@@ -964,6 +976,10 @@ Core commands:
   agent mail send|receive|provision --from-file <json>|--stdin  Call the authenticated mail service under COP.
   agent mandates plan      List repositories that need the minimal local mandate.
   agent mandates apply     Create missing local mandates from the canonical template.
+  cop principals list      List principals referenced by recorded mandates.
+  cop mandataries list     List mandataries referenced by recorded mandates.
+  cop mandates list        List current mandate versions and lifecycle status.
+                           All three: read-only canonical COP journal; [--store <path>] [--json].
   cop consent review --from <proposal.json>
                            Examine an exact COP proposal without issuing authority.
   cop consent decide --from <proposal.json> --decision approve|refuse
