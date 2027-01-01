@@ -46,3 +46,13 @@ test('unbound discovery, empty candidates and failures do not silently select or
   assert.equal(out.packet_context.status,'unbound');assert.equal(out.packet_routing.status,status);
  }
 });
+
+import {resolveRequestPacketContextAsync} from './packet-context.js';
+test('resident entry uses the same projection with asynchronous CLI and explicit failures',async()=>{
+ const selected=await resolveRequestPacketContextAsync({selectedRef:ref},{run:async args=>{assert.deepEqual(args,['resume',ref]);return result}});
+ assert.equal(selected.packet_routing.status,'selected_resumed');assert.equal(selected.packet_context.latest_receipt.receipt_id,'latest');
+ const failure=await resolveRequestPacketContextAsync({selectedRef:ref},{run:async()=>{throw Error('offline')}});
+ assert.equal(failure.packet_routing.status,'selection_unavailable');
+ const found=await resolveRequestPacketContextAsync({request:'new work'},{run:async args=>{assert.equal(args[0],'relate');return proposal}});
+ assert.equal(found.packet_routing.status,'judgment_needed');assert.equal(found.packet_routing.discovery,proposal);
+});

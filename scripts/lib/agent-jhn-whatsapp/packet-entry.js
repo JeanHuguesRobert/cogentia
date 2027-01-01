@@ -6,7 +6,7 @@ import {loadWeeklyRegistry} from '../registry-context.js';
 import {repoVisibility} from '../privacy-views.js';
 import {parseIssueRef} from '../cps-work-control.js';
 import {packetRelateJudgmentRequest,RELATE_JUDGMENT_PROTOCOL} from '../packet-relate-judgment.js';
-import {resolveRequestPacketContext} from '../navigation-assistant/packet-context.js';
+import {resolveRequestPacketContextAsync} from '../navigation-assistant/packet-context.js';
 import {isAllowedSelfPeer} from './self-peer.js';
 
 function publicIssue(ref){
@@ -18,7 +18,7 @@ function publicIssue(ref){
 }
 const clip=(s,n)=>String(s??'').slice(0,n);
 const checkpointExcerpt=p=>`Issue ${clip(p.issue_title,200)} (${p.issue_state}). Live checkpoint ${p.latest_receipt?.receipt_id??'none'}: ${clip(p.latest_receipt?.acquired,800)}\nNext: ${clip(p.next_action,500)}\nBlocker: ${clip(p.blocked_reason,160)}`;
-export function preparePersonalPacketEntry(normalized,config,{resolve=resolveRequestPacketContext,isPublic=publicIssue,turns=[]}={}){
+export async function preparePersonalPacketEntry(normalized,config,{resolve=resolveRequestPacketContextAsync,isPublic=publicIssue,turns=[]}={}){
  if(normalized?.ok!==true||normalized.from_me!==true||!isAllowedSelfPeer(normalized,config).ok)return null;
  const request=String(normalized.text||'').trim();
  if(!request||request.length>12000)return null;
@@ -31,28 +31,28 @@ export function preparePersonalPacketEntry(normalized,config,{resolve=resolveReq
    refs.push(parseIssueRef(prior.work_ref).url);
   if(refs.length===1){
    if(!isPublic(refs[0]))return {status:'reference_not_in_public_scope',excerpts:[],work_refs:[]};
-   const {packet_context:p,packet_routing:r}=resolve({selectedRef:refs[0]});
+   const {packet_context:p,packet_routing:r}=await resolve({selectedRef:refs[0]});
    if(r?.status!=='selected_resumed'||p.work_ref!==refs[0])return {status:'resume_unavailable',excerpts:[],work_refs:[]};
    return {status:'selected_resumed',work_refs:[p.work_ref],receipt_id:p.latest_receipt?.receipt_id??null,excerpts:[{
     source_id:p.work_ref,text:checkpointExcerpt(p)}]};
   }
   // Brief acknowledgments do not warrant a global search. No synthetic packet.
   if(request.split(/\s+/).length<3)return null;
-  const {packet_routing:r}=resolve({request});
+  const {packet_routing:r}=await resolve({request});
   const matches=(r?.discovery?.candidates||[]).filter(c=>{try{return isPublic(c.packet_id)}catch{return false}}).slice(0,4);
-  const live=[];const excerpts=[];
-  for(const candidate of matches){
+  // The maximum four candidates are already filtered and bounded. Read them
+  // concurrently using the existing CPS entry; retain discovery ordering.
+  const observations=await Promise.all(matches.map(async candidate=>{
    const ref=parseIssueRef(candidate.packet_id).url;
    try{
-    const {packet_context:p,packet_routing:route}=resolve({selectedRef:ref});
-    if(route?.status==='selected_resumed'&&p.work_ref===ref&&p.issue_state==='OPEN'){
-     live.push({work_ref:ref,receipt_id:p.latest_receipt?.receipt_id??null});
-     excerpts.push({source_id:ref,text:`Candidate only; not an assignment. ${checkpointExcerpt(p)}`});
-     continue;
-    }
+    const {packet_context:p,packet_routing:route}=await resolve({selectedRef:ref});
+    if(route?.status==='selected_resumed'&&p.work_ref===ref&&p.issue_state==='OPEN')return {
+     live:{work_ref:ref,receipt_id:p.latest_receipt?.receipt_id??null},
+     excerpt:{source_id:ref,text:`Candidate only; not an assignment. ${checkpointExcerpt(p)}`}};
    }catch{/* keep candidate as non-live evidence */}
-   excerpts.push({source_id:ref,text:clip(`Candidate only; live open work not confirmed. ${candidate.title} (${candidate.status}). ${JSON.stringify(candidate.evidence??null)}`,1200)});
-  }
+   return {excerpt:{source_id:ref,text:clip(`Candidate only; live open work not confirmed. ${candidate.title} (${candidate.status}). ${JSON.stringify(candidate.evidence??null)}`,1200)}};
+  }));
+  const live=observations.flatMap(o=>o.live?[o.live]:[]),excerpts=observations.map(o=>o.excerpt);
   const report={protocol:'cogentia.packet_relation_proposal.v1',candidates:matches.map(c=>({...c,reference:parseIssueRef(c.packet_id).url})),notices:r?.discovery?.notices||[]};
   return {status:r?.status??'discovery_unavailable',work_refs:matches.map(c=>parseIssueRef(c.packet_id).url),excerpts,live,
    ...(live.length?{judgment:packetRelateJudgmentRequest(report,{input:request})}:{})};

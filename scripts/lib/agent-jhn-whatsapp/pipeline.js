@@ -159,13 +159,15 @@ export async function handleInbound(rawEvent, config, options = {}) {
     } else if (enableCognitive) {
       // Entry to existing CPS work, only for the already admitted self-chat.
       // This is public work evidence, not a new effect route or permission.
-      if (normalized.from_me && isAllowedSelfPeer(normalized, config).ok && !isHostedBrowserRequest(normalized.text)) {
-        pipelineOptions.packetEntry = (options.preparePersonalPacketEntry || preparePersonalPacketEntry)(normalized,config,{turns:historyOptions.turns||[]});
-      }
       draft = await withTypingIndicator(
         options.transport,
         normalized.remote_jid,
-        () => buildCognitiveDraft(normalized, config, pipelineOptions),
+        async () => {
+          if (normalized.from_me && isAllowedSelfPeer(normalized, config).ok && !isHostedBrowserRequest(normalized.text)) {
+            pipelineOptions.packetEntry = await (options.preparePersonalPacketEntry || preparePersonalPacketEntry)(normalized,config,{turns:historyOptions.turns||[]});
+          }
+          return buildCognitiveDraft(normalized, config, pipelineOptions);
+        },
       );
     } else {
       draft = buildDeterministicDraft(normalized, config, pipelineOptions);
