@@ -9,6 +9,7 @@ import {
   renderAnswer,
 } from "../agent-jhn-whatsapp/answer-core.js";
 import { buildWhatsAppRepresentationMessages } from "../agent-jhn-whatsapp/representation-brief.js";
+import {packetJudgmentSynthesis,parsePacketJudgmentSynthesis} from "../agent-jhn-whatsapp/packet-entry.js";
 
 /** Map librarian packet → answer-core retrieval shape. */
 export function packetToRetrieval(packet = {}) {
@@ -89,6 +90,7 @@ export function createOpenAiPacketSynthesizer(options = {}) {
           content: `${systemMessages[0].content} Prefer cited public corpus excerpts for project facts.`,
         };
       }
+      const judgmentMessage=packetJudgmentSynthesis(options.packetEntry);
       const response = await request("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -99,10 +101,12 @@ export function createOpenAiPacketSynthesizer(options = {}) {
           model,
           messages: [
             ...systemMessages,
+            ...(judgmentMessage?[judgmentMessage]:[]),
             ...(corpusContext ? [{ role: "system", content: `Public corpus excerpts:\n${corpusContext}` }] : []),
             { role: "user", content: String(text || "") },
           ],
-          max_completion_tokens: 700,
+          max_completion_tokens: judgmentMessage?1100:700,
+          ...(judgmentMessage?{response_format:{type:"json_object"}}:{}),
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -114,7 +118,7 @@ export function createOpenAiPacketSynthesizer(options = {}) {
         throw error;
       }
       return {
-        answer: String(body?.choices?.[0]?.message?.content || "").trim(),
+        ...parsePacketJudgmentSynthesis(String(body?.choices?.[0]?.message?.content || "").trim(),options.packetEntry),
         model,
         sources: retrieval?.sources || [],
         finish_reason: body?.choices?.[0]?.finish_reason,
@@ -149,6 +153,7 @@ export async function synthesizeFromPacket(packet, options = {}) {
       injectAgentBrief: options.injectAgentBrief,
       agentBriefText: options.agentBriefText,
       agentBriefPath: options.agentBriefPath,
+      packetEntry: options.packetEntry,
     }));
   }
 

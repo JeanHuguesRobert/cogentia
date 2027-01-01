@@ -35,7 +35,7 @@ import { runAgentJohnV2SurfaceTurn } from "../agent-jhn-reasoning-loop-v2.js";
 import { runJohnRequest } from "../john-run.js";
 import { createHostedBrowserCapabilities } from "../hosted-browser-capabilities.js";
 import { isAllowedSelfPeer } from "./self-peer.js";
-import { withPacketEntryEvidence } from "./packet-entry.js";
+import { withPacketEntryEvidence, packetJudgmentSynthesis, parsePacketJudgmentSynthesis } from "./packet-entry.js";
 
 const RETRIEVAL_MODES = new Set(["guide", "librarian", "shadow"]);
 
@@ -371,6 +371,7 @@ async function buildGuideDraft(normalized, config, options, questionAnalysis, us
       agent_brief_injected: shouldInjectAgentBrief(process.env, options),
       kys_grant: kys,
       cognitive_packet,
+      ...(answerResult.packet_selection?{packet_selection:answerResult.packet_selection}:{}),
       prompt_tokens: answerResult.prompt_tokens,
       completion_tokens: answerResult.completion_tokens,
     };
@@ -419,6 +420,7 @@ async function buildLibrarianDraft(normalized, config, options, questionAnalysis
       stub: false,
       retrieval_mode: "librarian",
       librarian: summarizeLibrarian(librarian),
+      ...(librarian.packet_selection?{packet_selection:librarian.packet_selection}:{}),
       agent_brief_injected: shouldInjectAgentBrief(process.env, options),
       kys_grant: kys,
     };
@@ -554,8 +556,10 @@ async function requestOpenAiModelDraft(
     maxChars: draftOptions.maxChars || 1200,
     currentInformationVerified: Boolean(evidence?.current_information_verified),
   });
+  const judgmentMessage=packetJudgmentSynthesis(draftOptions.packetEntry);
   const messages = [
     ...systemMessages,
+    ...(judgmentMessage?[judgmentMessage]:[]),
     ...(corpusContext ? [{ role: "system", content: `Public corpus excerpts:\n${corpusContext}` }] : []),
     { role: "user", content: userText },
   ];
@@ -569,7 +573,8 @@ async function requestOpenAiModelDraft(
       body: JSON.stringify({
         model,
         messages,
-        max_completion_tokens: 700,
+        max_completion_tokens: judgmentMessage?1100:700,
+        ...(judgmentMessage?{response_format:{type:"json_object"}}:{}),
       }),
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -618,7 +623,7 @@ async function requestOpenAiModelDraft(
   }
 
   return {
-    answer: content,
+    ...parsePacketJudgmentSynthesis(content,draftOptions.packetEntry),
     model,
     sources: guideResult?.sources || [],
     finish_reason: body?.choices?.[0]?.finish_reason,

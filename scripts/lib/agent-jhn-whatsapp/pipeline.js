@@ -181,6 +181,12 @@ export async function handleInbound(rawEvent, config, options = {}) {
     }
   }
 
+  // A semantic return can bind only one actually resumed candidate. No
+  // synthetic or custom synthesizer may introduce a different reference.
+  const selection=draft?.packet_selection;
+  const live=pipelineOptions.packetEntry?.live?.find(c=>c.work_ref===selection?.work_ref&&c.receipt_id===selection?.receipt_id);
+  if(live&&selection.selection_source==='semantic_judgment')pipelineOptions.packetEntry={...pipelineOptions.packetEntry,status:'selected_resumed',work_refs:[live.work_ref],receipt_id:live.receipt_id,selection_source:'semantic_judgment'};
+
   // Record turn into persistent conversation thread
   if (normalized.ok && config.state_dir) {
     try {

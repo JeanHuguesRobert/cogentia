@@ -56,6 +56,7 @@ export async function answerWithLibrarian(input = {}, options = {}) {
     injectAgentBrief: options.injectAgentBrief,
     agentBriefText: options.agentBriefText,
     agentBriefPath: options.agentBriefPath,
+    packetEntry: options.packetEntry,
   });
   const synthMs = Date.now() - synthStarted;
 
@@ -67,6 +68,7 @@ export async function answerWithLibrarian(input = {}, options = {}) {
     model: synthesis.model,
     sources: synthesis.sources,
     critique: synthesis.critique,
+    ...(synthesis.packet_selection?{packet_selection:synthesis.packet_selection}:{}),
     packet,
     explore: {
       ok: exploration.ok,

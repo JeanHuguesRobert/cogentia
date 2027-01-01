@@ -58,3 +58,36 @@ test('admitted inbound turn carries selected checkpoint into existing synthesis 
   const history=loadConversation(cfg,'whatsapp:'+peer);assert.equal(history.turns.at(-1).work_ref,ref);
  }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;if(oldCop===undefined)delete process.env.COGENTIA_COP_SURFACE_ACCOUNTING;else process.env.COGENTIA_COP_SURFACE_ACCOUNTING=oldCop;fs.rmSync(root,{recursive:true,force:true});}
 });
+
+import {packetJudgmentSynthesis,parsePacketJudgmentSynthesis} from './packet-entry.js';
+const ref2='https://github.com/example/repo/issues/46';
+const candidateReport={protocol:'cogentia.packet_relation_proposal.v1',read_only:true,candidates:[{packet_id:ref2,title:'Adjacent work',status:'open',rank_signal:99},{packet_id:ref,title:'Publication',status:'open',rank_signal:75}]};
+function fixtureResolve(x){
+ if(x.request)return {packet_routing:{status:'judgment_needed',discovery:candidateReport}};
+ return {packet_context:{work_ref:x.selectedRef,issue_title:'Work',issue_state:'OPEN',latest_receipt:{receipt_id:x.selectedRef===ref?'live45':'live46',acquired:'A'.repeat(5000)},next_action:'LIVE-NEXT'},packet_routing:{status:'selected_resumed'}};
+}
+const judgmentFor=(reference=ref,relation='continuation')=>({protocol:'cogentia.packet_relation_judgment.v1',decision:'attach',reason:'same work',relations:[{reference,relation,reason:'same goal',evidence_refs:[reference]}]});
+const encoded=j=>JSON.stringify({answer:'Réponse ordinaire',packet_judgment:j});
+test('semantic selection is made from live checkpoints, not lexical order; invalid or ambiguous returns do not bind',()=>{
+ const entry=preparePersonalPacketEntry(event('John, poursuivons la publication'),config,{resolve:fixtureResolve,isPublic:()=>true});
+ assert.equal(entry.status,'judgment_needed');assert.equal(entry.live.length,2);assert.match(entry.excerpts[1].text,/LIVE-NEXT/);assert.match(packetJudgmentSynthesis(entry).content,/cogentia.packet_relation_judgment.v1/);
+ assert.equal(parsePacketJudgmentSynthesis(encoded(judgmentFor()),entry).packet_selection.work_ref,ref);
+ assert.equal(parsePacketJudgmentSynthesis(encoded(judgmentFor()),entry).packet_selection.receipt_id,'live45');
+ for(const j of [judgmentFor('https://github.com/example/repo/issues/999'),judgmentFor(ref,'reference'),{...judgmentFor(),relations:[...judgmentFor().relations,...judgmentFor(ref2).relations]},{...judgmentFor(),decision:'no_attachment'}, {...judgmentFor(),relations:[{...judgmentFor().relations[0],evidence_refs:[]}]}])assert.equal(parsePacketJudgmentSynthesis(encoded(j),entry).packet_selection,undefined);
+});
+test('free-form personal turn attaches a semantically selected live packet, then resumes it on continuons',async()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'john-semantic-entry-'));
+ const oldFetch=globalThis.fetch,oldKey=process.env.OPENAI_API_KEY,oldCop=process.env.COGENTIA_COP_SURFACE_ACCOUNTING;
+ process.env.OPENAI_API_KEY='fixture-only';process.env.COGENTIA_COP_SURFACE_ACCOUNTING='0';const calls=[];
+ globalThis.fetch=async (url,options)=>{const body=JSON.parse(options.body);calls.push({url:String(url),body});return new Response(JSON.stringify(String(url).includes('/guide/chat')?{answer:'Guide fixture',context:{excerpts:[]},sources:[]}:{choices:[{message:{content:body.response_format?encoded(judgmentFor()):'Paquet repris.'}}],usage:{prompt_tokens:2,completion_tokens:2}}),{status:200,headers:{'Content-Type':'application/json'}})};
+ try{
+  const cfg=loadConfig({AGENT_JHN_WHATSAPP_STATE_DIR:root,AGENT_JHN_WHATSAPP_ALLOWED_SELF_JID:peer,AGENT_JHN_WHATSAPP_MODE:'self_chat_only',AGENT_JHN_WHATSAPP_SEND_ENABLED:'false'});
+  const options={reasoningLoopV2Enabled:false,retrievalMode:'guide',includeDraftText:true,preparePersonalPacketEntry:(n,c,o)=>preparePersonalPacketEntry(n,c,{...o,isPublic:()=>true,resolve:fixtureResolve})};
+  const message=(text,id)=>({key:{id,remoteJid:peer,fromMe:true},message:{conversation:text},messageTimestamp:1700000000});
+  const first=await handleInbound(message('John, poursuivons la publication','fixture-semantic-1'),cfg,options);
+  assert.equal(first.packet_entry.status,'selected_resumed');assert.deepEqual(first.packet_entry.work_refs,[ref]);assert.equal(first.packet_entry.receipt_id,'live45');assert.equal(first.outbound,null);assert.match(first.draft_text_for_local,/Réponse ordinaire/);
+  const second=await handleInbound(message('John, continuons','fixture-semantic-2'),cfg,options);assert.equal(second.packet_entry.receipt_id,'live45');assert.equal(second.outbound,null);
+  assert.equal(calls.length,4);assert.equal(calls[1].body.response_format.type,'json_object');assert.match(calls[1].body.messages.map(m=>m.content).join('\n'),/live45/);assert.equal(calls[3].body.response_format,undefined);
+  assert.equal(loadConversation(cfg,'whatsapp:'+peer).turns.at(-1).work_ref,ref);
+ }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;if(oldCop===undefined)delete process.env.COGENTIA_COP_SURFACE_ACCOUNTING;else process.env.COGENTIA_COP_SURFACE_ACCOUNTING=oldCop;fs.rmSync(root,{recursive:true,force:true});}
+});

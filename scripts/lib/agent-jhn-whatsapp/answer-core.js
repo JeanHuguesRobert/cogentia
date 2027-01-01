@@ -69,6 +69,7 @@ export function createAnswerEngine(options = {}) {
             sources: normalizeSources(result?.sources || retrieval?.sources),
             latencyMs: clock() - startedAt, diagnostics, analysis, evidence,
             critique: normalizeCritique(review),
+            ...(result?.packet_selection?{packet_selection:result.packet_selection}:{}),
           };
         } catch (error) {
           recordDiagnostic(diagnostics, onDiagnostic, {
