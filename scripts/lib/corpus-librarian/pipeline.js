@@ -40,7 +40,10 @@ export async function answerWithLibrarian(input = {}, options = {}) {
   const exploreMs = Date.now() - exploreStarted;
 
   const synthStarted = Date.now();
-  const synthesis = await synthesizeFromPacket(exploration.packet, {
+  const packet = options.packetEntry?.excerpts?.length ? {...exploration.packet,
+    excerpts:[...options.packetEntry.excerpts,...(exploration.packet?.excerpts||[])],
+    source_ids:[...new Set([...options.packetEntry.excerpts.map(e=>e.source_id),...(exploration.packet?.source_ids||[])])]}:exploration.packet;
+  const synthesis = await synthesizeFromPacket(packet, {
     question,
     locale: analysis.locale,
     channel: input.channel || options.channel || "api",
@@ -64,7 +67,7 @@ export async function answerWithLibrarian(input = {}, options = {}) {
     model: synthesis.model,
     sources: synthesis.sources,
     critique: synthesis.critique,
-    packet: exploration.packet,
+    packet,
     explore: {
       ok: exploration.ok,
       stopReason: exploration.stopReason,

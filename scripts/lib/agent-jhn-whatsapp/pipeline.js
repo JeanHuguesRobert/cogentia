@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { normalizeInboundEvent } from "./inbound-normalizer.js";
 import { evaluatePolicy, resolveChannelPolicy, restrictedGroupPolicy } from "./policy.js";
 import { isExplicitlyAddressed } from "./mention-address.js";
-import { buildDeterministicDraft, buildCognitiveDraft } from "./draft.js";
+import { buildDeterministicDraft, buildCognitiveDraft, isHostedBrowserRequest } from "./draft.js";
 import { admitTurn } from "./turn-admission.js";
 import { resolveTurnClock } from "./turn-clock.js";
 import { isAllowedSelfPeer, rememberSelfPeer } from "./self-peer.js";
@@ -32,6 +32,7 @@ import {
   hasRecentEmailContact,
 } from "./conversation-store.js";
 import { isCockpitCommand, processCockpitCommand } from "./cockpit-commands.js";
+import { preparePersonalPacketEntry } from "./packet-entry.js";
 
 /**
  * Process one inbound event (synthetic or Baileys).
@@ -156,6 +157,11 @@ export async function handleInbound(rawEvent, config, options = {}) {
         stub: true,
       };
     } else if (enableCognitive) {
+      // Entry to existing CPS work, only for the already admitted self-chat.
+      // This is public work evidence, not a new effect route or permission.
+      if (normalized.from_me && isAllowedSelfPeer(normalized, config).ok && !isHostedBrowserRequest(normalized.text)) {
+        pipelineOptions.packetEntry = (options.preparePersonalPacketEntry || preparePersonalPacketEntry)(normalized,config,{turns:historyOptions.turns||[]});
+      }
       draft = await withTypingIndicator(
         options.transport,
         normalized.remote_jid,
@@ -182,6 +188,10 @@ export async function handleInbound(rawEvent, config, options = {}) {
         role: normalized.from_me ? "user_self" : "third_party",
         text: normalized.text,
         platform_message_id: normalized.platform_message_id,
+        ...(pipelineOptions.packetEntry?.status==='selected_resumed'?{
+          work_ref:pipelineOptions.packetEntry.work_refs[0],
+          packet_receipt_id:pipelineOptions.packetEntry.receipt_id??null,
+        }:{}),
       });
     } catch {
       /* non-fatal */
@@ -303,6 +313,7 @@ export async function handleInbound(rawEvent, config, options = {}) {
       : null,
     draft_text_for_local: options.includeDraftText ? draft?.text : undefined,
     outbound,
+    ...(pipelineOptions.packetEntry?{packet_entry:{status:pipelineOptions.packetEntry.status,work_refs:pipelineOptions.packetEntry.work_refs,receipt_id:pipelineOptions.packetEntry.receipt_id??null}}:{}),
     receive_occurrence_id: receiveArtifact?.occurrence_id || null,
     turn_admission: {
       admitted: admission.admitted,

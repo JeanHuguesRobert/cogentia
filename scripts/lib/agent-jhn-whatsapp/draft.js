@@ -35,6 +35,7 @@ import { runAgentJohnV2SurfaceTurn } from "../agent-jhn-reasoning-loop-v2.js";
 import { runJohnRequest } from "../john-run.js";
 import { createHostedBrowserCapabilities } from "../hosted-browser-capabilities.js";
 import { isAllowedSelfPeer } from "./self-peer.js";
+import { withPacketEntryEvidence } from "./packet-entry.js";
 
 const RETRIEVAL_MODES = new Set(["guide", "librarian", "shadow"]);
 
@@ -187,7 +188,7 @@ export async function buildCognitiveDraft(normalized, config, options = {}) {
   return { ...guideDraft, retrieval_mode: "guide" };
 }
 
-function isHostedBrowserRequest(text) {
+export function isHostedBrowserRequest(text) {
   return /(?:browser\.fractavolta\.com|hosted browser|navigateur hébergé|mon navigateur|navigateur actif|onglet actif|dans (?:le|mon) navigateur|browser tab)/i.test(String(text || ""));
 }
 
@@ -263,6 +264,7 @@ async function buildGuideDraft(normalized, config, options, questionAnalysis, us
     question: userText,
     locale: questionAnalysis.locale,
     instance_id: "agent:jhn:whatsapp",
+    ...(options.packetEntry?{payload:{cps_entry:{status:options.packetEntry.status,work_refs:options.packetEntry.work_refs,receipt_id:options.packetEntry.receipt_id??null}}}:{}),
   });
   const rootPacket = turnAcct.ok ? turnAcct.packet : null;
   const cop = turnAcct.ok ? turnAcct.cop : null;
@@ -323,7 +325,7 @@ async function buildGuideDraft(normalized, config, options, questionAnalysis, us
     process.env.AGENT_JHN_WHATSAPP_OPENAI_FALLBACK_MODEL || "gpt-5.6-terra",
   ].filter((model, index, all) => model && all.indexOf(model) === index) : [];
   const engine = createAnswerEngine({
-    retrieve: async () => guideResult,
+    retrieve: async () => withPacketEntryEvidence(guideResult,options.packetEntry),
     synthesizers: models.map((model) => ({
       provider: "openai",
       model,
@@ -497,6 +499,7 @@ async function invokeLibrarian(userText, questionAnalysis, options) {
       injectAgentBrief: options.injectAgentBrief,
       agentBriefText: options.agentBriefText,
       agentBriefPath: options.agentBriefPath,
+      packetEntry: options.packetEntry,
     },
   );
 }

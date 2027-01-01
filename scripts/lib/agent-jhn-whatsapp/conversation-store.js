@@ -70,6 +70,7 @@ export function recordConversationTurn(config, conversationId, turn) {
     platform_message_id: turn.platform_message_id || null,
     continuation: turn.continuation || null,
     citations: turn.citations || [],
+    ...(turn.work_ref?{work_ref:turn.work_ref,packet_receipt_id:turn.packet_receipt_id??null}:{}),
   });
 
   // Keep sliding window of last 30 turns

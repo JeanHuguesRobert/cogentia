@@ -997,7 +997,7 @@ test("75c_explicit_invocation_in_self_chat_is_identified", async () => {
   assert.equal(res.policy.decision, DECISIONS.SEND);
   assert.equal(res.policy.allow_send, true);
   assert.equal(res.outbound?.enqueued, true);
-  assert.equal(res.outbound?.authorization_id, null);
+  assert.equal(res.outbound?.authorization_id, undefined); // channel usage grant, no separate effect authorization
   assert.equal(res.outbound?.record?.payload?.grant_id, config.usage_grant.grant_id);
   assert.ok(res.draft_text_for_local.includes("— agent-jhn-experimental"));
 });
