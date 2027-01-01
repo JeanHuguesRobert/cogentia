@@ -125,7 +125,7 @@ export async function handle(r){
     if(process.geteuid?.()!==0)return fail('root_reconciliation_unavailable');
     try{
       const {reconcileRootEffect}=await import('file:///usr/local/libexec/cogentia-super/issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs');
-      return reconcileRootEffect({reservation_id:r.reservation_id});
+      return reconcileRootEffect({reservation_id:r.reservation_id,authorization_id:r.authorization_id});
     }catch(e){log({event:'cop_reconciliation_unavailable',reason:e.code||'uninstalled'});return fail('root_reconciliation_unavailable');}
   }
   if(r?.op==='prepare'){
@@ -166,15 +166,15 @@ export async function handle(r){
   const result=await execute(r.script,r.timeout_ms??120000);
   log({event:'effect_result',reservation_id:permit.reservation_id,payload_hash:permit.payload_hash,
     ok:result.ok,exit_code:result.exit_code,timeout:result.timeout});
-  let settled=null;
+  let receipt=null;
   try{
     const {reconcileRootEffect}=await import('file:///usr/local/libexec/cogentia-super/issuer/repos/cogentia/scripts/super/root-effect-reconcile.mjs');
-    settled=reconcileRootEffect({reservation_id:permit.reservation_id});
-    if(!settled.ok)log({event:'cop_settlement_pending',reservation_id:permit.reservation_id,error:settled.error});
+    receipt=reconcileRootEffect({reservation_id:permit.reservation_id});
+    if(!receipt.ok)log({event:'cop_settlement_pending',reservation_id:permit.reservation_id,error:receipt.error});
   }catch(e){log({event:'cop_settlement_pending',reservation_id:permit.reservation_id,error:'issuer_unavailable'});}
   return {...result,reservation_id:permit.reservation_id,mandate:permit.mandate,
     payload_hash:permit.payload_hash,node:hostname(),cop_reserved:true,claim_event_id:permit.claim_event_id,
-    cop_settlement:settled||null};
+    cop_receipt:receipt||null};
 
 }
 async function serve(){
