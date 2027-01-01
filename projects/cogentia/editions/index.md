@@ -27,11 +27,13 @@ review:
 
 ## Statut courant
 
-- **Éditions gelées :** Aucune édition n'est encore gelée.
-- **État actif :** Numéro 1 — Noël 2026 — L’atelier ouvre ses portes, en préparation.
-- **Identité permanente et 3Code :** n1 — 38E-WB8-09C, UUID edf4e5c5-4f20-4fd9-b264-61fabb93f9a6 (registre JHN, révision 1).
-- **Sélection de travail :** [n1-working.yml](../projections/n1-working.yml).
-- **Annonce cible :** 25 décembre 2026. Le gel conserve l’identité et le 3Code et crée un unique successeur en préparation.
+- **Édition gelée le 1er janvier 2027 :** n°1 — Cogentia. 3Code **38E-WB8-09C**, UUID edf4e5c5-4f20-4fd9-b264-61fabb93f9a6, registre JHN révision 1.
+- [Archive publique définitive](https://github.com/JeanHuguesRobert/cogentia/releases/tag/living-book/cogentia/2027-01-01-v1) : 18 chapitres, deux chroniques, deux annexes, 87 pages PDF ; dix fichiers vérifiés anonymement.
+- Publication : 2027-01-01 à 16 h 44 min 02 s CET. Source et Factory : 9e4445f84edacb817d1ac49bf1c653e9249a1bf2.
+- Manifeste SHA-256 : `dce3f2a7ffb69476108ab1a3b9aa16c90451768264258a7cb1f26f6c6cdb2154`.
+- **État actif :** n°2 en préparation, 3Code **3CK-RBA-CY9**, UUID 89092039-5f3d-431c-beb6-5943ad246b1b, registre JHN révision 1.
+- **Sélection de travail :** [reader-working.yml](../projections/reader-working.yml), héritage des 22 unités sans modification de leur contenu. Les sources exactes du n°1 restent sous le tag de l'archive.
+- **Accès lecteur :** convergence du site canonique à vérifier séparément.
 
 Règle du Livre Vivant :
-> Une édition n'est scellée qu'après arrêt d'un jalon éditorial, vérification complète de couverture et calcul des empreintes SHA-256 des artefacts publiés.
+> Une édition n'est scellée qu'après arrêt d'un jalon éditorial, vérification de couverture et calcul des empreintes SHA-256 des artefacts publiés.

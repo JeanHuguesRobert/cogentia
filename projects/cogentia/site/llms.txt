@@ -1,5 +1,5 @@
 # Cogentia
-> L’assistance cognitive par ordinateur au service de votre autonomie. Livre Vivant en préparation : introduction, expériences et preuves.
+> L’assistance cognitive par ordinateur au service de votre autonomie. Livre Vivant : numéro 1 gelé le 1er janvier 2027 ; numéro 2 en préparation.
 
 - Canonical: https://cogentia.acorsica.org/
 - Corpus: https://github.com/JeanHuguesRobert/cogentia/tree/main/projects/cogentia
@@ -10,3 +10,6 @@
 - Index analytique: https://corpus.fractavolta.com/livres-vivants/cogentia/index
 - Navigation: https://corpus.fractavolta.com/livres-vivants/cogentia/llms.txt
 - Recherche: https://corpus.fractavolta.com/livres-vivants/cogentia/search?q=
+
+- Édition n°1 gelée (38E-WB8-09C) : https://github.com/JeanHuguesRobert/cogentia/releases/tag/living-book/cogentia/2027-01-01-v1
+- Numéro 2 en préparation (3CK-RBA-CY9) : https://cogentia.acorsica.org/book.html

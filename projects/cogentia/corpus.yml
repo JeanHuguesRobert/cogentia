@@ -4,10 +4,10 @@ slug: cogentia
 status: working
 language: fr
 visibility: public
-updated: "2026-12-28"
+updated: "2027-01-01"
 source_of_truth: "repository files under projects/cogentia, and the referenced sources; this manifest points at them and does not replace them"
 target_identity: "https://cogentia.acorsica.org"
-target_identity_status: "first working site LIVE_VERIFIED on 2026-12-19; HTTP 200 reobserved on 2026-12-28; current editorial projection not yet converged; no frozen edition"
+target_identity_status: "n1 archive publicly verified and registry frozen on 2027-01-01; n2 preparing; reader-site convergence to be verified"
 institutional_frame: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 
 architecture:

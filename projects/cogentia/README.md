@@ -57,7 +57,8 @@ Ce n'est ni un simple livre électronique mis à jour, ni un fil sans mémoire :
 ## 3. Navigation et surfaces du projet
 
 - [Manifeste du Livre Vivant (living-book/v1)](living-book.yml) — identité, institution, capacités et pointeur de composition.
-- [Sélection éditoriale en préparation](projections/n1-working.yml) — composition ordonnée effectivement rendue.
+- [Sélection du numéro 2 en préparation](projections/reader-working.yml) — composition ordonnée effectivement rendue.
+- [Première édition gelée — 1er janvier 2027, 3Code 38E-WB8-09C](https://github.com/JeanHuguesRobert/cogentia/releases/tag/living-book/cogentia/2027-01-01-v1).
 - [Contrat commun des manifestes et sélections](../../research/living_book_factory.md#41-manifest-and-selection-executable-contract-2026-12-28).
 - [Manuscrit du Livre](manuscript/README.md)
 - [Magazine](magazine/README.md)

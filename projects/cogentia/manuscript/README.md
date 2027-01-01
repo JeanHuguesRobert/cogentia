@@ -29,7 +29,7 @@ Ce répertoire abrite la synthèse durable du Livre Vivant.
 
 ## Composition de travail — 28 décembre 2026
 
-Le [fichier de sélection](../projections/n1-working.yml) est l'autorité sur l'ordre des chapitres. La première composition en compte dix-huit, que l'on peut parcourir selon cinq ensembles :
+Le [fichier de sélection](../projections/reader-working.yml) est l'autorité sur l'ordre des chapitres. La première composition en compte dix-huit, que l'on peut parcourir selon cinq ensembles :
 
 - 01–05 : introduction, genèse, racines informatiques, Agent John et Wiki.
 - 06–10 : FractaCognition, anatomie, physiologie, réalisations et ontogenèse.
