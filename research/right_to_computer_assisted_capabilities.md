@@ -3,8 +3,8 @@ title: "Le droit aux capacités assistées par ordinateur"
 subtitle: "Dossier juridique : conformité des services numériques, restrictions et recours"
 author: "Jean Hugues Noël Robert — orientation de recherche ; rédaction assistée"
 date: "2026-12-14"
-last_modified_at: '2026-12-27'
-version: "0.8"
+last_modified_at: '2027-01-01'
+version: "0.9"
 language: fr
 status: "working-paper — dossier contradictoire à instruire"
 document_role: source
@@ -120,6 +120,8 @@ Les tests techniques sont des moyens de preuve, non le fondement de la demande. 
 
 - 14/12 vers 23 h 40 UTC (15/12, 00 h 40 CET), [Operium #75 — navigateur Facebook en lecture seule](https://github.com/JeanHuguesRobert/operium/issues/75#issuecomment-7717760865) : demande explicite de publier une déclaration personnelle déjà publique. L'onglet Facebook authentifié et son formulaire de publication sont lus avec succès ; l'intégration navigateur de cette conversation n'expose que les capacités de consultation. Aucune action d'écriture n'a été tentée ou refusée par Facebook, aucun contrôle de sécurité individualisé ni demande d'approbation n'a été observé. La publication est laissée au Principal, avec texte prêt à copier ; son exécution et le surcoût humain ne sont pas mesurés. Cas de capacité absente du canal, distinct du rejet d'une capacité présente.
 
+- 31/12, [gel de Cogentia n°1](https://github.com/JeanHuguesRobert/operium/issues/75#issuecomment-8267611326) : refus explicite du service lors de la correction d’un raccordement éditorial avant minuit. Identité enregistrée mais gel non effectué à échéance ; distinguer la contribution du refus, les erreurs préalables de l’agent et le temps restant. Voir §9.3.1.
+
 Pour chaque incident : date et fuseau, plan et canal, opération et finalité, mandat, réponse exacte conservée dans un espace adapté, preuve de l'effet réel ou de son absence, durée de l'interruption, minutes humaines additionnelles, travail résiduel, recours demandé et réponse. Utiliser [Effectivity Interaction Matrix](effectivity_interaction_matrix.md) et [Blocked Tool Rule](blocked_tool_rule.md). Une réparation ne supprime pas l'incident ni le temps déjà perdu. Ne pas additionner comme pertes indépendantes des effets corrélés ; chiffrer seulement ce qui est justifiable.
 
 ## 7. Demande contradictoire et remèdes juridiques
@@ -182,6 +184,19 @@ Une règle universelle appliquée à une URL sans traitement pertinent de donné
 L'effet d'une restriction isolée peut être modeste ; la répétition de restrictions peut affecter durablement la continuité d'un atelier, son autonomie et les possibilités d'agir de son Principal. L'évaluation du caractère significatif doit examiner le contexte, les conséquences et leur durée. Il n'est pas établi qu'une simple addition de refus indépendants remplisse le seuil de l'article 22, ni qu'un nombre donné de refus suffise. Rechercher notamment si des événements relèvent d'une même décision persistante, d'un mécanisme commun, ou d'une succession de décisions distinctes.
 
 Réutiliser Operium #75 et l'Effectivity Interaction Matrix (§6) : pour chaque événement, conserver le type de restriction (règle générale, décision individuelle, panne, omission conversationnelle ou inconnu), les données personnelles éventuellement impliquées et leur statut probatoire, la durée de blocage, les minutes supplémentaires réellement consacrées par le Principal, les conséquences vérifiables, la relation avec d'autres incidents et le résultat d'un éventuel recours. Agréger sans double compte ; distinguer observation et estimation, réparer l'incident technique sans effacer l'historique du dommage. Ne pas collecter de données personnelles supplémentaires sans nécessité. L'effet significatif au sens du RGPD et le préjudice contractuel indemnisable sont deux qualifications différentes.
+
+#### 9.3.1. Irréversibilité temporelle du dommage capacitaire (1er janvier 2027)
+
+Le [cas du gel de Cogentia n°1](https://github.com/JeanHuguesRobert/operium/issues/75#issuecomment-8267611326) invite à distinguer la disponibilité d'une capacité de l'opportunité d'exercer celle-ci à un moment déterminé. La restauration de la première ne restitue pas nécessairement la seconde. La valeur d'une prestation dépend parfois de son effectivité avant une échéance, et pas seulement de sa disponibilité moyenne.
+
+Trois objets probatoires distincts :
+- **Interruption de capacité :** opération effectivement refusée, délai de rétablissement observable, travail humain résiduel.
+- **Occasion temporelle manquée :** échéance explicite, résultat attendu et constat de non-achèvement à cette échéance. Une correction tardive ne change pas la date historique de l'acte.
+- **Contribution causale et perte de chance éventuelle :** état du chemin critique avant le refus, autres causes de retard, durée plausible des étapes restantes. Ne pas confondre l'impossibilité constatée d'effectuer une tentative avec la certitude contrefactuelle de réussir le résultat final.
+
+Dans le cas concret, le refus a été observé entre 23 h 59 min 06 s et 23 h 59 min 27 s CET ; il restait donc entre 33 et 54 secondes avant minuit. Il fallait encore corriger, rendre, revoir, archiver et publier. Cette fenêtre n'est ni la durée mesurée du blocage ni une estimation de probabilité de réussite. Deux erreurs antérieures de l'assistant sont établies. La contribution du rejet à la non-exécution de la tentative est observée ; son caractère déterminant dans le résultat final n'est pas établi. Le 1er janvier à 07 h 41 CET, aucune release Cogentia n'était encore présente et main distant restait à 83738557 (trace 7eef928f-6b92-4f97-8d2a-25fb3c11d1bc). Cela ne prouve pas une indisponibilité continue de l'outil pendant la nuit.
+
+**Question de recherche et de réexamen :** pour les restrictions susceptibles d'affecter un acte à échéance courte, apprécier l'utilité réelle du délai de recours au regard de l'occasion concernée. Demander l'identification du motif et de la décision, les modalités d'un réexamen suffisamment rapide lorsqu'il est possible, et les formes de réparation si l'occasion est irréversible. L'analyse est indépendante de la démonstration d'une faute, d'une obligation légale de réponse instantanée ou d'un préjudice indemnisable. Aucun droit nouveau n'est postulé.
 
 ### 9.4. Questions contradictoires au regard du RGPD
 
