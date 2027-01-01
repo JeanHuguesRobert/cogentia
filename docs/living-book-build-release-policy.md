@@ -108,6 +108,20 @@ Qualification ([#274](https://github.com/JeanHuguesRobert/cogentia/issues/274), 
 
 Apply the [canonical Living Book decision](https://github.com/JeanHuguesRobert/barons-Mariani/blob/95725d36bac595c47e9359f10902d227924ce0a4/research/livre_vivant.md): assign edition_id and 3Code at creation in preparation, never at render or freeze. Build manifests carry the stable edition reference plus distinct revision/source and artifact hashes. On accepted freeze, verify immutable release evidence, preserve the existing edition_id and 3Code, then atomically record the frozen state, create exactly one successor in preparation with a fresh identity and 3Code, and advance the current-preparation pointer in John's Supabase registry. Use an idempotency key tied to the edition and freeze evidence; reconcile partial external release effects before retry. The PostgreSQL transaction does not imply atomicity across GitHub releases and storage; verify external effects separately. Failed or unauthorized freezes do not advance the pointer. Old links still resolve the frozen edition; a contribution link may separately resolve the current preparation. Existing historical editions must not be reidentified or rewritten. Implementation: #353/#323, first case barons-Mariani#164.
 
+### Synchronize the identity projection (2027-01-01)
+
+The JHN registry is authoritative; `projections/edition-identity.json` is a generated, versioned snapshot, not an independently maintained registry. Before preparing an edition, read the current registry through the existing authenticated connector, then pass the returned JSON rows directly to the Factory (no manual transcription):
+
+```bash
+node scripts/living-book.js sync-edition-identity --query
+# Execute the emitted read-only query on JHN through the authenticated connector.
+# Feed its actual JSON array of rows to the following command:
+node scripts/living-book.js sync-edition-identity <project_dir> --check < registry-rows.json
+node scripts/living-book.js sync-edition-identity <project_dir> < registry-rows.json
+```
+
+The check reports the difference without writing; sync generates the deterministic snapshot and attaches it to the active reader selection, normalizing a misplaced manifest reference without changing the selection's content. No-op reconciliation preserves the original bytes. An inconsistent book or canonical host, ambiguous or missing row, stale revision, or conflicting edition number is not silently reconciled. Edition rollover remains part of the existing freeze reconciliation, not identity creation by the renderer. The current connector is the authority for the observation: the local command does not authenticate a caller-provided JSON file or prove it is fresh. Fracta2 CLI has no direct registry connection configured; an agent can compose the existing authenticated connector read and this local command without a human copying values or a new credential. Historical renders continue to use their pinned snapshot, not a mutable live registry. Recheck the current identity against the registry before publication; sync never creates an edition, changes registry state, or publishes a release.
+
 ## Operational rollout / legacy
 
 - For tracked binaries previously committed: stop tracking the known working output paths with `git rm --cached` (no deletion from working tree). This intentionally creates staged deletions and should be committed with the ignore-rule change.

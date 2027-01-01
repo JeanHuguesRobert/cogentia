@@ -28,3 +28,4 @@ magazine:
 annexes:
   - annexes/01-revue-interne-2026-12-28.md
   - annexes/02-revue-ensemble-2026-12-28.md
+edition_identity: projections/edition-identity.json

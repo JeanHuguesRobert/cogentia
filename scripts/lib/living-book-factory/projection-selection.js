@@ -122,21 +122,26 @@ function loadDispositions(data) {
   return values;
 }
 
+export function validateEditionIdentity(editionIdentity, manifest) {
+  if (!editionIdentity || editionIdentity.schema !== 'living-book.edition-identity/v1' ||
+      editionIdentity.book_id !== manifest.book.id ||
+      editionIdentity.state !== 'preparing' ||
+      editionIdentity.canonical_url !== 'https://' + manifest.book.canonical_host ||
+      !/^n[1-9][0-9]*$/.test(editionIdentity.edition || '') ||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(editionIdentity.edition_id || '') ||
+      !/^3[0-9A-HJKMNP-TV-Z]{2}-[0-9A-HJKMNP-TV-Z]{3}-[0-9A-HJKMNP-TV-Z]{3}$/.test(editionIdentity.code || '') ||
+      !Number.isInteger(editionIdentity.registry_revision) || editionIdentity.registry_revision < 1)
+    throw new Error('Invalid preparing edition identity');
+  return editionIdentity;
+}
+
 export function loadEditionIdentity(projectReal, manifest, rel) {
   if (rel === undefined) return { editionIdentity: null, editionIdentityFile: null };
-    if (typeof rel !== 'string' || !/^projections\/[a-z0-9-]+\.json$/.test(rel))
-      throw new Error('Invalid edition identity path');
-    const editionIdentityFile = fs.realpathSync(path.join(projectReal, rel));
-    if (!within(projectReal, editionIdentityFile)) throw new Error('Edition identity outside project');
-    const editionIdentity = JSON.parse(fs.readFileSync(editionIdentityFile, 'utf8'));
-    if (editionIdentity.schema !== 'living-book.edition-identity/v1' ||
-        editionIdentity.book_id !== manifest.book.id ||
-        editionIdentity.state !== 'preparing' ||
-        editionIdentity.canonical_url !== 'https://' + manifest.book.canonical_host ||
-        !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(editionIdentity.edition_id || '') ||
-        !/^3[0-9A-HJKMNP-TV-Z]{2}-[0-9A-HJKMNP-TV-Z]{3}-[0-9A-HJKMNP-TV-Z]{3}$/.test(editionIdentity.code || '') ||
-        !Number.isInteger(editionIdentity.registry_revision) || editionIdentity.registry_revision < 1)
-      throw new Error('Invalid preparing edition identity');
+  if (typeof rel !== 'string' || !/^projections\/[a-z0-9-]+\.json$/.test(rel))
+    throw new Error('Invalid edition identity path');
+  const editionIdentityFile = fs.realpathSync(path.join(projectReal, rel));
+  if (!within(projectReal, editionIdentityFile)) throw new Error('Edition identity outside project');
+  const editionIdentity = validateEditionIdentity(JSON.parse(fs.readFileSync(editionIdentityFile, 'utf8')), manifest);
   return { editionIdentity, editionIdentityFile };
 }
 

@@ -24,6 +24,7 @@ import { renderResourceProjections } from './lib/living-book-factory/resource-pr
 import { renderLivingBookProjections } from './lib/living-book-factory/render-projections.js';
 import { loadLivingTract, detachedTract } from './lib/living-book-factory/living-tract.js';
 import { loadEditionIdentity } from './lib/living-book-factory/projection-selection.js';
+import {syncEditionIdentity,CURRENT_EDITION_QUERY} from './lib/living-book-factory/edition-identity-sync.js';
 import { buildBookIndex, indexMarkdown, indexKeyProducts, collectIndexKeyInbox } from './lib/living-book-factory/analytical-index.mjs';
 import {buildIndexRefresh,publishIndexRefresh} from './lib/living-book-factory/index-refresh.mjs';
 
@@ -50,6 +51,8 @@ Commands:
   index-inbox <output_dir>... --out <new_json>
                                      Compose candidate review queue from compatible index outputs.
   render <manifest_or_dir>          Generate working projections in preparation (HTML, PDF, EPUB).
+  sync-edition-identity <project_dir> [--check] < registry-rows.json
+                                     Project current registry identity; --query emits the read-only SQL.
   review <candidate_or_archive>     Independent mechanical review (optional Python review environment).
                                      --expect-code CODE --expect-text TEXT (repeatable)
                                      --expect-manifest-sha256 SHA256 (flat archive).
@@ -325,6 +328,13 @@ async function main() {
       const inbox=collectIndexKeyInbox(products);
       fs.writeFileSync(flags.out,JSON.stringify(inbox,null,2)+'\n',{flag:'wx'});
       console.log(JSON.stringify({ok:true,books:inbox.books.length,candidates:inbox.candidates.length,out:flags.out}));
+    } else if (command === 'sync-edition-identity') {
+      if (flags.query) { console.log(CURRENT_EDITION_QUERY); return; }
+      if (positional.length!==2 || Object.keys(flags).some(k=>k!=='check'))
+        throw Error('Usage: living-book sync-edition-identity <project_dir> [--check] < registry-rows.json');
+      const report=syncEditionIdentity(positional[1],JSON.parse(fs.readFileSync(0,'utf8')),{check:Boolean(flags.check)});
+      console.log(JSON.stringify(report,null,2));
+      if (!report.ok) process.exitCode=1;
     } else if (command === 'render') {
       const target = positional[1] || '.';
       if (!flags.json) console.log(`Rendering ${flags['final-candidate'] ? 'final candidate' : 'projections in preparation'} (HTML, PDF, EPUB) for ${target}...`);
