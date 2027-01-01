@@ -36,7 +36,7 @@ async function evaluate(s,t,fn,args){
 export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5000,ttlMs=20000}={}){
  if(typeof connect!=='function'||!Number.isInteger(pollMs)||pollMs<1000||!Number.isInteger(ttlMs)||ttlMs<2*pollMs)throw Error('invalid_concurrency_observer');
  let session=null,subscription='',running=null,stopped=true,timer=null,queued=false,activating=false;
- let projections=new Map(),titles=new Map(),unwatch=null;
+ let projections=new Map(),titles=new Map(),dirtyTitles=new Set(),unwatch=null;
  let status={cycles:0,groups:0,views:0,rendered:0,last_outcome:'not_started'};
  function schedule(ms=pollMs){
   if(stopped)return;
@@ -80,7 +80,8 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
   s.onEvent(event=>{
    if(['page.navigationCompleted','page.activeChanged','page.tabRemoved','page.discardChanged'].includes(event.method)){
     const p=event.params||{};
-    if(event.method!=='page.activeChanged')titles.delete(JSON.stringify([p.browser_instance_id,p.tab?.id??p.tabId]));
+    const k=JSON.stringify([p.browser_instance_id,p.tab?.id??p.tabId]);
+    if(event.method!=='page.activeChanged'||titles.get(k)?.retryAt)dirtyTitles.add(k);
     wake();return;
    }
    if(event.method==='page.event'&&event.params?.event?.type==='click')void activate(event);
@@ -110,16 +111,19 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
    const [major,minor,patch]=String(b.extension_version||'').split('.').map(Number);
    return major>1||major===1&&(minor>0||minor===0&&patch>=38);
   }).map(b=>b.browser_id));
-  const next=new Map();let needed=0,deferred=0,applied=0,unavailable=0,awaitingBridge=0;
+  const dirty=dirtyTitles;dirtyTitles=new Set();
+  const next=new Map(),failures={};let needed=0,deferred=0,applied=0,unavailable=0,awaitingBridge=0;
+  const failure=(k,t,want,reason,retryAt=Date.now()+60000)=>{next.set(k,{url:t.url,want,reason,retryAt});unavailable++;failures[reason]=(failures[reason]||0)+1;};
   for(const t of tabs){
    const ref=tabMemoryRef(t.browser_id,t),m=values.get(ref);
    if(!m)continue;
-   const want=conversationBindingNeeded(m),k=key(t),prior=titles.get(k);
+   const want=conversationBindingNeeded(m),k=key(t),prior=dirty.has(k)?null:titles.get(k);
    if(want)needed++;
    if(t.discarded!==false||t.frozen===true){deferred++;continue;}
    if(!capable.has(t.browser_id)){awaitingBridge++;continue;}
    const marked=String(t.title||'').startsWith('! ');
-   if(prior?.url===t.url&&prior.want===want&&(want?marked:prior.marked===marked)){next.set(k,prior);applied++;continue;}
+   if(prior?.url===t.url&&prior.want===want&&prior.retryAt>Date.now()){failure(k,t,want,prior.reason,prior.retryAt);continue;}
+   if(prior?.url===t.url&&prior.want===want&&!prior.retryAt&&(want?marked:prior.marked===marked)){next.set(k,prior);applied++;continue;}
    // Do not probe a normal linked tab just to confirm the absence of a prefix.
    if(!want&&!marked&&!prior){next.set(k,{url:t.url,want,marked:false});applied++;continue;}
    try{
@@ -129,10 +133,13 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
     }),10000);
     if(r?.tab?.id!==t.id||r.tab.url!==t.url)throw Error('conversation_target_changed');
     const v=r.value;
-    if(v?.applied){next.set(k,{url:t.url,want,marked:v.marked===true});applied++;}else unavailable++;
-   }catch{unavailable++;}
+    if(v?.applied){next.set(k,{url:t.url,want,marked:v.marked===true});applied++;}else failure(k,t,want,'document_changed');
+   }catch(e){
+    const reason=/Cannot access contents of the page|document_not_resident/i.test(e.message)?'document_unavailable':/timeout|timed out/i.test(e.message)?'transport_timeout':'operation_unconfirmed';
+    failure(k,t,want,reason);
+   }
   }
-  titles=next;status.binding_titles={outcome:unavailable||awaitingBridge?'partial':'observed',needed,deferred,applied,unavailable,awaiting_bridge:awaitingBridge};
+  titles=next;status.binding_titles={outcome:unavailable||awaitingBridge?'partial':'observed',needed,deferred,applied,unavailable,awaiting_bridge:awaitingBridge,failures};
  }
  async function cycle(){
   if(running)return running;
@@ -173,7 +180,7 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
     projections=next;
     status={...status,groups:groups.length,views:targets.length,rendered,last_outcome:rendered===targets.length?'observed':'partial'};
    }catch{
-    session?.close();session=null;subscription='';projections=new Map();titles=new Map();
+    session?.close();session=null;subscription='';projections=new Map();titles=new Map();dirtyTitles.clear();
     status.last_outcome='unavailable';
    }finally{status.cycles++;status.last_cycle_at=new Date().toISOString();}
   })();

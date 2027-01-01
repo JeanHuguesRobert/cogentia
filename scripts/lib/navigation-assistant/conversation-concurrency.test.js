@@ -82,3 +82,24 @@ test('title projection uses shared binding, journal events and never probes susp
   await delay(400);assert.equal(attempts.filter(([b,w])=>b==='hosted'&&w).length,1);
  }finally{observer.stop();}
 });
+
+test('inaccessible native documents are not repeatedly probed; activation retries immediately',async()=>{
+ const x={...a,url:'https://chatgpt.com/c/12345678-1234-1234-1234-123456789abc',title:'Original',discarded:false};
+ let listener,attempts=0,accessible=false;
+ const memory={readMany(refs){return new Map(refs.map(r=>[r,{value:{}}]));}};
+ const session={onEvent(fn){listener=fn;},close(){},async withTabLease(_b,_id,fn){return fn(this);},async call(m,p={}){
+  if(m==='browser.instances')return {browsers:[{registered:true,browser_instance_id:'thinkpad',extension_version:'1.0.38'}]};
+  if(m==='tabs.list')return {tabs:[x]};
+  if(m.startsWith('events.'))return {};
+  assert.equal(p.nativeTitlePrefix.enabled,true);attempts++;
+  if(!accessible)throw Error('Cannot access contents of the page. Extension manifest must request permission to access the respective host.');
+  x.title='! Original';return {tab:x,value:{applied:true,marked:true}};
+ }};
+ const o=createNavigatorConcurrencyObserver({connect:async()=>session,memory,pollMs:5000,ttlMs:20000});
+ try{
+  o.start();await o.cycle();assert.equal(attempts,1);assert.equal(o.status().binding_titles.failures.document_unavailable,1);
+  await o.cycle();assert.equal(attempts,1);
+  accessible=true;listener({method:'page.activeChanged',params:{browser_instance_id:x.browser_id,tab:{id:x.id}}});
+  await o.cycle();assert.equal(attempts,2);assert.equal(x.title,'! Original');assert.equal(o.status().binding_titles.unavailable,0);
+ }finally{o.stop();}
+});

@@ -2608,3 +2608,17 @@ Core route (loopback only), with exactly the same Gateway and browser ID.
 The workstation's existing configuration must be compared for semantic
 equality to the published configuration before its one-time explicit
 fast-forward. Ordinary clean convergence remains unchanged.
+
+**Real browser results and bounded repair.** Both extensions loaded 1.0.38.
+A real inactive ThinkPad tab accepted the native projection in 99 ms.
+Other reported resident tabs returned Chromium's "Cannot access contents
+of the page" despite observed granted HTTP/HTTPS host permissions and
+withholding_permissions=false. Do not equate reported native residency
+with an executable document, or broaden permissions on that evidence.
+An unavailable projection is retried on its navigation, activation or
+natural wake, and at most once per minute without such an event. Binding
+changes still wake the shared cycle. Report aggregate failure categories
+through the existing Core version observation. No automatic wake,
+activation, rename or additional extension release. The targeted
+regression test exercises native rejection, no immediate retry and
+successful retry upon activation.
