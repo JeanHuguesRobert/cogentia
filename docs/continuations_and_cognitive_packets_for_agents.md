@@ -101,6 +101,51 @@ and [the cognitive-packet anti-proliferation rule](../research/cognitive_packets
 Existing-packet attachment is preferable to creating a new synthetic umbrella
 solely to represent this cross-link.
 
+## Conversation renewal and resumption topology (Principal clarification, 2027-01-01, #341)
+
+Deliberately closing a long working Conversation is a normal way to bound
+its context. Before closure, verify that each relevant existing Packet
+preserves the material acquisitions, evidence, unique WIP, dependencies,
+unresolved work and sufficient cold-resumption instructions. Reuse an
+already sufficient checkpoint and verify it; do not generate a second
+Packet merely to replace a handler. Use the existing CPS handoff and
+situated Navigator cell, including `ready_to_close` and evidence when
+available. A native tab's absence is not a closure decision. A deliberately
+closed Conversation is thereafter an archive: it remains consultable as
+historical evidence, but is not the default destination for resumed work.
+The Packet can remain open independently of that Conversation.
+
+Resume by default in a **fresh Conversation**, from authoritative Packet
+references and only the useful context, not by restoring the entire old
+transcript. One independent Packet normally needs one fresh Conversation;
+several independent works may merit parallel handlers. A single handler
+may still handle several closely related Packets if that is useful. For an
+Umbrella, choose the topology according to actual dependencies and return
+conditions: a coordination/consolidation handler for the parent when
+needed, child handlers for independent branches, and further recursion as
+appropriate. Do not equate opening a Conversation with creating, forking,
+commissioning or funding a Packet; reuse existing work and assignments.
+Do not require a fixed number of Conversations or a parent handler waiting
+in an open browser tab. A coordination handler can itself be archived and
+replaced on the next useful continuation.
+
+Use the existing [composition grammar](../research/fractaxxxx.md#composition-grammar--reuse-before-extending)
+and [Distributed Promise parent notifications](jhn-chatgpt-remote-turn.md#distributed-promise-parent-notifications--2026-11-15-inseme-186187).
+COP's `packet-parent-continuations.js` already defines `all`, `allSettled`,
+`race`, `any`, `quorum`, `fallback`, `then`, `catch`, `finally`, and `sequence`.
+The topology of conversational handlers is distinct from the topology and
+settlement policy of governed Packet lineage. Reuse the existing registered
+Join and parent notifications when applicable; do not synthesize a Join
+from a mere `depends_on`, or treat all Umbrellas as many-forks/single-join.
+A result becoming available and its actual assimilation are distinct.
+Choose parallelism by useful work, not the number of open Issues or tabs.
+
+Reality Test: #285 remains open after deliberate closure of its former
+Conversation, with verified checkpoint `c290142490780e7d99e8` and preserved
+WIP. A fresh handler should recover that checkpoint and later contributions,
+not the archived transcript. This is a routing and lifecycle rule, not an
+automatic new-conversation creation or provider submission capability.
+
 ## Assisted ToDo — conversational pilot (2026-12-31, #341)
 
 The Principal may express a new intention in free natural language prefixed
