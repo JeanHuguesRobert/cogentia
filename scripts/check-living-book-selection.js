@@ -131,6 +131,21 @@ try {
   const inspect = JSON.parse(run(['inspect', book, '--json']).stdout);
   assert.equal(inspect.extensions.maps.status, '⚠', 'map declaration is not proof of map implementation');
 
+  // FBF: a declared identity in the manifest is ignored by the selection loader.
+  // Working rendering remains possible; inspect must not silently report it as sound.
+  const manifestFile = path.join(book, 'living-book.yml');
+  const originalManifest = fs.readFileSync(manifestFile, 'utf8');
+  const misplaced = yaml.load(originalManifest);
+  misplaced.projection.edition_identity = 'projections/edition-identity.json';
+  write(book, 'living-book.yml', yaml.dump(misplaced));
+  const misplacedReport = JSON.parse(run(['inspect', book, '--json']).stdout);
+  assert.equal(misplacedReport.operational_surfaces.edition_identity_location?.status, '⚠');
+  assert.match(misplacedReport.operational_surfaces.edition_identity_location.details, /selection/);
+  assert.equal(misplacedReport.summary.failed, inspect.summary.failed);
+  assert.equal(misplacedReport.summary.warnings, inspect.summary.warnings + 1);
+  write(book, 'living-book.yml', originalManifest);
+  assert.equal(JSON.parse(run(['inspect', book, '--json']).stdout).summary.warnings, inspect.summary.warnings);
+
   // Legacy layout without a selection remains supported.
   const legacy = path.join(tmp, 'projects/legacy');
   const legacyManifest = manifest.replace('id: ortatest', 'id: legacy').replace(

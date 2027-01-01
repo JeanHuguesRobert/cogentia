@@ -211,6 +211,14 @@ export function inspectLivingBook(targetPath) {
       situated.length === 0, '⚠', situated.length ? situated.join('; ') : 'Scope and links declared; public index freshness still needs a live test');
   }
 
+  // Identity belongs to the reader selection, not the book manifest.
+  // Working builds may legitimately have no identity; flag only the misplaced declaration.
+  if (Object.hasOwn(manifest.projection ?? {}, 'edition_identity')) {
+    check('operational_surfaces', 'edition_identity_location',
+      'Edition identity declared in reader selection', false, '⚠',
+      'projection.edition_identity in living-book.yml is ignored by the renderer; declare edition_identity in the reader selection referenced by projection.selection');
+  }
+
   const coverage = checkResourceIndexCoverage(projectDir, manifest);
   if (coverage) check('operational_surfaces', 'resource_index_coverage',
     'Reader selection covered by declared public resource indexes', coverage.length === 0, '⚠',
