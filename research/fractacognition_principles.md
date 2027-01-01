@@ -5,7 +5,7 @@ description: "Consolidating note articulating FractaCognition definition, multis
 author: "Jean Hugues Noël Robert, baron Mariani"
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: "2026-09-27"
-last_modified_at: '2026-12-30'
+last_modified_at: '2027-01-01'
 version: "0.9.12"
 status: "working-paper"
 license: "CC BY-SA 4.0"
@@ -717,6 +717,14 @@ Specialized sources: [Telescript as a Friend](telescript_as_a_friend.md), [`AGEN
 Ce principe est un cas pratique d'[Occam](#2-the-occam-principle), de **Friends Before Competitors** et de **Prior art is prepaid Reality** ; il ne justifie pas un nouveau chantier de recherche à chaque découverte d'une technologie. Refuser simultanément la réinvention inutile **et** la nouveauté séduisante mais non prioritaire.
 
 **Cas concret (octobre 2026) :** [Cogentia #170](https://github.com/JeanHuguesRobert/cogentia/issues/170) teste la réutilisation du serveur d'artefacts [Inseme #53](https://github.com/JeanHuguesRobert/inseme/issues/53) et des règles HTTP existantes ([RFC 9110](https://www.rfc-editor.org/rfc/rfc9110), [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111), [RFC 8288](https://www.rfc-editor.org/rfc/rfc8288)) avant d'envisager une nouvelle pile de publication.
+
+### 6.4 Principles and Mechanisms — cumulative effectivity (Principal clarification, 2027-01-01)
+
+Distinguish a **Principle** (the normative or functional property sought), a **Mechanism** (a way of realizing it under situated constraints), its **Implementation**, and its actual **Effects**. A mechanism is not the principle it embodies. Fidelity to a principle may require changing or abandoning a historically successful mechanism when the conditions that justified it change. Conversely, preserve the principle when revising its contingent realization. This generalizes the [mandate research on changing constraints](mandate_reasonable_agency.md#reuse-of-established-institutions-under-changing-constraints-principal-clarification-2027-01-01) and complements the [Principle of Effectivity](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/principe_effectivite.md).
+
+**Local apparent conformity does not establish global conformity.** The Principal recalls the work of 2026-12-29 on [principle-based detection and periodic audits](act_mandate_responsibility.md#insidious-directional-normative-drift-and-the-cost-of-vigilance-principal-observation-2026-12-29): successive acts or changes can each appear consistent with a desired overarching principle while their cumulative effects undermine it. Interactions, accumulation and changing circumstances can produce divergence without an individually obvious violation. Distinguish an explicit, attributable revision of a principle from drift in its realization, and from fossilization of a mechanism that no longer serves it.
+
+The object of the audit is the resulting system and its actual cumulative effects relative to the intended principles, not merely the compliance of each increment with the preceding state or procedure. Assess the nature, magnitude and direction of divergence using existing evidence and relevant measures; investigate the history when useful to explain and correct an established discrepancy. Reuse the previously established adaptive, periodic and event-driven review opportunities and COP accounting projections. This does not require checking every act, a new audit mechanism, or reducing all principles to a single numerical score. The aim is to preserve or restore effectivity while minimizing the cognitive burden of vigilance. Material drafting: ChatGPT GPT-6.2.
 
 ## 7. Metacognition and Minimum Sufficient Locality
 
