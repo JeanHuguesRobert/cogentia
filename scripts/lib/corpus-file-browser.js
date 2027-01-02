@@ -274,16 +274,16 @@ export function createPublicResourceReader({ root, registryPath, admittedOrigins
   }
   // Bounded operator-side snapshot of admitted documentary inputs, without
   // per-file Git subprocesses or a checkout. Not an HTTP bulk-download route.
-  function textSnapshot(name, revision) {
+  function textSnapshot(name, revision, visit) {
     const found=resolve(name);
     if(!found||found.revision!==revision)throw Error('published_snapshot_changed');
     const files=[...found.entries.values()].filter(e=>/\.md$/i.test(e.file)||e.file==='.cogentiaignore'||/^projects\/[^/]+\/corpus\.yml$/.test(e.file));
     if(files.some(e=>e.size>MAX_METADATA)||files.reduce((n,e)=>n+e.size,0)>96*1024*1024)throw Error('published_snapshot_too_large');
-    const result=new Map(),batch=[];let size=0;
-    function flush(){for(const e of inspectBatch(found.repo,batch.splice(0),true))result.set(e.file,e.text);size=0;}
+    const result=visit?null:new Map(),batch=[];let size=0,count=0;
+    function flush(){for(const e of inspectBatch(found.repo,batch.splice(0),true)){if(visit)visit(e.file,e.text);else result.set(e.file,e.text);count++;}size=0;}
     for(const entry of files){if(size+entry.size>8*1024*1024)flush();batch.push(entry);size+=entry.size;}
     flush();
-    if(result.size!==files.length||resolve(name)?.revision!==revision)throw Error('published_snapshot_changed');
+    if(count!==files.length||resolve(name)?.revision!==revision)throw Error('published_snapshot_changed');
     return result;
   }
   // Exact published-text discovery complements the worktree FTS index.

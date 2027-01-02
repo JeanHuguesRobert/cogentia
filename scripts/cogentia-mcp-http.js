@@ -637,7 +637,7 @@ let corpusBrowserHost;
 if(process.env.COGENTIA_CORPUS_EMBEDDED_PORT){
  try{
   const {startCorpusBrowserHost}=await import('./lib/corpus-browser-host.mjs');
-  corpusBrowserHost=startCorpusBrowserHost({root:path.dirname(moduleDir),onState:state=>console.error('Corpus embedded:',state.kind,state.port??state.code??'')});
+  corpusBrowserHost=startCorpusBrowserHost({root:path.dirname(moduleDir),onState:state=>console.error('Corpus embedded:',state.kind,state.port??state.code??state.error??'')});
  }catch{console.error('Corpus embedded: unavailable');}
 }
 if(corpusBrowserHost)for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{

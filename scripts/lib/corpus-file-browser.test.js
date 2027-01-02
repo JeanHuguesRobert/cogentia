@@ -354,10 +354,10 @@ test('WardWiki-style backlinks are derived from admitted pinned Markdown, not ge
   fs.writeFileSync(registry,JSON.stringify({repos:[{name:'cogentia',path:a,branch:'main',visibility:'public'},{name:'b',path:b,branch:'main',visibility:'public'}]}));
   const reader=createPublicResourceReader({root:base,registryPath:registry,admittedOrigins:{cogentia:'fixture/cogentia',b:'fixture/b'}});
   const snapshots=new Map(),readSnapshot=reader.textSnapshot;let race=true;
-  reader.textSnapshot=(name,revision)=>{
+  reader.textSnapshot=(name,revision,visit)=>{
     snapshots.set(name,(snapshots.get(name)||0)+1);
     if(name==='cogentia'&&race){race=false;throw Error('published_snapshot_changed');}
-    return readSnapshot(name,revision);
+    return readSnapshot(name,revision,visit);
   };
   const server=createCorpusFileBrowser(reader,{onError:e=>console.error(e)});server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>new Promise(resolve=>server.close(resolve)));

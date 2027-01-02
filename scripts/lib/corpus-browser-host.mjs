@@ -8,6 +8,6 @@ export function startCorpusBrowserHost({root,env=process.env,port=Number(env.COG
  const workerEnv=Object.fromEntries(names.filter(k=>env[k]!==undefined).map(k=>[k,String(env[k])]));
  const worker=new Worker(new URL('./corpus-browser-worker.mjs',import.meta.url),{workerData:{root,port},env:workerEnv,execArgv:[],resourceLimits:{maxOldGenerationSizeMb:192,maxYoungGenerationSizeMb:32}});
  let closing=false;let closePromise;let exited=false;
- worker.on('message',onState);worker.on('error',()=>onState({kind:'failed'}));worker.on('exit',code=>{exited=true;onState({kind:'exit',code});});
+ worker.on('message',onState);worker.on('error',error=>onState({kind:'failed',error:typeof error.code==='string'&&/^[A-Z0-9_]{1,80}$/.test(error.code)?error.code:'worker_error'}));worker.on('exit',code=>{exited=true;onState({kind:'exit',code});});
  return {close(){if(closePromise)return closePromise;if(exited)return Promise.resolve();closing=true;closePromise=new Promise(resolve=>{const timer=setTimeout(()=>worker.terminate(),5000);timer.unref();worker.once('exit',()=>{clearTimeout(timer);resolve();});worker.postMessage({kind:'close'});});return closePromise;},get closing(){return closing;}};
 }

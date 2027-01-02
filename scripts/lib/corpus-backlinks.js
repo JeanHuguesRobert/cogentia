@@ -26,12 +26,11 @@ export function createCorpusBacklinks(reader){
    let source=extracted.get(p.name);
    if(source?.identity!==sourceIdentity){
     const rows=[];
-    for(const [file,text] of reader.textSnapshot(p.name,p.revision)){
-     if(!markdown(file)||isGeneratedNavigationDoc(file))continue;
-     const entry=inv.files.get(file);if(!entry)continue;
+    reader.textSnapshot(p.name,p.revision,(file,text)=>{
+     if(!markdown(file)||isGeneratedNavigationDoc(file)||!inv.files.has(file))return;
      const links=extractMarkdownLinks(text.replace(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/,'')).map(x=>x.url);
      rows.push({file,links});
-    }
+    });
     source={identity:sourceIdentity,rows};extracted.set(p.name,source);
    }
    for(const {file,links} of source.rows){
