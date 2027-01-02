@@ -44,3 +44,18 @@ test('bound candidate budget limits unrelated calls',async()=>{
   observe:async()=>{count++;return {status:'waiting',reason:'different_post'}}});
  assert.equal(r.checked,2);assert.equal(count,2);
 });
+test('bound public identity is checked even when an SPA never navigates, or the draft tab is gone',async()=>{
+ let checks=0;
+ const r=await observePublicationFromBrowser({...base,boundCandidate:target,
+  session:{call:async()=>({tabs:[]})},observe:async u=>{checks++;assert.equal(u,target);return verified}});
+ assert.equal(r.status,'verified');assert.equal(checks,1);
+});
+test('bound identity is retried within the same bounded wait, without a navigation event',async()=>{
+ let checks=0,clean=false;
+ const session={onEvent:()=>()=>{},call:async m=>m==='events.subscribe'?{subscribed:true}:
+  m==='events.unsubscribeAll'?(clean=true,{}):{tabs:[]}};
+ const r=await observePublicationFromBrowser({...base,boundCandidate:target,session,waitMs:2500,maxCandidates:2,
+  observe:async()=>++checks===1?{status:'waiting',reason:'still_processing'}:verified});
+ assert.equal(r.status,'verified');assert.equal(checks,2);assert(clean);
+ await assert.rejects(observePublicationFromBrowser({...base,boundCandidate:'https://foreign.example/p/essay',session,observe:async()=>verified}),/scope_invalid/);
+});

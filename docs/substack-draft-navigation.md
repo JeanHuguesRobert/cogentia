@@ -256,3 +256,41 @@ Reality Test : les trois transactions additives initiales ont été réalisées 
 ### Révisions des articles récupérés rétrospectivement
 
 Le plan utilise explicitement `source_role: editorial_complement` lorsque le snapshot de base est une observation rétrospective (`public_substack_api_retrospective`) ou une révision déjà observée de cet article (`public_substack_api_existing_post_revision`). L'identité repose sur le post public, sa date et son empreinte ; le champ `draft_url` désigne uniquement l'éditeur existant. La source Git épinglée est celle du complément contemporain, pas celle du texte historique. L'observateur Ubikia conserve cette distinction et les preuves antérieures. Le contrôle de concurrence et la frontière Update humain restent inchangés.
+
+## Observation YouTube après le geste humain — 2 janvier 2027
+
+Le même observateur borné `observePublicationFromBrowser` accepte désormais
+un candidat déjà lié au brouillon. Une SPA peut publier sans navigation :
+l'identifiant vidéo connu est vérifié même si l'URL de Studio reste inchangée,
+ou si l'onglet a disparu. Le budget de candidats et la fenêtre d'attente
+restent ceux du mécanisme commun.
+
+```sh
+node scripts/ops/observe-youtube-publication.mjs \
+  --plan /chemin/prive/bound-video.json --browser fracta2-hosted \
+  --tab ID_ONGLET --wait-ms 30000
+```
+
+Le plan doit provenir du véritable ID Studio associé au média lors de sa
+préparation. La relecture historique d'un ID déjà enregistré ne prouve
+pas cette liaison pour une nouvelle vidéo. Le CLI ne crée aucune
+publication. Avec `--reconcile --artifact DIR --handoff HANDOFF.json`,
+il réutilise le writer Ubikia existant après relecture publique et contrôle
+des empreintes et de la provenance du paquet. Une source Facebook est
+conservée comme telle, non transformée en commit fictif. Pour les essais,
+utiliser un registre isolé avec `--ledger FICHIER`.
+
+Le pont COP commun accepte maintenant la preuve YouTube réconciliée :
+l'empreinte de l'apparition porte sur ses métadonnées publiques, et
+l'empreinte du MP4 local est une liaison distincte (aucune prétention
+d'avoir vérifié les octets transcodés à distance).
+Le même événement TraceObservation corrélé peut rendre une continuation
+éligible, avec déduplication et admission existantes.
+
+Qualification : observation publique historique réelle de zWxGO7Vh1s4
+via le navigateur hébergé et les deux sources publiques, même sans
+navigation ; fixtures du changement d'URL absent, de la réconciliation
+et du réveil unique dans un journal COP isolé. Aucun registre de
+production modifié. Le raccordement résident de la liaison de brouillon
+et de la consommation du reçu reste à qualifier ; ce CLI n'est ni
+un nouveau daemon ni une autorité de publication.

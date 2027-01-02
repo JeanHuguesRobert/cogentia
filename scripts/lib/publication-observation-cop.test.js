@@ -34,3 +34,41 @@ test('verified receipt wakes a real COP event wait once, without embedding publi
  assert.equal(calls,1);assert.equal(store.auditCommitments().ok,true);
  }finally{store.close()}
 });
+
+test('YouTube bound public metadata wakes the same COP continuation, not a second registry',async()=>{
+ const store=createSqliteCopEventStore(':memory:');
+ try{
+  const id='zWxGO7Vh1s4',channel='UCkKakpGogpj5MvFjwbm8zEw';
+  const date='2026-11-22T14:56:43.000Z',title='Fixture public metadata';
+  const e={id:'youtube:'+id,platform:'youtube',platform_id:id,canonical_url:'https://www.youtube.com/watch?v='+id,
+   status:'published',visibility:'public',title,published_at:date,recorded_at:date,
+   source:{kind:'facebook_snapshot',url:'https://www.facebook.com/example/posts/pfbid123',sha256:'c'.repeat(64)},
+   evidence:{type:'youtube_bound_draft_and_public_oembed_atom',remote_verification:'confirmed',video_id:id,channel_id:channel,
+    public_atom_feed:'https://www.youtube.com/feeds/videos.xml?channel_id='+channel,public_atom_published_at:date,
+    public_oembed_http:200,video_sha256:'d'.repeat(64),remote_media_hash_verified:false,bound_at:date}};
+  const ctx={...context,store,observation:{status:'verified',entry:e},receipt:{entry:e}};
+  const continuation={id:'youtube-fixture',version:1,status:'active',created_at:date,resumeTo:'capability:fixture',required_capabilities:['fixture']};
+  assert(registerEventWait(store,{continuation_id:continuation.id,version:'1',source_topic:ctx.topic_id,event_type:'TraceObservation',correlation_id:ctx.correlation_id,after_seq:0,review_at:'2099-01-01T00:00:00.000Z'}).ok);
+  for(const changed of [{...e,title:'different'}, {...e,evidence:{...e.evidence,video_sha256:'e'.repeat(64)}}, {...e,evidence:{...e.evidence,remote_media_hash_verified:true}}]){
+   assert.throws(()=>registerReconciledPublication({...ctx,receipt:{entry:changed}}),/publication_snapshot_conflict/);
+  }
+  assert.throws(()=>registerReconciledPublication({...ctx,receipt:{entry:{...e,source:{...e.source,url:e.source.url+'4'}}}}),/reconciliation_required/);
+  const first=registerReconciledPublication(ctx);
+  assert.equal(first.duplicate,false);
+  assert.equal(registerReconciledPublication(ctx).event_ref,first.event_ref);
+  const event=store.listTopic(ctx.topic_id)[0];
+  assert.equal(event.meta.snapshot_kind,'public_video_metadata');
+  assert.equal(event.meta.local_video_sha256,e.evidence.video_sha256);
+  assert.equal(event.meta.remote_media_hash_verified,false);
+  assert.notEqual(event.meta.snapshot_sha256,event.meta.local_video_sha256);
+  assert(!JSON.stringify(event).includes(title));
+  assert.equal(projectEventWait(store,continuation,new Date().toISOString()).event_ref,first.event_ref);
+  let calls=0;
+  const opts={node:'fracta2',store,continuations:[continuation],now:new Date().toISOString(),
+   handlers:[{id:'handler:fixture',node:'fracta2',available:true,capabilities:['fixture']}],
+   admit:async()=>({granted:true,authorization_ref:'test:admission'}),
+   handlerResolver:async()=>async()=>{calls++;return {ok:true,receipt_ref:'artifact:fixture',packet_status:'completed'}}};
+  await pullReadyContinuations(opts);await pullReadyContinuations(opts);
+  assert.equal(calls,1);assert(store.auditCommitments().ok);
+ }finally{store.close()}
+});

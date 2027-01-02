@@ -1,8 +1,9 @@
 // A bounded, scoped observation using the existing Navigation Assistant.
 // No publication or editor mutation. A navigation is only a candidate, not proof.
-export async function observePublicationFromBrowser({session,browserId,draftTabId,candidateOf,observe,waitMs=0,maxCandidates=8}={}){
+export async function observePublicationFromBrowser({session,browserId,draftTabId,candidateOf,observe,boundCandidate=null,waitMs=0,maxCandidates=8}={}){
  if(typeof browserId!=='string'||!browserId||!Number.isSafeInteger(draftTabId)||draftTabId<1||
-    typeof candidateOf!=='function'||typeof observe!=='function'||!Number.isInteger(waitMs)||waitMs<0||waitMs>30000||
+    typeof candidateOf!=='function'||typeof observe!=='function'||
+    (boundCandidate!==null&&(typeof boundCandidate!=='string'||!boundCandidate||candidateOf(boundCandidate,{source:'bound'})!==boundCandidate))||!Number.isInteger(waitMs)||waitMs<0||waitMs>30000||
     !Number.isInteger(maxCandidates)||maxCandidates<1||maxCandidates>8)throw Error('publication_observation_scope_invalid');
  const deadline=Date.now()+waitMs;
  const eventCandidates=new Set();
@@ -29,7 +30,7 @@ export async function observePublicationFromBrowser({session,browserId,draftTabI
    const ordered=[...inventory.tabs].sort((a,b)=>Number(b.id===draftTabId)-Number(a.id===draftTabId));
    // Reconcile a missed navigation or a replacement tab. CandidateOf
    // limits the origin/path, observe independently binds the actual post ID.
-   const candidates=[...new Set([...eventCandidates,...ordered.map(t=>candidateOf(t.url,{tabId:t.id,source:"inventory"})).filter(Boolean)])];
+   const candidates=[...new Set([...(boundCandidate?[boundCandidate]:[]),...eventCandidates,...ordered.map(t=>candidateOf(t.url,{tabId:t.id,source:"inventory"})).filter(Boolean)])];
    eventCandidates.clear();
    for(const url of candidates){
     if(seen.has(url)||checked>=maxCandidates)continue;
