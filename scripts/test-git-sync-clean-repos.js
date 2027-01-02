@@ -219,3 +219,37 @@ test('fetch-only preserves WIP and deleted remote refs; includes .github, other 
   assert.equal(await readFile(path.join(local,'file.md'),'utf8'),'WIP');
  }finally{await rm(base,{recursive:true,force:true})}
 });
+
+
+test('Navigator convergence retains the Git failure stage and safe cause, not raw credentials',async()=>{
+ const {syncExistingRepo,gitFailure}=await import('./ops/git-sync-clean-repos.js');
+ const {reconcileCheckout,runScheduledHeartbeat}=await import('./ops/reconcile-navigation-checkout.mjs');
+ const base=await mkdtemp(path.join(tmpdir(),'navigator-sync-diag-'));
+ try{
+  const local=path.join(base,'local'),receipt=path.join(base,'latest.json');
+  await mkdir(local);run(local,'init','-b','main');run(local,'config','user.name','Fixture');run(local,'config','user.email','fixture@example.invalid');
+  await writeFile(path.join(local,'file'),'initial');run(local,'add','.');run(local,'commit','-m','initial');
+  run(local,'remote','add','origin',path.join(base,'absent.git'));
+  const actual=syncExistingRepo(local,{apply:true});
+  assert.equal(actual.status,'ERROR');assert.equal(actual.phase,'fetch');assert.equal(actual.fetch_status,'FAILED');
+  assert.equal(actual.git_failure.operation,'fetch');assert.equal(actual.git_failure.kind,'remote_unavailable');
+  assert.equal(actual.git_failure.exit_code,128);
+  run(local,'remote','set-url','origin','https://github.com/JeanHuguesRobert/cogentia.git');
+  const observed=await reconcileCheckout({repo:local,sync:()=>actual,observe:()=>assert.fail('browser reload after Git failure')});
+  assert.equal(observed.reason,'remote_unavailable');assert.equal(observed.sync_phase,'fetch');assert.equal(observed.converged,false);
+  assert(!JSON.stringify(observed).includes('absent.git'));
+  const timeout=gitFailure(['fetch'],{status:null,error:{code:'ETIMEDOUT',message:'private command'},signal:'SIGTERM'});
+  assert.deepEqual(timeout,{operation:'fetch',kind:'timeout',exit_code:null,system_code:'ETIMEDOUT',signal:'SIGTERM'});
+  const auth=gitFailure(['fetch'],{status:128,stderr:"fatal: Authentication failed for 'https://secret-token@example.invalid/'"});
+  assert.equal(auth.kind,'authentication_or_access');assert(!JSON.stringify(auth).includes('secret-token'));
+  assert.equal(gitFailure(['merge'],{status:128,stderr:'fatal: Unable to create private/index.lock: File exists'}).kind,'git_lock');
+  assert.equal(gitFailure(['fetch'],{status:128,stderr:'fatal: Could not resolve host: example.invalid'}).kind,'dns_failure');
+  assert.equal(gitFailure(['fetch'],{status:128,stderr:'The requested URL returned error: 503'}).http_status,503);
+  const res=await runScheduledHeartbeat({args:[local,receipt],reconcile:async()=>observed});
+  assert.equal(res.exitCode,1);assert.equal(res.ok,false);assert.deepEqual(JSON.parse(await readFile(receipt,'utf8')),res);
+  const deferred=await runScheduledHeartbeat({args:[local,receipt],reconcile:async()=>({state:'deferred_busy',sync_state:'CURRENT',converged:false})});
+  assert.equal(deferred.exitCode,0);assert.equal(deferred.detail.converged,false);
+  const blocked=await reconcileCheckout({repo:local,sync:()=>({status:'SKIP_DIRTY',before:actual.before,phase:'preflight'}),observe:()=>assert.fail('dirty reload')});
+  assert.equal(blocked.reason,'SKIP_DIRTY');assert.equal(blocked.fetch_status,'NOT_ATTEMPTED');
+ }finally{await rm(base,{recursive:true,force:true});}
+});

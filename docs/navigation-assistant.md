@@ -2558,6 +2558,24 @@ local hints/briefs are an intentionally retained compatibility surface;
 a concrete migration of their data and semantic distinctions is a
 separate increment, not a second ongoing feature implementation.
 
+### FBF — Windows convergence diagnostics (2027-01-02, #341)
+
+A successful task invocation does not prove that the local checkout or
+loaded extension converged. The ThinkPad's 12:57 CET receipt reported
+`source_sync_blocked` / `ERROR` but discarded the underlying Git error;
+the exact cause of that historical failure is no longer recoverable from
+that receipt. The existing Git synchronization then succeeded through
+SSH and advanced 89532058 to b5568dd6 (1.0.43 installed).
+
+The existing convergence receipt now preserves sync phase, fetch status,
+observed revisions, ahead/behind counts, reason and structured Git failure
+(operation, kind, exit status, OS code, signal, HTTP status when observed).
+Git stderr is classified before truncation and is not copied into the
+persistent receipt; unknown errors are explicitly unclassified. Actual
+Git errors now return nonzero from the scheduled task, distinct from
+ordinary deferral (`deferred_busy`) and preserved local work. No new
+scheduler, retry mechanism, log store or change to fast-forward rules.
+
 ### Complementary Navigator presentations (2027-01-02, #341)
 
 The Principal uses the native panel for immediate navigation beside his

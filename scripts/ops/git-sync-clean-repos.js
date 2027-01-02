@@ -10,11 +10,33 @@ import {randomUUID} from 'node:crypto';
 import {cleanSyncHealth} from '../lib/repo-sync-health.js';
 import {wipSweep} from '../lib/wip-inventory.js';
 
+// A durable diagnostic must not reproduce arbitrary remote stderr (which
+// can contain credentials, private URLs or paths). Keep the observed cause,
+// command, exit status and OS error instead of the raw string.
+export function gitFailure(args,p){
+  const err=p.error?.code, stderr=String(p.stderr||'');
+  const http=stderr.match(/(?:returned error:|HTTP(?:\/\d(?:\.\d)?)?\s+(?:code\s+)?|status code[: ]+)\s*([45]\d\d)\b/i)?.[1];
+  const kind=err==='ETIMEDOUT'?'timeout':err==='ENOENT'?'git_executable_missing':err==='ENOBUFS'?'output_limit':
+    /could not resolve (host|proxy|hostname)/i.test(stderr)?'dns_failure':
+    /authentication failed|could not read (username|password)|terminal prompts disabled|permission denied \(publickey\)|invalid username or token/i.test(stderr)||http==='401'||http==='403'?'authentication_or_access':
+    /certificate|SSL connect error|TLS handshake/i.test(stderr)?'tls_failure':
+    /connection timed out|operation timed out/i.test(stderr)?'timeout':
+    /failed to connect|connection refused|connection reset|network is unreachable|unexpected disconnect|early EOF|RPC failed/i.test(stderr)?'transport_failure':
+    /cannot lock ref|unable to create .*\.lock|another git process|index\.lock|could not lock/i.test(stderr)?'git_lock':
+    /no space left|disk full/i.test(stderr)?'disk_full':
+    /dubious ownership|unsafe repository/i.test(stderr)?'repository_ownership':
+    /permission denied|access is denied/i.test(stderr)||err==='EACCES'||err==='EPERM'?'filesystem_access':
+    /repository not found|does not appear to be a git repository|couldn.t find remote ref/i.test(stderr)?'remote_unavailable':
+    /not possible to fast-forward|non-fast-forward/i.test(stderr)?'non_fast_forward':
+    http?'http_failure':'unclassified_git_failure';
+  return {operation:args[0],kind,exit_code:Number.isInteger(p.status)?p.status:null,...(typeof err==='string'&&/^[A-Z0-9_]+$/.test(err)?{system_code:err}:{}),...(p.signal?{signal:p.signal}:{}),...(http?{http_status:Number(http)}:{})};
+}
+
 export function runGit(repo,args,{optional=false,timeout=20000,input,raw=false}={}) {
   const p=spawnSync('git',['-C',repo,...args],{encoding:'utf8',maxBuffer:4*1024*1024,timeout,input,env:{...process.env,LC_ALL:'C',GIT_TERMINAL_PROMPT:"0",GCM_INTERACTIVE:"Never",GIT_OPTIONAL_LOCKS:"0"}});
   if(p.error||p.status!==0) {
     if(optional)return null;
-    throw Object.assign(Error((p.error?.message||p.stderr?.trim()||'Git exit '+p.status).slice(0,450)),{nonFastForward:!p.error&&/\(non-fast-forward\)/.test(p.stderr||'')});
+    throw Object.assign(Error((p.error?.message||p.stderr?.trim()||'Git exit '+p.status).slice(0,450)),{nonFastForward:!p.error&&/\(non-fast-forward\)/.test(p.stderr||''),git_failure:gitFailure(args,p)});
   }
   return raw?p.stdout:p.stdout.trim();
 }
@@ -44,18 +66,20 @@ export function fetchExistingOrigin(repo) {
 }
 
 export function syncExistingRepo(repo,{apply=false,beforeMerge,fetchOnly=false,refreshAll=false}={}) {
-  const result={repo:path.basename(repo),status:'UNKNOWN',before:null,after:null,ahead:null,behind:null};
+  const result={repo:path.basename(repo),status:'UNKNOWN',before:null,after:null,ahead:null,behind:null,phase:'preflight'};
   try {
     const origin=runGit(repo,['remote','get-url','origin'],{optional:true});
     if(!origin)return {...result,status:'SKIP_NO_ORIGIN',fetch_status:'NO_ORIGIN'};
     if(fetchOnly||refreshAll){
       if(apply){
+        result.phase='fetch';
         result.retained_tips=fetchExistingOrigin(repo);
         result.fetch_status='FETCHED';
         result.fetched_at=new Date().toISOString();
       } else result.fetch_status='DRY_RUN';
       if(fetchOnly)return {...result,status:apply?'FETCHED':'DRY_RUN'};
     }
+    result.phase='preflight';
     const name=runGit(repo,['branch','--show-current']);
     const initial=runGit(repo,['rev-parse','HEAD']);
     result.before=initial;
@@ -64,26 +88,34 @@ export function syncExistingRepo(repo,{apply=false,beforeMerge,fetchOnly=false,r
     if(!apply)return {...result,status:'DRY_RUN',branch:name};
     // A named fetch also proves the canonical branch still exists remotely.
     // The all-ref pass deliberately retains references deleted upstream.
+    result.phase='fetch';
     runGit(repo,['fetch','--no-tags','--no-prune','--no-prune-tags','--no-auto-gc','--no-recurse-submodules','origin',name]);
+    result.fetch_status='FETCHED';result.fetched_at=new Date().toISOString();result.phase='compare';
     const remote=runGit(repo,['rev-parse','refs/remotes/origin/'+name],{optional:true});
     if(!remote)return {...result,status:'SKIP_NO_REMOTE_BRANCH'};
+    result.desired_revision=remote;
     const [ahead,behind]=runGit(repo,['rev-list','--left-right','--count','HEAD...refs/remotes/origin/'+name]).split(/\s+/).map(Number);
     result.ahead=ahead;result.behind=behind;
     if(ahead>0)return {...result,status:behind?'SKIP_DIVERGED':'SKIP_LOCAL_COMMITS'};
+    result.phase='revalidate';
     // A second preflight avoids trampling edits made while fetch was running.
     if(runGit(repo,['branch','--show-current'])!==name||runGit(repo,['rev-parse','HEAD'])!==initial||
        runGit(repo,['status','--porcelain','--untracked-files=normal']))
       return {...result,status:'SKIP_CHANGED_DURING_FETCH'};
-    if(behind===0)return {...result,status:'CURRENT',after:initial};
+    if(behind===0)return {...result,status:'CURRENT',after:initial,phase:'complete'};
+    result.phase='protected_paths';
     if(beforeMerge&&!beforeMerge({repo,initial,remote}))return {...result,status:'SKIP_PROTECTED_PATH_CHANGED'};
     // Merge the exact object checked above, not a concurrently moving ref.
+    result.phase='merge';
     runGit(repo,['merge','--ff-only',remote]);
+    result.phase='verify';
     const after=runGit(repo,['rev-parse','HEAD']);
+    result.after=after;
     if(after!==remote)throw Error('Post-merge commit differs from fetched remote');
     if(runGit(repo,['status','--porcelain','--untracked-files=normal']))throw Error('Unexpected post-merge worktree changes');
-    return {...result,status:'FAST_FORWARDED',after};
+    return {...result,status:'FAST_FORWARDED',after,phase:'complete'};
   } catch(e) {
-    return {...result,status:'ERROR',fetch_status:result.fetch_status||'FAILED',error:String(e.message).slice(0,300)};
+    return {...result,status:'ERROR',fetch_status:result.phase==='fetch'?'FAILED':result.fetch_status||'NOT_ATTEMPTED',error:String(e.message).slice(0,300),...(e.git_failure?{git_failure:e.git_failure}:{})};
   }
 }
 
