@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
 import {describeControl} from '../../browser-stdlib/control.js';
 import {controlRole} from '../../browser-stdlib/adapters/youtube-studio.js';
-import {compileUidStructure,projectControlTargets,compileControlActivation,activateIdentifiedControl} from './browser-element-target.js';
+import {compileUidStructure,projectControlTargets,describeControlActivation,compileControlActivation,activateIdentifiedControl} from './browser-element-target.js';
 
 const url='https://studio.youtube.com/channel/UCfixture';
 const epoch='a'.repeat(32);
@@ -54,4 +54,18 @@ test('leased transport reports dispatch, never publication, refuses uncertain re
  f.create.disabled=true;
  await assert.rejects(activateIdentifiedControl({session,expectedUrl:url,elementTarget:t.element_target,semanticRole:t.semantic_role}),/control_activation_unconfirmed/);
  assert.equal(calls,2);assert.equal(f.create.clicks,1);
+});
+
+test('the existing control adapter describes navigation, not publication or arbitrary click authority',()=>{
+ const f=fixture(),t=project(f);
+ for(const c of t.controls){
+  const args={expectedUrl:url,elementTarget:c.element_target,semanticRole:c.semantic_role};
+  const description=describeControlActivation(args);
+  assert.deepEqual(description,{capability:'browser.hosted.interact',operation:'activate-control',
+   browser_instance_id:'fixture',tab_id:42,requested_origins:['https://studio.youtube.com'],
+   effect_classes:['effect:navigate'],effect_coverage:'operation_only'});
+  assert.equal(describeControlActivation({...args,semanticRole:'youtube.studio.publish'}),null);
+  assert.equal(describeControlActivation({...args,expectedUrl:'https://studio.youtube.com.evil.example/'}),null);
+ }
+ assert.equal(f.create.clicks+f.upload.clicks+f.other.clicks,0);
 });

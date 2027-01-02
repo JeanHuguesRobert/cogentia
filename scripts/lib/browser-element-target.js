@@ -81,9 +81,21 @@ export function projectControlTargets(raw,url,browserId,tabId){
  });
  return {controls,controls_truncated:raw?.controls_truncated===true};
 }
+// Describe the expected immediate UI transition of a supported control.
+// The site adapter must recognize the role again at dispatch. This description
+// neither admits an effect nor proves all remote consequences.
+export function describeControlActivation({expectedUrl,elementTarget,semanticRole}={}){
+ const site=siteControlProjection(expectedUrl);
+ if(!site||!site.roles.includes(semanticRole)||!validElementTarget(elementTarget)||
+    typeof expectedUrl!=='string'||expectedUrl.length>4096)return null;
+ return {capability:'browser.hosted.interact',operation:'activate-control',
+  browser_instance_id:elementTarget.browser_instance_id,tab_id:elementTarget.tab_id,
+  requested_origins:[new URL(expectedUrl).origin],
+  effect_classes:['effect:navigate'],effect_coverage:'operation_only'};
+}
 export function compileControlActivation({expectedUrl,elementTarget,semanticRole}={}){
  const site=siteControlProjection(expectedUrl);
- if(!site||!site.roles.includes(semanticRole)||!validElementTarget(elementTarget))
+ if(!describeControlActivation({expectedUrl,elementTarget,semanticRole}))
   throw Error('control_target_invalid');
  return `(() => {
  const refuse=reason=>({ok:false,reason,click_dispatched:false});

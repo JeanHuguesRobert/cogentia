@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {describeNavigationOpen} from './john-cop-navigation-contract.js';
+import {describeControlActivation} from './browser-element-target.js';
 import {describeCanonicalFormEdit} from './john-cop-form-execution.js';
 import {evaluateMandate} from '../../../inseme/packages/cop-core/src/governed-act.js';
 import {PURPOSE_DOMAIN_DELEGATION_KIND,projectPurposeDomainAct} from '../../../inseme/packages/cop-core/src/purpose-domain-delegation.js';
@@ -124,4 +125,22 @@ test('YanUg: preparatory means and public emission have different consequences',
   effect_classes:[]}).decision,'unresolved');
  // The current signed upload, validity, budget and resource controls are
  // independent constraints. This comparison does not migrate or replace them.
+});
+
+test('candidate management scope accepts existing preparation adapter, without widening v15',()=>{
+ const domain='domain:jhn-hosted-browser',purpose='purpose:entrusted-work';
+ const proposal={kind:PURPOSE_DOMAIN_DELEGATION_KIND,entrusted:[{domain_ref:domain,purpose_ref:purpose}],
+  prohibited:['effect:publish','effect:send-correspondence','effect:commit-third-party','effect:disclose-private'],reserved:[]};
+ const args={expectedUrl:'https://studio.youtube.com/channel/UCfixture',
+  elementTarget:{browser_instance_id:'fracta2-hosted',tab_id:7,frame_id:'top',document_epoch:epoch,uid:epoch+':1'},
+  semanticRole:'youtube.studio.create'};
+ const operation=describeControlActivation(args);
+ assert.equal(operation.operation,'activate-control');
+ const context={capability:operation.capability,purpose_ref:purpose,domain_refs:[domain]};
+ assert.equal(projectPurposeDomainAct(proposal,{...context,effect_classes:operation.effect_classes}).decision,'ordinary_candidate');
+ assert.equal(projectPurposeDomainAct(proposal,{...context,effect_classes:['effect:publish']}).decision,'prohibited');
+ assert.equal(describeControlActivation({...args,semanticRole:'youtube.studio.publish'}),null);
+ assert.equal(projectPurposeDomainAct(proposal,{...context,effect_classes:[]}).decision,'unresolved');
+ // Neither description nor projection issues a mandate or dispatches.
+ assert.equal(projectPurposeDomainAct(proposal,{...context,effect_classes:operation.effect_classes}).grants_authority,false);
 });
