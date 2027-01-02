@@ -3,7 +3,7 @@ title: "Cognitive Packets and continuations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-28'
+last_modified_at: '2027-01-02'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -155,6 +155,9 @@ current state, material constraints, applicable authority/effect ceiling,
 **resolve and activate the applicable local control plane**, identify the first
 actionable next step, and recover the return/acceptance contract without vendor
 conversation history.
+
+**Human-facing opening prompt for a fresh Conversation (2027-01-02, #341).**
+When preparing a prompt for the Principal to open a distinct work Conversation, lead with its short, meaningful thematic title and substantive purpose, not with the CPS resume procedure. Then give the exact repository/Issue reference, with only the minimum useful resume instruction. The technical minimal resume command above remains sufficient for a cold Handler, but is not the preferred human-facing opening prompt. Use the work's meaningful name rather than “Resume packet” or a session number; the reference remains the routing identity, not the title. This is a title-generation heuristic, not a guarantee or authority to rename a native Conversation. If needed, state the intended title explicitly. See [the prior naming Reality Test](https://github.com/JeanHuguesRobert/cogentia/issues/341#issuecomment-8293767201) and [the prompt experiment](https://github.com/JeanHuguesRobert/cogentia/issues/341#issuecomment-8294403760).
 
 **Self-contained Resumability Invariant (normative):** Every resumable Cognitive
 Packet MUST convey **by value and/or by verified accessible reference** all
