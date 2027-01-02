@@ -112,6 +112,7 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
    return major>1||major===1&&(minor>0||minor===0&&patch>=38);
   }).map(b=>b.browser_id));
   const dirty=dirtyTitles;dirtyTitles=new Set();
+  memory.conversationTitles?.(tabs,{observe:true});
   // One dynamic recipe for binding and response attention.
   // Observe failures and repair this path, never switch implementations.
   const eligible=tabs.filter(t=>capable.has(t.browser_id)&&t.discarded===false&&t.frozen!==true);

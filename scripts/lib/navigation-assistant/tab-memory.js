@@ -27,6 +27,18 @@ export function tabMemoryRef(browserId,tab){
  const canonical=canonicalConversationUrl(tab.url);
  return canonical?createHash('sha256').update(JSON.stringify(['chatgpt-conversation:v1',canonical])).digest('hex'):legacy;
 }
+// The native ! marker is transient attention, not part of a cached label.
+export function meaningfulConversationTitle(value){
+ if(typeof value!=='string')return null;
+ const title=value.trim().replace(/^! /,'').trim().slice(0,240);
+ return title&&!/^ChatGPT$/i.test(title)&&!title.startsWith('[COGENTIA JUDGMENT')?title:null;
+}
+export function displayedConversationTitle(tab,remembered){
+ const url=canonicalConversationUrl(tab.url);
+ if(!url||meaningfulConversationTitle(tab.title)||String(tab.title||'').startsWith('[COGENTIA JUDGMENT'))return tab.title;
+ const label=meaningfulConversationTitle(remembered)||'Conversation ChatGPT · '+url.split('/').at(-1).slice(0,8);
+ return (String(tab.title||'').startsWith('! ')?'! ':'')+label;
+}
 // Same completeness criterion for both Navigator surfaces and native titles.
 export function conversationBindingNeeded(memory){
  const v=memory?.value;
@@ -127,7 +139,40 @@ export function createTabMemoryStore(root='/srv/cogentia/state'){
   if(!rows.length)return empty();
   return {revision:rows[0].revision,value:JSON.parse(rows[0].value),recent:rows.map(({value,...e})=>({...e,patch:JSON.parse(e.patch)}))};
  }
- return {watchChanges(callback){
+ // The last observed title is metadata, not an agent note or work reference.
+ // Keep it in the existing private database, without incrementing note revisions.
+ function titleRows(tabs){
+  const rows=new Map();
+  for(const t of [...tabs].sort((a,b)=>Number(a.discarded===true)-Number(b.discarded===true)||Number(!!b.active)-Number(!!a.active)||(b.lastAccessed||0)-(a.lastAccessed||0))){
+   const url=canonicalConversationUrl(t.url),ref=url&&tabMemoryRef(t.browser_id,t);
+   if(!ref)continue;
+   const title=meaningfulConversationTitle(t.title);
+   if(!rows.has(ref)||(!rows.get(ref).title&&title))rows.set(ref,{ref,title,resident:t.discarded!==true});
+  }
+  return rows;
+ }
+ function readTitles(db,refs){
+  if(!db||!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='conversation_titles'").get())return new Map();
+  const get=db.prepare('SELECT title FROM conversation_titles WHERE ref=?');
+  return new Map(refs.map(ref=>[ref,get.get(ref)?.title??null]));
+ }
+ return {
+ conversationTitles(tabs,{observe=false}={}){
+  const rows=titleRows(tabs),refs=[...rows.keys()];
+  if(!refs.length)return new Map();
+  let db=open(),before;
+  try{before=readTitles(db,refs);}finally{db?.close();}
+  if(!observe||![...rows.values()].some(r=>r.title&&(!before.get(r.ref)||r.resident&&before.get(r.ref)!==r.title)))return before;
+  db=open(true);
+  try{
+   db.exec('BEGIN IMMEDIATE');
+   db.exec('CREATE TABLE IF NOT EXISTS conversation_titles(ref TEXT PRIMARY KEY,title TEXT NOT NULL,observed_at TEXT NOT NULL)');
+   const put=db.prepare('INSERT INTO conversation_titles VALUES(?,?,?) ON CONFLICT(ref) DO UPDATE SET title=excluded.title,observed_at=excluded.observed_at WHERE conversation_titles.title<>excluded.title AND ?');
+   for(const r of rows.values())if(r.title)put.run(r.ref,r.title,new Date().toISOString(),r.resident?1:0);
+   const titles=readTitles(db,refs);db.exec('COMMIT');return titles;
+  }catch(e){try{db.exec('ROLLBACK')}catch{}throw e;}finally{db.close();}
+ },
+ watchChanges(callback){
   // SQLite commits can come from independent CLI processes. Watch the
   // existing journal directory; the ordinary repair poll covers missed events.
   const watcher=fs.watch(root,{persistent:false},(_event,name)=>{
