@@ -1918,7 +1918,18 @@ its own nonce. Visible pages detect a new generation on refresh (at most
 15 seconds under ordinary polling), reload the UI, and retain the session
 bearer. Stale activation requests from previous generations fail before
 dispatch. This is controlled deployment, not automatic loading of
-unqualified working-tree edits. No new browser permission, extension update,
+unqualified working-tree edits.
+
+The common Core UI distinguishes automatic inventory/memory refresh (15 s
+while visible, paused during recent contribution inspection) from
+**Actualiser maintenant**. Manual refresh reads the current inventory and
+notes immediately; it neither reloads provider tabs, wakes discarded tabs,
+activates agents nor refreshes the separate work graph. Show in-progress
+feedback, prevent duplicate manual requests, show observation time, counts,
+connected browser coverage and elapsed duration. Distinguish partial
+observations and failed reads from a successful refresh; on failure retain
+the previous observation and its time. No additional polling mechanism.
+ No new browser permission, extension update,
 remote reload endpoint or broader supervisor authority.
 
 Operational verification on 30 December: the system unit is running and
