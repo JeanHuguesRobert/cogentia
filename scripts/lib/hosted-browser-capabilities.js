@@ -3,7 +3,7 @@ import {readLoadedImage,validateVisualRead} from './browser-visual-read.js';
 import {DOCUMENT_TEXT_UNITS,validFormText} from './browser-text-edit-contract.js';
 import {replaceCdpRichText} from './browser-cdp-rich-edit.js';
 import {projectSiteEditorRole,projectEditorContext,usesNativeRichEdit} from './browser-site-adapters.js';
-import {validElementTarget,ELEMENT_TARGET_SCHEMA,compileUidStructure,projectElementTarget,callUidFormFill} from "./browser-element-target.js";
+import {validElementTarget,ELEMENT_TARGET_SCHEMA,compileUidStructure,projectElementTarget,projectControlTargets,callUidFormFill} from "./browser-element-target.js";
 import {compileNonSecretFormFill} from "./browser-form-script.js";
 import { SAFE_DOM_STRUCTURE_CODE } from "./browser-safe-dom-structure.js";
 import {compileDocumentContext,projectDocumentLinks} from "./browser-document-context.js";
@@ -323,6 +323,7 @@ export function createHostedBrowserCapabilities(options = {}) {
               autocomplete: String(f.autocomplete || "").slice(0, 64),
               ...(identity?{element_target:projectElementTarget(raw,i,selected.id,targetTabId),...(typeof f.focused==='boolean'?{focused:f.focused}:{}),...projectSiteEditorRole(input.expected_url,f.semantic_role),...projectEditorContext(input.expected_url,f.edit_context,raw.document_epoch)}:{}),
             })) : [],
+            ...(identity?projectControlTargets(raw,input.expected_url,selected.id,targetTabId):{}),
             total_fields: boundedInteger(raw.total_fields, 0, 0, 100000),
             frames: boundedInteger(raw.frames, 0, 0, 100),
             iframe_metadata: Array.isArray(raw.iframe_metadata) ? raw.iframe_metadata.slice(0,20).map(frame => ({

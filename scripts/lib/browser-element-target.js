@@ -3,7 +3,8 @@
  * Frame identity is explicit; hosted top-document callers remain top-only by default.
  */
 import {readFileSync} from 'node:fs';
-import {siteEditorProjection} from './browser-site-adapters.js';
+import {siteEditorProjection,siteControlProjection,projectSiteControlRole} from './browser-site-adapters.js';
+import {describeControl} from '../../browser-stdlib/control.js';
 import {SAFE_DOM_STRUCTURE_CODE} from './browser-safe-dom-structure.js';
 
 const EPOCH=/^[a-f0-9]{32}$/;
@@ -27,6 +28,7 @@ export function compileUidStructure(expectedUrl,{originOnly=false}={}){
  if(typeof expectedUrl!=='string'||!expectedUrl||expectedUrl.length>4096)throw Error('element_target_url_invalid');
  if(originOnly&&new URL(expectedUrl).origin!==expectedUrl)throw Error('element_target_origin_invalid');
  const site=siteEditorProjection(expectedUrl);
+ const controls=siteControlProjection(expectedUrl);
  const stdlib=readFileSync(new URL('../../browser-stdlib/navigation.js',import.meta.url),'utf8');
  return `(() => {
  if(location.${originOnly?"origin":"href"}!==${JSON.stringify(expectedUrl)})return {ok:false,reason:'document_url_changed'};
@@ -41,6 +43,13 @@ export function compileUidStructure(expectedUrl,{originOnly=false}={}){
   const semantic_role=${site.matcher}(elements[index]);
   return {...field,semantic_role,edit_context:semantic_role?${site.context}(elements[index],registry):null};
  });`:''}
+ ${controls?`const describe=${describeControl.toString()},match=${controls.matcher};
+ const candidates=Array.from(document.querySelectorAll('button,[role="button"],[role="menuitem"]'));
+ structure.controls=candidates.slice(0,200).map(el=>{
+  const c=describe(el),semantic_role=match(c);
+  return semantic_role?{semantic_role,uid:registry.elementUid(el)}:null;
+ }).filter(Boolean);
+ structure.controls_truncated=candidates.length>200;`:''}
  return {...structure,document_epoch:registry.epoch,element_uids:elements.map(el=>registry.elementUid(el))};
  })()`;
 }
@@ -59,4 +68,47 @@ export async function callUidFormFill({session,target,expectedUrl,code}){
   if(reply?.tab?.id!==target.tab_id||reply?.tab?.url!==expectedUrl)throw Error('element_target_receipt_mismatch');
   return reply.value;
  });
+}
+
+// Same UID registry, separate control roles. Never change field indices or expose
+// arbitrary page text through the existing structure projection.
+export function projectControlTargets(raw,url,browserId,tabId){
+ if(!siteControlProjection(url))return {};
+ const controls=Array.from(Array.isArray(raw?.controls)?raw.controls:[]).slice(0,200).flatMap(c=>{
+  const semantic_role=projectSiteControlRole(url,c?.semantic_role);
+  const target={browser_instance_id:browserId,tab_id:tabId,frame_id:'top',document_epoch:raw.document_epoch,uid:c?.uid};
+  return semantic_role&&validElementTarget(target)?[{semantic_role,element_target:target}]:[];
+ });
+ return {controls,controls_truncated:raw?.controls_truncated===true};
+}
+export function compileControlActivation({expectedUrl,elementTarget,semanticRole}={}){
+ const site=siteControlProjection(expectedUrl);
+ if(!site||!site.roles.includes(semanticRole)||!validElementTarget(elementTarget))
+  throw Error('control_target_invalid');
+ return `(() => {
+ const refuse=reason=>({ok:false,reason,click_dispatched:false});
+ if(location.href!==${JSON.stringify(expectedUrl)})return refuse('document_url_changed');
+ const registry=window.__cogentiaNavigationAssistant?.elementIdentity;
+ if(registry?.epoch!==${JSON.stringify(elementTarget.document_epoch)})return refuse('document_epoch_changed');
+ const el=registry.resolveElementUid(${JSON.stringify(elementTarget.uid)});
+ if(!el)return refuse('element_uid_stale');
+ const describe=${describeControl.toString()},match=${site.matcher};
+ if(match(describe(el))!==${JSON.stringify(semanticRole)})return refuse('control_role_changed');
+ const candidates=Array.from(document.querySelectorAll('button,[role="button"],[role="menuitem"]'));
+ if(candidates.length>200)return refuse('control_inventory_truncated');
+ const matches=candidates.filter(n=>match(describe(n))===${JSON.stringify(semanticRole)});
+ if(matches.length!==1||matches[0]!==el)return refuse('control_ambiguous');
+ el.click();
+ return {ok:true,click_dispatched:true,uid:${JSON.stringify(elementTarget.uid)},document_epoch:registry.epoch,semantic_role:${JSON.stringify(semanticRole)},outcome:'unverified'};
+ })()`;
+}
+// A transport recipe, not an admission: the caller must already hold the
+// applicable semantic effect authority. A click receipt is not a publication.
+export async function activateIdentifiedControl({session,expectedUrl,elementTarget,semanticRole}={}){
+ const code=compileControlActivation({expectedUrl,elementTarget,semanticRole});
+ const result=await callUidFormFill({session,target:elementTarget,expectedUrl,code});
+ if(result?.ok!==true||result.click_dispatched!==true||result.uid!==elementTarget.uid||
+  result.document_epoch!==elementTarget.document_epoch||result.semantic_role!==semanticRole)
+  throw Error('control_activation_unconfirmed:'+String(result?.reason||'receipt_mismatch'));
+ return {ok:true,click_dispatched:true,outcome:'unverified',element_target:elementTarget,semantic_role:semanticRole};
 }

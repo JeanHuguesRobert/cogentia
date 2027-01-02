@@ -11,6 +11,7 @@ import {editorRole as instagramEditorRole,editorContext as instagramEditorContex
 import {editorRole as substackEditorRole,editorContext as substackEditorContext} from '../../browser-stdlib/adapters/substack-editor.js';
 
 import {isLexicalCandidate,replaceLexicalText,lexicalStateText} from '../../browser-stdlib/lexical-editor.js';
+import {controlRoles as youtubeControlRoles,controlRole as youtubeControlRole} from '../../browser-stdlib/adapters/youtube-studio.js';
 import {DOCUMENT_TEXT_UNITS} from './browser-text-edit-contract.js';
 
 const sites=Object.freeze([
@@ -59,4 +60,20 @@ export function projectEditorContext(url,context,epoch){
    typeof context.actionable!=='boolean')return {};
  return {edit_context:{scope_uid:context.scope_uid,cancel_uid:context.cancel_uid,
   ancestor_distance:context.ancestor_distance,actionable:context.actionable}};
+}
+
+// Control adapters are distinct from editor adapters: a recognized button is not a form field.
+const controlSites=Object.freeze([
+ Object.freeze({host:'studio.youtube.com',roles:youtubeControlRoles,match:youtubeControlRole}),
+]);
+function controlSiteFor(url){
+ try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port
+   ?controlSites.find(s=>s.host===u.hostname):null}catch{return null}
+}
+export function siteControlProjection(url){
+ const site=controlSiteFor(url);
+ return site?{matcher:'('+site.match.toString()+')',roles:site.roles}:null;
+}
+export function projectSiteControlRole(url,role){
+ return controlSiteFor(url)?.roles.includes(role)?role:null;
 }

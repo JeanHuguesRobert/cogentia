@@ -2630,3 +2630,31 @@ through the existing Core version observation. No automatic wake,
 activation, rename or additional extension release. The targeted
 regression test exercises native rejection, no immediate retry and
 successful retry upon activation.
+
+### Generic controls and site adapters — YanUg Reality Test (2 January 2027)
+
+The same generic + site-specific architecture now covers initial Studio
+controls, without changing editor field indices or adding an extension RPC.
+`browser-stdlib/control.js` describes visible button/menuitem controls using
+their bounded accessible labels, not input values. The YouTube Studio
+adapter maps only the exact initial Create / Upload video roles.
+`compileUidStructure` projects recognized semantic control roles separately
+from fields, using the existing document-local UID registry. Arbitrary
+labels and unrelated controls are not returned by the existing inspection
+API. The activation recipe rechecks the exact URL, document epoch, UID,
+visibility, role and unique current match under the existing tab lease.
+It dispatches once and reports an unverified outcome; it does not assert
+that the requested UI transition, upload or publication occurred.
+
+This is a recipe, not an authority grant. It is not wired into the
+existing consult-web-document purpose, which admits opening an explicit
+URL but expressly excludes clicks. The applicable semantic effect route
+must admit the intended operation before live activation. No publish
+role, extra permission, registry or service was introduced.
+
+Qualification: targeted UID/editor/control tests, and an admitted
+Fracta2 host-process read using the new library against the actual Studio
+tab. Exactly one `youtube.studio.create` control was observed with a
+valid UID; inventory was not truncated. No live click, upload or
+publication in this increment. Subsequent steps must observe the menu
+transition before choosing the upload operation.
