@@ -3,7 +3,7 @@ import {conversationExitPending,executeConversationExit} from './conversation-ex
 import {conversationQuiescent} from './tab-regulation.js';
 import {projectConversationGraph} from './conversation-graph.js';
 import {tabSiteLabel} from './tab-location.js';
-import {tabMemoryRef,tabMemoryRefs,projectDurableBrief,metacognitiveOpportunity,conversationBindingNeeded,displayedConversationTitle} from './tab-memory.js';
+import {tabMemoryRef,tabMemoryRefs,projectDurableBrief,metacognitiveOpportunity,conversationBindingNeeded,displayedConversationTitle,conversationWorkRefs,issueWorkLabel} from './tab-memory.js';
 import {createHash} from 'node:crypto';
 import {isConversationUrl,readRenderedTurnBoundary,conversationDownloadCode} from '../../../browser-stdlib/adapters/chatgpt-conversation.js';
 
@@ -20,10 +20,12 @@ export function projectNavigator(tabs,{mode='windows',query=''}={}){
   const site=tabSiteLabel(t.url,{showLocation:false});const title=String(t.title||site||'Onglet').slice(0,240);
   const direct=exactIssue(t.url)?t.url:null,declared=declaredWork(t.memory?.value?.work_ref);
   const work=direct||declared,conflict=direct&&declared&&direct!==declared;
-  if(q&&![title,site,work,declared,t.browser_id].some(x=>String(x||'').toLocaleLowerCase().includes(q)))continue;
+  const workRefs=isConversationUrl(t.url)?conversationWorkRefs(t.memory?.value):direct?[{ref:direct,role:'primary'}]:[];
+  const issues=workRefs.flatMap(({ref,role})=>{const issue=issueWorkLabel(ref);return issue?[{ref,role,...issue}]:[];});
+  if(q&&(/^#\d+$/.test(q)?!issues.some(i=>i.number===q):![title,site,work,declared,t.browser_id,...workRefs.map(w=>w.ref),...issues.map(i=>i.label)].some(x=>String(x||'').toLocaleLowerCase().includes(q))))continue;
   const group=mode==='alphabetical'?'Tous les onglets':mode==='browsers'?(t.browser_id||'Navigateur'):mode==='windows'?`${t.browser_id?t.browser_id+' · ':''}Fenêtre ${t.windowId}`:mode==='sites'?site:exactIssue(work)?'Références de travaux GitHub':work?'Autres travaux référencés':'Autres onglets';
   if(!groups.has(group))groups.set(group,[]);
-  groups.get(group).push({id:t.id,title,site,windowId:t.windowId,active:!!t.active,discarded:t.discarded??null,pinned:t.pinned??null,audible:t.audible??null,lastAccessed:t.lastAccessed??null,...(isConversationUrl(t.url)?{conversation_export:true}:{}),work_ref:work,work_ref_source:direct?'issue_url':declared?'memory':null,...(conflict?{declared_work_ref:declared}:{}),...(t.browser_id?{browser_id:t.browser_id}:{})});
+  groups.get(group).push({id:t.id,title,site,windowId:t.windowId,active:!!t.active,discarded:t.discarded??null,pinned:t.pinned??null,audible:t.audible??null,lastAccessed:t.lastAccessed??null,...(isConversationUrl(t.url)?{conversation_export:true}:{}),work_ref:work,issues,work_ref_source:direct?'issue_url':declared?'memory':null,...(conflict?{declared_work_ref:declared}:{}),...(t.browser_id?{browser_id:t.browser_id}:{})});
  }
  const collator=new Intl.Collator('fr',{sensitivity:'base',numeric:true});
  return [...groups].map(([label,tabs])=>({label,tabs:mode==='alphabetical'?tabs.sort((a,b)=>collator.compare(a.title.replace(/^! /,''),b.title.replace(/^! /,''))):tabs}));

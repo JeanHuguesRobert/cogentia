@@ -2036,6 +2036,19 @@ existing shared brief; at a meaningful checkpoint include the exact
 recover the predecessor contributions using that work reference. Preserve
 CPS as the authoritative durable handoff and source of work decisions.
 
+For a conversation actually working on several packets, keep `work_ref` as
+the principal packet and optionally record `related_work_refs` as an ordered
+array of exact Issue URLs, most important first (subpackets or adjacent work).
+Do not count textual mentions as work associations or infer relevance from
+frequency. Reconcile this list in the existing optimistic note patch at useful
+checkpoints; remove obsolete associations when appropriate. The Navigator
+displays `repo#number` below the title, principal in bold, then the secondary
+references in declared order; search by `#number`, `repo#number` or exact URL.
+The same declarations project `worked_on_in` graph relations with role and rank
+when the packets are known in the graph. The principal remains the sole default
+resume target. No new store, automatic transcript scan or native title change.
+
+
 Legacy native-tab rows are retained unchanged, discoverable in the
 durable brief and readable by exact reference. A still-observed legacy
 cell is exposed as previous native memory on exact lookup; an existing

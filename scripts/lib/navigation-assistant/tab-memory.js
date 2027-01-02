@@ -44,6 +44,22 @@ export function conversationBindingNeeded(memory){
  const v=memory?.value;
  return !v||!['work_ref','summary','next'].every(k=>typeof v[k]==='string'&&v[k].trim().length>0);
 }
+// Work association is declared by the Handler, not inferred from mentions.
+// Keep the existing primary binding; secondary refs are ordered by relevance.
+export function conversationWorkRefs(value={}){
+ const valid=x=>typeof x==='string'&&x.trim()===x&&x.length>0&&x.length<=500;
+ const primary=valid(value?.work_ref)?value.work_ref:null;
+ const seen=new Set(primary?[primary]:[]),result=primary?[{ref:primary,role:'primary'}]:[];
+ for(const ref of Array.isArray(value?.related_work_refs)?value.related_work_refs:[]){
+  if(!valid(ref)||seen.has(ref))continue;
+  seen.add(ref);result.push({ref,role:'related'});
+ }
+ return result;
+}
+export function issueWorkLabel(ref){
+ const m=typeof ref==='string'&&ref.match(/^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/issues\/([1-9][0-9]*)$/);
+ return m?{label:m[2]+'#'+m[3],number:'#'+m[3]}:null;
+}
 export function tabMemoryRefs(browserId,tab){
  return [...new Set([tabMemoryRef(browserId,tab),legacyTabMemoryRef(browserId,tab)].filter(Boolean))];
 }

@@ -1,5 +1,5 @@
 /** Private, reconstructible ER projection of existing Navigator observations. */
-import {canonicalConversationUrl,tabMemoryRef,metacognitiveOpportunity} from './tab-memory.js';
+import {canonicalConversationUrl,tabMemoryRef,metacognitiveOpportunity,conversationWorkRefs} from './tab-memory.js';
 import {workId} from '../work-graph.js';
 const ref=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const txt=x=>typeof x==='string'?x:null;
@@ -25,8 +25,10 @@ export function projectConversationGraph(graph,inventories,memories,{observedAt=
    add({id:browser,kind:'browser',label:b.browser_id,extension_version:b.extension_version,source,observation:'observed',observed_at:observedAt,visibility:'restricted',public_visibility:'no'});
    link(c,'open_in',tab,source);link(tab,'belongs_to',browser,source);
    if(b.browser_id===hosted){const node='node:fracta2';add({id:node,kind:'node',label:'Fracta2',source:hostSource,visibility:'restricted',public_visibility:'no'});link(browser,'runs_on',node,hostSource,'declared');}
-   let packet=null;try{const id=workId(v.work_ref);packet=nodes.get(aliases.get(id)||id);}catch{}
-   if(packet?.kind==='packet'&&m?.revision>0)link(packet.id,'worked_on_in',c,memSource,'declared',{role:'primary',asserted_work_ref:v.work_ref,memory_revision:m.revision});
+   for(const [rank,{ref:workRef,role}] of conversationWorkRefs(v).entries()){
+    let packet=null;try{const id=workId(workRef);packet=nodes.get(aliases.get(id)||id);}catch{}
+    if(packet?.kind==='packet'&&m?.revision>0)link(packet.id,'worked_on_in',c,memSource,'declared',{role,rank:rank+1,asserted_work_ref:workRef,memory_revision:m.revision});
+   }
    const cursor=v.turn_cursor;
    if(cursor?.conversation_ref===r&&ref(cursor.turn_ref)&&cursor.state==='completed_observed'){
     const turn='turn:'+cursor.turn_ref,previous=cursor.previous_turn_ref;

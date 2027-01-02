@@ -184,7 +184,9 @@ try{
  await until(async()=>(await session.call('browser.instances')).browsers.some(p=>p.browser_instance_id==='concurrency-fixture'&&p.extension_version===manifest.version),'real gateway registration');
  // The exact same loaded extension, with a new Core-side recipe.
  const extensionOrigin=worker.url.split('/').slice(0,3).join('/');
- const core=createNavigatorServer({navigator:createNavigator({connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000})}),panelOrigins:[extensionOrigin]});
+ const memoryDir=path.join(stage,'memory');await fs.mkdir(memoryDir,{mode:0o700});
+ const memory=createTabMemoryStore(memoryDir);
+ const core=createNavigatorServer({navigator:createNavigator({memory,connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000})}),panelOrigins:[extensionOrigin]});
  coreServer=core.server;await new Promise(resolve=>coreServer.listen(0,'127.0.0.1',resolve));
  const base='http://127.0.0.1:'+coreServer.address().port,auth={authorization:'Bearer '+core.token,'x-navigator-generation':core.generation};
  const view=await fetch(base+'/api/tabs?mode=browsers',{headers:auth}).then(r=>r.json());
@@ -203,8 +205,6 @@ try{
  assert.equal((await post(base)).status,409);
  assert.equal((await session.call('browser.instances')).browsers[0].extension_version,manifest.version);
  console.log('PASS: Core dynamic Markdown export through actual authenticated HTTP/Gateway, source-browser download on disk, no tab activation or extension reload');
- const memoryDir=path.join(stage,'memory');await fs.mkdir(memoryDir,{mode:0o700});
- const memory=createTabMemoryStore(memoryDir);
  observer=createNavigatorConcurrencyObserver({connect:()=>createGatewaySession(address+'/assistant',{timeoutMs:4000}),memory,pollMs:1000,ttlMs:10000});
  observer.start();
  const warning=await until(async()=>{const v=await banner(b.id);return v?.text.includes('Risque de fork')?v:null;},'different rendered boundaries warning');
@@ -218,7 +218,7 @@ try{
  await until(async()=>(await nativeTitles()).find(t=>t.id===a.tab.id)?.title==='! Replacement title','title element replaced');
  const titleTab=(await nativeTitles()).find(t=>t.id===a.tab.id);
  const ref=tabMemoryRef('concurrency-fixture',titleTab);
- memory.patch(ref,{revision:0,patch:{work_ref:'work:fixture',summary:'Qualified',next:'Resume'},declared_author:'Fixture'});
+ memory.patch(ref,{revision:0,patch:{work_ref:'https://github.com/fixture/project/issues/341',related_work_refs:['https://github.com/fixture/other/issues/285','https://github.com/fixture/project/issues/402'],summary:'Qualified',next:'Resume'},declared_author:'Fixture'});
  await until(async()=>{const t=await nativeTitles();return t.length===2&&t.every(t=>!t.title.startsWith('! '));},'shared binding removes both markers');
  await ev(a.id,"document.title='After binding';true");
  await until(async()=>(await nativeTitles()).find(t=>t.id===a.tab.id)?.title==='After binding','bound title stays normal');
@@ -281,6 +281,13 @@ try{
  await until(()=>ev(coreSid,"document.getElementById('login')?.hidden===false"),'extended login');
  await ev(coreSid,`document.getElementById('session-code').value=${JSON.stringify(core.token)};document.getElementById('login').requestSubmit();true`);
  await until(()=>ev(coreSid,"document.querySelectorAll('.tab').length>0"),'extended inventory');
+ const issueLabelsExpression="[...document.querySelectorAll('#groups .tab-issues')].map(e=>[...e.children].map(c=>[c.textContent,c.className])).find(a=>a[0]?.[0]==='project#341')";
+ const expectedIssueLabels=[['project#341','primary'],['other#285','related'],['project#402','related']];
+ assert.deepEqual(await ev(coreSid,issueLabelsExpression),expectedIssueLabels);
+ await ev(coreSid,"{const q=document.getElementById('query');q.value='#285';q.dispatchEvent(new Event('input'));}true");
+ await until(async()=>await ev(coreSid,"document.querySelectorAll('#groups .tab').length===1 && ![...document.querySelectorAll('#groups .tab')].some(b=>!b.textContent.includes('other#285'))"),'related issue search');
+ await ev(coreSid,"{const q=document.getElementById('query');q.value='';q.dispatchEvent(new Event('input'));}true");
+ await until(()=>ev(coreSid,"document.querySelectorAll('#groups .tab').length>2"),'restore inventory');
  await fs.writeFile(path.join(extension,'endpoint.json'),JSON.stringify({endpoint:address+'/extension',browser_instance_id:'concurrency-fixture',navigator_url:base+'/'}));
  // Reopen the already tested native shell after selecting the new local route.
  const oldPanel=(await targets()).find(t=>t.url===panelUrl);
@@ -299,6 +306,8 @@ try{
  const reused=await ev(frameSid,"document.getElementById('controls').hidden===false");
  if(!reused)await ev(frameSid,`document.getElementById('session-code').value=${JSON.stringify(core.token)};document.getElementById('login').requestSubmit();true`);
  await until(()=>ev(frameSid,"document.querySelectorAll('.tab').length>0"),'compact authenticated inventory');
+ assert.deepEqual(await ev(frameSid,issueLabelsExpression),expectedIssueLabels);
+ console.log('PASS: principal and related issue labels in both Core views, search by secondary Issue number');
  await until(()=>ev(newSid,"document.getElementById('core-panel-status').textContent===''"),'native frame ready');
  // Independent view snapshots: refreshing extended view does not break
  // the compact view's previously observed selection.

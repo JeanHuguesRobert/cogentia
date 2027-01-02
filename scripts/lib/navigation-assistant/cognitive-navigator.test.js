@@ -243,3 +243,17 @@ test('native discard is scoped to saved ChatGPT, verifies quiescence, retains id
  const before=calls.filter(m=>m==='page.evaluate').length;assert.equal((await n.discard({revision:v.revision,tabId:7})).already_discarded,true);assert.equal(effects,1);assert.equal(calls.filter(m=>m==='page.evaluate').length,before);
  v=await n.observe();await n.activate({revision:v.revision,tabId:7});v=await n.observe();item=v.groups.flatMap(g=>g.tabs).find(t=>t.id===7);assert.equal(item.memory_ref,ref);assert.equal(item.active,true);assert.equal(item.discarded,false);assert.equal(item.binding_needed,true);
 });
+
+test('Issue indicators preserve declared priority across repositories and are searchable without changing default binding',()=>{
+ const second='https://github.com/example/other/issues/7',third='https://github.com/example/project/issues/9';
+ const t={id:5,windowId:3,title:'Conversation',url:'https://chatgpt.com/c/00000000-0000-0000-0000-000000000005',discarded:true,memory:{value:{work_ref:issue,related_work_refs:[second,issue,third,second,null,'#88']}}};
+ const row=projectNavigator([t])[0].tabs[0];
+ assert.equal(row.work_ref,issue);assert.equal(row.title,t.title);assert.equal(row.discarded,true);
+ assert.deepEqual(row.issues.map(i=>[i.label,i.role]),[['project#42','primary'],['other#7','related'],['project#9','related']]);
+ for(const q of ['#7','other#7',second,'#42'])assert.equal(projectNavigator([t],{query:q})[0].tabs[0].id,5);
+ assert.deepEqual(projectNavigator([t],{query:'#4'}),[]);
+ const unknown={...t,memory:{value:{related_work_refs:[third]}}};
+ assert.equal(projectNavigator([unknown])[0].tabs[0].work_ref,null);
+ assert.equal(projectNavigator([unknown])[0].tabs[0].issues[0].role,'related');
+ assert.deepEqual(projectNavigator([{...t,memory:{value:{summary:'Discussion #7'}}}])[0].tabs[0].issues,[]);
+});

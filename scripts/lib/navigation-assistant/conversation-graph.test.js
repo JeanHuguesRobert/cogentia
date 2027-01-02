@@ -53,3 +53,10 @@ test('Turn frontier uses exact observed predecessor and review acknowledgment, n
  const compact={...entry,recent:[]};assert.equal(projectConversationGraph(graph,inventory,new Map([[r,compact]])).entities.find(x=>x.id===p.id).observed_at,null);
  assert.equal(g.entities.filter(x=>x.kind==='turn').length,2);
 });
+
+test('known related Packets project ordered relations without promoting them to primary',()=>{
+ const second='https://github.com/owner/other/issues/7',third='https://github.com/owner/repo/issues/9';
+ const g={...graph,entities:[...graph.entities,{id:second,kind:'packet'},{id:third,kind:'packet'}]};
+ const m=new Map([[r,{revision:3,value:{work_ref:issue,related_work_refs:[second,issue,third,second]}}]]);
+ assert.deepEqual(projectConversationGraph(g,inventory,m).relations.filter(e=>e.predicate==='worked_on_in').map(e=>[e.subject,e.role,e.rank]),[[alias,'primary',1],[second,'related',2],[third,'related',3]]);
+});
