@@ -279,8 +279,17 @@ try{
  const coreTarget=await until(async()=>(await targets()).find(t=>t.url===base+'/'),'extended Core target');
  const coreSid=await attach(coreTarget);
  await until(()=>ev(coreSid,"document.getElementById('login')?.hidden===false"),'extended login');
+ assert.equal(await ev(coreSid,"document.getElementById('inventory').hidden"),true);
+ assert.match(await ev(coreSid,"document.getElementById('session-command').textContent"),/--session-code/);
+ await ev(coreSid,"document.getElementById('session-code').value='bad';document.getElementById('login').requestSubmit();true");
+ assert.match(await ev(coreSid,"document.getElementById('login-feedback').textContent"),/64 caractères/);
+ await ev(coreSid,"document.getElementById('session-code').value='0'.repeat(64);document.getElementById('login').requestSubmit();true");
+ await until(()=>ev(coreSid,"document.getElementById('login-feedback').textContent.includes('refusé')"),'rejected session feedback');
+ assert.equal(await ev(coreSid,"document.getElementById('inventory').hidden && sessionStorage.getItem('navigator-session')===null"),true);
  await ev(coreSid,`document.getElementById('session-code').value=${JSON.stringify(core.token)};document.getElementById('login').requestSubmit();true`);
  await until(()=>ev(coreSid,"document.querySelectorAll('.tab').length>0"),'extended inventory');
+ assert.equal(await ev(coreSid,"document.getElementById('inventory').hidden"),false);
+ console.log('PASS: first login instructions, hidden unauthenticated inventory, invalid and refused code feedback, successful authentication');
  const issueLabelsExpression="[...document.querySelectorAll('#groups .tab-issues')].map(e=>[...e.children].map(c=>[c.textContent,c.className])).find(a=>a[0]?.[0]==='project#341')";
  const expectedIssueLabels=[['project#341','primary'],['other#285','related'],['project#402','related']];
  assert.deepEqual(await ev(coreSid,issueLabelsExpression),expectedIssueLabels);

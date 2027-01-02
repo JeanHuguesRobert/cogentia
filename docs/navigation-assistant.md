@@ -1890,6 +1890,14 @@ The session code is available only from an interactive local terminal:
 node scripts/ops/cognitive-navigator.mjs --session-code
 ```
 
+From the ThinkPad, the equivalent owner-interactive command is
+`ssh -t fracta2 "node /srv/cogentia/repos/cogentia/scripts/ops/cognitive-navigator.mjs --session-code"`.
+The login screen provides this command, hides the inventory until an
+authenticated observation is available and reports malformed or refused
+codes explicitly. The existing same-origin session reuse is retained;
+separate machines/browser profiles do not share that session automatically.
+No code is included in a URL, response body or agent output.
+
 The stable address and bearer survive service restarts in
 `/srv/cogentia/state/navigator-session.json` (0600). The bearer is not
 printed by the managed process, passed in its command line, or committed.
