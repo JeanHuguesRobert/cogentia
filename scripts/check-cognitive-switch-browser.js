@@ -326,6 +326,19 @@ try{
  if(!legacy){
   const clickClose="[...document.querySelectorAll('#groups .close-tab')].find(x=>x.getAttribute('aria-label')==='Fermer : Fixture /work/91').click();true";
   await until(()=>ev(coreSid,"[...document.querySelectorAll('#groups .close-tab')].some(x=>x.getAttribute('aria-label')==='Fermer : Fixture /work/91')"),'new tab closable');
+  const pinClick="[...document.querySelectorAll('#groups .organize-tab')].find(x=>x.getAttribute('aria-label')==='Épingler : Fixture /work/91').click();true";
+  await until(()=>ev(coreSid,"[...document.querySelectorAll('#groups .organize-tab')].some(x=>x.getAttribute('aria-label')==='Épingler : Fixture /work/91'&&!x.disabled)"),'new tab pin control');
+  await ev(coreSid,pinClick);await until(async()=>await sw(`chrome.tabs.get(${createdTab.id}).then(t=>t.pinned)`),'Core pin native');
+  await until(()=>ev(coreSid,"[...document.querySelectorAll('#groups .organize-tab')].some(x=>x.getAttribute('aria-label')==='Désépingler : Fixture /work/91'&&!x.disabled)"),'unpin control');
+  await ev(coreSid,"[...document.querySelectorAll('#groups .organize-tab')].find(x=>x.getAttribute('aria-label')==='Désépingler : Fixture /work/91').click();true");
+  await until(async()=>await sw(`chrome.tabs.get(${createdTab.id}).then(t=>!t.pinned)`),'Core unpin native');
+  const moveLabel=await until(()=>ev(coreSid,"[...document.querySelectorAll('#groups .organize-tab')].find(x=>x.getAttribute('aria-label').startsWith('Déplacer à ')&&x.getAttribute('aria-label').endsWith(' : Fixture /work/91')&&!x.disabled)?.getAttribute('aria-label')"),'move control');
+  const initialIndex=await sw(`chrome.tabs.get(${createdTab.id}).then(t=>t.index)`),delta=moveLabel.includes('gauche')?-1:1;
+  await ev(coreSid,`[...document.querySelectorAll('#groups .organize-tab')].find(x=>x.getAttribute('aria-label')===${JSON.stringify(moveLabel)}).click();true`);
+  await until(async()=>await sw(`chrome.tabs.get(${createdTab.id}).then(t=>t.index===${initialIndex+delta})`),'Core physical reorder');
+  await until(()=>ev(coreSid,"document.getElementById('status').textContent.includes('Onglet déplacé')&&!document.getElementById('refresh').disabled"),'organization receipt');
+  console.log('PASS: Core pin/unpin and physical reorder through leased shared native implementation');
+
   await ev(coreSid,clickClose);assert.equal(await ev(coreSid,"document.getElementById('close-tab-dialog').open"),true);
   await ev(coreSid,"document.getElementById('close-tab-cancel').click();true");assert.equal(await sw(`chrome.tabs.get(${createdTab.id}).then(t=>!!t)`),true);
   await ev(coreSid,clickClose);await ev(coreSid,"document.getElementById('close-tab-confirm').click();true");
@@ -360,8 +373,14 @@ try{
   const panelCreatedUrl=url(92);
   await ev(frameSid,`{document.getElementById('new-web-tab').open=true;document.getElementById('create-tab-url').value=${JSON.stringify(panelCreatedUrl)};document.getElementById('create-tab-active').checked=false;document.getElementById('create-tab-form').requestSubmit();}true`);
   const panelCreated=await until(async()=>await sw(`chrome.tabs.query({}).then(t=>t.find(x=>x.url===${JSON.stringify(panelCreatedUrl)}))`),'compact created native tab');
-  await until(()=>ev(frameSid,"[...document.querySelectorAll('#groups .close-tab')].some(x=>x.getAttribute('aria-label')==='Fermer : Fixture /work/92'&&!x.disabled)"),'compact close control');
-  await ev(frameSid,"[...document.querySelectorAll('#groups .close-tab')].find(x=>x.getAttribute('aria-label')==='Fermer : Fixture /work/92').click();true");
+  const panelRow=`#groups [data-tab-id="${panelCreated.id}"]`;
+  await until(()=>ev(frameSid,`!!document.querySelector(${JSON.stringify(panelRow+' .organize-tab:not(:disabled)')})`),'compact organization control');
+  const pinPanel=()=>ev(frameSid,`document.querySelector(${JSON.stringify(panelRow+' .organize-tab')}).click();true`);
+  await pinPanel();await until(async()=>await sw(`chrome.tabs.get(${panelCreated.id}).then(t=>t.pinned)`),'compact native pin');
+  await until(()=>ev(frameSid,`document.getElementById('status').textContent.includes('Onglet épinglé')&&!document.getElementById('refresh').disabled`),'compact pin receipt');
+  await pinPanel();await until(async()=>await sw(`chrome.tabs.get(${panelCreated.id}).then(t=>!t.pinned)`),'compact native unpin');
+  await until(()=>ev(frameSid,`!!document.querySelector(${JSON.stringify(panelRow+' .close-tab:not(:disabled)')})`),'compact close control');
+  await ev(frameSid,`document.querySelector(${JSON.stringify(panelRow+' .close-tab')}).click();true`);
   assert.equal(await ev(frameSid,"document.getElementById('close-tab-dialog').open"),true);
   await ev(frameSid,"document.getElementById('close-tab-confirm').click();true");
   await until(async()=>await sw(`chrome.tabs.query({}).then(t=>!t.some(x=>x.id===${panelCreated.id}))`),'compact closed native tab');

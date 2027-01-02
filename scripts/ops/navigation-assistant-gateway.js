@@ -182,7 +182,7 @@ export function createNavigationGateway(options = {}) {
             }
             ws.browserInstanceId = id;
             ws.provider=provider===undefined?undefined:{engine:provider.engine,transport:provider.transport,methods:[...provider.methods]};
-            if (message.id !== undefined) sendJson(ws, { jsonrpc: "2.0", id: message.id, result: { registered: true, browser_instance_id: id } });
+            if (message.id !== undefined) sendJson(ws, { jsonrpc: "2.0", id: message.id, result: { registered: true, browser_instance_id: id, tab_organization: 1 } });
             return;
           }
           if (message.type === "bridge.hello" && ws.browserInstanceId &&
@@ -266,6 +266,7 @@ export function createNavigationGateway(options = {}) {
         if (message.method === "browser.instances" && message.id !== undefined) {
           sendJson(ws, { jsonrpc: "2.0", id: message.id, result: {
             managed_provider_registration: 1,
+            tab_organization: 1,
             browsers: [...sockets.extension].filter((peer) => peer.readyState === 1).map((peer) => ({
               browser_instance_id: peer.browserInstanceId || null,
               registered: Boolean(peer.browserInstanceId),
@@ -342,6 +343,9 @@ export function createNavigationGateway(options = {}) {
               (!Number.isSafeInteger(tabId) || currentLease(leaseKey(targetId,tabId))?.owner !== ws)) {
             fail(ws,message.id,-32026,"owned tab operation requires the current tab lease");return;
           }
+        }
+        if (message.method === "tabs.organize" && (!targetId || !Number.isSafeInteger(tabId) || currentLease(leaseKey(targetId,tabId))?.owner !== ws)) {
+          fail(ws,message.id,-32026,"tab organization requires the current tab lease");return;
         }
         const guardedMethods = ["page.evaluate", "page.frameTree", "page.insertText", "page.form.fill", "tabs.activate", "tabs.close", "tabs.discard"];
         if (guardedMethods.includes(message.method)) {

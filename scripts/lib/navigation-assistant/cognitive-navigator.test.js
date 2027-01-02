@@ -286,7 +286,7 @@ test('Core creates and closes only the explicitly observed browser and exact tab
  assert.equal(calls.filter(([m])=>m==='tabs.close').length,1);assert.equal(live.get('fixture').length,3);assert.equal(live.get('other').length,1);
 });
 test('new native actions use the existing authenticated generation and same-origin HTTP boundary',async()=>{
- const calls=[];const {server,token,generation}=createNavigatorServer({navigator:{createTab:async p=>{calls.push(p);return {ok:true};},closeTab:async p=>{calls.push(p);return {ok:true};}}});
+ const calls=[];const {server,token,generation}=createNavigatorServer({navigator:{createTab:async p=>{calls.push(p);return {ok:true};},closeTab:async p=>{calls.push(p);return {ok:true};},organizeTab:async p=>{calls.push(p);return {ok:true};}}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;
  const auth={authorization:'Bearer '+token,'x-navigator-generation':generation,origin:base,'content-type':'application/json'};
  const create={revision:1,browser_id:'fixture',url:'https://example.test/',active:false},close={revision:1,browser_id:'fixture',tabId:2};
@@ -297,6 +297,23 @@ test('new native actions use the existing authenticated generation and same-orig
   assert.equal((await post('/api/tab-create',create,{...auth,'x-navigator-generation':'old'})).status,409);
   assert.equal((await post('/api/tab-close',{...close,url:'https://example.test/'})).status,400);
   assert.equal(calls.length,0);
-  assert.equal((await post('/api/tab-create',create)).status,200);assert.equal((await post('/api/tab-close',close)).status,200);assert.deepEqual(calls,[create,close]);
+  const organize={...close,action:'pin'};
+  assert.equal((await post('/api/tab-organize',organize,{...auth,origin:'https://elsewhere.test'})).status,403);
+  assert.equal((await post('/api/tab-organize',{...organize,extra:true})).status,400);
+  assert.equal((await post('/api/tab-create',create)).status,200);assert.equal((await post('/api/tab-close',close)).status,200);assert.equal((await post('/api/tab-organize',organize)).status,200);assert.deepEqual(calls,[create,close,organize]);
  }finally{await new Promise(resolve=>server.close(resolve));}
+});
+
+
+test('organization uses physical neighbors even under a filtered display, and rejects stale observations',async()=>{
+ let bridge=true,version='1.0.43',tabs=[{...sample[0],index:0,groupId:-1,pinned:false},{...sample[1],index:1,groupId:-1,pinned:false}];let effects=0;
+ const n=createNavigator({browserId:'fixture',connect:async()=>({async call(m,p){if(m==='browser.instances')return {tab_organization:bridge?1:0,browsers:[{registered:true,browser_instance_id:'fixture',extension_version:version}]};if(m==='tabs.list')return {tabs:tabs.map(t=>({...t}))};if(m==='tabs.organize'){effects++;assert.equal(p.tabId,1);assert.equal(p.expectedUrl,tabs[0].url);if(p.action==='down'){assert.equal(p.neighborId,2);tabs[0].index=1;tabs[1].index=0;}else tabs[0].pinned=true;return {tab:{...tabs[0]}};}throw Error(m);},async withTabLease(_b,_id,fn){return fn(this);},close(){}})});
+ let p=await n.observe({mode:'alphabetical',query:'Example work'});assert.deepEqual(p.groups[0].tabs[0].organization,{pin:true,up:null,down:2});
+ const action=(p,action)=>n.organizeTab({revision:p.revision,tabId:1,browser_id:'fixture',action});
+ await assert.rejects(action(p,'up'),/tab_move_boundary/);
+ assert.equal((await action(p,'down')).index,1);
+ p=await n.observe();tabs[0].index=0;tabs[1].index=1;await assert.rejects(action(p,'pin'),/tab_changed/);
+ p=await n.observe();bridge=false;await assert.rejects(action(p,'pin'),/organization_unavailable/);
+ bridge=true;version='1.0.42';p=await n.observe();assert.equal(p.groups[0].tabs[0].organization,null);
+ version='1.0.43';p=await n.observe();assert.equal((await action(p,'pin')).pinned,true);assert.equal(effects,2);
 });

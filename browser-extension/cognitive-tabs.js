@@ -11,15 +11,25 @@ export function projectTabs(tabs,hints,{mode='native',search=''}={}){
  rows.sort((a,b)=>(mode==='alphabetical'?alphabetical.compare(a.label,b.label):mode==='cognitive'?order.indexOf(a.state)-order.indexOf(b.state):0)||a.tab.windowId-b.tab.windowId||a.tab.index-b.tab.index);
  return rows;
 }
-export async function tabAction(browser,action,target){
+// Both Core and the native panel use actual physical neighbors, not display order.
+export function physicalNeighbor(tabs,tab,direction){
+ if(!['up','down'].includes(direction)||!Number.isInteger(tab.index)||!Number.isInteger(tab.groupId)||typeof tab.pinned!=='boolean')return null;
+ const n=tabs.find(t=>t.windowId===tab.windowId&&t.index===tab.index+(direction==='up'?-1:1));
+ return n&&n.pinned===tab.pinned&&n.groupId===tab.groupId?n:null;
+}
+export async function tabAction(browser,action,target,{neighborId}={}){
  if(!['activate','close','pin','up','down'].includes(action))throw Error('invalid_tab_action');
  const tab=await browser.tabs.get(target.id);
  if(tab.url!==target.url||tab.pendingUrl||tab.windowId!==target.windowId)throw Error('tab_changed');
  if(action==='activate'){await browser.tabs.update(tab.id,{active:true});return browser.windows.update(tab.windowId,{focused:true});}
  if(action==='close')return browser.tabs.remove(tab.id);
- if(action==='pin')return browser.tabs.update(tab.id,{pinned:!tab.pinned});
- const tabs=await browser.tabs.query({windowId:tab.windowId});const index=tab.index+(action==='up'?-1:1);
- const neighbor=tabs.find(t=>t.index===index);
- if(!neighbor||neighbor.pinned!==tab.pinned||neighbor.groupId!==tab.groupId)throw Error('tab_move_boundary');
- return browser.tabs.move(tab.id,{index});
+ if(tab.pinned!==target.pinned)throw Error('tab_changed');
+ if(action==='pin')return browser.tabs.update(tab.id,{pinned:!target.pinned});
+ if(tab.index!==target.index||tab.groupId!==target.groupId)throw Error('tab_changed');
+ const tabs=await browser.tabs.query({windowId:tab.windowId});
+ const current=tabs.find(t=>t.id===tab.id),neighbor=current&&physicalNeighbor(tabs,current,action);
+ if(!current||current.url!==target.url||current.pendingUrl||current.index!==target.index||current.groupId!==target.groupId||current.pinned!==target.pinned)throw Error('tab_changed');
+ if(!neighbor)throw Error('tab_move_boundary');
+ if(neighborId!==undefined&&neighbor.id!==neighborId)throw Error('tab_changed');
+ return browser.tabs.move(tab.id,{index:neighbor.index});
 }

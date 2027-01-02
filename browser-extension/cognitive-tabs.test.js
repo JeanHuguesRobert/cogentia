@@ -24,3 +24,12 @@ test('explicit operations require same target; moves stay within pin and group b
  assert.deepEqual(calls,[['update',1,{active:true}],['window',1,{focused:true}],['update',1,{pinned:true}],['move',1,{index:1}],['remove',1]]);
  calls.length=0;await assert.rejects(tabAction(browser,'down',tabs[1]),/tab_move_boundary/);await assert.rejects(tabAction(browser,'close',{...tabs[0],url:'https://example.test/changed'}),/tab_changed/);assert.deepEqual(calls,[]);
 });
+
+
+test('organization rejects changed physical neighbors and stale pin state',async()=>{
+ const tabs=[tab(1,0),tab(2,1),tab(3,2)];const calls=[];
+ const browser={tabs:{get:async id=>tabs.find(t=>t.id===id),query:async()=>tabs,update:async(...a)=>calls.push(a),move:async(...a)=>calls.push(a)}};
+ await assert.rejects(tabAction(browser,'down',tabs[0],{neighborId:3}),/tab_changed/);
+ await assert.rejects(tabAction(browser,'pin',{...tabs[0],pinned:true}),/tab_changed/);
+ assert.deepEqual(calls,[]);
+});

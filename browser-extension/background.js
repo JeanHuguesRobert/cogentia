@@ -1,3 +1,4 @@
+import {tabAction} from './cognitive-tabs.js';
 import {navigatorPanelSender,showPanel} from './side-panel-controls.js';
 import {activateHint} from './cognitive-switch.js';
 import { createOwnedChatgptTabs } from "./owned-chatgpt-tabs.js";
@@ -100,7 +101,7 @@ function connect() {
       }
     }
   }, OPEN_TIMEOUT_MS);
-  let registered = false;
+  let registered = false, organizationSupported = false;
   const managed = new URL(ENDPOINT).pathname === '/extension';
   function ready() {
     registered = true;
@@ -131,9 +132,10 @@ function connect() {
         if (message.id !== REGISTRATION_ID) return;
         clearTimeout(registrationTimer); registrationTimer = null;
         if (message.result?.registered !== true || message.result.browser_instance_id !== BROWSER_INSTANCE_ID) { ws.close(); return; }
+        organizationSupported = message.result.tab_organization === 1;
         ready(); return;
       }
-      await handleCommand(message);
+      await handleCommand(message, organizationSupported);
     }
     catch (error) { emit({ type: "bridge.error", message: error.message }); }
   };
@@ -154,7 +156,7 @@ function connect() {
   ws.onerror = () => ws.close();
 }
 
-async function handleCommand(message) {
+async function handleCommand(message, organizationSupported) {
   if (message.jsonrpc === "2.0" && message.method === "extension.reload" && message.id !== undefined) {
     const expected = message.params?.expected_version;
     try {
@@ -193,10 +195,21 @@ async function handleCommand(message) {
     }catch(error){emit({jsonrpc:"2.0",id:message.id,error:{code:-32010,message:error.message}});}
     return;
   }
+  if (message.jsonrpc === "2.0" && message.method === "tabs.organize" && message.id !== undefined) {
+    try {
+      if(!organizationSupported)throw Error('organization_gateway_upgrade_required');
+      const {tabId,expectedUrl,windowId,index,groupId,pinned,action,neighborId}=message.params||{};
+      if(!Number.isSafeInteger(tabId)||typeof expectedUrl!=="string"||!Number.isInteger(windowId)||typeof pinned!=="boolean"||!['pin','up','down'].includes(action)||action!=='pin'&&(!Number.isInteger(index)||!Number.isInteger(groupId)||!Number.isSafeInteger(neighborId)))throw Error('invalid_tab_action');
+      const tab=await tabAction(chrome,action,{id:tabId,url:expectedUrl,windowId,index,groupId,pinned},{neighborId});
+      if(tab?.id!==tabId||tab.url!==expectedUrl||tab.windowId!==windowId)throw Error('organization_unconfirmed');
+      emit({jsonrpc:'2.0',id:message.id,result:{tab:{id:tab.id,url:tab.url,windowId:tab.windowId,index:tab.index,groupId:tab.groupId,pinned:tab.pinned}}});
+    }catch(error){emit({jsonrpc:'2.0',id:message.id,error:{code:-32010,message:error.message}});}
+    return;
+  }
   if (message.jsonrpc === "2.0" && message.method === "tabs.list" && message.id !== undefined) {
     try {
       const tabs=await chrome.tabs.query({});
-      emit({jsonrpc:"2.0",id:message.id,result:{tabs:tabs.map(tab=>({id:tab.id,title:tab.title||"",url:tab.url||"",windowId:tab.windowId,active:Boolean(tab.active),discarded:tab.discarded,frozen:tab.frozen,pinned:tab.pinned,audible:tab.audible,lastAccessed:tab.lastAccessed}))}});
+      emit({jsonrpc:"2.0",id:message.id,result:{tabs:tabs.map(tab=>({id:tab.id,title:tab.title||"",url:tab.url||"",windowId:tab.windowId,index:tab.index,groupId:tab.groupId,active:Boolean(tab.active),discarded:tab.discarded,frozen:tab.frozen,pinned:tab.pinned,audible:tab.audible,lastAccessed:tab.lastAccessed}))}});
     }catch(error){emit({jsonrpc:"2.0",id:message.id,error:{code:-32010,message:error.message}});}
     return;
   }

@@ -333,12 +333,12 @@ test('repair false v1 convergence at unchanged version; verify new resources, pr
  try{
   await mkdir(src,{recursive:true});await mkdir(installedDir);git('init','-b','main');git('config','user.email','fixture@example.test');git('config','user.name','fixture');git('config','core.hooksPath',join(dir,'no-hooks'));git('remote','add','origin','https://github.com/JeanHuguesRobert/cogentia.git');
   const a=await release('1.0.19');await release('1.0.25',{'panel.js':'// old panel'});const c=await release('1.0.28',{'panel.js':'// new panel','panel.html':'<!doctype html>','panel.css':'body{}','panel.test.js':'not runtime','endpoint.json':'not owner config'});
-  const current=releaseFiles(repo,c);assert.equal(Object.keys(current).length,10);assert(!current['endpoint.json']);assert(!current['panel.test.js']);
+  const current=releaseFiles(repo,c);assert.deepEqual(Object.keys(current).sort(),[...new Set([...runtimeFiles,'panel.js','panel.html','panel.css'])].sort());assert(!current['endpoint.json']);assert(!current['panel.test.js']);
   for(const f of runtimeFiles)await writeFile(join(installedDir,f),current[f]);
   await writeFile(join(installedDir,'endpoint.json'),'owner config');await writeFile(join(installedDir,'panel.js'),'local edit');await writeFile(marker,JSON.stringify({schema:'cogentia.extension-install/v1',installed_revision:c,pending_revision:null}));
   const run=()=>installNavigationExtension({repo,installedDir,baseline:a,fetchMain:false});
   await assert.rejects(run(),/local_extension_change:panel.js/);assert.equal(await get('panel.js'),'local edit');await assert.rejects(get('panel.html'),{code:'ENOENT'});
-  await writeFile(join(installedDir,'panel.js'),'// old panel');const repaired=await run();assert.equal(repaired.state,'files_repaired');assert.equal(repaired.installed_version,'1.0.28');assert.equal(repaired.verified_runtime_files,10);assert.equal(await get('panel.js'),'// new panel');assert.equal(await get('panel.html'),'<!doctype html>');assert.equal(await get('endpoint.json'),'owner config');assert.equal(JSON.parse(await readFile(marker,'utf8')).schema,'cogentia.extension-install/v2');assert.equal((await run()).state,'files_current');
+  await writeFile(join(installedDir,'panel.js'),'// old panel');const repaired=await run();assert.equal(repaired.state,'files_repaired');assert.equal(repaired.installed_version,'1.0.28');assert.equal(repaired.verified_runtime_files,Object.keys(current).length);assert.equal(await get('panel.js'),'// new panel');assert.equal(await get('panel.html'),'<!doctype html>');assert.equal(await get('endpoint.json'),'owner config');assert.equal(JSON.parse(await readFile(marker,'utf8')).schema,'cogentia.extension-install/v2');assert.equal((await run()).state,'files_current');
   await unlink(join(installedDir,'panel.css'));await assert.rejects(run(),/local_extension_change:panel.css/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
@@ -368,4 +368,21 @@ test('Linux extension lock excludes concurrent owners and is released on process
   held=await acquireInstallationLock(lock);await held.close();held=null;
   assert.equal(await readFile(lock,'utf8'),'','stable inode remains, kernel ownership gone');
  }finally{if(child){child.kill('SIGKILL');await once(child,'exit').catch(()=>{});}if(held)await held.close();await rm(dir,{recursive:true,force:true});}
+});
+
+
+test('native organization requires the existing exact tab lease',async()=>{
+ const gateway=createNavigationGateway({instance:'organize-fixture'});await gateway.listen(0,['127.0.0.1']);
+ const base='ws://127.0.0.1:'+gateway._bound[0].address().port,id='organize-browser';
+ const peer=new WebSocket(base+'/extension');let s,other,forwarded=0;
+ try{
+  await once(peer,'open');const ack=once(peer,'message');peer.send(JSON.stringify({jsonrpc:'2.0',id:1,method:'browser.register',params:{browser_instance_id:id}}));assert.equal(JSON.parse((await ack)[0]).result.registered,true);
+  peer.on('message',raw=>{const x=JSON.parse(raw);if(x.method==='tabs.organize'){forwarded++;peer.send(JSON.stringify({jsonrpc:'2.0',id:x.id,result:{ok:true}}));}});
+  const opts={WebSocketClass:WebSocket,timeoutMs:1000};s=await createGatewaySession(base+'/assistant',opts);other=await createGatewaySession(base+'/assistant',opts);
+  const p={browser_instance_id:id,tabId:1,action:'pin'};
+  assert.equal((await s.call('browser.instances')).tab_organization,1);
+  await assert.rejects(s.call('tabs.organize',p),/current tab lease/);
+  await s.withTabLease(id,1,async()=>{await assert.rejects(other.call('tabs.organize',p),/current tab lease/);assert.deepEqual(await s.call('tabs.organize',p),{ok:true});});
+  assert.equal(forwarded,1);
+ }finally{s?.close();other?.close();peer.terminate();await gateway.close();}
 });

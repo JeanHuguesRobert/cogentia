@@ -2583,9 +2583,27 @@ also used by the existing Conversation exit. On bridge versions before
 shown; no downgrade to ID-only close. No extension release or new bridge
 method is needed for these two actions. Unknown outcomes are not retried.
 
+The organization increment shares `tabAction` and `physicalNeighbor`
+with the native panel, exposing only a small native `tabs.organize`
+primitive (pin/unpin and one-step physical move). The gateway requires
+the existing exact tab lease. Core checks browser, URL, window, index,
+group, pin state and actual neighbor against its optimistic snapshot;
+the extension rechecks them immediately before dispatch. The result is
+read back from the browser. Moves cannot cross group, window or pinned
+boundaries. Display sorting/filtering does not move native tabs, and a
+move uses the actual neighbor, even if filtered out of the display.
+The shared interface reports a missing gateway capability or extension
+upgrade rather than sending an unsupported action. The extension also
+negotiates the capability on registration, so a partially upgraded
+installation cannot use the new native action through the older relay.
+Extension 1.0.43
+and a new protected gateway release are required; deploy through the
+existing versioned gateway procedure, not a second service or a
+change to the root broker. No new extension permission or data store.
+
 The remaining gap is explicit: blank native tabs, choice of exact target
-window for creation, pin, physical reorder, non-web tab closure and local
-user hints/briefs are not yet all Core actions. Qualify convergence on the existing native
+window for creation, non-web tab closure and local user hints/briefs
+are not yet all Core actions. Qualify convergence on the existing native
 bridge and exact-target checks; do not copy private extension storage
 or create competing work state. In particular distinguish ordinary
 native tab closure from the existing checkpoint-aware Conversation exit.
