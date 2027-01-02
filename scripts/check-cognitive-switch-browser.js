@@ -327,6 +327,9 @@ try{
  off();await session.call('events.unsubscribeAll');
  assert.equal((await session.call('tabs.list',{browser_instance_id:'concurrency-fixture'})).tabs.find(t=>t.id===coldId).url,url(9));
  console.log('PASS: native tabs.discard, same URL, native replacement ID handled, observed wake event, activation reloads the document');
+ // The preceding observation fixture is complete. Release its leases before
+ // the independent exit fixture, rather than race two test actors.
+ observer.stop();observer=null;
  if(!legacy){
  // Actual exit against a third, network-intercepted synthetic provider page.
  // This fixture owns the isolated browser and grants the exact close.

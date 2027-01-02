@@ -1,4 +1,3 @@
-import {projectDocumentTitlePrefix} from './title-projection.js';
 import {navigatorPanelSender,showPanel} from './side-panel-controls.js';
 import {activateHint} from './cognitive-switch.js';
 import { createOwnedChatgptTabs } from "./owned-chatgpt-tabs.js";
@@ -268,25 +267,6 @@ async function handleCommand(message) {
     } catch (error) {
       emit({ jsonrpc: "2.0", id: message.id, error: { code: -32012, message: error.message } });
     }
-    return;
-  }
-  // A small declarative native execution mode for a document title. No
-  // provider/work semantics, arbitrary source, debugger attachment or wake.
-  // Keep the existing page.evaluate RPC so the gateway's lease guard applies.
-  if(message.jsonrpc==="2.0"&&message.method==="page.evaluate"&&message.id!==undefined&&message.params?.nativeTitlePrefix!==undefined){
-    const socketAtStart=socket;
-    try{
-      const {tabId,expectedUrl,nativeTitlePrefix:v,code}=message.params;
-      if(code!==undefined||!Number.isSafeInteger(tabId)||typeof expectedUrl!=="string"||!v||
-         typeof v.prefix!=="string"||v.prefix.length<1||v.prefix.length>32||
-         typeof v.enabled!=="boolean"||typeof v.protectedPrefix!=="string"||v.protectedPrefix.length>120)
-        throw Error("invalid_native_title_projection");
-      const tab=ensureExpectedUrl(await chrome.tabs.get(tabId),{expectedUrl});
-      if(!/^https?:\/\//i.test(tab.url)||tab.discarded!==false||tab.frozen===true||tab.pendingUrl)throw Error("document_not_resident");
-      const result=await chrome.scripting.executeScript({target:{tabId,frameIds:[0]},world:"MAIN",func:projectDocumentTitlePrefix,args:[expectedUrl,v.prefix,v.enabled,v.protectedPrefix]});
-      const current=await ensureSameDocumentTarget(tab,message.params);
-      if(socket===socketAtStart)emit({jsonrpc:"2.0",id:message.id,result:{value:result?.[0]?.result??null,tab:{id:current.id,url:current.url,title:current.title}}});
-    }catch(error){if(socket===socketAtStart)emit({jsonrpc:"2.0",id:message.id,error:{code:-32003,message:error.message}});}
     return;
   }
   if (message.jsonrpc === "2.0" && message.method === "page.evaluate" && message.id !== undefined && typeof message.params?.code === "string") {

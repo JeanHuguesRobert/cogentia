@@ -112,9 +112,8 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
    return major>1||major===1&&(minor>0||minor===0&&patch>=38);
   }).map(b=>b.browser_id));
   const dirty=dirtyTitles;dirtyTitles=new Set();
-  // The generic page.evaluate path already exists in 1.0.38. Prefer a
-  // single dynamic recipe for binding and response attention. A legacy native
-  // projection is only a binding fallback on a failed dynamic attempt.
+  // One dynamic recipe for binding and response attention.
+  // Observe failures and repair this path, never switch implementations.
   const eligible=tabs.filter(t=>capable.has(t.browser_id)&&t.discarded===false&&t.frozen!==true);
   const next=new Map(),failures={};let needed=0,deferred=0,applied=0,unavailable=0,awaitingBridge=0,initialInstallUsed=false;
   const classify=e=>/Cannot access contents of the page|document_not_resident/i.test(e.message)?'document_unavailable':/timeout|timed out/i.test(e.message)?'transport_timeout':'operation_unconfirmed';
@@ -127,13 +126,12 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
    if(!capable.has(t.browser_id)){awaitingBridge++;continue;}
    if(prior?.url===t.url&&prior.want===want&&prior.retryAt>Date.now()){
     next.set(k,prior);
-    if(prior.bindingApplied)applied++;else{unavailable++;failures[prior.reason]=(failures[prior.reason]||0)+1;}
+    unavailable++;failures[prior.reason]=(failures[prior.reason]||0)+1;
     continue;
    }
    if(prior?.url===t.url&&prior.want===want&&prior.sensor&&!prior.retryAt){next.set(k,prior);applied++;continue;}
    // Bound initial installs as before; an already-observed binding change
    // remains immediate. Retry/backoff does not multiply CDP attachments.
-   const marked=String(t.title||'').startsWith('! ');
    if(!prior&&initialInstallUsed){deferred++;continue;}
    if(!prior)initialInstallUsed=true;
    try{
@@ -143,19 +141,9 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
     if(r?.tab?.id!==t.id||r.tab.url!==t.url||r.value?.applied!==true||r.value?.installed!==true)throw Error('conversation_title_unconfirmed');
     next.set(k,{url:t.url,want,sensor:true});applied++;
    }catch(e){
-    const reason=classify(e);let bindingApplied=false;
-    // Keep the already-qualified native binding path for documents where CDP
-    // failed. It shares the same DOM ownership slot. Never claim attention
-    // installed on this fallback, even if a prior attempt is uncertain.
-    if(want||marked||prior?.want)try{
-     const r=await s.withTabLease(t.browser_id,t.id,peer=>peer.call('page.evaluate',{
-      browser_instance_id:t.browser_id,tabId:t.id,expectedUrl:t.url,
-      nativeTitlePrefix:{prefix:'! ',enabled:want,protectedPrefix:'[COGENTIA JUDGMENT'}
-     }),10000);
-     bindingApplied=r?.tab?.id===t.id&&r.tab.url===t.url&&r.value?.applied===true;
-    }catch{/* preserve original dynamic failure */}
-    next.set(k,{url:t.url,want,sensor:false,bindingApplied,reason,retryAt:Date.now()+60000});
-    if(bindingApplied)applied++;else{unavailable++;failures[reason]=(failures[reason]||0)+1;}
+    const reason=classify(e);
+    next.set(k,{url:t.url,want,sensor:false,reason,retryAt:Date.now()+60000});
+    unavailable++;failures[reason]=(failures[reason]||0)+1;
    }
   }
   titles=next;

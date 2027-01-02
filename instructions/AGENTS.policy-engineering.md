@@ -3,7 +3,7 @@ title: "Engineering and publication operations"
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 date: '2026-11-20'
-last_modified_at: '2026-12-31'
+last_modified_at: '2027-01-02'
 status: "working-paper — active operational documentation"
 document_role: operational
 document_kind: agent-instructions
@@ -117,6 +117,8 @@ forward repair. For a change intended for an active service, GitHub publication
 is an intermediate checkpoint, not completion. Verify the running revision and
 its relevant dependency closure; record and repair unintended divergence as FBF.
 **Current placement (Principal clarification, 2026-12-31):** in Super Agile and Lean Mode, Fracta2 is our principal application server. Use the existing Operium-managed local build/runtime and publication paths where applicable. Netlify is not the current ordinary deployment substrate; retained profiles, adapters and historical references are not evidence of live use. Alternative execution remains possible when useful within the effective mandate and budget. See [current publication and auxiliary compute](https://github.com/JeanHuguesRobert/inseme/blob/main/apps/platform/docs/JHN_PUBLICATION_AND_AUXILIARY_COMPUTE.md).
+
+**Avoid technical debt at creation, not merely at cleanup (Principal decision, 2027-01-02, #341).** When replacing, moving or generalizing a capability, retire superseded implementations, branches, fallback routes, flags, adapters and their obsolete tests in the same forward increment. Git history is the recovery source for reproducible code, not a reason to keep executable duplicates. Retention is an additional design decision with recurring cost, not the conservative default: require a demonstrated current consumer or concrete unmet requirement that the selected implementation cannot yet satisfy, and weigh its net lifecycle cost against forward repair. An imagined failure, previous investment, uncertain future compatibility, or a successful test of the old path is insufficient. Report actual failures of the chosen path and fix their cause; do not silently switch to the obsolete implementation. Before publication, review what the change makes unnecessary and remove it, including in adjacent callers and packaging. Where an actual dependency requires temporary coexistence, use the existing owning packet to record that specific dependency, why migration cannot be done now, and the retirement condition; remove the residue as soon as the condition is met. Apply this to existing code retroactively when touched. Preserve genuinely distinct capabilities, independently required controls and unique evidence. This is ordinary engineering Judgment and diff review, not a new approval ritual, debt register, metric, automated gate or agent permission.
 
 **Cumulative effect of autonomy (Principal clarification, 2026-12-31, #285):** progressively eliminating avoidable manual interventions increases the effectiveness of Super Agile. Each effective delegated capacity shortens the edit–deploy–observe–repair loop and enables further loops without waiting for the Principal. Treat avoidable manual handoffs as FBF evidence; improve the reusable capability or its integration rather than adding a procedure for each chore. Prioritize improvements by their recurring effect on human attention and time to Reality, not by the number of new tools. No change of mandate is implied.
 

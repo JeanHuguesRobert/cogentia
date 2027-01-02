@@ -2747,11 +2747,10 @@ completion sensor. It takes over the same document-local ownership slot
 as the previous native implementation; a binding change retains the
 sensor's observed attempt. Core installs one new document per cycle,
 prioritizing foreground, and preserves bounded retry after transport
-failure. The already-qualified native title command remains a transitional
-binding fallback on failed dynamic evaluation, not proof of response
-attention. Dynamic repair replaces that writer. Do not remove the legacy
-bridge until real-document coverage warrants removal; do not make a new
-extension release just to remove this dormant fallback.
+failure. The initial FBF commit 092f1b63 retained a native fallback;
+the Principal explicitly rejected this redundant path on 2 January.
+That decision is superseded: only the dynamic projector remains.
+Transport failures are reported and repaired forward on the same path.
 
 Qualified on the actual published 1.0.38 runtime in isolated Chromium
 (`node scripts/check-cognitive-switch-browser.js --extension-1.0.38`)
@@ -2761,3 +2760,17 @@ network traffic. The 1.0.39 native exact URL recheck for exit is separate:
 the legacy fixture deliberately does not attempt exit on 1.0.38. No
 extension file or manifest change in this FBF increment. Future title
 policy and provider semantics belong in the dynamic library/Core.
+
+### FBF — eliminate redundant title fallback (2 January 2027, #341)
+
+The Principal rejects speculative retention of the superseded native
+projector as technical debt, inconsistent with Super Agile. Removed the
+Core fallback, nativeTitlePrefix execution branch and packaged title
+projector. The single dynamic implementation reports unavailable
+documents and retries on the existing observation cycle. Historical Git
+revisions preserve evidence, not a second executable path. The necessary
+one-time extension 1.0.41 release removes packaged code; it introduces
+no new primitive or permission. Older installed bridges need not be
+upgraded for the dynamic title feature. Historical distributor file
+inventories remain migration evidence, not runtime requirements.
+See the [canonical engineering policy](../instructions/AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests).

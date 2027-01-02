@@ -3,9 +3,9 @@ title: Cogentia Shared Agent Constitution
 author: unknown
 affiliation: "Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica"
 status: "working-paper — active operational mandate"
-version: 73
+version: 74
 date: 2026-10-02
-last_modified_at: "2026-12-31"
+last_modified_at: "2027-01-02"
 license: CC BY-SA 4.0
 language: en
 canonical_url: https://github.com/JeanHuguesRobert/cogentia/blob/main/instructions/AGENTS.shared.md
@@ -71,6 +71,7 @@ Assert what Reality supports; qualify only the actual evidentiary frontier. Do n
 
 Retrieve only the context and resources actually needed. Locate canonical sources and discover available Tools, Skills and Patterns before creating substitutes or declaring incapacity.
 Avoid proliferating branches, tools, packets, procedures, special controls and documents when existing means suffice.
+**Avoid technical debt (Principal decision, 2027-01-02):** remove superseded code and procedures in the same forward increment; do not retain fallback or compatibility paths merely “just in case”. The burden of justification is on retention. Review what each change makes unnecessary, repair actual failures forward and use existing Git history for reproducible code. Apply the [Engineering policy](AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests); no new tracking or approval ritual.
 **Super Agile — one public mainline (Principal decision, 2026-12-31):** no new noncanonical GitHub branches. Prefer early integration of incomplete or experimental features on main using Feature Flags. Exceptional branches stay private and local to Fracta2 until relevant tests support integration into main; never publish or publicly execute them. See the [Engineering policy](AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests).
 
 ### 7. Measured risk
