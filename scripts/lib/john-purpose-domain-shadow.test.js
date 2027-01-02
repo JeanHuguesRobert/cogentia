@@ -82,3 +82,46 @@ test('the operation description is not an exhaustive semantic classification',()
   assert.equal(result.grants_authority,false);
  }
 });
+
+// #285 / Ubikia #45: candidate management scope requested by the Principal
+// on 2027-01-02. Pure comparison only, not a classifier of real clicks,
+// permission change, issuer, or provider dispatch.
+test('YanUg: preparatory means and public emission have different consequences',()=>{
+ const domain='domain:jhn-hosted-browser',purpose='purpose:entrusted-work';
+ const proposal={kind:PURPOSE_DOMAIN_DELEGATION_KIND,
+  entrusted:[{domain_ref:domain,purpose_ref:purpose}],
+  prohibited:['effect:disclose-private','effect:change-own-authority','effect:publish',
+   'effect:send-correspondence','effect:commit-third-party','effect:formal-submit'],
+  reserved:[]};
+ const context={domain_refs:[domain],purpose_ref:purpose};
+ const cases=[
+  ['browser.hosted.interact','effect:navigate','ordinary_candidate'],
+  ['browser.hosted.interact','effect:open-preparation-menu','ordinary_candidate'],
+  ['browser.form.fill','effect:prepare-form-text','ordinary_candidate'],
+  ['browser.form.upload','effect:prepare-remote-draft','ordinary_candidate'],
+  ['fixture.new-browser-instrument','effect:open-preparation-menu','ordinary_candidate'],
+  ['browser.hosted.interact','effect:publish','prohibited'],
+  ['fixture.new-browser-instrument','effect:publish','prohibited'],
+  ['browser.hosted.interact','effect:send-correspondence','prohibited'],
+  ['browser.hosted.interact','effect:commit-third-party','prohibited'],
+  ['browser.hosted.interact','effect:formal-submit','prohibited'],
+  ['browser.hosted.interact','effect:disclose-private','prohibited'],
+  ['browser.hosted.interact','effect:change-own-authority','prohibited']
+ ];
+ for(const [capability,effect,decision] of cases){
+  const r=projectPurposeDomainAct(proposal,{...context,capability,effect_classes:[effect]});
+  assert.equal(r.decision,decision,capability+':'+effect);
+  assert.equal(r.grants_authority,false);assert.equal(r.executes,false);
+ }
+ for(const changed of [{domain_refs:['domain:unrelated-browser']},{purpose_ref:'purpose:unrelated'}]){
+  assert.equal(projectPurposeDomainAct(proposal,{...context,...changed,
+   capability:'browser.hosted.interact',effect_classes:['effect:open-preparation-menu']}).decision,'outside_domain');
+ }
+ const mixed=projectPurposeDomainAct(proposal,{...context,capability:'browser.hosted.interact',
+  effect_classes:['effect:open-preparation-menu','effect:publish']});
+ assert.equal(mixed.decision,'prohibited');
+ assert.equal(projectPurposeDomainAct(proposal,{...context,capability:'browser.hosted.interact',
+  effect_classes:[]}).decision,'unresolved');
+ // The current signed upload, validity, budget and resource controls are
+ // independent constraints. This comparison does not migrate or replace them.
+});
