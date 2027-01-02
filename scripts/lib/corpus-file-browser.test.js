@@ -285,14 +285,16 @@ test('situated books use admitted declared selection and associations before lim
   const json=x=>JSON.stringify(x,null,2)+'\n';
   const input=file=>{const r=reader.read('cogentia',file);return {repo:r.origin,path:file,sha256:r.sha256,revision:r.revision}};
   const chapter='projects/sample/manuscript/chapter.md';
+  const keyId='shared:needle';
+  const global={schema:'living-book.global-index-keys/v0',registries:[],keys:[{id:keyId,label:'Needle',kind:'shared',forms:['Needle','needle'],declarations:[]}]};
   const ix={schema:'living-book.analytical-index/v0',book:'sample',inputs:{
     documents:[{path:chapter,part:'Livre',sha256:input(chapter).sha256,source:input(chapter)}],
     registries:[],manifest:input('projects/sample/living-book.yml'),selection:input('projects/sample/selection.yml')},
-    global_keys:{},entries:[
-      {id:'retained',label:'Needle',kind:'shared',forms:['needle'],hits:[{path:chapter,line:5,section:'Chapter',part:'Livre'}]},
+    global_keys:global,entries:[
+      {id:keyId,label:'Needle',kind:'shared',forms:['needle'],hits:[{path:chapter,line:5,section:'Chapter',part:'Livre'}]},
       {id:'candidate',label:'Unaccepted term',kind:'candidate',forms:['needle'],hits:[{path:chapter,line:5,section:'Chapter',part:'Livre'}]}
     ]};
-  const files=new Map([['sample/analytical-index.json',json(ix)]]);
+  const files=new Map([['sample/analytical-index.json',json(ix)],['index-global.json',json(global)]]);
   const manifest={schema:'living-book.index-refresh/v0',scope_sha256:input('research/indexing-scope.yml').sha256,books:[{book:'sample'}],files:[...files].map(([name,bytes])=>({name,sha256:digest(bytes)}))};
   const generation=digest(json(manifest));files.set('manifest.json',json({...manifest,generation}));
   publishIndexRefresh({root:base,checkouts:[repo,other],files,generation,manifest},{cache});
@@ -324,14 +326,28 @@ test('situated books use admitted declared selection and associations before lim
   const resultIndex=await ir.json();
   assert.deepEqual(resultIndex.entries.map(e=>e.label),['Needle']);
   assert.match(resultIndex.entries[0].locations[0].url,/#L5$/);
+  const conceptBase=new URL('/concepts',url).href;
+  const concept=conceptBase+'?key=shared%3Aneedle';
+  const catalogue=await (await fetch(conceptBase+'?format=json')).json();assert.deepEqual(catalogue.keys.map(k=>k.id),[keyId]);
+  const occurrences=await (await fetch(concept+'&format=json')).json();
+  assert.deepEqual(occurrences.summary,{documents:1,lines:1,indexed_books:1,unavailable_books:0});
+  assert.equal(occurrences.books[0].locations[0].line,5);
+  assert.equal(occurrences.scope,'analytical_indexes_of_enrolled_living_books');
+  assert.match(await (await fetch(url+'/index')).text(),/concepts\?key=shared%3Aneedle/);
+  assert.match(await (await fetch(concept)).text(),/Needle — Occurrences/);
+  assert.match(await (await fetch(concept+'&format=markdown')).text(),/L5/);
+  assert.equal((await fetch(conceptBase+'?key=shared%3Aabsent')).status,404);
+  assert.equal((await fetch(conceptBase+'?key=candidate%3Aabsent')).status,400);
   assert.match(await (await fetch(url+'/llms.txt')).text(),/sample\/index/);
   const cached=path.join(cache,generation,'sample/analytical-index.json');
   fs.appendFileSync(cached,'tamper');
   assert.equal((await fetch(url+'/index')).status,503);
+  assert.equal((await (await fetch(concept+'&format=json')).json()).books[0].status,'unavailable');
   fs.writeFileSync(cached,json(ix));
   fs.writeFileSync(path.join(repo,chapter),pub('changed needle'));
   git(repo,'add',chapter);git(repo,'commit','-m','changed source');git(repo,'update-ref','refs/remotes/origin/main','HEAD');
   assert.equal((await fetch(url+'/index')).status,503);
+  assert.equal((await (await fetch(concept+'&format=json')).json()).books[0].status,'unavailable');
   assert.equal((await fetch(url)).status,200);
   assert.deepEqual((await (await fetch(url+'/graph?format=json')).json()).summary,{documents:3,internal:0,incoming:1,outgoing:0});
 });

@@ -6,7 +6,7 @@ import { Marked } from 'marked';
 import { createCorpusReferenceResolver, adaptCorpusText } from './corpus-reference-resolver.js';
 import { buildPortalModel, portalMarkdown, sitemapEntries, seoIndexable, normalizePublicBase } from './corpus-portal.js';
 
-import { buildBookCatalogue, buildConceptCatalogue, situatedBookIds, buildSituatedBook, searchSituatedBook, buildSituatedIndex } from './corpus-portal-navigation.js';
+import { buildBookCatalogue, buildConceptCatalogue, situatedBookIds, buildSituatedBook, searchSituatedBook, buildSituatedIndex, readConceptKeys, buildConceptOccurrences, conceptKeyUrl } from './corpus-portal-navigation.js';
 import { createCorpusBacklinks } from './corpus-backlinks.js';
 import { buildCarnetsCatalogue, hasCarnetsCatalogue } from './corpus-carnets.js';
 
@@ -191,9 +191,10 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
           if(!index){send(req,res,503,'Index en cours d’actualisation. Sources et recherche disponibles : '+route+'\n');return;}
           const title='Index analytique — '+book.title,description=index.description;
           const link=(u,t)=>'<a href="'+escape(u)+'">'+escape(t)+'</a>';
+          const keyLink=e=>e.kind==='local'?null:conceptKeyUrl(e.id);
           const groups=e=>e.locations.filter((l,i)=>e.locations.findIndex(h=>h.document===l.document)===i);
-          const md='# '+title+'\n\n'+description+'\n\n'+index.entries.map(e=>'- **'+e.label+'** — '+groups(e).map(l=>'['+l.section+']('+l.url+')').join(' ; ')).join('\n')+'\n\n[Corpus situé]('+route+') · [Graphe documentaire]('+route+'/graph)\n';
-          const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p>'+link(route,'Corpus situé')+' · '+link(route+'/graph','Graphe documentaire')+' · '+link(actual+'?format=json','Toutes les localisations (JSON)')+'</p><ul>'+index.entries.map(e=>'<li><strong>'+escape(e.label)+'</strong> ('+e.locations.length+' lignes)<ul>'+groups(e).map(l=>'<li>'+link(l.url,l.section)+' · '+escape(l.part)+'</li>').join('')+'</ul></li>').join('')+'</ul>';
+          const md='# '+title+'\n\n'+description+'\n\n'+index.entries.map(e=>'- '+(keyLink(e)?'['+e.label+']('+keyLink(e)+')':'**'+e.label+'**')+' — '+groups(e).map(l=>'['+l.section+']('+l.url+')').join(' ; ')).join('\n')+'\n\n[Corpus situé]('+route+') · [Graphe documentaire]('+route+'/graph)\n';
+          const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p>'+link(route,'Corpus situé')+' · '+link(route+'/graph','Graphe documentaire')+' · '+link(actual+'?format=json','Toutes les localisations (JSON)')+'</p><ul>'+index.entries.map(e=>'<li><strong>'+(keyLink(e)?link(keyLink(e),e.label):escape(e.label))+'</strong> ('+e.locations.length+' lignes)<ul>'+groups(e).map(l=>'<li>'+link(l.url,l.section)+' · '+escape(l.part)+'</li>').join('')+'</ul></li>').join('')+'</ul>';
           discoveryPage(req,res,format,{...index,title,markdown:md,markdownUrl:actual+'?format=markdown',jsonUrl:actual+'?format=json'},body,{base,route:actual});return;
         }
         const isSearch=parts[2]==='search',q=isSearch?(params.get('q')||'').trim():'';
@@ -247,10 +248,23 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
           discoveryPage(req,res,format,{title,description,documents,markdown:md,markdownUrl:suffix('markdown'),jsonUrl:suffix('json')},body,{base,route,indexable:true});return;
         }
         if(route==='/concepts'){
+          const key=params.get('key');
+          if(key!==null){
+            if(!/^(?:global:[a-f0-9]{24}|shared:[a-z0-9][a-z0-9-]{0,63})$/.test(key)||params.getAll('key').length!==1){send(req,res,400,'Invalid key\n');return;}
+            if(format==='raw'){send(req,res,400,'No RAW representation for a derived catalogue\n');return;}
+            const result=indexCache&&buildConceptOccurrences(reader,indexCache,key);
+            if(!result){send(req,res,indexCache?404:503,indexCache?'Not found\n':'Index unavailable\n');return;}
+            const title=result.key.label+' — Occurrences',description=result.summary.documents+' documents · '+result.summary.lines+' lignes distinctes · '+result.summary.indexed_books+' index de Livres Vivants consultés. Mentions lexicales, non liens explicites ni équivalences sémantiques.';
+            const declarations=result.key.declarations||[],statuses={excluded:'Clé exclue par la politique éditoriale du Livre.',unavailable:'Index indisponible ou à actualiser.',indexed:'Aucune occurrence dans cet index.'};
+            const md='# '+title+'\n\n'+description+'\n\nFormes : '+result.key.forms.join(' ; ')+'\n\n'+declarations.map(d=>'- [Déclaration : '+d.registry+']('+d.url+')').join('\n')+'\n\n'+result.books.map(b=>'## '+(b.title||b.id)+'\n\n'+(b.locations?.length?b.locations.map(h=>'- ['+h.title+' — '+h.section+', L'+h.line+']('+h.url+')').join('\n'):statuses[b.status])).join('\n\n')+'\n\n[Élargir au Corpus général]('+result.search_url+')\n';
+            const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p>'+link('/concepts','Concepts et clés')+' · '+link(result.search_url,'Élargir au Corpus général')+' · '+link(conceptKeyUrl(key)+'&format=json','JSON')+'</p><p>Formes : '+escape(result.key.forms.join(' ; '))+'</p>'+list(declarations,d=>link(d.url,'Déclaration : '+d.registry))+result.books.map(b=>'<h2>'+link(b.url,b.title||b.id)+'</h2>'+(b.locations?.length?list(b.locations,h=>link(h.url,h.title+' — '+h.section+', L'+h.line)+' · '+link(h.document+'?view=backlinks','BackLinks')):'<p>'+escape(statuses[b.status])+'</p>')).join('');
+            discoveryPage(req,res,format,{...result,title,description,markdown:md,markdownUrl:conceptKeyUrl(key)+'&format=markdown',jsonUrl:conceptKeyUrl(key)+'&format=json'},body,{base,route});return;
+          }
           const result=buildConceptCatalogue(reader),title='Concepts et alias',description='Points d’entrée du registre conceptuel et des index publics existants.';
-          const md='# '+title+'\n\n'+description+'\n\n'+result.concepts.map(x=>'- ['+x.title+']('+x.url+') — '+x.aliases.join(', ')).join('\n')+'\n\n## Index par dépôt\n\n'+result.indexes.map(x=>'- ['+x.title+']('+x.url+')').join('\n')+'\n';
-          const body='<h1>'+title+'</h1><p>'+description+'</p>'+list(result.concepts,x=>link(x.url,x.title)+'<p><small>'+escape(x.aliases.join(', '))+'</small></p>')+'<h2>Index par dépôt</h2>'+list(result.indexes,x=>link(x.url,x.title));
-          discoveryPage(req,res,format,{...result,title,description,markdown:md,markdownUrl:suffix('markdown'),jsonUrl:suffix('json')},body,{base,route,indexable:true});return;
+          let keys=[],keysAvailable=false;try{if(indexCache){keys=readConceptKeys(reader,indexCache).keys.map(k=>({id:k.id,label:k.label,forms:k.forms,kind:k.kind,url:conceptKeyUrl(k.id)}));keysAvailable=true;}}catch(error){onError(error);}
+          const md='# '+title+'\n\n'+description+'\n\n## Clés lexicales transversales\n\n'+(keysAvailable?keys.map(k=>'- ['+k.label+']('+k.url+') — '+k.forms.join(', ')).join('\n'):'Index en cours d’actualisation.')+'\n\n'+result.concepts.map(x=>'- ['+x.title+']('+x.url+') — '+x.aliases.join(', ')).join('\n')+'\n\n## Index par dépôt\n\n'+result.indexes.map(x=>'- ['+x.title+']('+x.url+')').join('\n')+'\n';
+          const body='<h1>'+title+'</h1><p>'+description+'</p><h2>Clés lexicales transversales</h2>'+(keysAvailable?list(keys,k=>link(k.url,k.label)+' <small>'+escape(k.forms.join(', '))+'</small>'):'<p>Index en cours d’actualisation.</p>')+'<h2>Doctrines de référence</h2>'+list(result.concepts,x=>link(x.url,x.title)+'<p><small>'+escape(x.aliases.join(', '))+'</small></p>')+'<h2>Index par dépôt</h2>'+list(result.indexes,x=>link(x.url,x.title));
+          discoveryPage(req,res,format,{...result,keys,keysAvailable,title,description,markdown:md,markdownUrl:suffix('markdown'),jsonUrl:suffix('json')},body,{base,route,indexable:true});return;
         }
         if(route==='/contribuer'){
           const title='Contribuer au Corpus',description='Proposer une correction, une objection, une source ou une coopération.';

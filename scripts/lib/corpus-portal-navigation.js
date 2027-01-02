@@ -119,8 +119,8 @@ export function searchSituatedBook(reader,book,query){
 }
 
 // Read the existing index, never calculate it in a visitor request.
-export function buildSituatedIndex(reader,book,cache){
- const {generation,manifest,read}=readIndexGeneration(cache);
+export function buildSituatedIndex(reader,book,cache,{source=readIndexGeneration(cache),keyId}={}){
+ const {generation,manifest,read}=source;
  if(!manifest.books.some(b=>b.book===book.id))return null;
  const index=read(book.id+'/analytical-index.json');
  if(index.schema!=='living-book.analytical-index/v0'||index.book!==book.id)return null;
@@ -149,15 +149,62 @@ export function buildSituatedIndex(reader,book,cache){
  const project=index.inputs.manifest.path.replace(/\/living-book\.yml$/,'');
  const owner=repos.get(index.inputs.manifest.repo.toLowerCase());
  if(!index.inputs.local_policy&&inventory(owner)?.files.has(project+'/indexing-keys.yml'))return null;
- const entries=index.entries.filter(e=>['registered','shared','local'].includes(e.kind)).map(e=>({
+ const entries=index.entries.filter(e=>['registered','shared','local'].includes(e.kind)&&(!keyId||e.id===keyId)).map(e=>({
   id:e.id,label:e.label,kind:e.kind,forms:e.forms,locations:e.hits.map(h=>{
    const loc=locations.get(h.path);
    if(!loc)throw Error('index_location_outside_scope');
-   return {title:loc.doc.title,section:h.section,line:h.line,part:h.part,url:loc.canonical+'#L'+h.line,document:loc.doc.url};
+   return {title:loc.doc.title,section:h.section,line:h.line,part:h.part,url:loc.canonical+'#L'+h.line,document:loc.doc.url,forms:h.forms||[]};
   })
  }));
  for(const [repo,inv] of inventories)if(reader.referenceInventory(repo)?.revision!==inv.revision)return null;
- return {generation,entries,description:'Clés retenues et localisations lexicales dans la sélection de travail. Les candidats ne sont pas publiés dans cet index.'};
+ return {generation,entries,coverage:{documents:index.inputs.documents.length,...(keyId?{excluded:index.local_keys?.excluded?.includes(keyId)||false}:{})},description:'Clés retenues et localisations lexicales dans la sélection de travail. Les candidats ne sont pas publiés dans cet index.'};
+}
+// Reuse the published index generation, not a new lexical store. Verify its
+// global authorities before exposing keys, and each book before exposing hits.
+export const conceptKeyUrl=id=>'/concepts?'+new URLSearchParams({key:id});
+export function readConceptKeys(reader,cache){
+ const source=readIndexGeneration(cache),global=source.read('index-global.json');
+ if(global.schema!=='living-book.global-index-keys/v0')throw Error('invalid_global_index_keys');
+ const pins=reader.listRepos(),byOrigin=new Map(pins.map(r=>[r.origin.toLowerCase(),r]));
+ const scope=reader.read('cogentia','research/indexing-scope.yml');
+ if(scope?.sha256!==source.manifest.scope_sha256)throw Error('concept_keys_stale');
+ for(const row of [...global.registries,...(global.policy_source?[global.policy_source]:[])]){
+  const loc=row.source??row,repo=byOrigin.get(loc.repo?.toLowerCase());
+  const inv=repo&&reader.referenceInventory(repo.name),entry=inv?.files.get(loc.path);
+  if(!entry||entry.sha256!==row.sha256||inv.revision!==repo.revision)throw Error('concept_keys_stale');
+ }
+ const keys=global.keys.filter(k=>['registered','shared'].includes(k.kind));
+ return {source,keys,pins};
+}
+export function buildConceptOccurrences(reader,cache,id){
+ const {source,keys,pins}=readConceptKeys(reader,cache),key=keys.find(k=>k.id===id);
+ if(!key)return null;
+ // One consistent request-local inventory for all books. The underlying
+ // published refs are re-observed before any result is returned.
+ const inventories=new Map(),byName=new Map(pins.map(p=>[p.name,p]));
+ const situatedReader={...reader,listRepos:()=>[...pins],referenceInventory:name=>{
+  if(!inventories.has(name)){
+   const pin=byName.get(name),inv=pin&&reader.referenceInventory(name);
+   if(pin&&(!inv||inv.revision!==pin.revision||inv.origin!==pin.origin))throw Error('concept_snapshot_changed');
+   inventories.set(name,inv||null);
+  }
+  return inventories.get(name);
+ },read:(name,file,revision)=>{
+  const pin=byName.get(name);return pin?reader.read(name,file,revision||pin.revision):null;
+ }};
+ const books=[],uniqueDocs=new Set(),uniqueLines=new Set();
+ for(const {id:bookId} of situatedBookIds(situatedReader)){
+  const url='/livres-vivants/'+bookId+'/index';
+  try{
+   const book=buildSituatedBook(situatedReader,bookId),index=book&&buildSituatedIndex(situatedReader,book,cache,{source,keyId:id});
+   if(!index){books.push({id:bookId,url,status:'unavailable'});continue;}
+   const locations=index.entries[0]?.locations||[];
+   for(const hit of locations){uniqueDocs.add(hit.document);uniqueLines.add(hit.document+'\0'+hit.line);}
+   books.push({id:bookId,title:book.title,url,status:index.coverage.excluded?'excluded':'indexed',documents:index.coverage.documents,locations});
+  }catch{books.push({id:bookId,url,status:'unavailable'});}
+ }
+ if(JSON.stringify(reader.listRepos().sort((a,b)=>a.name.localeCompare(b.name)))!==JSON.stringify(pins.sort((a,b)=>a.name.localeCompare(b.name))))throw Error('concept_snapshot_changed');
+ return {key:{...key,url:conceptKeyUrl(key.id)},generation:source.generation,scope:'analytical_indexes_of_enrolled_living_books',books,summary:{documents:uniqueDocs.size,lines:uniqueLines.size,indexed_books:books.filter(b=>b.status==='indexed').length,unavailable_books:books.filter(b=>b.status==='unavailable').length},search_url:'/search?'+new URLSearchParams({q:key.label})};
 }
 export function buildConceptCatalogue(reader){
   const resolver=createCorpusReferenceResolver(reader);
