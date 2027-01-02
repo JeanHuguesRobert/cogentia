@@ -2558,6 +2558,28 @@ local hints/briefs are an intentionally retained compatibility surface;
 a concrete migration of their data and semantic distinctions is a
 separate increment, not a second ongoing feature implementation.
 
+### Complementary Navigator presentations (2027-01-02, #341)
+
+The Principal uses the native panel for immediate navigation beside his
+conversation and the full page for a more comfortable global overview.
+The target is functional parity, not two competing applications: shared
+Core observations, memory, work graph and qualified actions, with a
+compact panel and a responsive wider layout. The full page uses its
+available width (up to 1600 px); inventory remains first and on wide
+screens is shown alongside the pense-bête, work graph and recent or
+retained memories. Both use the same DOM, controls and projection;
+no additional state or data store. Narrow and embedded views stack.
+
+The remaining gap is explicit: the native-only local tab controls
+(create, close, pin, physical reorder) and local user hints/briefs are
+not yet all Core actions. Qualify convergence on the existing native
+bridge and exact-target checks; do not copy private extension storage
+or create competing work state. In particular distinguish ordinary
+native tab closure from the existing checkpoint-aware Conversation exit.
+Preserve the local fallback until its useful functions and data are
+covered. Review the real user workflow rather than adding decorative
+features or treating a wider layout as completed parity.
+
 ### Resident work graph in both Navigator surfaces (#341 / #402)
 
 The shared Core HTML now includes an on-demand **Travaux · ToDoList** view.

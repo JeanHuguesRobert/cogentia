@@ -288,6 +288,13 @@ try{
  assert.equal(await ev(coreSid,"document.getElementById('inventory').hidden && sessionStorage.getItem('navigator-session')===null"),true);
  await ev(coreSid,`document.getElementById('session-code').value=${JSON.stringify(core.token)};document.getElementById('login').requestSubmit();true`);
  await until(()=>ev(coreSid,"document.querySelectorAll('.tab').length>0"),'extended inventory');
+ await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false},coreSid);
+ const layout=await ev(coreSid,"(()=>{const a=document.getElementById('workspace-tabs').getBoundingClientRect(),b=document.getElementById('workspace-context').getBoundingClientRect();return {display:getComputedStyle(document.getElementById('workspace')).display,sideBySide:b.left>a.right,wide:document.body.clientWidth>1000}})()");
+ assert.deepEqual(layout,{display:'grid',sideBySide:true,wide:true});
+ await send('Emulation.setDeviceMetricsOverride',{width:700,height:900,deviceScaleFactor:1,mobile:false},coreSid);
+ assert.equal(await ev(coreSid,"getComputedStyle(document.getElementById('workspace')).display"),'block');
+ await send('Emulation.clearDeviceMetricsOverride',{},coreSid);
+ console.log('PASS: responsive extended workspace, inventory and context side by side at desktop width and stacked at narrow width');
  assert.equal(await ev(coreSid,"document.getElementById('inventory').hidden"),false);
  console.log('PASS: first login instructions, hidden unauthenticated inventory, invalid and refused code feedback, successful authentication');
  await until(()=>ev(coreSid,"document.getElementById('refresh-feedback').dataset.state==='ok'"),'initial refresh feedback');
@@ -323,6 +330,7 @@ try{
  const frameTarget=await until(async()=>(await targets()).find(t=>t.url===base+'/panel'),'embedded Core target');
  const frameSid=await attach(frameTarget);
  await until(()=>ev(frameSid,"document.documentElement.dataset.surface==='panel'"),'compact shared HTML');
+ assert.equal(await ev(frameSid,"getComputedStyle(document.getElementById('workspace')).display"),'block');
  // Session reuse is preferred; if the browser partitions storage, qualify
  // the same existing login without making a new session or touching parent.
  await delay(500);
