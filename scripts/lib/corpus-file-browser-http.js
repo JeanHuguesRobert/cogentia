@@ -7,6 +7,7 @@ import { createCorpusReferenceResolver, adaptCorpusText } from './corpus-referen
 import { buildPortalModel, portalMarkdown, sitemapEntries, seoIndexable, normalizePublicBase } from './corpus-portal.js';
 
 import { buildBookCatalogue, buildConceptCatalogue, situatedBookIds, buildSituatedBook, searchSituatedBook, buildSituatedIndex } from './corpus-portal-navigation.js';
+import { createCorpusBacklinks } from './corpus-backlinks.js';
 import { buildCarnetsCatalogue, hasCarnetsCatalogue } from './corpus-carnets.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -145,6 +146,7 @@ export function createCorpusFileBrowser(reader,options) {
 }
 export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=()=>{},publicBaseUrl,search,workGraph,observeRequest,startupSource=null,indexCache}={}) {
   const base=normalizePublicBase(publicBaseUrl);
+  const backlinks=createCorpusBacklinks(reader);
   return async (req,res)=>{
     if(observeRequest)observeRequest(req,res);
     if (!['GET','HEAD'].includes(req.method)) {send(req,res,405,'Method not allowed\n',undefined,{Allow:'GET, HEAD'});return;}
@@ -312,7 +314,20 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
           const indexable=!revision&&seoIndexable(file,metadata,resource.origin,resource.name);
           const alternates=[{type:'text/markdown',url:encodePath(parts)+'?format=markdown'+query},{type:'application/json',url:encodePath(parts)+'?format=json'+query}];
           const headers={'Link':'<'+canonical+'>; rel="via"'+(seoCanonical&&!revision?', <'+seoCanonical+'>; rel="canonical"':''),'X-Corpus-Revision':resource.revision,'X-Corpus-Blob':resource.blob};
-          if(format==='json') {json(req,res,{...meta,canonical,seoCanonical:revision?undefined:seoCanonical,indexable,raw:encodePath(parts)+'?format=raw'+query,adapted:encodePath(parts)+'?format=llm'+query,markdown:encodePath(parts)+'?format=markdown'+query});return;}
+          const supportsBacklinks=/\.md$/i.test(file);
+          const backlinkUrl=encodePath(parts)+'?view=backlinks';
+          if(new URL(req.url,'http://localhost').searchParams.get('view')==='backlinks'){
+            if(revision||!supportsBacklinks){send(req,res,404,'Not found\n');return;}
+            if(format==='raw'){send(req,res,400,'No RAW representation for a derived graph\n');return;}
+            const graph=backlinks(name,file);
+            if(graph.target.revision!==resource.revision)throw Error('backlink_snapshot_changed');
+            const title='BackLinks — '+(metadata.title||file);
+            const description=graph.backlinks.length+' documents publics référencent ce document.';
+            const md='# '+title+'\n\n'+description+'\n\n[Document]('+encodePath(parts)+')\n\n'+graph.backlinks.map(x=>'- ['+x.title.replace(/[\[\]<>]/g,'')+']('+x.url+')').join('\n')+'\n';
+            const body=crumbs(parts)+'<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p><a href="'+escape(encodePath(parts))+'">Document</a> · <a href="'+escape(backlinkUrl+'&format=json')+'">JSON</a></p><ul>'+graph.backlinks.map(x=>'<li><a href="'+escape(x.url)+'">'+escape(x.title)+'</a> <small>'+escape(x.repo)+'</small></li>').join('')+'</ul>';
+            discoveryPage(req,res,format,{...graph,title,description,markdown:md,markdownUrl:backlinkUrl+'&format=markdown',jsonUrl:backlinkUrl+'&format=json'},body,{base,route:encodePath(parts)});return;
+          }
+          if(format==='json') {json(req,res,{...meta,canonical,seoCanonical:revision?undefined:seoCanonical,indexable,raw:encodePath(parts)+'?format=raw'+query,adapted:encodePath(parts)+'?format=llm'+query,markdown:encodePath(parts)+'?format=markdown'+query,...(!revision&&supportsBacklinks?{backlinks:backlinkUrl}:{})});return;}
           if(format==='raw' || text===null) {
             send(req,res,200,bytes,imageType || (text!==null?'text/plain; charset=utf-8':'application/octet-stream'),{
               ...headers,
@@ -327,7 +342,7 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
           const rendered=/(\.(md|markdown)$|(^|\/)llms(?:-full)?\.txt$)/i.test(file) ? markdown(isMarkdown?stripFrontmatter(text):text,createCorpusReferenceResolver(reader),{demoteHeadings:!!metadata.title}) : '<pre><code>'+escape(text)+'</code></pre>';
           const title=metadata.title||file;
           const details=[metadata.description,metadata.document_role,metadata.lifecycle_state,metadata.status,metadata.license,metadata.last_modified_at].filter(Boolean).map(escape).join(' · ');
-          page(req,res,html(title,crumbs(parts)+(metadata.title||!isMarkdown?'<h1>'+escape(title)+'</h1>':'')+provenance(resource)+(details?'<p><small>'+details+'</small></p>':'')+'<p><a href="?format=raw'+query+'">Raw bytes</a> · <a href="?format=markdown'+query+'">Markdown</a> · <a href="?format=json'+query+'">Metadata</a> · <a href="'+escape(canonical)+'">Exact GitHub file</a></p><article>'+rendered+'</article>',{
+          page(req,res,html(title,crumbs(parts)+(metadata.title||!isMarkdown?'<h1>'+(!revision&&supportsBacklinks?'<a href="'+escape(backlinkUrl)+'" title="BackLinks">'+escape(title)+'</a>':escape(title))+'</h1>':'')+provenance(resource)+(details?'<p><small>'+details+'</small></p>':'')+'<p><a href="?format=raw'+query+'">Raw bytes</a> · <a href="?format=markdown'+query+'">Markdown</a> · <a href="?format=json'+query+'">Metadata</a> · <a href="'+escape(canonical)+'">Exact GitHub file</a>'+(!revision&&supportsBacklinks?' · <a href="'+escape(backlinkUrl)+'">BackLinks</a>':'')+'</p><article>'+rendered+'</article>',{
             metadata,canonical:revision?undefined:seoCanonical,alternates,indexable,schema:indexable?docSchema(metadata,seoCanonical,canonical):undefined
           }),{...headers,'X-Robots-Tag':indexable?'index, follow':'noindex, follow'});return;
         }

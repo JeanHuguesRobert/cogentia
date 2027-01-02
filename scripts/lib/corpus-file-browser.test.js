@@ -322,3 +322,47 @@ test('situated books use admitted declared selection and associations before lim
   assert.equal((await fetch(url+'/index')).status,503);
   assert.equal((await fetch(url)).status,200);
 });
+
+test('WardWiki-style backlinks are derived from admitted pinned Markdown, not generated blocks or WIP',async t=>{
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'corpus-backlinks-'));
+  t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+  const a=makeRepo(base,'cogentia',{
+    'docs/target page.md':'---\ntitle: Target page\nvisibility: public\n---\n# Target\n',
+    'docs/source.md':'# Source\n[one](target%20page.md)\n[two](target%20page.md#anchor)\n',
+    'docs/generated.md':'# Generated\n\n<!-- BEGIN_AUTO: backlinks -->\n[not original](target%20page.md)\n<!-- END_AUTO: backlinks -->\n',
+    'docs/code.md':'# Code\n```md\n[not original](target%20page.md)\n```\n',
+    'docs/private.md':'---\nvisibility: private\n---\n[secret](target%20page.md)\n',
+    'docs/empty.md':'# Empty\n',
+    'research/documents.md':'# Generated catalogue\n[not original](../docs/target%20page.md)\n',
+  });
+  const b=makeRepo(base,'b',{'cross.md':'# Cross\n[link](https://github.com/fixture/cogentia/blob/main/docs/target%20page.md)\n'});
+  fs.writeFileSync(path.join(a,'docs/wip.md'),'[not published](target%20page.md)');
+  const registry=path.join(base,'.cogentia.json');
+  fs.writeFileSync(registry,JSON.stringify({repos:[{name:'cogentia',path:a,branch:'main',visibility:'public'},{name:'b',path:b,branch:'main',visibility:'public'}]}));
+  const reader=createPublicResourceReader({root:base,registryPath:registry,admittedOrigins:{cogentia:'fixture/cogentia',b:'fixture/b'}});
+  const snapshots=new Map(),readSnapshot=reader.textSnapshot;let race=true;
+  reader.textSnapshot=(name,revision)=>{
+    snapshots.set(name,(snapshots.get(name)||0)+1);
+    if(name==='cogentia'&&race){race=false;throw Error('published_snapshot_changed');}
+    return readSnapshot(name,revision);
+  };
+  const server=createCorpusFileBrowser(reader,{onError:e=>console.error(e)});server.listen(0,'127.0.0.1');await once(server,'listening');
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const get=(p)=>fetch('http://127.0.0.1:'+server.address().port+p);
+  const target='/cogentia/docs/target%20page.md',links=target+'?view=backlinks';
+  const original=await (await get(target+'?format=raw')).text();
+  assert.match(await (await get(target)).text(),/<h1><a href="\/cogentia\/docs\/target%20page.md\?view=backlinks"/);
+  const graph=await (await get(links+'&format=json')).json();
+  assert.deepEqual(graph.backlinks.map(x=>x.url),['/b/cross.md','/cogentia/docs/source.md']);
+  assert.equal(graph.pins.length,2);
+  assert.deepEqual(Object.fromEntries(snapshots),{b:1,cogentia:2});
+  assert.match(await (await get(links)).text(),/href="\/b\/cross.md"/);
+  assert.match(await (await get(links+'&format=markdown')).text(),/\]\(\/cogentia\/docs\/source.md\)/);
+  assert.deepEqual((await (await get('/cogentia/docs/empty.md?view=backlinks&format=json')).json()).backlinks,[]);
+  assert.equal((await get('/cogentia/docs/private.md?view=backlinks')).status,404);
+  assert.equal((await get(links+'&format=raw')).status,400);
+  assert.equal(await (await get(target+'?format=raw')).text(),original);
+  fs.writeFileSync(path.join(b,'cross.md'),'# Removed link\n');git(b,'add','.');git(b,'commit','-m','remove link');git(b,'update-ref','refs/remotes/origin/main','HEAD');
+  assert.deepEqual((await (await get(links+'&format=json')).json()).backlinks.map(x=>x.url),['/cogentia/docs/source.md']);
+  assert.deepEqual(Object.fromEntries(snapshots),{b:2,cogentia:2});
+});

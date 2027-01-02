@@ -65,6 +65,7 @@ Only GET and HEAD are accepted; HEAD omits the body. Public base: [corpus.fracta
 | `/search?q=...` | HTML, Markdown/LLM, JSON: bounded public keyword results; omitted q shows search entry |
 | `/<repo>/[directory/]` | HTML listing or JSON inventory, including sizes and modifiedAt; current implementation also falls back to HTML for other accepted format values |
 | `/<repo>/<file>` | HTML reading view, exact raw bytes, JSON metadata, Markdown/LLM adapted text |
+| `/<repo>/<file.md>?view=backlinks` | HTML, Markdown/LLM, JSON: reverse links from admitted published Markdown at the current repository revisions; no RAW |
 | `/llms.txt` and `/llms-full.txt` | Adapted plain text by default (including format=html); format=markdown for text/markdown; format=raw for original projection; format=json for metadata |
 | `/robots.txt` | Plain text crawler policy and configured sitemap URL |
 | `/sitemap.xml` | XML of selected indexable current public pages; requires public base |
@@ -83,6 +84,12 @@ The shared resolver in scripts/lib/corpus-reference-resolver.js recognizes repos
 For a file, rev=<full lowercase Git commit SHA> allows the current commit or a proven ancestor only when its path/mode/blob exactly matches the currently admitted file. Older directories are not browsable; no arbitrary historical content is disclosed. Extra ancestry probes during one render are bounded at 32 distinct pins. The canonical source may thus identify a historical commit whose bytes remain current. For stable citations of a changed historical file, use GitHub; the browser is not a full Git history mirror.
 
 The root LLM projections reuse one existing global published fan-out (prefer Cogentia, then another admitted generated projection), not twenty copies. The guide adds a current local inventory and navigation links; the raw projection preserves the selected original. If absent, the root guide can fall back to a minimal inventory while full text is unavailable. The registry's public_corpus_portal declaration is consumed by the ordinary static projection generator; published fan-out convergence is distinct from the dynamic guide.
+
+### WikiRennaissance: BackLinks (CPS #389)
+
+The current Markdown reading page exposes a BackLinks link; a frontmatter title also links to that view, as in WardWiki. JSON metadata exposes the same navigation URL. The derived view inverts explicit inline Markdown document links using the existing Knowledge Mesh extractor and public reference resolver; generated navigation documents, managed auto-blocks, self-links, duplicate edges and non-admitted endpoints are excluded. It neither edits the source nor changes RAW. No new database, LLM or JavaScript is needed. This first graph concerns current admitted `.md` files, not historical revision queries, lexical mentions, tags or inferred semantic relations.
+
+The disposable reverse index retains only extracted source rows and incoming edges in memory. Repository revisions key the extraction cache, so a change reuses unchanged source rows but resolves the links against the current admitted manifests. A concurrent snapshot change is retried once; inconsistent pins never produce a successful result. JSON includes the exact observed repository pins, source revisions, graph counts and links. The view is a non-indexable navigation projection, not a separate documentary source.
 
 ## First breadth increment (CPS #386–390)
 

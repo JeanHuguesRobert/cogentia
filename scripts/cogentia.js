@@ -99,6 +99,7 @@ import { checkSemanticMutation, MUTATION_STATUS } from "./lib/semantic-mutation-
 import { runConvergenceLoop } from "./lib/convergence-loop.js";
 import { beginConvergenceReceipt } from "./lib/convergence-receipt.js";
 import { createPublicResourceReader, readPublicOriginAttestation } from "./lib/corpus-file-browser.js";
+import { extractMarkdownLinks, stripAutoSections, normalizeAutoMarkers, autoSectionGlobalRegex } from "./lib/corpus-markdown-links.js";
 import { planBacklinkAddition, planBacklinkRefresh, commitPinnedBacklinks } from "./lib/published-backlink-promotion.js";
 import { snapshotChunkEmbeddings, restoreChunkEmbeddings } from "./lib/index-embedding-preservation.js";
 import { storeEmbeddingsSafely, ensureEmbeddingPolicyColumn } from "./lib/embedding-store-safety.js";
@@ -11708,20 +11709,6 @@ function resolveLinksInText(repo, fromFile, text, { includeAuto = false } = {}) 
   return refs;
 }
 
-function extractMarkdownLinks(raw, { includeAuto = false } = {}) {
-  const text = stripFencedCode(includeAuto ? raw : stripAutoSections(raw));
-  const links = [];
-  const re = /\[[^\]]+\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
-  let m;
-  while ((m = re.exec(text))) {
-    const url = decodeURIComponent(m[1]).split("#")[0];
-    if (!url || /^mailto:/i.test(url)) continue;
-    if (!/\.md$/i.test(url) && !/\.md\?/i.test(url) && !/\/blob\/[^/]+\/.+\.md$/i.test(url)) continue;
-    links.push({ url });
-  }
-  return links;
-}
-
 function resolveMarkdownLink(ctx, doc, url) {
   const github = parseGithubBlob(url);
   if (github) {
@@ -13938,19 +13925,10 @@ function ensureAutoSection(content, name) {
   return block + content;
 }
 
-function stripAutoSections(raw) {
-  return normalizeAutoMarkers(String(raw)).replace(autoSectionGlobalRegex(), "");
-}
-
 function extractAutoSections(raw) {
   return [...normalizeAutoMarkers(String(raw)).matchAll(autoSectionGlobalRegex())]
     .map(m => m[0])
     .join("\n");
-}
-
-function normalizeAutoMarkers(raw) {
-  return normalizeEol(String(raw))
-    .replace(/^#{1,6}\s*(<!--\s*(?:BEGIN|END)_AUTO:\s*[A-Za-z0-9_-]+\s*-->)\s*$/gm, "$1");
 }
 
 function matchAutoSection(content, name) {
@@ -13962,10 +13940,6 @@ function autoSectionRegex(name) {
     `^\\s*<!--\\s*BEGIN_AUTO:\\s*${escapeRegExp(name)}\\s*-->\\s*$\\r?\\n?([\\s\\S]*?)^\\s*<!--\\s*END_AUTO:\\s*${escapeRegExp(name)}\\s*-->\\s*$`,
     "m",
   );
-}
-
-function autoSectionGlobalRegex() {
-  return /^\s*<!--\s*BEGIN_AUTO:\s*([A-Za-z0-9_-]+)\s*-->\s*$\r?\n?[\s\S]*?^\s*<!--\s*END_AUTO:\s*\1\s*-->\s*$/gm;
 }
 
 function extractHeadingSection(raw, title) {
@@ -14040,10 +14014,6 @@ function isUsefulListValue(s) {
   if (/^#{1,6}\s+/.test(s)) return false;
   if (/^These documents link to this file/i.test(s)) return false;
   return true;
-}
-
-function stripFencedCode(raw) {
-  return raw.replace(/```[\s\S]*?```/g, "");
 }
 
 function git(cwd, args, options = {}) {
