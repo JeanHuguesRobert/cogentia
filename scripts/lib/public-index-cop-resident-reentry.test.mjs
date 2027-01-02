@@ -239,13 +239,13 @@ for(const cut of ['observation','recognition','settlement'])
  test('signed COP fixture: process death after '+cut+' -> resident -> real indexer',{timeout:60000,skip:process.platform!=='linux'},async t=>{
  const c=setup({seedAccepted:false});
  try{
-  const now=new Date('2026-11-17T12:00:00Z');
+  const now=new Date();
   const keys=generateKeyPairSync('ed25519');
   const pem=keys.publicKey.export({type:'spki',format:'pem'});
   const mandate='mandate:jhn:john-root',budgetId='budget:'+mandate;
   const proposal={kind:ROOT_MANDATE_KIND,mandate_id:mandate,version:'v1',
    principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
-   valid_from:'2026-01-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',
+   valid_from:new Date(+now-60000).toISOString(),valid_until:new Date(+now+3600000).toISOString(),
    scope:{allowed_actions:[RESULT_RETURN_CAPABILITY,'browser.chatgpt.turn'],
     forbidden_actions:[...RESERVED_ACTIONS],
     chatgpt_turn_policy:{max_consecutive_turns:2}},
@@ -491,13 +491,13 @@ test('H4: imported local packet is NOT authorized by source-locality COP credent
   assert.equal(c.store.replay().length,0,'original COP store is untouched');
   // A second trusted issuer and independent budget authorize only this
   // destination. The former locale supplies no mandate, session or token.
-  const now=new Date('2026-11-17T12:00:00Z');
+  const now=new Date();
   const freshKeys=generateKeyPairSync('ed25519');
   const freshPem=freshKeys.publicKey.export({type:'spki',format:'pem'});
   const mandate='mandate:jhn:john-root',budgetId='budget:'+mandate;
   const proposal={kind:ROOT_MANDATE_KIND,mandate_id:mandate,version:'v1',
    principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
-   valid_from:'2026-01-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',
+   valid_from:new Date(+now-60000).toISOString(),valid_until:new Date(+now+3600000).toISOString(),
    scope:{allowed_actions:[RESULT_RETURN_CAPABILITY,'browser.chatgpt.turn'],
     forbidden_actions:[...RESERVED_ACTIONS],
     chatgpt_turn_policy:{max_consecutive_turns:2}},
@@ -699,11 +699,11 @@ test('clicked browser answer: recover new real PacketClaim, not initial expired 
   assert.equal(first.ok,true);
   const keys=generateKeyPairSync('ed25519');
   const pem=keys.publicKey.export({type:'spki',format:'pem'});
-  const now=new Date('2026-11-18T07:00:00Z');
+  const now=new Date();
   const mandate='mandate:jhn:john-root',budgetId='budget:'+mandate;
   const proposal={kind:ROOT_MANDATE_KIND,mandate_id:mandate,version:'v1',
    principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',
-   valid_from:'2026-01-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',
+   valid_from:new Date(+now-60000).toISOString(),valid_until:new Date(+now+3600000).toISOString(),
    scope:{allowed_actions:[RESULT_RETURN_CAPABILITY,'browser.chatgpt.turn'],
     forbidden_actions:[...RESERVED_ACTIONS],
     chatgpt_turn_policy:{max_consecutive_turns:2}},
