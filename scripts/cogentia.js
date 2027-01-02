@@ -4713,6 +4713,8 @@ function runContinuationIndex() {
   }
 }
 
+let daemonSourceAtStartup = null;
+
 async function cmdDaemon() {
   const host = valueFlag("--host") || "127.0.0.1";
   const port = Number(valueFlag("--port") || process.env.COGENTIA_PORT || 8787);
@@ -4721,6 +4723,17 @@ async function cmdDaemon() {
     throw new Error(`Invalid daemon port: ${port}`);
   }
   const ctx = loadContext();
+  // Observe the canonical checkout once, not the current HEAD on each request.
+  // Other deployments retain their existing status contract. The convergence
+  // worker separately qualifies the actual consumer inputs and restart route.
+  if (path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..") === "/srv/cogentia/repos/cogentia") {
+    try {
+      const {observeMcpSources} = await import("./lib/mcp-source-observation.js");
+      daemonSourceAtStartup = observeMcpSources(undefined, undefined, {publishedOnly:true, consumer:"daemon"});
+    } catch (error) {
+      daemonTrace({event:"source_observation_failed", message:error.message});
+    }
+  }
   process.on("uncaughtException", (err) => {
     daemonTrace({ event: "uncaughtException", message: err?.message, stack: err?.stack });
     console.error("uncaughtException", err);
@@ -5709,6 +5722,7 @@ function daemonStatus(view = PUBLIC_VIEW) {
     ok: true,
     service: "cogentia-local",
     version: VERSION,
+    ...(daemonSourceAtStartup ? {source_at_startup:daemonSourceAtStartup} : {}),
   };
   if (view === FULL_VIEW) {
     status.pid = process.pid;
