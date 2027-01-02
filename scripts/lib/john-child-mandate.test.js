@@ -350,7 +350,8 @@ test('COP scheduler recovers only armed checks, verifies the sealed read and cha
 });
 
 import {createMailDispatchProducer} from './agent-mail-collection-runtime.js';
-test('packet dispatch registers collection once and never resends an ambiguous submission',async()=>{
+test('packet dispatch registers collection once and never resends an ambiguous submission',async(t)=>{
+ t.mock.timers.enable({apis:['Date'],now});
  const f=fixture({mail:true});
  try{
   const worker='agent:jhn.subagent:worker';
@@ -378,7 +379,8 @@ test('packet dispatch registers collection once and never resends an ambiguous s
 import {createAgentMailProvisioner} from './agent-mail-provision.mjs';
 import {resolveCallerAuth} from './cogentia-mcp-auth.js';
 import {declareLogicalAgent} from '../../../inseme/packages/cop-core/src/logical-agent-composition.js';
-test('mail provisioning requires signed authority and reconciles the owner action once',async()=>{
+test('mail provisioning requires signed authority and reconciles the owner action once',async(t)=>{
+ t.mock.timers.enable({apis:['Date'],now});
  const auth=resolveCallerAuth({COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture'},
   {headers:{authorization:'Bearer fixture','x-cogentia-actor':'agent:jhn',
    'x-cogentia-mandate':'mandate:chatgpt-corpus-coding'}});
@@ -409,7 +411,8 @@ test('mail provisioning requires signed authority and reconciles the owner actio
  }finally{f.close()}
 });
 
-test('provisioning supports named JHN members and prevents mailbox alias collisions',async()=>{
+test('provisioning supports named JHN members and prevents mailbox alias collisions',async(t)=>{
+ t.mock.timers.enable({apis:['Date'],now});
  const auth=resolveCallerAuth({COGENTIA_MCP_JHN_MUTATE:'1',COGENTIA_MCP_JHN_TOKEN:'fixture'},
   {headers:{authorization:'Bearer fixture','x-cogentia-actor':'agent:jhn',
    'x-cogentia-mandate':'mandate:chatgpt-corpus-coding'}});
@@ -429,7 +432,8 @@ test('provisioning supports named JHN members and prevents mailbox alias collisi
 });
 
 
-test('existing signed child retains historical provision-only continuity and rejects a ceiling decrease',()=>{
+test('existing signed child retains historical provision-only continuity and rejects a ceiling decrease',(t)=>{
+ t.mock.timers.enable({apis:['Date'],now});
  const f=fixture({mail:true});try{
   const proposal=f.plan().proposal;
   assert.equal(f.issue(proposal).ok,true);
@@ -445,7 +449,8 @@ test('existing signed child retains historical provision-only continuity and rej
   assert.equal(f.verifyChild().verified,false);
  }finally{f.close()}
 });
-test('existing result and host children survive independent additions and Step increases without widening',()=>{
+test('existing result and host children survive independent additions and Step increases without widening',(t)=>{
+ t.mock.timers.enable({apis:['Date'],now});
  for(const host of [false,true]){
   const f=fixture({mail:true});try{
    const route={capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'};
@@ -471,7 +476,8 @@ test('existing result and host children survive independent additions and Step i
   }finally{f.close()}
  }
 });
-test('revoked parent never carries forward an existing child',()=>{
+test('revoked parent never carries forward an existing child',(t)=>{
+ t.mock.timers.enable({apis:['Date'],now});
  const f=fixture({mail:true});try{
   assert.equal(f.issue(f.plan().proposal).ok,true);
   assert.equal(f.amend(s=>({...s,allowed_actions:[...s.allowed_actions,'agent.mail.provision']})).ok,true);

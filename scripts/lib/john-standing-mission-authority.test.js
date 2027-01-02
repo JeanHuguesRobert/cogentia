@@ -1,3 +1,4 @@
+import {mock} from 'node:test';
 import test from "node:test";
 import assert from "node:assert/strict";
 import {generateKeyPairSync,sign} from "node:crypto";
@@ -26,6 +27,9 @@ import {reserveEventSourcedDelegatedBudget} from "../../../inseme/packages/cop-c
 import {canonicalPayloadHash} from "./effect-contract.js";
 
 const AT=new Date("2026-11-15T12:00:00Z");
+// Keep the isolated signed fixtures and implicit COP wall clock in the same epoch.
+mock.timers.enable({apis:['Date'],now:AT});
+
 const REF=STANDING_MANDATE_REF;
 const transport="mandate:chatgpt-corpus-coding";
 const key=generateKeyPairSync("ed25519");
@@ -365,6 +369,8 @@ import {createMcpCore} from ${JSON.stringify(urls.core)};
 import {resolveCallerAuth} from ${JSON.stringify(urls.auth)};
 import {readFileSync} from "node:fs";
 const x=JSON.parse(readFileSync(0,"utf8")),now=()=>new Date(x.now);
+import {mock as childMock} from 'node:test';
+childMock.timers.enable({apis:['Date'],now:now()});
 const store=createSqliteCopEventStore(x.storePath),verifyIssuer=createOfflineJohnIssuerVerifier({trustedPublicKeyPem:x.pem,now});
 const resolve=createCanonicalStandingMissionResolver({store,verifyIssuer,now});
 const router=createHostCapabilityRouter({missionAuthorityResolver:async request=>{

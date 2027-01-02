@@ -1,3 +1,4 @@
+import {mock} from 'node:test';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
@@ -21,6 +22,9 @@ const ROOT='mandate:jhn:john-root',ROOT_BUDGET='budget:'+ROOT,AGENT='agent:mines
 const route={capability:'host.process.run',target:'node:fracta2',provider:'unix-process',execution_mode:'normal'};
 const nav={capability:'browser.navigation.instances',target:'node:fracta2',provider:'navigation-gateway',execution_mode:'normal'};
 const now=new Date('2026-11-28T13:00:00.000Z');
+// Keep the isolated signed fixtures and implicit COP wall clock in the same epoch.
+mock.timers.enable({apis:['Date'],now:now});
+
 const scope={allowed_actions:[route.capability,nav.capability],forbidden_actions:[...RESERVED_ACTIONS],
  standing_operations:[{...route,profile:'host.process-general/v1'}]};
 async function fixture({depth=1,child=true,canonicalChild=false}={}){

@@ -1,3 +1,4 @@
+import {mock} from 'node:test';
 import {fixtureDirectClaims} from '../../../inseme/apps/platform/scripts/lib/jhn-auth-test-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,6 +11,9 @@ import {agentMailMandatePlan,agentMailDecommissionPlan,agentMailDirectLink} from
 const origin='https://jhn.baronsmariani.org',owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const adminClient={from(){return {select(){return {eq(){return {single:async()=>({data:{id:JHN_VAULT_INSTANCE_ID,canonical_slug:'jhn',status:'autonomous',principal_id:owner}})}}}}}}};
 const authClient={auth:{getClaims:fixtureDirectClaims(owner),getUser:async token=>({data:{user:token==='principal-live-session'?{id:owner,email_confirmed_at:'2026-11-10T11:00:00Z',is_anonymous:false}:null}})}};
+
+// Keep the isolated signed fixtures and implicit COP wall clock in the same epoch.
+mock.timers.enable({apis:['Date'],now:new Date('2026-11-10T11:00:00Z')});
 function fixture(){
  const store=createSqliteCopEventStore(':memory:');
  recordMandateDeclaration(store,{mandate_id:'mandate:jhn:john-root',version:'v1',principal_ref:'principal:jhn',logical_agent_ref:'agent:jhn',valid_from:'2026-01-01T00:00:00Z',valid_until:'2027-01-01T00:00:00Z',scope:{allowed_actions:['browser.navigation.instances','browser.hosted.inspect'],forbidden_actions:['gmail.send'],budget_ceiling:{max_steps:1024}}});

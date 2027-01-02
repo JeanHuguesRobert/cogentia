@@ -1,3 +1,4 @@
+import {mock} from 'node:test';
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
@@ -60,6 +61,9 @@ const TOOL = "cogentia_continuation_result_submit";
 const MANDATE = "mandate:jhn:john-root";
 const BUDGET = "budget:" + MANDATE;
 const NOW = new Date("2026-11-13T12:00:00Z");
+// Keep the isolated signed fixtures and implicit COP wall clock in the same epoch.
+mock.timers.enable({apis:['Date'],now:NOW});
+
 const submission = (id = "ctn_test") => {
   const step_result = { protocol: "cogentia.step_result/v1",
     continuation_id: id, challenge: "c-1",
