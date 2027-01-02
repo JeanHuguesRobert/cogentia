@@ -2700,3 +2700,38 @@ tab. Exactly one `youtube.studio.create` control was observed with a
 valid UID; inventory was not truncated. No live click, upload or
 publication in this increment. Subsequent steps must observe the menu
 transition before choosing the upload operation.
+
+### Native response attention — 2 January 2027 (#341)
+
+The Principal asks to signal a newly complete ChatGPT response in an
+unconsulted tab, and deliberately interrupted a reasoning turn to make
+interruption a concrete counterexample. Reuse the dynamic rendered boundary
+reader. A browser-local, coalesced MutationObserver detects an observed
+generation followed by a different, final response with the matching user
+identity. A baseline, ordinary change of rendered branch, render failure or
+trusted stop-control click is not a new successful completion. The
+foreground document (visible and focused) consumes the human attention
+signal, without claiming that the Principal actually read its contents.
+No transcript capture, inference or provider-network instrumentation.
+
+The existing generic native title projector (extension 1.0.40) combines
+binding incompleteness with the local boolean attention attribute. It owns
+one prefix only, preserves author prefixes and the existing Judgment
+warning. A bound tab can now show `! ` for an unconsulted response. Its
+local signal is separate from the durable agent review cursor and does
+not acknowledge that cursor. Core dynamically installs the provider
+adapter once per resident document, one attempt per cycle, foreground
+first, with bounded retry and reinstallation after observed navigation
+or wake. There is no per-token network traffic or additional scheduler.
+The local sensor survives debugger detachment; a reload or discard can
+lose an unconsulted notification, and generations not observed by the
+sensor are not inferred. Background Chromium throttling can delay the
+local observer. No claim of provider-authoritative completion or
+interruption detection before installation.
+
+Reality Test: isolated Chromium with actual Gateway and native extension
+1.0.40, a synthetic ChatGPT document, real background response transition
+and native title, activation clears attention independently of binding;
+trusted native stop click followed by final DOM markers does not signal
+completion. The native close, prior title projection and concurrency
+fixtures pass. Actual deployed browser coverage is a separate observation.

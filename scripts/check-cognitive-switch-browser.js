@@ -212,6 +212,33 @@ try{
  assert.equal((await active()).id,b.tab.id);
  console.log('PASS: native active/inactive titles, provider rewrite and title replacement, shared binding removes prefix without changing the active tab');
 
+ // The local observer must detect a real DOM transition in an inactive
+ // fixture without a resident poll of the response, and clear on viewing.
+ await until(async()=>await ev(a.id,"!!window.__cogentiaConversationAttention"),'inactive attention sensor');
+ await ev(a.id,"document.querySelector('main').insertAdjacentHTML('beforeend','<div><h4 data-conversation-role=\"user\" data-message-id=\"u2\">Question suivante</h4></div><div data-transcript-key=\"assistant-u2\"><div id=\"attention-answer\"><h4 data-conversation-role=\"assistant\">Réponse</h4></div></div><button data-testid=\"stop-button\">Stop</button>');true");
+ await until(async()=>await ev(a.id,"window.__cogentiaConversationAttention.status().generating"),'local generation observed');
+ await ev(a.id,"document.querySelector('[data-testid=stop-button]').remove();const answer=document.getElementById('attention-answer');answer.setAttribute('data-final-response','');answer.setAttribute('data-chatgpt-search-message-ids','r-new');answer.parentElement.setAttribute('data-local-conversation-final-assistant','');true");
+ await until(async()=>(await nativeTitles()).find(t=>t.id===a.tab.id)?.title==='! After binding','new completed response in inactive tab');
+ assert.equal((await active()).id,b.tab.id);
+ await sw(`chrome.tabs.update(${a.tab.id},{active:true})`);
+ await until(async()=>(await nativeTitles()).find(t=>t.id===a.tab.id)?.title==='After binding','consulted response clears marker');
+ await ev(a.id,"document.querySelector('main').querySelector('[data-transcript-key=assistant-u2]').previousElementSibling.remove();document.querySelector('[data-transcript-key=assistant-u2]').remove();true");
+ // A trusted click on the native stop control must prevent a completion
+ // notification even when the provider subsequently renders final markers.
+ await ev(a.id,"document.querySelector('main').insertAdjacentHTML('beforeend','<div><h4 data-conversation-role=\"user\" data-message-id=\"u3\">Question interrompue</h4></div><div data-transcript-key=\"assistant-u3\"><div id=\"stopped-answer\"><h4 data-conversation-role=\"assistant\">Réponse partielle</h4></div></div><button data-testid=\"stop-button\">Stop</button>');true");
+ await until(async()=>await ev(a.id,"window.__cogentiaConversationAttention.status().generating"),'stop generation observed');
+ const stopPoint=await ev(a.id,"(()=>{const b=document.querySelector('[data-testid=stop-button]');b.scrollIntoView();const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+ await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...stopPoint},a.id);
+ await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...stopPoint},a.id);
+ await until(async()=>await ev(a.id,"window.__cogentiaConversationAttention.status().stopped"),'trusted stop observed');
+ await sw(`chrome.tabs.update(${b.tab.id},{active:true})`);
+ await ev(a.id,"(()=>{document.querySelector('[data-testid=stop-button]').remove();const answer=document.getElementById('stopped-answer');answer.setAttribute('data-final-response','');answer.setAttribute('data-chatgpt-search-message-ids','r-stopped');answer.parentElement.setAttribute('data-local-conversation-final-assistant','');return true;})()");
+ await until(async()=>!await ev(a.id,"window.__cogentiaConversationAttention.status().generating"),'stopped response rendered');
+ assert.equal(await ev(a.id,"window.__cogentiaConversationAttention.status().pending"),false);
+ assert.equal((await nativeTitles()).find(t=>t.id===a.tab.id)?.title,'After binding');
+ await ev(a.id,"document.querySelector('main').querySelector('[data-transcript-key=assistant-u3]').previousElementSibling.remove();document.querySelector('[data-transcript-key=assistant-u3]').remove();true");
+ console.log('PASS: local response completion marks inactive native tab; viewing clears attention; trusted stop does not notify even with final markers');
+
  // The projected warning must evolve without a browser-extension release.
  await ev(b.id,"document.querySelector('[data-chatgpt-search-message-ids]').setAttribute('data-chatgpt-search-message-ids','r-A');true");
  await until(async()=>{const v=await banner(b.id);return v?.text.includes('plusieurs instances');},'same-boundary projection');

@@ -7,7 +7,7 @@ export function projectDocumentTitlePrefix(expectedUrl,prefix,needed,protectedPr
  const protectedTitle=()=>!!protectedPrefix&&document.title.startsWith(protectedPrefix);
  const old=window[key];
  if(old){old.observer.disconnect();old.restore();delete window[key];}
- if(!needed||protectedTitle())return {applied:true,marked:document.title.startsWith(prefix)};
+ if(protectedTitle())return {applied:true,marked:document.title.startsWith(prefix)};
  const route=location.origin+location.pathname;
  let owned=null,base=null;
  function restore(){
@@ -18,6 +18,7 @@ export function projectDocumentTitlePrefix(expectedUrl,prefix,needed,protectedPr
   if(location.origin+location.pathname!==route||protectedTitle()){
    observer.disconnect();restore();if(window[key]?.observer===observer)delete window[key];return;
   }
+  if(!needed&&document.documentElement?.getAttribute('data-cogentia-title-attention')!=='true'){restore();return;}
   const current=document.title;
   if(current===owned)return;
   // A pre-existing exclamation is the author's, not ours.
@@ -28,6 +29,7 @@ export function projectDocumentTitlePrefix(expectedUrl,prefix,needed,protectedPr
  const observer=new MutationObserver(label);
  window[key]={observer,restore};
  observer.observe(document.head,{childList:true,characterData:true,subtree:true});
+ if(document.documentElement)observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-cogentia-title-attention']});
  label();
  return {applied:true,marked:document.title.startsWith(prefix)};
 }

@@ -40,6 +40,82 @@ export function readRenderedTurnBoundary(expectedUrl){
     composer_present:composer,generating,busy,final,render_failed:renderFailed};
 }
 
+// Local, deterministic human attention (not the agent's review cursor).
+// Only an observed generation followed by a new final response is a completion.
+// A baseline, branch selection, error or explicit stop is not a new completion.
+export function advanceConversationAttention(previous, boundary, {visible=false,stop=false}={}){
+ const p=previous||{lastComplete:null,attempt:null,pending:null};
+ const s={...p,attempt:p.attempt?{...p.attempt}:null};
+ if(visible)s.pending=null;
+ const key=boundary?.state==='completed_observed'&&boundary.response_ids?.length
+   ?JSON.stringify([boundary.user_key??null,[...new Set(boundary.response_ids)].sort()]):null;
+ if(boundary?.state==='generating'){
+  if(!s.attempt||s.attempt.user!==boundary.user_key){
+   s.attempt={user:boundary.user_key??null,baseline:s.lastComplete,stopped:false};
+   // A previous response has been superseded by a new observed attempt.
+   s.pending=null;
+  }
+  if(stop)s.attempt.stopped=true;
+ }else if(stop&&s.attempt)s.attempt.stopped=true;
+ if(boundary?.state==='render_failed')s.attempt=null;
+ if(key){
+  const a=s.attempt;
+  if(a&&!a.stopped&&a.user!==null&&a.user===boundary.user_key&&a.baseline!==key&&s.lastComplete!==key&&!visible)
+   s.pending=key;
+  s.lastComplete=key;s.attempt=null;
+ }else if(boundary?.state==='user_message_observed'&&s.attempt&&s.attempt.user!==boundary.user_key){
+  s.attempt=null;s.pending=null;
+ }
+ return s;
+}
+
+// Install a replaceable browser-local sensor using the existing dynamic
+// adapter. The generic title projector consumes one boolean DOM attribute.
+// No transcript, network interception, LLM or additional persistence.
+export function installConversationAttention(expectedUrl,read,advance){
+ if(location.href!==expectedUrl||!document.documentElement)return {installed:false};
+ const slot='__cogentiaConversationAttention',attr='data-cogentia-title-attention';
+ const prior=window[slot];
+ if(prior?.url===expectedUrl){prior.probe();return {installed:true,reused:true};}
+ prior?.dispose();
+ const root=document.documentElement;
+ const stopSelector='button[data-testid="stop-button"],button[aria-label="Stop generating"],button[aria-label="Arrêter la génération"],button[aria-label="Arrêter"]';
+ let state=null,timer=null,observer;
+ const visible=()=>document.visibilityState==='visible'&&document.hasFocus();
+ const paint=()=>{if(state?.pending){if(root.getAttribute(attr)!=='true')root.setAttribute(attr,'true');}else if(root.hasAttribute(attr))root.removeAttribute(attr);};
+ function probe(stop=false){
+  if(location.href!==expectedUrl){dispose();return;}
+  const boundary=read(expectedUrl);
+  state=advance(state,boundary,{visible:visible(),stop});paint();
+ }
+ function schedule(){
+  if(timer!==null)return;
+  timer=setTimeout(()=>{timer=null;probe();},120);
+ }
+ function clicked(event){
+  if(event.isTrusted&&event.target?.closest?.(stopSelector))probe(true);
+ }
+ function dispose(){
+  clearTimeout(timer);observer?.disconnect();
+  document.removeEventListener('click',clicked,true);
+  document.removeEventListener('visibilitychange',probeVisibility);
+  window.removeEventListener('focus',probeVisibility);
+  root.removeAttribute(attr);if(window[slot]?.dispose===dispose)delete window[slot];
+ }
+ const probeVisibility=()=>probe();
+ observer=new MutationObserver(schedule);
+ observer.observe(root,{childList:true,subtree:true,attributes:true,
+  attributeFilter:['data-final-response','data-local-conversation-final-assistant','data-chatgpt-search-message-ids','data-message-id','data-transcript-key','data-conversation-role','data-message-author-role','data-turn-id','aria-busy','aria-label','data-testid','data-dil-render-failed']});
+ document.addEventListener('click',clicked,true);
+ document.addEventListener('visibilitychange',probeVisibility);
+ window.addEventListener('focus',probeVisibility);
+ window[slot]={url:expectedUrl,dispose,probe,status:()=>({generating:!!state?.attempt,stopped:state?.attempt?.stopped===true,pending:!!state?.pending,visible:visible()})};
+ probe();return {installed:true,reused:false};
+}
+export function conversationAttentionCode(url){
+ return '('+installConversationAttention.toString()+')('+[JSON.stringify(url),readRenderedTurnBoundary.toString(),advanceConversationAttention.toString()].join(',')+')';
+}
+
 // A conversation identity is independent of URL search parameters or fragment.
 export function conversationIdentity(value){
   if(!isConversationUrl(value))return null;
