@@ -1096,6 +1096,48 @@ de la page. Pour le pilote du 7 décembre, la même opération a été confirmé
 un acte hôte normal accordé pour cet onglet seulement, avec une seconde
 vérification de sa disparition.
 
+### Conversation `exit` — 2027-01-02 (#341)
+
+The Principal requests the analogue of a shell `exit`: preserve the durable
+Packet handoff, finish the active Conversation, then remove its exact native
+tab. This does not delete the provider Conversation, close a Packet, park a
+tab for automatic reopening, or create a new work registry. Apply
+[conversation renewal](continuations_and_cognitive_packets_for_agents.md#conversation-renewal-and-resumption-topology-principal-clarification-2027-01-01-341).
+
+The first increment composes existing tab-memory, rendered Turn observation,
+quiescence check and `closeIdentifiedTab`. Once the Handler has verified its
+existing CPS handoff and received an applicable exit instruction, it can
+prepare the exact current user Turn via the existing normal CLI route:
+
+```sh
+node scripts/ops/tab-memory.mjs exit-prepare BROWSER EXACT_CONVERSATION_URL CHECKPOINT_REF
+```
+
+All locators above are placeholders. The operation records only a situated
+intent in the existing cell, with its checkpoint reference and current user
+and available response identifiers. An older completed answer is not an
+exit boundary. A subsequent user Turn or a different observed response
+cancels the intent. The resident observer prioritizes waiting exits and
+records the matching final response once observed, but remains observation-only.
+The reusable `executeConversationExit` accepts a caller-admitted browser
+session, rechecks the exact completed Turn and blank composer under the
+existing tab lease, records dispatch before closing, then verifies absence of
+that native tab. An uncertain receipt is preserved rather than replayed.
+Extension 1.0.39 rechecks the supplied expected URL at native `tabs.close`
+and rejects pending navigation; no additional browser permission or RPC.
+
+**Admission boundary of this increment:** the current COP bounded
+`browser.hosted.interact` adapter is qualified for open only, scoped to
+`fracta2-hosted`; `close_owned_tab` covers different, agent-created tabs.
+The free cell is not an effect grant. Automatic closure of a personal
+Conversation is not activated until an existing governed deferred
+execution route admits the exact close. Do not invent another registry,
+approval ceremony or parallel scheduler; coordinate with #285 and reuse
+the existing normal act or canonical COP effect admission. The isolated
+Chromium test has its own fixture-authorized session and no provider
+network traffic. A production Reality Test requires the real admitted
+route, not merely a fixture PASS.
+
 ### Onglets ChatGPT suivis par l’extension Chromium
 
 `tabs.createOwned` crée uniquement un nouvel onglet ChatGPT en arrière-plan.

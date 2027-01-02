@@ -1,4 +1,5 @@
 /** Core-owned projection and bounded operator activation over existing bridge. */
+import {conversationExitPending,executeConversationExit} from './conversation-exit.js';
 import {conversationQuiescent} from './tab-regulation.js';
 import {projectConversationGraph} from './conversation-graph.js';
 import {tabSiteLabel} from './tab-location.js';
@@ -274,8 +275,12 @@ export function createNavigatorTurnObserver({connect,memory,restMs=60000,waitMs=
     const cells=memory.readMany([...new Set(candidates.map(x=>x.ref).filter(Boolean))]);
     const targets=candidates.filter(x=>{
       const value=cells.get(x.ref)?.value;
-      if(value?.turn_cursor?.conversation_ref!==x.ref)return false;
+      if(value?.turn_cursor?.conversation_ref!==x.ref&&!conversationExitPending(value?.conversation_exit))return false;
       const same=candidates.filter(y=>y.ref===x.ref||y.t.url===x.t.url);
+      if(conversationExitPending(value?.conversation_exit)){
+       const exit=value.conversation_exit;
+       return same.length===1&&exit.browser_id===x.b&&exit.tab_id===x.t.id&&exit.exact_url===x.t.url;
+      }
       if(same.length===1)return true;
       // Use the explicitly supplied current locator, not focus/title. If
       // several native tabs have that exact address, remain ambiguous.
@@ -283,11 +288,18 @@ export function createNavigatorTurnObserver({connect,memory,restMs=60000,waitMs=
       return preferred.length===1&&preferred[0]===x;
     }).sort((a,b)=>a.ref.localeCompare(b.ref));
     status.eligible=targets.length;
-    const target=targets.find(x=>lastRef===null||x.ref>lastRef)??targets[0];
+    const waiting=targets.filter(x=>cells.get(x.ref)?.value?.conversation_exit?.state==='waiting');
+    const pool=waiting.length?waiting:targets;
+    const target=pool.find(x=>lastRef===null||x.ref>lastRef)??pool[0];
     if(!target){status.last_outcome='no_eligible_conversation';return;}
     lastRef=target.ref;
     const result=await syncNavigatorConversationTurn(session,inventory,target.t.url,memory,{waitMs,pollMs,minProbeMs:Math.min(750,pollMs)});
     status.last_outcome=result.cursor_updated?'cursor_updated':result.status==='observed'?'observed_unchanged':result.status;
+    if(conversationExitPending(memory.read(target.ref).value.conversation_exit)){
+     // The observer owns observation, not the browser-closing effect.
+     const exit=await executeConversationExit({memory,ref:target.ref,boundary:result});
+     status.last_outcome='exit_'+exit.status;
+    }
    }catch(e){status.last_outcome='unavailable';status.last_error=e.message.slice(0,180);}
    finally{
     session?.close();session=null;

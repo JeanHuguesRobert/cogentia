@@ -3,6 +3,7 @@
 import {createGatewaySession} from '../lib/navigation-assistant/gateway-session.js';
 import {createTabMemoryStore,tabMemoryRef,tabMemoryRefs,locateTabMemory,briefTabMemories,projectDurableBrief,projectWorkDestinations} from '../lib/navigation-assistant/tab-memory.js';
 import {observeBrowserInventory,observeNavigatorConversationTurn,syncNavigatorConversationTurn,syncNavigatorBoundTurn} from '../lib/navigation-assistant/cognitive-navigator.js';
+import {prepareConversationExit} from '../lib/navigation-assistant/conversation-exit.js';
 import {tabSiteLabel} from '../lib/navigation-assistant/tab-location.js';
 import {resolveRequestPacketContext} from '../lib/navigation-assistant/packet-context.js';
 const [action,browserId='all',...args]=process.argv.slice(2);
@@ -35,9 +36,9 @@ try{
   if(args.length<2||args.at(-2)!=='--offset'||!/^\d+$/.test(args.at(-1)))throw Error('invalid_offset');
   offset=Number(args.pop());args.pop();
  }
- const validArgs=['turn','turn-sync'].includes(action)?args.length===1||args.length===2:durable?args.length<=1:archived&&action==='history'?args.length===1||args.length===2:args.length===({list:0,brief:0,locate:1,read:1,patch:2,history:1}[action]);
- if(!['list','brief','locate','read','patch','history','turn','turn-sync'].includes(action)||!/^[A-Za-z0-9._:-]{1,128}$/.test(browserId||'')||!validArgs)throw Error('usage: tab-memory.mjs list [BROWSER] | brief all [EXACT_WORK_REF] [--offset N] [--conversation EXACT_URL | --cell BROWSER REF] [--request TEXT | --packet ISSUE_REF] | brief BROWSER | locate BROWSER EXACT_URL | turn BROWSER EXACT_URL [PREVIOUS_JSON] | turn-sync BROWSER EXACT_URL [WATCH_OPTIONS_JSON] | read BROWSER|all REF | patch BROWSER REF JSON | history BROWSER|all REF [BEFORE (all only)]');
- if(browserId==='all'&&action==='patch')throw Error('explicit_browser_required_for_cell');
+ const validArgs=['turn','turn-sync'].includes(action)?args.length===1||args.length===2:durable?args.length<=1:archived&&action==='history'?args.length===1||args.length===2:args.length===({list:0,brief:0,locate:1,read:1,patch:2,history:1,'exit-prepare':2}[action]);
+ if(!['list','brief','locate','read','patch','history','turn','turn-sync','exit-prepare'].includes(action)||!/^[A-Za-z0-9._:-]{1,128}$/.test(browserId||'')||!validArgs)throw Error('usage: tab-memory.mjs list [BROWSER] | brief all [EXACT_WORK_REF] [--offset N] [--conversation EXACT_URL | --cell BROWSER REF] [--request TEXT | --packet ISSUE_REF] | brief BROWSER | locate BROWSER EXACT_URL | turn BROWSER EXACT_URL [PREVIOUS_JSON] | turn-sync BROWSER EXACT_URL [WATCH_OPTIONS_JSON] | read BROWSER|all REF | patch BROWSER REF JSON | history BROWSER|all REF [BEFORE (all only)]');
+ if(browserId==='all'&&['patch','exit-prepare'].includes(action))throw Error('explicit_browser_required_for_cell');
  // Owner-level archival reads need neither a browser nor a live tab.
  // They use the same private store and admitted host-process route.
  if(archived){
@@ -73,6 +74,16 @@ try{
  if(action==='turn'){result=await observeNavigatorConversationTurn(session,inventories,args[0],args[1]?JSON.parse(args[1]):null);}
  else if(action==='turn-sync'){result=await syncNavigatorConversationTurn(session,inventories,args[0],store,args[1]?JSON.parse(args[1]):{});}
  else if(action==='locate'){result=locateTabMemory(inventories,args[0],store);}
+ else if(action==='exit-prepare'){
+  const [exactUrl,checkpointRef]=args;
+  const all=await observeBrowserInventory(session);
+  const located=locateTabMemory(all,exactUrl,store);
+  if(located.status!=='exact'||located.browser_id!==browserId||
+   all.flatMap(b=>b.tabs.filter(t=>tabMemoryRef(b.browser_id,t)===located.ref)).length!==1)throw Error('exit_target_unconfirmed');
+  const boundary=await observeNavigatorConversationTurn(session,all,exactUrl);
+  const target={browser_id:located.browser_id,tab_id:located.tab_id,exact_url:exactUrl,conversation_ref:located.ref};
+  result=prepareConversationExit({memory:store,target,boundary,checkpointRef,revision:located.memory.revision});
+ }
  else if(durable){
   const saved=store.brief({work_ref:args[0]??null,offset});
   const projected=projectDurableBrief(saved,live,{inventoryComplete:!inventoryError&&inventories.length>0&&inventories.every(b=>b.status==='connected')});

@@ -258,6 +258,10 @@ async function handleCommand(message) {
       return;
     }
     try {
+      if(message.params?.expectedUrl!==undefined){
+        const tab=ensureExpectedUrl(await chrome.tabs.get(tabId),message.params);
+        if(tab.pendingUrl)throw Error("Target tab navigation pending");
+      }
       await chrome.tabs.remove(tabId);
       trace("info", "tab-closed", { tabId });
       emit({ jsonrpc: "2.0", id: message.id, result: { closedTabId: tabId } });

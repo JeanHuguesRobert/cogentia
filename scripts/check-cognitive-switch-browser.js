@@ -10,7 +10,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {createNavigationGateway} from './ops/navigation-assistant-gateway.js';
 import {createGatewaySession} from './lib/navigation-assistant/gateway-session.js';
-import {createNavigator} from './lib/navigation-assistant/cognitive-navigator.js';
+import {createNavigator,observeBrowserInventory,observeNavigatorConversationTurn} from './lib/navigation-assistant/cognitive-navigator.js';
+import {prepareConversationExit,executeConversationExit} from './lib/navigation-assistant/conversation-exit.js';
 import {createNavigatorServer} from './ops/cognitive-navigator.mjs';
 import {createTabMemoryStore,tabMemoryRef} from './lib/navigation-assistant/tab-memory.js';
 import {createNavigatorConcurrencyObserver} from './lib/navigation-assistant/conversation-concurrency.js';
@@ -152,7 +153,8 @@ try{
    const tab=await sw(`chrome.tabs.create({url:${JSON.stringify(initial)},active:true})`);
    const target=await until(async()=>(await targets()).find(t=>t.url===initial),'fixture target '+branch);
    const id=await attach(target);
-   const url='https://chatgpt.com/c/12345678-1234-1234-1234-123456789abc?'+(branch==='A'?'src=history_search':'utm_source=chatgpt.com');
+   const url=branch==='EXIT'?'https://chatgpt.com/c/12345678-1234-1234-1234-123456789def':
+    'https://chatgpt.com/c/12345678-1234-1234-1234-123456789abc?'+(branch==='A'?'src=history_search':'utm_source=chatgpt.com');
    const html='<html><head><title>Dynamic fixture '+branch+'</title></head><body><main><div><h4 data-conversation-role="user" data-message-id="u1">Question</h4><div data-user-message-bubble>Question avec accent é</div></div><div data-chatgpt-search-message-ids="r-'+branch+'"><h4 data-conversation-role="assistant">Response</h4><div data-response-body>Réponse dynamique</div></div><textarea id="prompt-textarea"></textarea></main></body></html>';
    fixtures.set(id,{url,html});
    await send('Fetch.enable',{patterns:[{urlPattern:'*'}]},id);
@@ -289,6 +291,33 @@ try{
  off();await session.call('events.unsubscribeAll');
  assert.equal((await session.call('tabs.list',{browser_instance_id:'concurrency-fixture'})).tabs.find(t=>t.id===coldId).url,url(9));
  console.log('PASS: native tabs.discard, same URL, native replacement ID handled, observed wake event, activation reloads the document');
+ // Actual exit against a third, network-intercepted synthetic provider page.
+ // This fixture owns the isolated browser and grants the exact close.
+ const exiting=await conversationFixture('EXIT'),exitUrl='https://chatgpt.com/c/12345678-1234-1234-1234-123456789def';
+ const exitRoot=path.join(stage,'exit-memory');await fs.mkdir(exitRoot,{mode:0o700});
+ const exitMemory=createTabMemoryStore(exitRoot),exitRef=tabMemoryRef('concurrency-fixture',{id:exiting.tab.id,url:exitUrl});
+ exitMemory.patch(exitRef,{revision:0,patch:{summary:'Fixture handoff preserved',work_ref:'https://github.com/fixture/project/issues/1'},declared_author:'Fixture'});
+ await ev(exiting.id,"document.body.appendChild(Object.assign(document.createElement('button'),{id:'exit-fixture-stop'})).setAttribute('data-testid','stop-button');true");
+ const observeExit=async()=>observeNavigatorConversationTurn(session,await observeBrowserInventory(session),exitUrl);
+ const activeExit=await observeExit();assert.equal(activeExit.state,'generating');
+ prepareConversationExit({memory:exitMemory,target:{browser_id:'concurrency-fixture',tab_id:exiting.tab.id,exact_url:exitUrl,conversation_ref:exitRef},
+  boundary:activeExit,checkpointRef:'https://github.com/fixture/project/issues/1#issuecomment-1',revision:1});
+ assert.equal((await executeConversationExit({memory:exitMemory,ref:exitRef,boundary:activeExit,admittedSession:session})).status,'waiting');
+ await session.withTabLease('concurrency-fixture',exiting.tab.id,async peer=>{
+  await assert.rejects(peer.call('tabs.close',{browser_instance_id:'concurrency-fixture',tabId:exiting.tab.id,expectedUrl:exitUrl+'?wrong=1'}));
+ });
+ assert((await session.call('tabs.list',{browser_instance_id:'concurrency-fixture'})).tabs.some(t=>t.id===exiting.tab.id));
+ await ev(exiting.id,"document.getElementById('exit-fixture-stop').remove();const r=document.querySelector('[data-conversation-role=assistant]').parentElement;r.setAttribute('data-final-response','');r.setAttribute('data-local-conversation-final-assistant','');true");
+ const finalExit=await observeExit();assert.equal(finalExit.state,'completed_observed');
+ assert.equal((await executeConversationExit({memory:exitMemory,ref:exitRef,boundary:finalExit})).status,'ready');
+ const beforeExit=(await session.call('tabs.list',{browser_instance_id:'concurrency-fixture'})).tabs.map(t=>t.id).sort((a,b)=>a-b);
+ assert.deepEqual(await executeConversationExit({memory:exitMemory,ref:exitRef,boundary:finalExit,admittedSession:session}),{status:'closed',closedTabId:exiting.tab.id});
+ const afterExit=(await session.call('tabs.list',{browser_instance_id:'concurrency-fixture'})).tabs.map(t=>t.id).sort((a,b)=>a-b);
+ assert.deepEqual(afterExit,beforeExit.filter(id=>id!==exiting.tab.id));
+ assert.equal(exitMemory.read(exitRef).value.conversation_disposition,'archive');
+ assert.equal(exitMemory.read(exitRef).value.summary,'Fixture handoff preserved');
+ console.log('PASS: actual isolated Chromium Conversation exit waits for final Turn, rejects mismatched native URL, closes exact tab, preserves archive and other tabs');
+
 
 
 
