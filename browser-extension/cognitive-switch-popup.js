@@ -91,7 +91,7 @@ function renderTabList(){
  $('tab-count').textContent=String(inventory.length);$('new-tab').disabled=busy||!healthy||panelWindow===null;
  let group=null;
  for(const row of tabs){
-  const t=row.tab;const section=mode==='cognitive'?({ready:'Prêts à reprendre',waiting:'En attente',deferred:'Différés',unknown:'À préciser',other:'Autres onglets'}[row.state]):`Fenêtre ${t.windowId}`;
+  const t=row.tab;const section=mode==='alphabetical'?'Tous les onglets':mode==='cognitive'?({ready:'Prêts à reprendre',waiting:'En attente',deferred:'Différés',unknown:'À préciser',other:'Autres onglets'}[row.state]):`Fenêtre ${t.windowId}`;
   if(group!==section){list.append(node('h3',section,'tab-group'));group=section;}
   const item=node('div',null,'tab-item'+(t.id===active?.id?' selected':''));item.dataset.tabId=String(t.id);
   const select=node('button',(t.pinned?'• ':'')+row.label,'tab-title');select.type='button';select.disabled=busy||!healthy||!!t.pendingUrl;select.title=t.title||row.label;select.setAttribute('aria-label','Ouvrir : '+row.label);select.addEventListener('click',()=>act(async()=>{await tabAction(chrome,'activate',t);await refresh();}));
@@ -126,7 +126,7 @@ $('open-extended').addEventListener('click',()=>act(async()=>{
 if(panel){
  document.body.classList.add('side-panel');$('native-tabs').hidden=false;$('work-details').open=false;
  const modeKey='cogentia.cognitive-tabs.order',searchKey='cogentia.cognitive-tabs.search';
- try{$('tab-order').value=localStorage.getItem(modeKey)==='cognitive'?'cognitive':'native';$('tab-search').value=localStorage.getItem(searchKey)||'';}catch{}
+ try{const saved=localStorage.getItem(modeKey);$('tab-order').value=['native','cognitive','alphabetical'].includes(saved)?saved:'native';$('tab-search').value=localStorage.getItem(searchKey)||'';}catch{}
  const redraw=()=>renderTabList();$('tab-order').addEventListener('change',()=>{try{localStorage.setItem(modeKey,$('tab-order').value);}catch{}redraw();});$('tab-search').addEventListener('input',()=>{try{localStorage.setItem(searchKey,$('tab-search').value);}catch{}redraw();});
  $('new-tab').addEventListener('click',()=>act(async()=>{await chrome.tabs.create({windowId:panelWindow});await refresh();}));
  $('close-panel').hidden=false;$('close-panel').addEventListener('click',()=>hidePanel(chrome.sidePanel,panelWindow).catch(e=>message(e.message)));

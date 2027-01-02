@@ -97,6 +97,10 @@ try{
  assert.equal(await panel(`!!document.querySelector('[data-tab-id="${third.id}"]')`),true);
  await panel("const s=document.getElementById('tab-order');s.value='cognitive';s.dispatchEvent(new Event('change'));true");
  assert.equal(await panel("document.querySelector('.tab-title').textContent"),'Work 1');
+ await panel("{const s=document.getElementById('tab-order');s.value='alphabetical';s.dispatchEvent(new Event('change'));}true");
+ assert.deepEqual(await panel("[...document.querySelectorAll('.tab-title')].map(x=>x.textContent).filter(x=>/^Work [12]$/.test(x))"),['Work 1','Work 2']);
+ assert.deepEqual(await panel("[...document.querySelectorAll('.tab-group')].map(x=>x.textContent)"),['Tous les onglets']);
+
  await panel("{const s=document.getElementById('tab-search');s.value='Work 2';s.dispatchEvent(new Event('input'));}true");
  assert.equal(await panel("document.querySelectorAll('.tab-item').length"),1);
  await panel("document.querySelector('.tab-title').click();true");await until(async()=>(await active())?.id===second.id,'panel activation');
@@ -116,7 +120,7 @@ try{
  await panel(`document.querySelector('[data-tab-id="${first.id}"] [aria-label^="Descendre"]').click();true`);
  await until(async()=>await sw(`chrome.tabs.get(${first.id}).then(t=>t.index===${beforeMove+1})`),'physical move');
  await panel("document.getElementById('close-panel').click();true");await until(async()=>!(await targets()).some(t=>t.targetId===panelTarget.targetId),'panel close');
- p=await popup();await p.evalPopup("document.getElementById('open-panel').click();true",true);const reopened=await until(async()=>(await targets()).find(t=>t.url===panelUrl),'panel reopen');const reopenedSid=await attach(reopened);await until(async()=>await ev(reopenedSid,"document.querySelectorAll('.tab-item').length>=4"),'reopened inventory');assert.equal(await ev(reopenedSid,"document.getElementById('tab-order').value"),'cognitive');
+ p=await popup();await p.evalPopup("document.getElementById('open-panel').click();true",true);const reopened=await until(async()=>(await targets()).find(t=>t.url===panelUrl),'panel reopen');const reopenedSid=await attach(reopened);await until(async()=>await ev(reopenedSid,"document.querySelectorAll('.tab-item').length>=4"),'reopened inventory');assert.equal(await ev(reopenedSid,"document.getElementById('tab-order').value"),'alphabetical');
  console.log('PASS: native side panel, full inventory, cognitive order/search, activation, event sync, pin, create, close, move, hide/reopen with persisted order');
  // Legacy closure uses actual sidePanel.setOptions with no close method.
  await ev(reopenedSid,`import(chrome.runtime.getURL('side-panel-controls.js')).then(m=>m.hidePanel({setOptions:x=>chrome.sidePanel.setOptions(x)},0));true`);
