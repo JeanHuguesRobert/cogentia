@@ -146,7 +146,7 @@ export function createCorpusFileBrowser(reader,options) {
 }
 export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=()=>{},publicBaseUrl,search,workGraph,observeRequest,startupSource=null,indexCache}={}) {
   const base=normalizePublicBase(publicBaseUrl);
-  const backlinks=createCorpusBacklinks(reader);
+  const documentGraph=createCorpusBacklinks(reader);
   return async (req,res)=>{
     if(observeRequest)observeRequest(req,res);
     if (!['GET','HEAD'].includes(req.method)) {send(req,res,405,'Method not allowed\n',undefined,{Allow:'GET, HEAD'});return;}
@@ -166,11 +166,25 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
         discoveryPage(req,res,format,{...graph,title,description,markdown:md,markdownUrl:'/graph?format=markdown',jsonUrl:'/graph?format=json'},body,{base,route:'/graph'});return;
       }
       if(parts[0]==='livres-vivants'&&parts.length>=2){
-        if(revision||parts.length>3||parts.length===3&&!['llms.txt','search','index'].includes(parts[2])){send(req,res,404,'Not found\n');return;}
+        if(revision||parts.length>3||parts.length===3&&!['llms.txt','search','index','graph'].includes(parts[2])){send(req,res,404,'Not found\n');return;}
         const book=buildSituatedBook(reader,parts[1]);
         if(!book){send(req,res,404,'Not found\n');return;}
         const route='/livres-vivants/'+book.id,actual=route+(parts[2]?'/'+parts[2]:''),params=new URL(req.url,'http://localhost').searchParams;
         if(slash){send(req,res,308,'Moved\n',undefined,{Location:actual+(params.size?'?'+params:'')});return;}
+        if(parts[2]==='graph'){
+          if(format==='raw'){send(req,res,400,'No RAW representation for a derived graph\n');return;}
+          const graph=documentGraph.situated(book),title='Graphe documentaire — '+book.title;
+          const {documents,internal,incoming,outgoing}=graph.summary;
+          const description=documents+' documents Markdown · '+internal+' liens internes · '+incoming+' liens entrants du Corpus · '+outgoing+' liens sortants vers le Corpus.'+(graph.unavailable_declared_sources?' · Certaines sources déclarées ne sont pas accessibles.':'');
+          const link=(u,t)=>'<a href="'+escape(u)+'">'+escape(t)+'</a>';
+          const byUrl=new Map(graph.nodes.map(n=>[n.url,n]));
+          const groups=[['internal','Liens internes'],['incoming','BackLinks depuis le Corpus'],['outgoing','Liens vers le Corpus']];
+          const mdLink=u=>{const n=byUrl.get(u);return '['+n.title.replace(/[\[\]<>]/g,'')+']('+u+'?rev='+n.revision+')';};
+          const docLink=u=>{const n=byUrl.get(u);return link(u+'?rev='+n.revision,n.title);};
+          const md='# '+title+'\n\n'+description+'\n\n[Corpus situé]('+route+')\n\n## Documents du Livre\n\n'+graph.nodes.filter(n=>n.member).map(n=>'- '+mdLink(n.url)+' · [BackLinks]('+n.url+'?view=backlinks)').join('\n')+'\n\n'+groups.map(([kind,label])=>'## '+label+'\n\n'+graph.relations.filter(e=>e.kind===kind).map(e=>'- '+mdLink(e.from)+' → '+mdLink(e.to)).join('\n')).join('\n\n')+'\n';
+          const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p>'+link(route,'Corpus situé')+' · '+link(actual+'?format=json','JSON')+'</p><h2>Documents du Livre</h2><ul>'+graph.nodes.filter(n=>n.member).map(n=>'<li>'+docLink(n.url)+' · '+link(n.url+'?view=backlinks','BackLinks')+'</li>').join('')+'</ul>'+groups.map(([kind,label])=>'<h2>'+escape(label)+'</h2><ul>'+graph.relations.filter(e=>e.kind===kind).map(e=>'<li>'+docLink(e.from)+' → '+docLink(e.to)+'</li>').join('')+'</ul>').join('');
+          discoveryPage(req,res,format,{...graph,title,description,markdown:md,markdownUrl:actual+'?format=markdown',jsonUrl:actual+'?format=json'},body,{base,route:actual});return;
+        }
         if(parts[2]==='index'){
           let index;
           try{index=indexCache&&buildSituatedIndex(reader,book,indexCache);}catch(error){onError(error);}
@@ -178,8 +192,8 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
           const title='Index analytique — '+book.title,description=index.description;
           const link=(u,t)=>'<a href="'+escape(u)+'">'+escape(t)+'</a>';
           const groups=e=>e.locations.filter((l,i)=>e.locations.findIndex(h=>h.document===l.document)===i);
-          const md='# '+title+'\n\n'+description+'\n\n'+index.entries.map(e=>'- **'+e.label+'** — '+groups(e).map(l=>'['+l.section+']('+l.url+')').join(' ; ')).join('\n')+'\n\n[Corpus situé]('+route+')\n';
-          const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p>'+link(route,'Corpus situé')+' · '+link(actual+'?format=json','Toutes les localisations (JSON)')+'</p><ul>'+index.entries.map(e=>'<li><strong>'+escape(e.label)+'</strong> ('+e.locations.length+' lignes)<ul>'+groups(e).map(l=>'<li>'+link(l.url,l.section)+' · '+escape(l.part)+'</li>').join('')+'</ul></li>').join('')+'</ul>';
+          const md='# '+title+'\n\n'+description+'\n\n'+index.entries.map(e=>'- **'+e.label+'** — '+groups(e).map(l=>'['+l.section+']('+l.url+')').join(' ; ')).join('\n')+'\n\n[Corpus situé]('+route+') · [Graphe documentaire]('+route+'/graph)\n';
+          const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p>'+link(route,'Corpus situé')+' · '+link(route+'/graph','Graphe documentaire')+' · '+link(actual+'?format=json','Toutes les localisations (JSON)')+'</p><ul>'+index.entries.map(e=>'<li><strong>'+escape(e.label)+'</strong> ('+e.locations.length+' lignes)<ul>'+groups(e).map(l=>'<li>'+link(l.url,l.section)+' · '+escape(l.part)+'</li>').join('')+'</ul></li>').join('')+'</ul>';
           discoveryPage(req,res,format,{...index,title,markdown:md,markdownUrl:actual+'?format=markdown',jsonUrl:actual+'?format=json'},body,{base,route:actual});return;
         }
         const isSearch=parts[2]==='search',q=isSearch?(params.get('q')||'').trim():'';
@@ -190,9 +204,9 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
         const link=(u,t)=>'<a href="'+escape(u)+'">'+escape(t)+'</a>';
         const title=book.title+' — Corpus situé',description=book.description;
         const note=result&&!result.complete?'Recherche partielle : certaines sources n’ont pas pu être interrogées. ':result&&result.total_matches>result.limit?'Les '+result.limit+' premiers résultats sur '+result.total_matches+' documents correspondants. ':'';
-        const md='# '+title+'\n\n'+description+'\n\n[Site du Livre]('+book.site+') · [Vue située]('+absolute(route)+') · [Recherche située]('+absolute(route+'/search')+') · [Index analytique]('+absolute(route+'/index')+') · [Corpus général]('+absolute('/')+')\n\n'+note+(result?'Recherche littérale : '+q+'\n\n':'')+docs.map(d=>'- ['+d.title.replace(/[\[\]<>]/g,'')+']('+absolute(d.url)+'?rev='+d.revision+'&format=markdown) — '+d.role).join('\n')+'\n\n[Élargir explicitement la recherche]('+absolute(global)+')\n';
-        const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p>'+link(book.site,'Site du Livre')+' · '+link(route,'Vue située')+' · '+link(route+'/llms.txt','Guide pour agents')+' · '+link(route+'/index','Index analytique')+' · '+link('/livres-vivants','Autres Livres')+'</p>'+searchForm(q,route+'/search')+'<p>'+escape(note)+docs.length+' documents'+(book.unavailable_declared_sources?' · Certaines sources déclarées ne sont pas accessibles.':'')+'</p><ul>'+docs.map(d=>'<li>'+link(d.url+'?rev='+d.revision,d.title)+' — '+escape(d.role)+'</li>').join('')+'</ul><p>'+link(global,'Élargir explicitement au Corpus général')+'</p>';
-        const model={...book,title,description,indexUrl:route+'/index',...(result?{search:result}:{}),markdown:md,markdownUrl:actual+'?'+new URLSearchParams({...(q?{q}:{}),format:'markdown'}),jsonUrl:actual+'?'+new URLSearchParams({...(q?{q}:{}),format:'json'})};
+        const md='# '+title+'\n\n'+description+'\n\n[Site du Livre]('+book.site+') · [Vue située]('+absolute(route)+') · [Recherche située]('+absolute(route+'/search')+') · [Index analytique]('+absolute(route+'/index')+') · [Graphe documentaire]('+absolute(route+'/graph')+') · [Corpus général]('+absolute('/')+')\n\n'+note+(result?'Recherche littérale : '+q+'\n\n':'')+docs.map(d=>'- ['+d.title.replace(/[\[\]<>]/g,'')+']('+absolute(d.url)+'?rev='+d.revision+'&format=markdown) — '+d.role).join('\n')+'\n\n[Élargir explicitement la recherche]('+absolute(global)+')\n';
+        const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p>'+link(book.site,'Site du Livre')+' · '+link(route,'Vue située')+' · '+link(route+'/llms.txt','Guide pour agents')+' · '+link(route+'/index','Index analytique')+' · '+link(route+'/graph','Graphe documentaire')+' · '+link('/livres-vivants','Autres Livres')+'</p>'+searchForm(q,route+'/search')+'<p>'+escape(note)+docs.length+' documents'+(book.unavailable_declared_sources?' · Certaines sources déclarées ne sont pas accessibles.':'')+'</p><ul>'+docs.map(d=>'<li>'+link(d.url+'?rev='+d.revision,d.title)+' — '+escape(d.role)+'</li>').join('')+'</ul><p>'+link(global,'Élargir explicitement au Corpus général')+'</p>';
+        const model={...book,title,description,indexUrl:route+'/index',graphUrl:route+'/graph',...(result?{search:result}:{}),markdown:md,markdownUrl:actual+'?'+new URLSearchParams({...(q?{q}:{}),format:'markdown'}),jsonUrl:actual+'?'+new URLSearchParams({...(q?{q}:{}),format:'json'})};
         discoveryPage(req,res,parts[2]==='llms.txt'?'llm':format,model,body,{base,route:actual,form:true});return;
       }
       if(parts.length===1&&['concepts','livres-vivants','contribuer','search','nouveautes','carnets'].includes(parts[0])){
@@ -319,7 +333,7 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
           if(new URL(req.url,'http://localhost').searchParams.get('view')==='backlinks'){
             if(revision||!supportsBacklinks){send(req,res,404,'Not found\n');return;}
             if(format==='raw'){send(req,res,400,'No RAW representation for a derived graph\n');return;}
-            const graph=backlinks(name,file);
+            const graph=documentGraph.backlinks(name,file);
             if(graph.target.revision!==resource.revision)throw Error('backlink_snapshot_changed');
             const title='BackLinks — '+(metadata.title||file);
             const description=graph.backlinks.length+' documents publics référencent ce document.';

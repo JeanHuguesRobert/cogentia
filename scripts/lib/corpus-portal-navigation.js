@@ -48,6 +48,7 @@ export function situatedBookIds(reader){
   });
 }
 export function buildSituatedBook(reader,id){
+  const scopeRevision=reader.referenceInventory('cogentia')?.revision;
   const matches=situatedBookIds(reader).filter(x=>x.id===id);
   if(matches.length!==1)return null;
   const {repo,project}=matches[0],inventories=new Map();
@@ -103,7 +104,8 @@ export function buildSituatedBook(reader,id){
   if(!documents.some(d=>d.role==='Livre'))return null;
   // A concurrent publication cannot mix metadata from distinct revisions.
   for(const [r,i] of inventories)if(i&&reader.referenceInventory(r)?.revision!==i.revision)throw Error('situated_book_revision_changed');
-  return {id,title:String(manifest.book.title||id),site:'https://'+manifest.book.canonical_host+'/',description:'Vue documentaire située : sélection éditoriale et sources explicitement associées, admises dans le Corpus public.',documents,unavailable_declared_sources:unavailable,scope:'declared_public_sources'};
+  if(reader.referenceInventory('cogentia')?.revision!==scopeRevision)throw Error('situated_book_revision_changed');
+  return {id,scope_revision:scopeRevision,title:String(manifest.book.title||id),site:'https://'+manifest.book.canonical_host+'/',description:'Vue documentaire située : sélection éditoriale et sources explicitement associées, admises dans le Corpus public.',documents,unavailable_declared_sources:unavailable,scope:'declared_public_sources'};
 }
 export function searchSituatedBook(reader,book,query){
   const scope=new Map();

@@ -268,12 +268,12 @@ test('situated books use admitted declared selection and associations before lim
     'research/indexing-scope.yml':'schema: living-book.index-refresh-scope/v0\nvisibility: public\nbooks: [cogentia/projects/sample]\n',
     'projects/sample/living-book.yml':'schema: living-book/v1\nbook: {id: sample, title: Sample, canonical_host: sample.example.org}\nprojection: {selection: selection.yml}\n',
     'projects/sample/selection.yml':'chapters: [manuscript/chapter.md]\n',
-    'projects/sample/manuscript/chapter.md':pub('# Chapter\nneedle'),
+    'projects/sample/manuscript/chapter.md':pub('# Chapter\nneedle\n[associated](../../../research/associated.md)\n[external](../../../a/0/needle.md)\n[private](../../../research/secret.md)\n[cross](https://github.com/fixture/other/blob/main/research/linked.md)'),
     'projects/sample/guide-profile.yml':'sources: [research/associated.md, research/secret.md]\n',
     'projects/sample/corpus.yml':'visibility: public\nsources:\n- path: https://github.com/fixture/other/blob/main/research/linked.md\n',
     'research/associated.md':pub('needle associated'),
     'research/secret.md':'---\nvisibility: private\n---\nneedle secret',
-    ...Object.fromEntries(Array.from({length:35},(_,i)=>['a/'+i+'/needle.md',pub('needle irrelevant')]))
+    ...Object.fromEntries(Array.from({length:35},(_,i)=>['a/'+i+'/needle.md',pub('needle irrelevant'+(i===0?'\n[back](../../projects/sample/manuscript/chapter.md)':''))]))
   });
   const other=makeRepo(base,'other',{'research/linked.md':pub('needle cross-repository')});
   const registry=path.join(base,'.cogentia.json');
@@ -306,6 +306,18 @@ test('situated books use admitted declared selection and associations before lim
   const result=(await search.json()).search;assert.equal(result.complete,true);
   assert.deepEqual(result.results.map(d=>d.path).sort(),['projects/sample/manuscript/chapter.md','research/associated.md','research/linked.md']);
   assert.ok(!(await (await fetch(url+'/llms.txt')).text()).includes('secret.md'));
+  assert.equal(model.graphUrl,'/livres-vivants/sample/graph');
+  const graphResponse=await fetch(url+'/graph?format=json');assert.equal(graphResponse.status,200);
+  const graph=await graphResponse.json();
+  assert.deepEqual(graph.summary,{documents:3,internal:2,incoming:1,outgoing:1});
+  assert.equal(graph.nodes.filter(n=>!n.member).length,1);
+  assert.ok(graph.nodes.some(n=>n.member&&n.repo==='other'));
+  assert.ok(!JSON.stringify(graph).includes('secret.md'));
+  assert.deepEqual((await (await fetch(url+'/graph?format=json')).json()).relations,graph.relations);
+  assert.match(await (await fetch(url+'/graph')).text(),/BackLinks depuis le Corpus/);
+  assert.match(await (await fetch(url+'/graph?format=markdown')).text(),/Liens vers le Corpus/);
+  assert.equal((await fetch(url+'/graph?format=raw')).status,400);
+  assert.match(await (await fetch(url+'/llms.txt')).text(),/sample\/graph/);
   assert.match(await (await fetch(url+'/llms.txt')).text(),/https:\/\/corpus\.example\.org\/other\/research\/linked\.md/);
   assert.equal((await fetch(url+'/unknown')).status,404);
   const ir=await fetch(url+'/index?format=json');assert.equal(ir.status,200);
@@ -321,6 +333,7 @@ test('situated books use admitted declared selection and associations before lim
   git(repo,'add',chapter);git(repo,'commit','-m','changed source');git(repo,'update-ref','refs/remotes/origin/main','HEAD');
   assert.equal((await fetch(url+'/index')).status,503);
   assert.equal((await fetch(url)).status,200);
+  assert.deepEqual((await (await fetch(url+'/graph?format=json')).json()).summary,{documents:3,internal:0,incoming:1,outgoing:0});
 });
 
 test('WardWiki-style backlinks are derived from admitted pinned Markdown, not generated blocks or WIP',async t=>{

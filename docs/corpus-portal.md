@@ -91,6 +91,10 @@ The current Markdown reading page exposes a BackLinks link; a frontmatter title 
 
 The disposable reverse index retains only extracted source rows and incoming edges in memory. Repository revisions key the extraction cache, so a change reuses unchanged source rows but resolves the links against the current admitted manifests. A concurrent snapshot change is retried once; inconsistent pins never produce a successful result. JSON includes the exact observed repository pins, source revisions, graph counts and links. The view is a non-indexable navigation projection, not a separate documentary source.
 
+### Situated documentary graphs (CPS #389 / #274)
+
+The existing situated Living Book page and analytical index link to `/livres-vivants/<id>/graph` (HTML, Markdown/LLM, JSON). This is a projection of the very same reverse index, not a separately extracted graph or an edition artifact. Its members are the admitted `.md` files of the book's existing declared selection and associated sources; other admitted Markdown endpoints are included only as boundary nodes. Relations distinguish internal, incoming and outgoing links. A file in a different repository may be a member if the selection explicitly associates it. JSON preserves membership, role, direction and the observed source revisions; the selection scope revision and member revisions must agree with the shared graph. Reading links pin the observed version, with a separate current BackLinks navigation link. The projection is not a lexical or semantic index and does not change frozen editions.
+
 ## First breadth increment (CPS #386–390)
 
 - Directory inventories expose file sizes and UTC last-modification dates from the first-parent published Git history. Directory dates are the latest known date among currently visible descendant files, not private or deleted entries. Dates are cached in memory by published revision and absent if history is unavailable.
