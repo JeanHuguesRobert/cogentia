@@ -1,5 +1,6 @@
 /** Core-owned projection and bounded operator activation over existing bridge. */
 import {conversationExitPending,executeConversationExit} from './conversation-exit.js';
+import {closeIdentifiedTab,supportsExactTabClose,isWebTabUrl} from './tab-close.js';
 import {conversationQuiescent} from './tab-regulation.js';
 import {projectConversationGraph} from './conversation-graph.js';
 import {tabSiteLabel} from './tab-location.js';
@@ -25,7 +26,7 @@ export function projectNavigator(tabs,{mode='windows',query=''}={}){
   if(q&&(/^#\d+$/.test(q)?!issues.some(i=>i.number===q):![title,site,work,declared,t.browser_id,...workRefs.map(w=>w.ref),...issues.map(i=>i.label)].some(x=>String(x||'').toLocaleLowerCase().includes(q))))continue;
   const group=mode==='alphabetical'?'Tous les onglets':mode==='browsers'?(t.browser_id||'Navigateur'):mode==='windows'?`${t.browser_id?t.browser_id+' · ':''}Fenêtre ${t.windowId}`:mode==='sites'?site:exactIssue(work)?'Références de travaux GitHub':work?'Autres travaux référencés':'Autres onglets';
   if(!groups.has(group))groups.set(group,[]);
-  groups.get(group).push({id:t.id,title,site,windowId:t.windowId,active:!!t.active,discarded:t.discarded??null,pinned:t.pinned??null,audible:t.audible??null,lastAccessed:t.lastAccessed??null,...(isConversationUrl(t.url)?{conversation_export:true}:{}),work_ref:work,issues,work_ref_source:direct?'issue_url':declared?'memory':null,...(conflict?{declared_work_ref:declared}:{}),...(t.browser_id?{browser_id:t.browser_id}:{})});
+  groups.get(group).push({id:t.id,title,site,windowId:t.windowId,active:!!t.active,discarded:t.discarded??null,pinned:t.pinned??null,audible:t.audible??null,lastAccessed:t.lastAccessed??null,...(isConversationUrl(t.url)?{conversation_export:true}:{}),work_ref:work,issues,close_available:t.close_available===true,work_ref_source:direct?'issue_url':declared?'memory':null,...(conflict?{declared_work_ref:declared}:{}),...(t.browser_id?{browser_id:t.browser_id}:{})});
  }
  const collator=new Intl.Collator('fr',{sensitivity:'base',numeric:true});
  return [...groups].map(([label,tabs])=>({label,tabs:mode==='alphabetical'?tabs.sort((a,b)=>collator.compare(a.title.replace(/^! /,''),b.title.replace(/^! /,''))):tabs}));
@@ -57,7 +58,7 @@ export function createNavigator({browserId='all',connect,memory=null}){
  function view(id='default',create=false){
   if(id!=='default'&&!/^[a-f0-9-]{36}$/.test(id))throw Error('invalid_view');
   let v=views.get(id);
-  if(!v&&create){v={snapshot:new Map(),issued:0,revision:0,at:0};views.set(id,v);}
+  if(!v&&create){v={snapshot:new Map(),browsers:new Set(),issued:0,revision:0,at:0};views.set(id,v);}
   if(v){v.at=Date.now();if(create){for(const [k,x] of views)if(k!==id&&v.at-x.at>300000)views.delete(k);while(views.size>64){const oldest=[...views].filter(([k])=>k!==id).sort((a,b)=>a[1].at-b[1].at)[0];views.delete(oldest[0]);}}}
   return v;
  }
@@ -74,7 +75,7 @@ export function createNavigator({browserId='all',connect,memory=null}){
   catch(e){if(!memory||browserId!=='all')throw e;inventoryError=e.message;}
 
   if(browserId!=='all'&&inventories[0]?.status!=='connected')throw Error('browser_unavailable');
-  const observed=inventories.flatMap(b=>b.tabs);
+  const observed=inventories.flatMap(b=>b.tabs.map(t=>({...t,close_available:supportsExactTabClose(b.extension_version)&&isWebTabUrl(t.url)})));
   let refs=new Map(),values=new Map(),memoryError=null;
   if(memory){try{refs=new Map(observed.map(t=>[tabKey(t.browser_id,t.id),tabMemoryRef(t.browser_id,t)]));values=memory.readMany([...new Set([...refs.values()].filter(Boolean))]);}catch(e){memoryError=e.message;}}
   let titles=new Map();
@@ -91,8 +92,36 @@ export function createNavigator({browserId='all',connect,memory=null}){
   const visible=new Set(groups.flatMap(g=>g.tabs.map(t=>tabKey(t.browser_id,t.id))));
   if(request!==v.issued||views.get(viewId)!==v)throw Error('stale_selection');
   v.snapshot=new Map(observed.filter(t=>visible.has(tabKey(t.browser_id,t.id))).map(t=>[tabKey(t.browser_id,t.id),{url:t.url,windowId:t.windowId}]));
-  const revision=v.revision=++sequence,browsers=inventories.map(({tabs,...b})=>b);
+  v.browsers=new Set(inventories.filter(b=>b.status==='connected').map(b=>b.browser_id));
+  const revision=v.revision=++sequence,browsers=inventories.map(({tabs,...b})=>({...b,exact_close:supportsExactTabClose(b.extension_version)}));
   return {browser_id:browserId,...(browserId!=='all'?{extension_version:browsers[0].extension_version}:{}),browsers,revision,total:observed.length,groups,...(durableMemory?{durable_memory:durableMemory}:{}),...(inventoryError?{inventory_error:inventoryError}:{}),...(memoryError?{memory_error:memoryError}:{}),as_of:new Date().toISOString()};
+ },async createTab({revision,browser_id:target,url,active},viewId='default'){
+  const v=view(viewId);
+  if(!validBrowser(target)||(browserId!=='all'&&target!==browserId)||revision!==v?.revision||!v?.browsers.has(target))throw Error('stale_selection');
+  if(!isWebTabUrl(url)||typeof active!=='boolean')throw Error('invalid_web_tab');
+  v.browsers.delete(target);
+  return session(async s=>{
+   const before=(await observeBrowserInventory(s,target))[0];if(before?.status!=='connected')throw Error('browser_unavailable');
+   const r=await s.call('tabs.create',{browser_instance_id:target,url:new URL(url).href,active});
+   if(!Number.isSafeInteger(r?.tab?.id)||before.tabs.some(t=>t.id===r.tab.id))throw Error('creation_unconfirmed');
+   const after=(await observeBrowserInventory(s,target))[0];
+   if(after?.status!=='connected'||!after.tabs.some(t=>t.id===r.tab.id&&t.windowId===r.tab.windowId))throw Error('creation_unconfirmed');
+   return {ok:true,tabId:r.tab.id,browser_id:target};
+  });
+ },async closeTab({revision,tabId,browser_id:target},viewId='default'){
+  const v=view(viewId),key=tabKey(target,tabId);
+  if(!validBrowser(target)||(browserId!=='all'&&target!==browserId)||revision!==v?.revision||!Number.isSafeInteger(tabId)||!v?.snapshot.has(key))throw Error('stale_selection');
+  const expected=v.snapshot.get(key);if(!isWebTabUrl(expected.url))throw Error('invalid_web_tab');
+  v.snapshot.delete(key);
+  return session(async s=>{
+   const before=(await observeBrowserInventory(s,target))[0];
+   if(before?.status!=='connected')throw Error('browser_unavailable');
+   if(!supportsExactTabClose(before.extension_version))throw Error('native_close_not_qualified');
+   await closeIdentifiedTab(s,{browserInstanceId:target,tabId,expectedUrl:expected.url,beforeClose(t){if(t.windowId!==expected.windowId)throw Error('tab_changed');}});
+   const after=(await observeBrowserInventory(s,target))[0];
+   if(after?.status!=='connected'||after.tabs.some(t=>t.id===tabId))throw Error('tab_close_unconfirmed');
+   return {ok:true,tabId,browser_id:target};
+  });
  },async downloadConversation({revision,tabId,browser_id},viewId='default'){
   const v=view(viewId);
   const target=browser_id??(browserId==='all'?null:browserId),key=tabKey(target,tabId);

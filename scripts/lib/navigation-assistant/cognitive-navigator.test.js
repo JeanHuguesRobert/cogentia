@@ -257,3 +257,46 @@ test('Issue indicators preserve declared priority across repositories and are se
  assert.equal(projectNavigator([unknown])[0].tabs[0].issues[0].role,'related');
  assert.deepEqual(projectNavigator([{...t,memory:{value:{summary:'Discussion #7'}}}])[0].tabs[0].issues,[]);
 });
+
+
+test('Core creates and closes only the explicitly observed browser and exact tab, without retry',async()=>{
+ let version='1.0.42',nextId=9;
+ const live=new Map([['fixture',sample.map(t=>({...t}))],['other',[{...sample[0]}]]]),calls=[];
+ const navigator=createNavigator({connect:async()=>({async call(m,p){calls.push([m,p]);
+  if(m==='browser.instances')return {browsers:[...live.keys()].map(id=>({registered:true,browser_instance_id:id,extension_version:version}))};
+  const tabs=live.get(p.browser_instance_id);assert(tabs);
+  if(m==='tabs.list')return {tabs:[...tabs]};
+  if(m==='tabs.create'){const tab={id:nextId++,windowId:3,url:p.url,active:p.active};tabs.push(tab);return {tab};}
+  if(m==='tabs.close'){assert.equal(tabs.find(t=>t.id===p.tabId).url,p.expectedUrl);live.set(p.browser_instance_id,tabs.filter(t=>t.id!==p.tabId));return {closedTabId:p.tabId};}
+  throw Error(m);
+ },async withTabLease(b,id,fn){assert.equal(b,'fixture');assert.equal(id,9);return fn(this);},close(){}})});
+ const a=await navigator.observe();assert(a.groups.flatMap(g=>g.tabs).every(t=>t.close_available));
+ const input={revision:a.revision,browser_id:'fixture',url:'https://example.test/work',active:false};
+ await assert.rejects(navigator.createTab({...input,url:'javascript:alert(1)'}),/invalid_web_tab/);
+ await assert.rejects(navigator.createTab({...input,browser_id:'unknown'}),/stale_selection/);
+ assert.deepEqual(await navigator.createTab(input),{ok:true,tabId:9,browser_id:'fixture'});
+ await assert.rejects(navigator.createTab(input),/stale_selection/);
+ assert.equal(live.get('other').length,1);assert.equal(calls.filter(([m])=>m==='tabs.create').length,1);
+ let b=await navigator.observe();version='1.0.38';
+ await assert.rejects(navigator.closeTab({revision:b.revision,browser_id:'fixture',tabId:9}),/native_close_not_qualified/);
+ b=await navigator.observe();assert(b.groups.flatMap(g=>g.tabs).every(t=>!t.close_available));
+ version='1.0.42';b=await navigator.observe();live.get('fixture').find(t=>t.id===9).windowId=5;
+ await assert.rejects(navigator.closeTab({revision:b.revision,browser_id:'fixture',tabId:9}),/tab_changed/);
+ b=await navigator.observe();assert.deepEqual(await navigator.closeTab({revision:b.revision,browser_id:'fixture',tabId:9}),{ok:true,tabId:9,browser_id:'fixture'});
+ assert.equal(calls.filter(([m])=>m==='tabs.close').length,1);assert.equal(live.get('fixture').length,3);assert.equal(live.get('other').length,1);
+});
+test('new native actions use the existing authenticated generation and same-origin HTTP boundary',async()=>{
+ const calls=[];const {server,token,generation}=createNavigatorServer({navigator:{createTab:async p=>{calls.push(p);return {ok:true};},closeTab:async p=>{calls.push(p);return {ok:true};}}});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;
+ const auth={authorization:'Bearer '+token,'x-navigator-generation':generation,origin:base,'content-type':'application/json'};
+ const create={revision:1,browser_id:'fixture',url:'https://example.test/',active:false},close={revision:1,browser_id:'fixture',tabId:2};
+ const post=(path,p,headers=auth)=>fetch(base+path,{method:'POST',headers,body:JSON.stringify(p)});
+ try{
+  assert.equal((await post('/api/tab-create',create,{...auth,authorization:''})).status,401);
+  assert.equal((await post('/api/tab-close',close,{...auth,origin:'https://elsewhere.test'})).status,403);
+  assert.equal((await post('/api/tab-create',create,{...auth,'x-navigator-generation':'old'})).status,409);
+  assert.equal((await post('/api/tab-close',{...close,url:'https://example.test/'})).status,400);
+  assert.equal(calls.length,0);
+  assert.equal((await post('/api/tab-create',create)).status,200);assert.equal((await post('/api/tab-close',close)).status,200);assert.deepEqual(calls,[create,close]);
+ }finally{await new Promise(resolve=>server.close(resolve));}
+});

@@ -4,7 +4,7 @@
  */
 import {randomUUID} from 'node:crypto';
 import {canonicalConversationUrl,tabMemoryRef} from './tab-memory.js';
-import {closeIdentifiedTab} from './tab-close.js';
+import {closeIdentifiedTab,supportsExactTabClose} from './tab-close.js';
 import {conversationQuiescent} from './tab-regulation.js';
 import {readRenderedTurnBoundary} from '../../../browser-stdlib/adapters/chatgpt-conversation.js';
 
@@ -91,8 +91,7 @@ export async function executeConversationExit({memory,ref,boundary,admittedSessi
   // downgrade this operation to an ID-only close during extension convergence.
   const peers=(await admittedSession.call('browser.instances')).browsers;
   const matching=Array.isArray(peers)?peers.filter(p=>p.registered&&!p.provider&&p.browser_instance_id===b):[];
-  const version=matching.length===1&&/^\d+\.\d+\.\d+$/.test(matching[0].extension_version||'')?matching[0].extension_version.split('.').map(Number):null;
-  if(!version||version[0]<1||version[0]===1&&version[1]===0&&version[2]<39)throw Error('exit_native_close_not_qualified');
+  if(matching.length!==1||!supportsExactTabClose(matching[0].extension_version))throw Error('exit_native_close_not_qualified');
   await closeIdentifiedTab(admittedSession,{browserInstanceId:b,tabId:t,expectedUrl:u,
    async beforeClose(tab,peer){
     if(tab.discarded===true||tab.pendingUrl)throw Error('exit_target_changed');

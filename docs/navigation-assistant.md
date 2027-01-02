@@ -2570,9 +2570,22 @@ screens is shown alongside the pense-bête, work graph and recent or
 retained memories. Both use the same DOM, controls and projection;
 no additional state or data store. Narrow and embedded views stack.
 
-The remaining gap is explicit: the native-only local tab controls
-(create, close, pin, physical reorder) and local user hints/briefs are
-not yet all Core actions. Qualify convergence on the existing native
+The next increment reuses `tabs.create` and `closeIdentifiedTab` for both
+Core surfaces. A new web tab takes an explicit observed browser, URL and
+activation choice, and its receipt is checked against a fresh inventory.
+Manual close uses the existing exact URL + lease path, rechecks the
+window and observes absence; an inline confirmation works in the compact
+iframe as well as the full page. This is native tab closure, not CPS
+Conversation exit, and does not change the stored work binding or mark a
+Conversation archived. The shared exact-close capability predicate is
+also used by the existing Conversation exit. On bridge versions before
+1.0.39 the Core close control is not offered and the upgrade gap is
+shown; no downgrade to ID-only close. No extension release or new bridge
+method is needed for these two actions. Unknown outcomes are not retried.
+
+The remaining gap is explicit: blank native tabs, choice of exact target
+window for creation, pin, physical reorder, non-web tab closure and local
+user hints/briefs are not yet all Core actions. Qualify convergence on the existing native
 bridge and exact-target checks; do not copy private extension storage
 or create competing work state. In particular distinguish ordinary
 native tab closure from the existing checkpoint-aware Conversation exit.

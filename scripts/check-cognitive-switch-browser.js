@@ -318,6 +318,22 @@ try{
  await until(async()=>await ev(coreSid,"document.querySelectorAll('#groups .tab').length===1 && ![...document.querySelectorAll('#groups .tab')].some(b=>!b.textContent.includes('other#285'))"),'related issue search');
  await ev(coreSid,"{const q=document.getElementById('query');q.value='';q.dispatchEvent(new Event('input'));}true");
  await until(()=>ev(coreSid,"document.querySelectorAll('#groups .tab').length>2"),'restore inventory');
+ const createdUrl=url(91);const countBefore=await sw('chrome.tabs.query({}).then(t=>t.length)');
+ await ev(coreSid,`{document.getElementById('new-web-tab').open=true;document.getElementById('create-tab-url').value=${JSON.stringify(createdUrl)};document.getElementById('create-tab-active').checked=false;document.getElementById('create-tab-form').requestSubmit();}true`);
+ const createdTab=await until(async()=>await sw(`chrome.tabs.query({}).then(t=>t.find(x=>x.url===${JSON.stringify(createdUrl)}))`),'Core created native web tab');
+ assert.equal(createdTab.active,false);assert.equal(await sw('chrome.tabs.query({}).then(t=>t.length)'),countBefore+1);
+ await until(()=>ev(coreSid,"document.getElementById('status').textContent.includes('Onglet ouvert') && !document.getElementById('refresh').disabled"),'creation receipt');
+ if(!legacy){
+  const clickClose="[...document.querySelectorAll('#groups .close-tab')].find(x=>x.getAttribute('aria-label')==='Fermer : Fixture /work/91').click();true";
+  await until(()=>ev(coreSid,"[...document.querySelectorAll('#groups .close-tab')].some(x=>x.getAttribute('aria-label')==='Fermer : Fixture /work/91')"),'new tab closable');
+  await ev(coreSid,clickClose);assert.equal(await ev(coreSid,"document.getElementById('close-tab-dialog').open"),true);
+  await ev(coreSid,"document.getElementById('close-tab-cancel').click();true");assert.equal(await sw(`chrome.tabs.get(${createdTab.id}).then(t=>!!t)`),true);
+  await ev(coreSid,clickClose);await ev(coreSid,"document.getElementById('close-tab-confirm').click();true");
+  await until(async()=>await sw(`chrome.tabs.query({}).then(t=>!t.some(x=>x.id===${createdTab.id}))`),'Core closed exact web tab');
+  await until(()=>ev(coreSid,"document.getElementById('status').textContent.includes('Onglet fermé')"),'close receipt');
+ }else await sw(`chrome.tabs.remove(${createdTab.id})`);
+ console.log('PASS: Core creates a native web tab in selected browser; current bridge exact close with cancel/confirm, no provider mutation');
+
  await fs.writeFile(path.join(extension,'endpoint.json'),JSON.stringify({endpoint:address+'/extension',browser_instance_id:'concurrency-fixture',navigator_url:base+'/'}));
  // Reopen the already tested native shell after selecting the new local route.
  const oldPanel=(await targets()).find(t=>t.url===panelUrl);
@@ -340,6 +356,18 @@ try{
  assert.deepEqual(await ev(frameSid,issueLabelsExpression),expectedIssueLabels);
  console.log('PASS: principal and related issue labels in both Core views, search by secondary Issue number');
  await until(()=>ev(newSid,"document.getElementById('core-panel-status').textContent===''"),'native frame ready');
+ if(!legacy){
+  const panelCreatedUrl=url(92);
+  await ev(frameSid,`{document.getElementById('new-web-tab').open=true;document.getElementById('create-tab-url').value=${JSON.stringify(panelCreatedUrl)};document.getElementById('create-tab-active').checked=false;document.getElementById('create-tab-form').requestSubmit();}true`);
+  const panelCreated=await until(async()=>await sw(`chrome.tabs.query({}).then(t=>t.find(x=>x.url===${JSON.stringify(panelCreatedUrl)}))`),'compact created native tab');
+  await until(()=>ev(frameSid,"[...document.querySelectorAll('#groups .close-tab')].some(x=>x.getAttribute('aria-label')==='Fermer : Fixture /work/92'&&!x.disabled)"),'compact close control');
+  await ev(frameSid,"[...document.querySelectorAll('#groups .close-tab')].find(x=>x.getAttribute('aria-label')==='Fermer : Fixture /work/92').click();true");
+  assert.equal(await ev(frameSid,"document.getElementById('close-tab-dialog').open"),true);
+  await ev(frameSid,"document.getElementById('close-tab-confirm').click();true");
+  await until(async()=>await sw(`chrome.tabs.query({}).then(t=>!t.some(x=>x.id===${panelCreated.id}))`),'compact closed native tab');
+  await until(()=>ev(frameSid,"document.getElementById('status').textContent.includes('Onglet fermé') && !document.getElementById('refresh').disabled"),'compact close receipt');
+  console.log('PASS: shared compact Core creates and confirms exact native close inside iframe');
+ }
  // Independent view snapshots: refreshing extended view does not break
  // the compact view's previously observed selection.
  await ev(coreSid,"document.getElementById('refresh').click();true");

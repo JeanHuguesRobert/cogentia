@@ -3,14 +3,19 @@
  * The lease coordinates peers; it does not grant authority or prevent page
  * navigation. Never retry a close whose outcome is unconfirmed.
  */
+export function supportsExactTabClose(version) {
+  const v = /^\d+\.\d+\.\d+$/.test(version || '') ? version.split('.').map(Number) : null;
+  return !!v && (v[0] > 1 || v[0] === 1 && (v[1] > 0 || v[1] === 0 && v[2] >= 39));
+}
+export function isWebTabUrl(value) {
+  if (typeof value !== 'string' || value.length > 4096) return false;
+  try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password; } catch { return false; }
+}
 export async function closeIdentifiedTab(session, { browserInstanceId, tabId, expectedUrl, requireInactive = false, beforeClose } = {}) {
-  let parsed;
-  try { parsed = new URL(expectedUrl); } catch { /* use the common fail-closed path */ }
   if (typeof session?.withTabLease !== "function" ||
       typeof browserInstanceId !== "string" || !browserInstanceId.trim() || browserInstanceId.length > 200 ||
       !Number.isSafeInteger(tabId) || tabId < 1 ||
-      typeof expectedUrl !== "string" || expectedUrl.length > 4096 ||
-      !["http:", "https:"].includes(parsed?.protocol) || parsed.username || parsed.password) {
+      !isWebTabUrl(expectedUrl)) {
     throw Error("tab_close_target_invalid");
   }
   return session.withTabLease(browserInstanceId, tabId, async (peer) => {
