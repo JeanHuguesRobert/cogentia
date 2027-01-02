@@ -8,10 +8,10 @@ import * as yaml from 'js-yaml';
 import {loadManifest,validateManifest} from './manifest.js';
 import {loadWorkingSelection} from './projection-selection.js';
 import {parseConceptNames,normalizeConceptName} from '../concept-names.mjs';
+import {visibleLines,compileLexicalMatcher} from '../lexical-occurrences.mjs';
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const norm=normalizeConceptName;
 const cmp=(a,b)=>a.localeCompare(b,'fr',{sensitivity:'base'})||(a<b?-1:a>b?1:0);
-const reEscape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 function readPublic(file){
  const raw=fs.readFileSync(file,'utf8'),fm=raw.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
  if(!fm||yaml.load(fm[1])?.visibility!=='public')throw Error('index_requires_public_source: '+file);
@@ -30,22 +30,6 @@ function publishedInput(file,raw){
  const ref=git('log','-1','--format=%H',published,'--',':(top)'+rel);
  if(!ref||execFileSync('git',['-C',root,'show',ref+':'+rel],{encoding:'utf8',maxBuffer:8*1024*1024})!==raw)throw Error('index_source_not_published: '+rel);
  return {repo:remote[1],path:rel,revision:ref,sha256:sha(raw),url:'https://github.com/'+remote[1]+'/blob/'+ref+'/'+rel.split('/').map(encodeURIComponent).join('/')};
-}
-function visibleLines(doc){
- let fence=null,comment=false;
- return doc.body.split(/\r?\n/).flatMap((raw,i)=>{
-  let s=raw;
-  if(comment){const j=s.indexOf('-->');if(j<0)return [];s=s.slice(j+3);comment=false;}
-  s=s.replace(/<!--.*?-->/g,'');
-  if(s.includes('<!--')){s=s.split('<!--')[0];comment=true;}
-  const f=s.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
-  if(fence){if(f&&f[1][0]===fence[0]&&f[1].length>=fence.length&&!f[2].trim())fence=null;return [];}
-  if(f){fence=f[1];return [];}
-  if(/^ {4}|^\t/.test(s)||/^\s*\[[^\]]+\]:/.test(s))return [];
-  const text=s.replace(/!\[[^\]]*\]\([^)]*\)/g,'').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/https?:\/\/[^\s<>]+/g,'').replace(/`[^`]*`/g,'').replace(/<[^>]*>/g,'').replace(/[*_~]/g,'');
-  const h=text.match(/^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
-  return [{line:doc.offset+i+1,text:h?h[2]:text,heading:h?{level:h[1].length,title:h[2]}:null,bold:[...s.matchAll(/\*\*([^*\n]{3,80})\*\*/g)].map(m=>m[1]).filter(x=>text.includes(x))}];
- });
 }
 // A key is lexical identity, not concept identity. Homonymous definitions
 // retain their separate declaration references. Never infer equivalence.
@@ -232,12 +216,9 @@ export function analyticalIndex({book,selectionSha256,documents,registries,local
  for(const x of [...recurrent.filter(x=>x.n===1).sort(rank).slice(0,12),...recurrent.filter(x=>x.n>1).sort(rank).slice(0,20)])
   add({label:x.label,forms:x.forms,registries:[]},'candidate');
  for(const t of terms.values()){
-  const patterns=t.forms.map(f=>{
-   const n=norm(f),isAcronym=/^[A-Z][A-Z0-9-]{1,}$/.test(f);
-   return {form:f,isAcronym,re:new RegExp('(?<![\\p{L}\\p{N}])'+reEscape(isAcronym?f:n)+'(?![\\p{L}\\p{N}])','gu')};
-  });
+  const match=compileLexicalMatcher(t.forms);
   for(const d of docs)for(const l of d.lines){
-   const matched=patterns.filter(p=>{p.re.lastIndex=0;return p.re.test(p.isAcronym?l.text.normalize('NFC'):norm(l.text));}).map(p=>p.form);
+   const matched=match(l.text);
    if(matched.length)t.hits.push({path:d.path,part:d.part,line:l.line,section:l.section,forms:matched});
   }
  }

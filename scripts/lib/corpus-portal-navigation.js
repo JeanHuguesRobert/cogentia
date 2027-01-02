@@ -3,6 +3,8 @@ import * as yaml from 'js-yaml';
 import {readIndexGeneration} from './living-book-factory/index-refresh.mjs';
 import {encodeCorpusPath} from './corpus-portal.js';
 import {createCorpusReferenceResolver} from './corpus-reference-resolver.js';
+import {visibleLines,compileLexicalMatcher} from './lexical-occurrences.mjs';
+import {isGeneratedNavigationDoc} from './document-classifier.js';
 
 function getText(reader,repo,file) {
   const x=reader.read(repo,file);
@@ -205,6 +207,60 @@ export function buildConceptOccurrences(reader,cache,id){
  }
  if(JSON.stringify(reader.listRepos().sort((a,b)=>a.name.localeCompare(b.name)))!==JSON.stringify(pins.sort((a,b)=>a.name.localeCompare(b.name))))throw Error('concept_snapshot_changed');
  return {key:{...key,url:conceptKeyUrl(key.id)},generation:source.generation,scope:'analytical_indexes_of_enrolled_living_books',books,summary:{documents:uniqueDocs.size,lines:uniqueLines.size,indexed_books:books.filter(b=>b.status==='indexed').length,unavailable_books:books.filter(b=>b.status==='unavailable').length},search_url:'/search?'+new URLSearchParams({q:key.label})};
+}
+// Explicit expansion beyond a situated index. One disposable result cache,
+// keyed by the admitted pins and authoritative lexical generation; never
+// retain source texts or build a second corpus-wide lexical index.
+export function createCorpusConceptOccurrences(reader,cache){
+ let latest;
+ const compare=(a,b)=>a.name<b.name?-1:a.name>b.name?1:0;
+ const pinIdentity=pins=>JSON.stringify([...pins].sort(compare));
+ return (id,page=1)=>{
+  const {source,keys,pins}=readConceptKeys(reader,cache),key=keys.find(k=>k.id===id);
+  if(!key)return null;
+  const identity=source.generation+'\0'+id+'\0'+pinIdentity(pins);
+  if(latest?.identity!==identity){
+   latest=null;
+   const match=compileLexicalMatcher(key.forms),documents=[],coverage=[];
+   let lines=0,scanned=0;
+   for(const pin of [...pins].sort(compare)){
+    const inv=reader.referenceInventory(pin.name);
+    if(!inv||inv.revision!==pin.revision||inv.origin!==pin.origin)throw Error('concept_snapshot_changed');
+    let repoScanned=0,repoMatched=0,repoLines=0;
+    try{
+     reader.textSnapshot(pin.name,pin.revision,(file,raw)=>{
+      if(!/\.md$/i.test(file)||isGeneratedNavigationDoc(file))return;
+      const entry=inv.files.get(file);if(!entry)return;
+      const fm=raw.match(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/),body=fm?raw.slice(fm[0].length):raw,offset=fm?fm[0].split('\n').length-1:0;
+      repoScanned++;
+      let count=0,section=entry.metadata?.title||file;
+      const locations=[];
+      for(const line of visibleLines({body,offset},{excludeAuto:true})){
+       if(line.heading)section=line.heading.title;
+       const forms=match(line.text);if(!forms.length)continue;
+       count++;
+       if(locations.length<3)locations.push({line:line.line,section:Buffer.from(String(section).slice(0,240)).toString('utf8'),forms});
+      }
+      if(!count)return;
+      repoMatched++;repoLines+=count;
+      const document=encodeCorpusPath(pin.name,file),canonical='https://github.com/'+pin.origin+'/blob/'+pin.revision+'/'+file.split('/').map(encodeURIComponent).join('/');
+      documents.push({repo:pin.name,path:file,title:entry.metadata?.title||file,document,revision:pin.revision,lines:count,locations:locations.map(l=>({...l,url:canonical+'#L'+l.line}))});
+     });
+    }catch(error){
+     if(error.message!=='published_snapshot_too_large')throw error;
+     coverage.push({repo:pin.name,status:'unavailable',reason:error.message});continue;
+    }
+    scanned+=repoScanned;lines+=repoLines;
+    coverage.push({repo:pin.name,status:'scanned',documents:repoScanned,matches:repoMatched,lines:repoLines});
+   }
+   documents.sort((a,b)=>b.lines-a.lines||(a.document<b.document?-1:a.document>b.document?1:0));
+   if(pinIdentity(reader.listRepos())!==pinIdentity(pins))throw Error('concept_snapshot_changed');
+   latest={identity,documents,coverage,summary:{documents:documents.length,lines,scanned_documents:scanned,scanned_repositories:coverage.filter(r=>r.status==='scanned').length,unavailable_repositories:coverage.filter(r=>r.status==='unavailable').length}};
+  }
+  if(pinIdentity(reader.listRepos())!==pinIdentity(pins))throw Error('concept_snapshot_changed');
+  const pageSize=100;
+  return {key:{...key,url:conceptKeyUrl(key.id)},generation:source.generation,scope:'published_markdown_corpus',pins,coverage:latest.coverage,summary:latest.summary,documents:latest.documents.slice((page-1)*pageSize,page*pageSize),page,page_size:pageSize,pages:Math.max(1,Math.ceil(latest.documents.length/pageSize))};
+ };
 }
 export function buildConceptCatalogue(reader){
   const resolver=createCorpusReferenceResolver(reader);

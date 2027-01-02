@@ -271,7 +271,7 @@ test('situated books use admitted declared selection and associations before lim
     'projects/sample/manuscript/chapter.md':pub('# Chapter\nneedle\n[associated](../../../research/associated.md)\n[external](../../../a/0/needle.md)\n[private](../../../research/secret.md)\n[cross](https://github.com/fixture/other/blob/main/research/linked.md)'),
     'projects/sample/guide-profile.yml':'sources: [research/associated.md, research/secret.md]\n',
     'projects/sample/corpus.yml':'visibility: public\nsources:\n- path: https://github.com/fixture/other/blob/main/research/linked.md\n',
-    'research/associated.md':pub('needle associated'),
+    'research/associated.md':pub('needle associated\n<!-- BEGIN_AUTO: backlinks -->\nneedle generated\n<!-- END_AUTO: backlinks -->\n```\nneedle code\n```\nneedles'),
     'research/secret.md':'---\nvisibility: private\n---\nneedle secret',
     ...Object.fromEntries(Array.from({length:35},(_,i)=>['a/'+i+'/needle.md',pub('needle irrelevant'+(i===0?'\n[back](../../projects/sample/manuscript/chapter.md)':''))]))
   });
@@ -336,6 +336,17 @@ test('situated books use admitted declared selection and associations before lim
   assert.match(await (await fetch(url+'/index')).text(),/concepts\?key=shared%3Aneedle/);
   assert.match(await (await fetch(concept)).text(),/Needle — Occurrences/);
   assert.match(await (await fetch(concept+'&format=markdown')).text(),/L5/);
+  assert.match(await (await fetch(concept)).text(),/scope=corpus/);
+  const full=concept+'&scope=corpus';
+  const whole=await (await fetch(full+'&format=json')).json();
+  assert.equal(whole.scope,'published_markdown_corpus');
+  assert.equal(whole.summary.documents,38);assert.equal(whole.summary.lines,38);
+  assert.equal(whole.summary.scanned_repositories,2);assert.equal(whole.summary.unavailable_repositories,0);
+  assert.equal(whole.documents.find(d=>d.path==='research/associated.md').lines,1);
+  assert.ok(!JSON.stringify(whole).includes('secret.md'));
+  assert.deepEqual((await (await fetch(full+'&format=json')).json()).documents,whole.documents);
+  assert.match(await (await fetch(full)).text(),/Corpus public/);
+  assert.equal((await fetch(full+'&page=2')).status,404);
   assert.equal((await fetch(conceptBase+'?key=shared%3Aabsent')).status,404);
   assert.equal((await fetch(conceptBase+'?key=candidate%3Aabsent')).status,400);
   assert.match(await (await fetch(url+'/llms.txt')).text(),/sample\/index/);
@@ -349,6 +360,7 @@ test('situated books use admitted declared selection and associations before lim
   assert.equal((await fetch(url+'/index')).status,503);
   assert.equal((await (await fetch(concept+'&format=json')).json()).books[0].status,'unavailable');
   assert.equal((await fetch(url)).status,200);
+  assert.equal((await (await fetch(full+'&format=json')).json()).documents.find(d=>d.path===chapter).locations[0].line,4);
   assert.deepEqual((await (await fetch(url+'/graph?format=json')).json()).summary,{documents:3,internal:0,incoming:1,outgoing:0});
 });
 

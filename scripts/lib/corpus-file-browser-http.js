@@ -6,7 +6,7 @@ import { Marked } from 'marked';
 import { createCorpusReferenceResolver, adaptCorpusText } from './corpus-reference-resolver.js';
 import { buildPortalModel, portalMarkdown, sitemapEntries, seoIndexable, normalizePublicBase } from './corpus-portal.js';
 
-import { buildBookCatalogue, buildConceptCatalogue, situatedBookIds, buildSituatedBook, searchSituatedBook, buildSituatedIndex, readConceptKeys, buildConceptOccurrences, conceptKeyUrl } from './corpus-portal-navigation.js';
+import { buildBookCatalogue, buildConceptCatalogue, situatedBookIds, buildSituatedBook, searchSituatedBook, buildSituatedIndex, readConceptKeys, buildConceptOccurrences, createCorpusConceptOccurrences, conceptKeyUrl } from './corpus-portal-navigation.js';
 import { createCorpusBacklinks } from './corpus-backlinks.js';
 import { buildCarnetsCatalogue, hasCarnetsCatalogue } from './corpus-carnets.js';
 
@@ -147,6 +147,7 @@ export function createCorpusFileBrowser(reader,options) {
 export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=()=>{},publicBaseUrl,search,workGraph,observeRequest,startupSource=null,indexCache}={}) {
   const base=normalizePublicBase(publicBaseUrl);
   const documentGraph=createCorpusBacklinks(reader);
+  const corpusConcepts=indexCache&&createCorpusConceptOccurrences(reader,indexCache);
   return async (req,res)=>{
     if(observeRequest)observeRequest(req,res);
     if (!['GET','HEAD'].includes(req.method)) {send(req,res,405,'Method not allowed\n',undefined,{Allow:'GET, HEAD'});return;}
@@ -252,12 +253,26 @@ export function createCorpusRequestHandler(reader,{nodeId='unspecified',onError=
           if(key!==null){
             if(!/^(?:global:[a-f0-9]{24}|shared:[a-z0-9][a-z0-9-]{0,63})$/.test(key)||params.getAll('key').length!==1){send(req,res,400,'Invalid key\n');return;}
             if(format==='raw'){send(req,res,400,'No RAW representation for a derived catalogue\n');return;}
+            const scope=params.get('scope'),pageParam=params.get('page')||'1';
+            if(scope!==null&&scope!=='corpus'||params.getAll('scope').length>1||params.getAll('page').length>1||!/^\d{1,5}$/.test(pageParam)||Number(pageParam)<1||scope!=='corpus'&&params.has('page')){send(req,res,400,'Invalid scope or page\n');return;}
+            if(scope==='corpus'){
+              const result=corpusConcepts&&corpusConcepts(key,Number(pageParam));
+              if(!result){send(req,res,indexCache?404:503,indexCache?'Not found\n':'Index unavailable\n');return;}
+              if(result.page>result.pages){send(req,res,404,'Page not found\n');return;}
+              const {summary}=result,title=result.key.label+' — Corpus public',description=summary.documents+' documents correspondants · '+summary.lines+' lignes · '+summary.scanned_documents+' documents examinés dans '+summary.scanned_repositories+' dépôts.'+(summary.unavailable_repositories?' Couverture partielle : '+summary.unavailable_repositories+' dépôts indisponibles.':'')+' Mentions lexicales, hors blocs automatiques et catalogues générés.';
+              const href=(page,format)=>conceptKeyUrl(key)+'&'+new URLSearchParams({scope:'corpus',page:String(page),...(format?{format}:{})});
+              const nav=[...(result.page>1?[{url:href(result.page-1),label:'Précédent'}]:[]),...(result.page<result.pages?[{url:href(result.page+1),label:'Suivant'}]:[])];
+              const note='Page '+result.page+' / '+result.pages+' — jusqu’à 3 localisations témoins par document ; nombre total de lignes exact.';
+              const md='# '+title+'\n\n'+description+'\n\n[Revenir aux Livres Vivants]('+conceptKeyUrl(key)+')\n\n'+note+'\n\n'+result.documents.map(d=>'- ['+d.title+']('+d.document+'?rev='+d.revision+') — '+d.lines+' lignes ; '+d.locations.map(l=>'[L'+l.line+']('+l.url+')').join(' · ')).join('\n')+'\n\n'+nav.map(n=>'['+n.label+']('+n.url+')').join(' · ')+'\n';
+              const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p>'+link(conceptKeyUrl(key),'Revenir aux Livres Vivants')+' · '+link(href(result.page,'json'),'JSON')+'</p><p>'+escape(note)+'</p>'+list(result.documents,d=>link(d.document+'?rev='+d.revision,d.title)+' — '+d.lines+' lignes · '+d.locations.map(l=>link(l.url,'L'+l.line)).join(' · ')+' · '+link(d.document+'?view=backlinks','BackLinks'))+'<p>'+nav.map(n=>link(n.url,n.label)).join(' · ')+'</p>';
+              discoveryPage(req,res,format,{...result,title,description,markdown:md,markdownUrl:href(result.page,'markdown'),jsonUrl:href(result.page,'json')},body,{base,route});return;
+            }
             const result=indexCache&&buildConceptOccurrences(reader,indexCache,key);
             if(!result){send(req,res,indexCache?404:503,indexCache?'Not found\n':'Index unavailable\n');return;}
             const title=result.key.label+' — Occurrences',description=result.summary.documents+' documents · '+result.summary.lines+' lignes distinctes · '+result.summary.indexed_books+' index de Livres Vivants consultés. Mentions lexicales, non liens explicites ni équivalences sémantiques.';
             const declarations=result.key.declarations||[],statuses={excluded:'Clé exclue par la politique éditoriale du Livre.',unavailable:'Index indisponible ou à actualiser.',indexed:'Aucune occurrence dans cet index.'};
-            const md='# '+title+'\n\n'+description+'\n\nFormes : '+result.key.forms.join(' ; ')+'\n\n'+declarations.map(d=>'- [Déclaration : '+d.registry+']('+d.url+')').join('\n')+'\n\n'+result.books.map(b=>'## '+(b.title||b.id)+'\n\n'+(b.locations?.length?b.locations.map(h=>'- ['+h.title+' — '+h.section+', L'+h.line+']('+h.url+')').join('\n'):statuses[b.status])).join('\n\n')+'\n\n[Élargir au Corpus général]('+result.search_url+')\n';
-            const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p>'+link('/concepts','Concepts et clés')+' · '+link(result.search_url,'Élargir au Corpus général')+' · '+link(conceptKeyUrl(key)+'&format=json','JSON')+'</p><p>Formes : '+escape(result.key.forms.join(' ; '))+'</p>'+list(declarations,d=>link(d.url,'Déclaration : '+d.registry))+result.books.map(b=>'<h2>'+link(b.url,b.title||b.id)+'</h2>'+(b.locations?.length?list(b.locations,h=>link(h.url,h.title+' — '+h.section+', L'+h.line)+' · '+link(h.document+'?view=backlinks','BackLinks')):'<p>'+escape(statuses[b.status])+'</p>')).join('');
+            const md='# '+title+'\n\n'+description+'\n\nFormes : '+result.key.forms.join(' ; ')+'\n\n'+declarations.map(d=>'- [Déclaration : '+d.registry+']('+d.url+')').join('\n')+'\n\n'+result.books.map(b=>'## '+(b.title||b.id)+'\n\n'+(b.locations?.length?b.locations.map(h=>'- ['+h.title+' — '+h.section+', L'+h.line+']('+h.url+')').join('\n'):statuses[b.status])).join('\n\n')+'\n\n[Occurrences dans le Corpus public]('+conceptKeyUrl(key)+'&scope=corpus) · [Recherche générale]('+result.search_url+')\n';
+            const body='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><p>'+link('/concepts','Concepts et clés')+' · '+link(conceptKeyUrl(key)+'&scope=corpus','Occurrences dans le Corpus public')+' · '+link(result.search_url,'Recherche générale')+' · '+link(conceptKeyUrl(key)+'&format=json','JSON')+'</p><p>Formes : '+escape(result.key.forms.join(' ; '))+'</p>'+list(declarations,d=>link(d.url,'Déclaration : '+d.registry))+result.books.map(b=>'<h2>'+link(b.url,b.title||b.id)+'</h2>'+(b.locations?.length?list(b.locations,h=>link(h.url,h.title+' — '+h.section+', L'+h.line)+' · '+link(h.document+'?view=backlinks','BackLinks')):'<p>'+escape(statuses[b.status])+'</p>')).join('');
             discoveryPage(req,res,format,{...result,title,description,markdown:md,markdownUrl:conceptKeyUrl(key)+'&format=markdown',jsonUrl:conceptKeyUrl(key)+'&format=json'},body,{base,route});return;
           }
           const result=buildConceptCatalogue(reader),title='Concepts et alias',description='Points d’entrée du registre conceptuel et des index publics existants.';
