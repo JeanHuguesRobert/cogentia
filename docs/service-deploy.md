@@ -342,6 +342,27 @@ Inseme npm runtime lock digest is unchanged. No archived release is created
 by this change. Continued synchronization of qualification and live source
 tuples belongs to the existing convergence work, Operium #87/#86.
 
+### Startup readiness and continuous qualification (2027-01-02, #285 / Operium #87)
+
+The existing application-owned `scripts/ops/check-mcp-release.js` offers
+two explicit scopes. `--startup-only` checks the actual candidate's
+prepared dependencies, authority guard and production imports, and HTTP
+entrypoint syntax. It neither executes a regression suite nor establishes
+that a running incarnation is healthy. `--qualification-only` executes the
+same three regression/Reality Test groups previously bundled into the
+release check, independently of any live restart. The existing CI FBF
+runner records that suite in its typed result; the default invocation
+without arguments retains the complete legacy check.
+
+Living Code consumers should use startup readiness at the deployment
+boundary and continuous qualification independently, with effective source
+and restart/health observation unchanged. This distinction is not an
+authority bypass or a flag permitting incomplete authority/accounting
+behavior. Known defects are FBF work and affect the behaviors they actually
+invalidate; unrelated fixture failures are not a global deployment lock.
+Operium #87 owns the consumer-specific worker adaptation. Until it changes
+its invocation, the complete default check still applies.
+
 ## Owner update of the already installed broker (#342)
 
 Do not repeat initial delegation installation to update an existing broker.

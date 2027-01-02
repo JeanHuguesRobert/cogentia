@@ -1,9 +1,15 @@
-// Application-owned preflight, invoked by the ordinary Operium release worker.
+// Application-owned startup check and continuous qualification.
 // No live service, credentials, mandate or production SQLite writes.
 import {execFileSync} from 'node:child_process';
 import {existsSync,lstatSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+const args=process.argv.slice(2);
+if(args.length>1||(args.length===1&&!['--startup-only','--qualification-only'].includes(args[0])))
+  throw Error('usage: check-mcp-release.js [--startup-only|--qualification-only]');
+const mode=args[0]??'full';
+// Keep the default complete contract for existing callers and legacy releases.
+if(mode!=='--qualification-only'){
 // Git archives omit the generated cop-core dist. Build it only in a newly
 // archived candidate, with the compiler pinned by the release runtime lock.
 // Never write into a previous release reused via a sibling symlink.
@@ -42,6 +48,9 @@ console.log('MCP Events production imports PASS (not enabled)');
 await import('./jhn-consent-local-server.js');
 
 execFileSync(process.execPath,['--check','scripts/cogentia-mcp-http.js'],{stdio:'inherit'});
+console.log('MCP startup checks PASS');
+}
+if(mode!=='--startup-only'){
 execFileSync(process.execPath,['--test',
  'scripts/lib/v3-modules.test.js','scripts/lib/work-observation.test.js','scripts/lib/judgment-loading.test.js','scripts/lib/cps-context-loading.test.js','scripts/lib/host-router-loading.test.js',
  'scripts/lib/corpus-browser-host.test.mjs','scripts/lib/corpus-file-browser.test.js','scripts/lib/http-representation.test.mjs',
@@ -68,4 +77,6 @@ execFileSync(process.execPath,['--test',
  'scripts/lib/jhn-canonical-consent-workflow.test.js','scripts/lib/jhn-consent-http-handler.test.js','test/work-notebooks.test.js','test/judgment-notebook.test.js','test/judgment-response.test.js','scripts/lib/continuation-emitter.test.mjs'],{stdio:'inherit',timeout:90000});
 execFileSync(process.execPath,['--test','--test-name-pattern=commissioned Unix turn survives real process death|one semantic packet alternates real Unix|real HTTP owner commissioning then authenticated MCP agent executes|commissioned Unix work continues across authenticated Step ceiling increases|commissioned work does not continue through a changed scope|Step ceiling work preflight|expired owner commission retires|ordinary commissioned work continues after an additive|additive comparison rejects','scripts/lib/john-commission-existing-work.test.js'],{stdio:'inherit',timeout:40000});
 execFileSync(process.execPath,['--test','--test-name-pattern=signed COP fixture: process death','scripts/lib/public-index-cop-resident-reentry.test.mjs'],{stdio:'inherit',timeout:60000});
-console.log('MCP release preflight PASS');
+console.log('MCP regression qualification PASS');
+}
+if(mode==='full')console.log('MCP release preflight PASS');
