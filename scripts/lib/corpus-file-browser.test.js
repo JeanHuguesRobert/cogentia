@@ -268,14 +268,14 @@ test('situated books use admitted declared selection and associations before lim
     'research/indexing-scope.yml':'schema: living-book.index-refresh-scope/v0\nvisibility: public\nbooks: [cogentia/projects/sample]\n',
     'projects/sample/living-book.yml':'schema: living-book/v1\nbook: {id: sample, title: Sample, canonical_host: sample.example.org}\nprojection: {selection: selection.yml}\n',
     'projects/sample/selection.yml':'chapters: [manuscript/chapter.md]\n',
-    'projects/sample/manuscript/chapter.md':pub('# Chapter\nneedle\n[associated](../../../research/associated.md)\n[external](../../../a/0/needle.md)\n[private](../../../research/secret.md)\n[cross](https://github.com/fixture/other/blob/main/research/linked.md)'),
+    'projects/sample/manuscript/chapter.md':pub('# Chapter\nneedle\n[associated](../../../research/associated.md)\n[external](../../../a/0/needle.md)\n[private](../../../research/secret.md)\n[cross](https://github.com/fixture/other/blob/main/research/linked.md)').replace('visibility: public','visibility: public\ntags: [corse, energie, Autonomie de capacité]'),
     'projects/sample/guide-profile.yml':'sources: [research/associated.md, research/secret.md]\n',
     'projects/sample/corpus.yml':'visibility: public\nsources:\n- path: https://github.com/fixture/other/blob/main/research/linked.md\n',
-    'research/associated.md':pub('needle associated\n<!-- BEGIN_AUTO: backlinks -->\nneedle generated\n<!-- END_AUTO: backlinks -->\n```\nneedle code\n```\nneedles'),
-    'research/secret.md':'---\nvisibility: private\n---\nneedle secret',
+    'research/associated.md':pub('needle associated\n<!-- BEGIN_AUTO: backlinks -->\nneedle generated\n<!-- END_AUTO: backlinks -->\n```\nneedle code\n```\nneedles').replace('visibility: public','visibility: public\ntags: [corse, archive]'),
+    'research/secret.md':'---\nvisibility: private\ntags: [corse, energie]\n---\nneedle secret',
     ...Object.fromEntries(Array.from({length:35},(_,i)=>['a/'+i+'/needle.md',pub('needle irrelevant'+(i===0?'\n[back](../../projects/sample/manuscript/chapter.md)':''))]))
   });
-  const other=makeRepo(base,'other',{'research/linked.md':pub('needle cross-repository')});
+  const other=makeRepo(base,'other',{'research/linked.md':pub('needle cross-repository').replace('visibility: public','visibility: public\ntags: [sardaigne, energie]')});
   const registry=path.join(base,'.cogentia.json');
   fs.writeFileSync(registry,JSON.stringify({repos:[{name:'cogentia',path:repo,branch:'main',visibility:'public'},{name:'other',path:other,branch:'main',visibility:'public'}]}));
   const reader=createPublicResourceReader({root:base,registryPath:registry,admittedOrigins:{cogentia:'fixture/cogentia',other:'fixture/other'}});
@@ -291,8 +291,8 @@ test('situated books use admitted declared selection and associations before lim
     documents:[{path:chapter,part:'Livre',sha256:input(chapter).sha256,source:input(chapter)}],
     registries:[],manifest:input('projects/sample/living-book.yml'),selection:input('projects/sample/selection.yml')},
     global_keys:global,entries:[
-      {id:keyId,label:'Needle',kind:'shared',forms:['needle'],hits:[{path:chapter,line:5,section:'Chapter',part:'Livre'}]},
-      {id:'candidate',label:'Unaccepted term',kind:'candidate',forms:['needle'],hits:[{path:chapter,line:5,section:'Chapter',part:'Livre'}]}
+      {id:keyId,label:'Needle',kind:'shared',forms:['needle'],hits:[{path:chapter,line:6,section:'Chapter',part:'Livre'}]},
+      {id:'candidate',label:'Unaccepted term',kind:'candidate',forms:['needle'],hits:[{path:chapter,line:6,section:'Chapter',part:'Livre'}]}
     ]};
   const files=new Map([['sample/analytical-index.json',json(ix)],['index-global.json',json(global)]]);
   const manifest={schema:'living-book.index-refresh/v0',scope_sha256:input('research/indexing-scope.yml').sha256,books:[{book:'sample'}],files:[...files].map(([name,bytes])=>({name,sha256:digest(bytes)}))};
@@ -309,6 +309,23 @@ test('situated books use admitted declared selection and associations before lim
   assert.deepEqual(result.results.map(d=>d.path).sort(),['projects/sample/manuscript/chapter.md','research/associated.md','research/linked.md']);
   assert.ok(!(await (await fetch(url+'/llms.txt')).text()).includes('secret.md'));
   assert.equal(model.graphUrl,'/livres-vivants/sample/graph');
+  assert.equal(model.tagsUrl,'/tags?book=sample');
+  const tagBase=new URL('/tags',url).href;
+  const tagged=async(q,book='')=>{const r=await fetch(tagBase+'?'+new URLSearchParams({q,book,format:'json'}));assert.equal(r.status,200);return r.json();};
+  const tagResult=await tagged('(#corse OR #sardaigne) #energie NOT #archive','sample');
+  assert.equal(tagResult.summary.known,3);assert.equal(tagResult.summary.matched,2);
+  assert.deepEqual(tagResult.documents.map(d=>d.repo).sort(),['cogentia','other']);
+  assert.deepEqual(tagResult.selector,{all:['energie',{any:['corse','sardaigne']},{not:'archive'}]});
+  assert.ok(!JSON.stringify(tagResult).includes('secret.md'));
+  const negated=await tagged('NOT #archive');assert.equal(negated.summary.matched,2);assert.ok(negated.summary.undeclared>0);
+  assert.equal((await tagged('#"autonomie de capacité"')).summary.matched,1);
+  assert.equal((await tagged('#autonomie-de-capacité')).summary.matched,0);
+  assert.equal((await fetch(tagBase+'?q='+encodeURIComponent('#a OR'))).status,400);
+  assert.equal((await fetch(tagBase+'?book=absent')).status,404);
+  const facet=tagResult.facets.find(f=>f.id==='archive');
+  const expanded=await (await fetch(new URL(facet.links.or,url).href+'&format=json')).json();assert.equal(expanded.summary.matched,3);
+  const tagsHtml=await (await fetch(tagBase+'?book=sample')).text();assert.match(tagsHtml,/Facettes/);assert.match(tagsHtml,/SAUF/);assert.match(tagsHtml,/name="q"/);
+  const docHtml=await (await fetch(new URL('/cogentia/'+chapter,url))).text();assert.match(docHtml,/\/tags\?q=%23corse/);
   const graphResponse=await fetch(url+'/graph?format=json');assert.equal(graphResponse.status,200);
   const graph=await graphResponse.json();
   assert.deepEqual(graph.summary,{documents:3,internal:2,incoming:1,outgoing:1});
@@ -325,17 +342,17 @@ test('situated books use admitted declared selection and associations before lim
   const ir=await fetch(url+'/index?format=json');assert.equal(ir.status,200);
   const resultIndex=await ir.json();
   assert.deepEqual(resultIndex.entries.map(e=>e.label),['Needle']);
-  assert.match(resultIndex.entries[0].locations[0].url,/#L5$/);
+  assert.match(resultIndex.entries[0].locations[0].url,/#L6$/);
   const conceptBase=new URL('/concepts',url).href;
   const concept=conceptBase+'?key=shared%3Aneedle';
   const catalogue=await (await fetch(conceptBase+'?format=json')).json();assert.deepEqual(catalogue.keys.map(k=>k.id),[keyId]);
   const occurrences=await (await fetch(concept+'&format=json')).json();
   assert.deepEqual(occurrences.summary,{documents:1,lines:1,indexed_books:1,unavailable_books:0});
-  assert.equal(occurrences.books[0].locations[0].line,5);
+  assert.equal(occurrences.books[0].locations[0].line,6);
   assert.equal(occurrences.scope,'analytical_indexes_of_enrolled_living_books');
   assert.match(await (await fetch(url+'/index')).text(),/concepts\?key=shared%3Aneedle/);
   assert.match(await (await fetch(concept)).text(),/Needle — Occurrences/);
-  assert.match(await (await fetch(concept+'&format=markdown')).text(),/L5/);
+  assert.match(await (await fetch(concept+'&format=markdown')).text(),/L6/);
   assert.match(await (await fetch(concept)).text(),/scope=corpus/);
   const full=concept+'&scope=corpus';
   const whole=await (await fetch(full+'&format=json')).json();

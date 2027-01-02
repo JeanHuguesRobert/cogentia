@@ -11,6 +11,10 @@ export function publicDocumentMetadata(data) {
     const value=scalar(data[key]);
     if(value)result[key]=value.slice(0,key==='description'?2000:1000);
   }
+  if(Object.hasOwn(data,'tags')){
+    if(Array.isArray(data.tags)&&data.tags.length<=256&&data.tags.every(t=>typeof t==='string'&&t.length<=160))result.tags=[...data.tags];
+    else result.tags_invalid=true;
+  }
   if(typeof data.seo_index==='boolean')result.seo_index=data.seo_index;
   if(data.noindex===true||data.robots==='noindex')result.seo_index=false;
   return result;
@@ -76,7 +80,7 @@ export function buildPortalModel(reader,node){
   }
   const cards=sections.map(({refs,...section})=>({...section,links:refs.map(ref).filter(Boolean)})).filter(s=>s.links.length);
   for(const card of cards){
-    if(card.id==='concepts')card.links.unshift({title:'Catalogue des concepts et alias',url:'/concepts'});
+    if(card.id==='concepts')card.links.unshift({title:'Catalogue des concepts et alias',url:'/concepts'},{title:'Tags et sélecteurs',url:'/tags'});
     if(card.id==='publications'){
       card.links.unshift({title:'Catalogue des Livres Vivants',url:'/livres-vivants'});
       if(hasCarnetsCatalogue(reader))card.links.unshift({title:'Les Carnets du baron Mariani',url:'/carnets'});
