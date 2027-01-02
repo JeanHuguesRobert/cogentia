@@ -2735,3 +2735,29 @@ and native title, activation clears attention independently of binding;
 trusted native stop click followed by final DOM markers does not signal
 completion. The native close, prior title projection and concurrency
 fixtures pass. Actual deployed browser coverage is a separate observation.
+
+### FBF — dynamic title projection without extension release (2027-01-02, #341)
+
+The Principal questioned 1.0.40 during the Conversation exit work: the
+extension should become a minimal programmable native bridge. The
+response-attention feature did not require a new release. The dynamic
+`browser-stdlib/title-projection.js` projector and ChatGPT adapter compose
+one page.evaluate recipe for the existing binding marker and the local
+completion sensor. It takes over the same document-local ownership slot
+as the previous native implementation; a binding change retains the
+sensor's observed attempt. Core installs one new document per cycle,
+prioritizing foreground, and preserves bounded retry after transport
+failure. The already-qualified native title command remains a transitional
+binding fallback on failed dynamic evaluation, not proof of response
+attention. Dynamic repair replaces that writer. Do not remove the legacy
+bridge until real-document coverage warrants removal; do not make a new
+extension release just to remove this dormant fallback.
+
+Qualified on the actual published 1.0.38 runtime in isolated Chromium
+(`node scripts/check-cognitive-switch-browser.js --extension-1.0.38`)
+and current 1.0.40, including response completion, trusted Stop, binding
+changes, inactive native titles and preserved author prefixes; no provider
+network traffic. The 1.0.39 native exact URL recheck for exit is separate:
+the legacy fixture deliberately does not attempt exit on 1.0.38. No
+extension file or manifest change in this FBF increment. Future title
+policy and provider semantics belong in the dynamic library/Core.

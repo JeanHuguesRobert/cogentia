@@ -36,7 +36,7 @@ async function evaluate(s,t,fn,args){
 export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5000,ttlMs=20000}={}){
  if(typeof connect!=='function'||!Number.isInteger(pollMs)||pollMs<1000||!Number.isInteger(ttlMs)||ttlMs<2*pollMs)throw Error('invalid_concurrency_observer');
  let session=null,subscription='',running=null,stopped=true,timer=null,queued=false,activating=false;
- let projections=new Map(),titles=new Map(),sensors=new Map(),dirtyTitles=new Set(),unwatch=null;
+ let projections=new Map(),titles=new Map(),dirtyTitles=new Set(),unwatch=null;
  let status={cycles:0,groups:0,views:0,rendered:0,last_outcome:'not_started'};
  function schedule(ms=pollMs){
   if(stopped)return;
@@ -81,7 +81,7 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
    if(['page.navigationCompleted','page.activeChanged','page.tabRemoved','page.discardChanged'].includes(event.method)){
     const p=event.params||{};
     const k=JSON.stringify([p.browser_instance_id,p.tab?.id??p.tabId]);
-    if(event.method!=='page.activeChanged'||titles.get(k)?.retryAt||sensors.get(k)?.retryAt)dirtyTitles.add(k);
+    if(event.method!=='page.activeChanged'||titles.get(k)?.retryAt)dirtyTitles.add(k);
     wake();return;
    }
    if(event.method==='page.event'&&event.params?.event?.type==='click')void activate(event);
@@ -112,61 +112,56 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
    return major>1||major===1&&(minor>0||minor===0&&patch>=38);
   }).map(b=>b.browser_id));
   const dirty=dirtyTitles;dirtyTitles=new Set();
-  // One bounded installation per cycle, foreground first. Once installed the
-  // dynamic sensor observes locally, even after the debugger is detached.
-  const capableAttention=new Set(inventory.filter(b=>{
-   const [major,minor,patch]=String(b.extension_version||'').split('.').map(Number);
-   return major>1||major===1&&(minor>0||minor===0&&patch>=40);
-  }).map(b=>b.browser_id));
-  const eligible=tabs.filter(t=>capableAttention.has(t.browser_id)&&t.discarded===false&&t.frozen!==true);
-  const keys=new Set(eligible.map(key));
-  for(const [k,v] of sensors)if(!keys.has(k)||dirty.has(k)&&v.url!==eligible.find(t=>key(t)===k)?.url)sensors.delete(k);
-  // Navigation/wake may replace a same-URL document; reinstallation is
-  // idempotent and preserves the local attempt if the document survived.
-  for(const k of dirty)if(sensors.has(k))sensors.set(k,{...sensors.get(k),refresh:true});
-  const ready=t=>{const x=sensors.get(key(t));return x?.url===t.url&&x.installed&&!x.refresh;};
-  const candidate=eligible.filter(t=>!ready(t)&&(dirty.has(key(t))||!(sensors.get(key(t))?.retryAt>Date.now())))
-   .sort((a,b)=>Number(!!b.active)-Number(!!a.active))[0];
-  if(candidate){
-   const k=key(candidate);
-   try{
-    const r=await s.withTabLease(candidate.browser_id,candidate.id,peer=>peer.call('page.evaluate',{
-     browser_instance_id:candidate.browser_id,tabId:candidate.id,expectedUrl:candidate.url,code:conversationAttentionCode(candidate.url)
-    }),10000);
-    if(r?.tab?.id!==candidate.id||r.tab.url!==candidate.url||r.value?.installed!==true)throw Error('attention_sensor_unconfirmed');
-    sensors.set(k,{url:candidate.url,installed:true});
-   }catch{ sensors.set(k,{url:candidate.url,installed:false,retryAt:Date.now()+60000}); }
-  }
-  status.response_attention={eligible:eligible.length,installed:eligible.filter(ready).length,
-   pending_installation:eligible.filter(t=>!ready(t)).length};
-  const next=new Map(),failures={};let needed=0,deferred=0,applied=0,unavailable=0,awaitingBridge=0;
-  const failure=(k,t,want,reason,retryAt=Date.now()+60000)=>{next.set(k,{url:t.url,want,sensor:ready(t),reason,retryAt});unavailable++;failures[reason]=(failures[reason]||0)+1;};
-  for(const t of tabs){
+  // The generic page.evaluate path already exists in 1.0.38. Prefer a
+  // single dynamic recipe for binding and response attention. A legacy native
+  // projection is only a binding fallback on a failed dynamic attempt.
+  const eligible=tabs.filter(t=>capable.has(t.browser_id)&&t.discarded===false&&t.frozen!==true);
+  const next=new Map(),failures={};let needed=0,deferred=0,applied=0,unavailable=0,awaitingBridge=0,initialInstallUsed=false;
+  const classify=e=>/Cannot access contents of the page|document_not_resident/i.test(e.message)?'document_unavailable':/timeout|timed out/i.test(e.message)?'transport_timeout':'operation_unconfirmed';
+  for(const t of [...tabs].sort((a,b)=>Number(!!b.active)-Number(!!a.active))){
    const ref=tabMemoryRef(t.browser_id,t),m=values.get(ref);
    if(!m)continue;
-   const want=conversationBindingNeeded(m),k=key(t),prior=dirty.has(k)?null:titles.get(k),sensor=ready(t);
+   const want=conversationBindingNeeded(m),k=key(t),prior=dirty.has(k)?null:titles.get(k);
    if(want)needed++;
    if(t.discarded!==false||t.frozen===true){deferred++;continue;}
    if(!capable.has(t.browser_id)){awaitingBridge++;continue;}
+   if(prior?.url===t.url&&prior.want===want&&prior.retryAt>Date.now()){
+    next.set(k,prior);
+    if(prior.bindingApplied)applied++;else{unavailable++;failures[prior.reason]=(failures[prior.reason]||0)+1;}
+    continue;
+   }
+   if(prior?.url===t.url&&prior.want===want&&prior.sensor&&!prior.retryAt){next.set(k,prior);applied++;continue;}
+   // Bound initial installs as before; an already-observed binding change
+   // remains immediate. Retry/backoff does not multiply CDP attachments.
    const marked=String(t.title||'').startsWith('! ');
-   if(prior?.url===t.url&&prior.want===want&&prior.sensor===sensor&&prior.retryAt>Date.now()){failure(k,t,want,prior.reason,prior.retryAt);continue;}
-   if(prior?.url===t.url&&prior.want===want&&prior.sensor===sensor&&!prior.retryAt&&(want?marked:prior.marked===marked)){next.set(k,prior);applied++;continue;}
-   // Do not probe a normal linked tab just to confirm the absence of a prefix.
-   if(!want&&!marked&&!prior&&!sensor){next.set(k,{url:t.url,want,sensor,marked:false});applied++;continue;}
+   if(!prior&&initialInstallUsed){deferred++;continue;}
+   if(!prior)initialInstallUsed=true;
    try{
     const r=await s.withTabLease(t.browser_id,t.id,peer=>peer.call('page.evaluate',{
-     browser_instance_id:t.browser_id,tabId:t.id,expectedUrl:t.url,
-     nativeTitlePrefix:{prefix:'! ',enabled:want,protectedPrefix:'[COGENTIA JUDGMENT'}
+     browser_instance_id:t.browser_id,tabId:t.id,expectedUrl:t.url,code:conversationAttentionCode(t.url,want)
     }),10000);
-    if(r?.tab?.id!==t.id||r.tab.url!==t.url)throw Error('conversation_target_changed');
-    const v=r.value;
-    if(v?.applied){next.set(k,{url:t.url,want,sensor,marked:v.marked===true});applied++;}else failure(k,t,want,'document_changed');
+    if(r?.tab?.id!==t.id||r.tab.url!==t.url||r.value?.applied!==true||r.value?.installed!==true)throw Error('conversation_title_unconfirmed');
+    next.set(k,{url:t.url,want,sensor:true});applied++;
    }catch(e){
-    const reason=/Cannot access contents of the page|document_not_resident/i.test(e.message)?'document_unavailable':/timeout|timed out/i.test(e.message)?'transport_timeout':'operation_unconfirmed';
-    failure(k,t,want,reason);
+    const reason=classify(e);let bindingApplied=false;
+    // Keep the already-qualified native binding path for documents where CDP
+    // failed. It shares the same DOM ownership slot. Never claim attention
+    // installed on this fallback, even if a prior attempt is uncertain.
+    if(want||marked||prior?.want)try{
+     const r=await s.withTabLease(t.browser_id,t.id,peer=>peer.call('page.evaluate',{
+      browser_instance_id:t.browser_id,tabId:t.id,expectedUrl:t.url,
+      nativeTitlePrefix:{prefix:'! ',enabled:want,protectedPrefix:'[COGENTIA JUDGMENT'}
+     }),10000);
+     bindingApplied=r?.tab?.id===t.id&&r.tab.url===t.url&&r.value?.applied===true;
+    }catch{/* preserve original dynamic failure */}
+    next.set(k,{url:t.url,want,sensor:false,bindingApplied,reason,retryAt:Date.now()+60000});
+    if(bindingApplied)applied++;else{unavailable++;failures[reason]=(failures[reason]||0)+1;}
    }
   }
-  titles=next;status.binding_titles={outcome:unavailable||awaitingBridge?'partial':'observed',needed,deferred,applied,unavailable,awaiting_bridge:awaitingBridge,failures};
+  titles=next;
+  const installed=eligible.filter(t=>titles.get(key(t))?.sensor===true).length;
+  status.response_attention={eligible:eligible.length,installed,pending_installation:eligible.length-installed};
+  status.binding_titles={outcome:unavailable||awaitingBridge?'partial':'observed',needed,deferred,applied,unavailable,awaiting_bridge:awaitingBridge,failures};
  }
  async function cycle(){
   if(running)return running;
@@ -207,7 +202,7 @@ export function createNavigatorConcurrencyObserver({connect,memory=null,pollMs=5
     projections=next;
     status={...status,groups:groups.length,views:targets.length,rendered,last_outcome:rendered===targets.length?'observed':'partial'};
    }catch{
-    session?.close();session=null;subscription='';projections=new Map();titles=new Map();sensors=new Map();dirtyTitles.clear();
+    session?.close();session=null;subscription='';projections=new Map();titles=new Map();dirtyTitles.clear();
     status.last_outcome='unavailable';
    }finally{status.cycles++;status.last_cycle_at=new Date().toISOString();}
   })();

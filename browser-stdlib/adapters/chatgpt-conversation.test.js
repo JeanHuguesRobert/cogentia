@@ -41,12 +41,12 @@ test('conversation identity and comparison require observed metadata, not conten
 });
 
 test('native binding title owns only its prefix and survives title replacements',async()=>{
- const {projectDocumentTitlePrefix}=await import('../../browser-extension/title-projection.js');
+ const {projectDocumentTitlePrefix}=await import('../title-projection.js');
  const {runInNewContext}=await import('node:vm');
  const location=new URL(url),window={},attributes=new Map(),document={head:{},title:'Original',documentElement:{getAttribute:k=>attributes.get(k)??null}};
  let cb;
  class MutationObserver{constructor(fn){this.fn=fn;}observe(){cb=this.fn;}disconnect(){if(cb===this.fn)cb=null;}}
- const run=needed=>runInNewContext('('+projectDocumentTitlePrefix.toString()+')('+[location.href,'! ',needed,'[COGENTIA JUDGMENT'].map(x=>JSON.stringify(x)).join(',')+')',{location,window,document,MutationObserver});
+ const run=needed=>runInNewContext('('+projectDocumentTitlePrefix.toString()+')('+[location.href,'! ',needed,'[COGENTIA JUDGMENT','data-cogentia-title-attention'].map(x=>JSON.stringify(x)).join(',')+')',{location,window,document,MutationObserver});
  assert.equal(run(true).marked,true);assert.equal(document.title,'! Original');
  document.title='Rewritten';cb();assert.equal(document.title,'! Rewritten');
  run(true);assert.equal(document.title,'! Rewritten');

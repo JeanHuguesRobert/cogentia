@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import {spawn} from 'node:child_process';
+import {spawn,execFileSync} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {createNavigationGateway} from './ops/navigation-assistant-gateway.js';
@@ -22,6 +22,15 @@ let child,ws,server,gateway,observer,session,coreServer;
 async function until(fn,label){for(let i=0;i<80;i++){const value=await fn();if(value)return value;await delay(100);}throw Error('fixture_timeout:'+label);}
 try{
  await fs.cp(root,extension,{recursive:true});
+ // Exercise the new dynamic library with the actual previously published
+ // extension, not a manifest-version spoof. Only the isolated copy changes.
+ const legacy=process.argv.includes('--extension-1.0.38');
+ if(legacy){
+  const revision='5b6f1a05^';
+  for(const name of ['background.js','manifest.json','title-projection.js']){
+   await fs.writeFile(path.join(extension,name),execFileSync('git',['show',revision+':browser-extension/'+name],{cwd:path.dirname(root)}));
+  }
+ }
  gateway=createNavigationGateway({instance:'concurrency-fixture'});
  await gateway.listen(0,['127.0.0.1']);
  const address='ws://127.0.0.1:'+gateway._bound[0].address().port;
@@ -318,6 +327,7 @@ try{
  off();await session.call('events.unsubscribeAll');
  assert.equal((await session.call('tabs.list',{browser_instance_id:'concurrency-fixture'})).tabs.find(t=>t.id===coldId).url,url(9));
  console.log('PASS: native tabs.discard, same URL, native replacement ID handled, observed wake event, activation reloads the document');
+ if(!legacy){
  // Actual exit against a third, network-intercepted synthetic provider page.
  // This fixture owns the isolated browser and grants the exact close.
  const exiting=await conversationFixture('EXIT'),exitUrl='https://chatgpt.com/c/12345678-1234-1234-1234-123456789def';
@@ -344,6 +354,7 @@ try{
  assert.equal(exitMemory.read(exitRef).value.conversation_disposition,'archive');
  assert.equal(exitMemory.read(exitRef).value.summary,'Fixture handoff preserved');
  console.log('PASS: actual isolated Chromium Conversation exit waits for final Turn, rejects mismatched native URL, closes exact tab, preserves archive and other tabs');
+ }else console.log('PASS: dynamic title and response attention qualified with published extension 1.0.38; exit requires 1.0.39 for native URL check');
 
 
 

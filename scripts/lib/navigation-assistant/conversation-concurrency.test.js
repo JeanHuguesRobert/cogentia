@@ -66,8 +66,8 @@ test('title projection uses shared binding, journal events and never probes susp
   if(m.startsWith('events.'))return {};
   const t=tabs.find(t=>t.browser_id===p.browser_instance_id&&t.id===p.tabId);
   assert.equal(t.discarded,false);
-  if(p.nativeTitlePrefix){
-   const want=p.nativeTitlePrefix.enabled;attempts.push([t.browser_id,want]);t.title=want?'! Original':'Original';return {tab:t,value:{applied:true,marked:want}};
+  if(p.code?.startsWith('(function installConversationTitle')){
+   const want=p.code.includes(')('+JSON.stringify(t.url)+',true,');attempts.push([t.browser_id,want]);t.title=want?'! Original':'Original';return {tab:t,value:{applied:true,installed:true,marked:want}};
   }
   return {tab:t,value:null};
  }};
@@ -91,9 +91,10 @@ test('inaccessible native documents are not repeatedly probed; activation retrie
   if(m==='browser.instances')return {browsers:[{registered:true,browser_instance_id:'thinkpad',extension_version:'1.0.38'}]};
   if(m==='tabs.list')return {tabs:[x]};
   if(m.startsWith('events.'))return {};
-  assert.equal(p.nativeTitlePrefix.enabled,true);attempts++;
+  if(p.nativeTitlePrefix){assert.equal(p.nativeTitlePrefix.enabled,true);throw Error('Cannot access contents of the page');}
+  assert(p.code?.startsWith('(function installConversationTitle'));attempts++;
   if(!accessible)throw Error('Cannot access contents of the page. Extension manifest must request permission to access the respective host.');
-  x.title='! Original';return {tab:x,value:{applied:true,marked:true}};
+  x.title='! Original';return {tab:x,value:{applied:true,installed:true,marked:true}};
  }};
  const o=createNavigatorConcurrencyObserver({connect:async()=>session,memory,pollMs:5000,ttlMs:20000});
  try{
@@ -101,5 +102,28 @@ test('inaccessible native documents are not repeatedly probed; activation retrie
   await o.cycle();assert.equal(attempts,1);
   accessible=true;listener({method:'page.activeChanged',params:{browser_instance_id:x.browser_id,tab:{id:x.id}}});
   await o.cycle();assert.equal(attempts,2);assert.equal(x.title,'! Original');assert.equal(o.status().binding_titles.unavailable,0);
+ }finally{o.stop();}
+});
+
+test('legacy native fallback preserves binding but does not claim attention; later dynamic repair supersedes it',async()=>{
+ const x={...a,url:'https://chatgpt.com/c/12345678-1234-1234-1234-123456789abc',title:'Original',discarded:false};
+ let listener,available=false,dynamic=0,native=0;
+ const memory={readMany(refs){return new Map(refs.map(r=>[r,{value:{}}]));}};
+ const session={onEvent(fn){listener=fn;},close(){},async withTabLease(_b,_id,fn){return fn(this);},async call(m,p={}){
+  if(m==='browser.instances')return {browsers:[{registered:true,browser_instance_id:'thinkpad',extension_version:'1.0.38'}]};
+  if(m==='tabs.list')return {tabs:[x]};
+  if(m.startsWith('events.'))return {};
+  if(p.nativeTitlePrefix){native++;x.title='! Original';return {tab:x,value:{applied:true,marked:true}};}
+  dynamic++;if(!available)throw Error('transport timeout');
+  return {tab:x,value:{applied:true,installed:true,marked:true}};
+ }};
+ const o=createNavigatorConcurrencyObserver({connect:async()=>session,memory,pollMs:5000,ttlMs:20000});
+ try{
+  o.start();await o.cycle();assert.equal(dynamic,1);assert.equal(native,1);
+  assert.equal(o.status().response_attention.installed,0);assert.equal(o.status().binding_titles.applied,1);
+  await o.cycle();assert.equal(dynamic,1);assert.equal(native,1);
+  available=true;listener({method:'page.activeChanged',params:{browser_instance_id:x.browser_id,tab:{id:x.id}}});
+  await o.cycle();assert.equal(dynamic,2);assert.equal(native,1);
+  assert.equal(o.status().response_attention.installed,1);
  }finally{o.stop();}
 });

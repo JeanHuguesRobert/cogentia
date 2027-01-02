@@ -1,3 +1,4 @@
+import {projectDocumentTitlePrefix} from '../title-projection.js';
 /** ChatGPT DOM adapter, loaded dynamically by the Navigation Assistant.
  * The rendered boundary is evidence, not the provider's authoritative history.
  */
@@ -112,8 +113,15 @@ export function installConversationAttention(expectedUrl,read,advance){
  window[slot]={url:expectedUrl,dispose,probe,status:()=>({generating:!!state?.attempt,stopped:state?.attempt?.stopped===true,pending:!!state?.pending,visible:visible()})};
  probe();return {installed:true,reused:false};
 }
-export function conversationAttentionCode(url){
- return '('+installConversationAttention.toString()+')('+[JSON.stringify(url),readRenderedTurnBoundary.toString(),advanceConversationAttention.toString()].join(',')+')';
+// One dynamic installation, one title writer. The sensor retains its state
+// on binding changes, the projection replaces the old native writer in place.
+export function installConversationTitle(expectedUrl,needed,install,read,advance,project){
+ const sensor=install(expectedUrl,read,advance);
+ if(!sensor.installed)return {applied:false,installed:false};
+ return {...project(expectedUrl,'! ',needed,'[COGENTIA JUDGMENT','data-cogentia-title-attention'),installed:true};
+}
+export function conversationAttentionCode(url,needed){
+ return '('+installConversationTitle.toString()+')('+[JSON.stringify(url),JSON.stringify(needed),installConversationAttention.toString(),readRenderedTurnBoundary.toString(),advanceConversationAttention.toString(),projectDocumentTitlePrefix.toString()].join(',')+')';
 }
 
 // A conversation identity is independent of URL search parameters or fragment.
